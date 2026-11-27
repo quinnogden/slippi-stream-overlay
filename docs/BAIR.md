@@ -1,0 +1,110 @@
+# Bair Necessities: the CRT overlay set
+
+The plan for turning the Bair Necessities mockups into real overlay pages, agreed on 2026-11-26. **Nothing here is built yet.** Each phase's notes become the working reference as that phase lands, the way [OVERLAYS.md](OVERLAYS.md) is for the Hundred Acres pages.
+
+## What it is
+
+Bair Necessities is a new tournament series, and it gets its own overlay **set**, not a re-skin. The set is old CRT TVs stacked in a lived-in 70s den. Every scene is a different TV, and a scene change pulls back to the wall and pushes into the next set. It runs on the app's existing data (the store, the event service, the stats) and the shared overlay runtime. Only the pages are new.
+
+**The designs** are on a Design canvas: <https://claude.ai/artifact/XkBu26xxurXTW3b26sMW8f> (private to the owner).
+
+| Board | What it is |
+|---|---|
+| `Main` | Singles gameplay. The tube bleeds off three edges behind a thin dark lip. Beside it is a 611px walnut panel holding the screen card, the name tapes, one split cam screen, two score knobs and the round's channel window. |
+| `Doubles-Walnut` | Doubles gameplay. Each team has a cam screen with a team-colour lip, the logo card sits in the middle, and the knobs flank the round. |
+| `PlayerTV-Charcoal` | Both player cams full-size in a charcoal-silver 16:9 CRT. The chin has the tapes, the stickers, two seven-segment score readouts and the round. |
+| `Bracket-Kodiak` | The bracket as teal and gold phosphor inside a silver KODIAK widescreen. |
+| `TVWall` | The den: every scene is one set in the stack. |
+| `Motion` | The agreed moves: knob, tapes, stickers and card change. |
+| `Part-*` | Components: tape, sticker, knob, counter, channel window, badge, cam screen, screen card, the TV bodies. |
+
+**The look, in the owner's words: no "AI slop".** Use real photographed textures, keep plastic subtly matte (an even fine grain, never marbled or scratched), and avoid glossy or neon highlights and big blooms. The canvas palette: forest `#1E481A`, charcoal `#211E15`, brass `#BE9F32`, teal `#116C6A`. On-screen phosphor is teal `#66DACB` and gold `#E9C964`.
+
+## Decisions
+
+Each decision with its reason. Items marked † are defaults filled in during planning and confirmed with the rest.
+
+### Structure
+
+1. **A new page family in `overlays/bair/`, not a theme pack and not a switch.** Pages go at `/o/bair/gameplay`, `/o/bair/player-tv` and `/o/bair/bracket`, then `/o/bair/den`, all added to `PAGES` in `lib/server/overlays.js`. A Bair OBS scene collection points at them. *Why:* every scene has its own layout, which a theme pack can't carry. A layout switch on the same URLs would be one more thing to forget after an event, and the OBS scenes differ anyway because the geometry does. The Hundred Acres pages stay as they are.
+2. **The shared runtime, but no pack tokens.**† Bair pages load `/o/shared/overlay.css` and `overlay-client.js`, which give them the motion vocabulary, `Overlay.h()`/`swap()`/`fitText()`, the `.ready` reveal and the state mirror. Their colours and fonts are their own (`overlays/bair/bair.css`), so whichever pack is active changes nothing on them. A theme switch still reloads them, which is harmless.
+3. **Gameplay is one full-frame page with holes, and it adapts to doubles.** The page is 1920×1080: the tube's lip and the walnut panel are drawn, and transparent holes are left for the game capture (at 16,16, 1277×1048, Melee's 73:60 frame) and the cams. A doubles set redraws the panel in its doubles layout. The OBS scene holds both layouts' cam items (references to the same camera sources), and the page's panel covers whichever layout is off. *Why:* one scene for every set, nothing for the operator to switch. The cost is two extra camera draws.
+4. **Static art is baked to images; live parts are DOM.** A repo script renders each scene's static layer (the tube bezel, the walnut panel in both layouts, the TV bodies, the chins, the KODIAK frame, later the den) to one PNG or WebP with headless Edge, from source HTML kept in the repo. The page draws that plate, with only the live parts as DOM on top. *Why:* no blend modes, texture filters or layered gradients get redrawn every frame in OBS, and the result matches the mockups exactly. An art change means re-running the script.
+   - **Stickers are baked too:**† a die-cut white sticker per stock icon (every character and costume in `overlays/assets/icons/`), rather than outline filters on live elements.
+   - **The tape's vinyl grain and the CRT glass** (scanlines, smudge, vignette) are small baked images, not live SVG turbulence.†
+5. **The screen card shares an engine with the side panel.** The side panel's data views, card choice, empty-card skipping, LuckyStats credit and rotation timing move out of `side-panel.js` into a shared module (`overlays/shared/`). The Hundred Acres side panel and Bair's screen each supply their own markup, stylesheet and card-change motion (rows cascading for HA, a CRT channel flip for Bair). *Why:* the cards are the same set (logo, sponsor, player cards, head-to-head, last game, set recap, just finished), and their rules must not drift. `tests/side-panel.test.js` has to pass unchanged across the move.
+6. **Bair has its own moves, run through the app's plumbing.** The Motion board's slap, peel, knob overshoot, sticker slap and channel flip with a burst of static are Bair's own keyframes. They run through `Overlay.motion.play()` and `ms()`, with timers rather than animation promises. Their durations are authored so that at today's `--motion-tempo` (3) they land on the study's timings (for example, a 520ms slap is written as 520/3), so they follow the tempo if it ever changes. Text that changes in place (the round, the card rows) goes through `swap()` with a phosphor variant. *Why:* the physical feel is the point of the set, but one speed knob for the broadcast stays true.
+
+### Live parts
+
+7. **Name tape.** The tag goes on black tape. The prefix goes on a small teal strip, the pronoun on green, [L] on gold. Impact Label has no square brackets, so [L] prints as (L). The tilt (the tag within ±3°) and the letter jitter are **seeded from the set id and the side**, so every source and every reload draw the same tape for the same set. A new set peels the old tapes off and slaps new ones on. A name edit within the set reprints that tape in place, at the same tilt. A long tag steps down a tape size, then condenses (`fitText`'s rules).
+8. **Stickers, singles only.** A side's stickers are what it has played this set: the recorded games' characters plus the live game's. The newest goes on top, up to 3 distinct. A switch slaps a new one on, and a new set peels them all. Doubles has no stickers; the team colour goes on the cam lip.
+9. **Score.** The walnut knobs show games won on a 0–5 face, turning with a small overshoot, and stay at 5 above that. The player TV's readouts are one seven-segment digit, 0–9.
+10. **The channel window** shows the round on line 1 and the best-of on line 2, hidden when the best-of is None. Both come from the scoreboard, overrides included.
+11. **The maker's badge**, "BAIR NECESSITIES Nº n": n is read from the loaded tournament's name. If no number is found, the badge shows without one. Channel numbers ("CH 05") are fixed decoration per scene.
+
+### Scenes
+
+12. **Bracket: Bair's own renderer over `layout.js`.** `layout.js` stays the shared engine (placement, connectors, pages, camera maths). Bair draws its own DOM and motion in place of `bracket.js`. *Why:* the KODIAK board should be free to look and move like a CRT, not like HA's cascade.
+13. **The bracket uses the app's own pages, scaled into the glass.** The server cuts pages once for the 1824×912 viewport, and the dock's page strip, the tour and the Board camera all run on them. Bair scales them evenly into KODIAK's glass (1624×896). The mockup's big TOP 8 block becomes a slim title line (or moves to the chin), so the board gets about 88% scale. *Why:* keeping the app's pages keeps the dock and the screen in agreement; cutting Bair's own would mean the app has to know which family is on air.
+14. **All four bracket modes from the start:** tour, held page, the Board camera (gliding on `layout.js`'s transforms) and Up Next. A page or view switch is the CRT channel flip. *Why:* the dock can put any mode on air, and a mode the page doesn't draw would leave the KODIAK screen blank.
+15. **Doubles cams:** one camera per team, one hole per team screen, no divider. Which camera goes in which hole is set in OBS.
+
+### The wall
+
+16. **The zoom uses OBS's Move plugin with live TVs.** Every live scene is nested in its TV inside one Den scene, and each on-air scene is a camera on the Den. Exeldro's Move transition animates between cameras, so the game and cams stay live during the move. *Why:* the TVs keep playing while the camera travels, which is the concept.
+17. **The app chains two hops through a wide Den camera.** Move alone would pan straight across the wall at full zoom, so one press asks the app, over obs-websocket, to move to the wide Den and then into the target set once that move ends. OBS's own scene buttons still work and give the direct pan.
+18. **The OBS collection is built by a script from one geometry file.** A geometry file in `overlays/bair/` holds each TV's rectangle and each camera. The den page draws from it, and a script in `app/scripts/` creates or updates the Bair scenes, nested sources, transforms and the Move transition over obs-websocket. It touches only scenes whose names start with "Bair". *Why:* a TV rectangle off by a pixel misaligns the edges and softens the live scene inside; one source of numbers can't drift, and a fresh stream PC is one command. The script starts in phase 1 with the plain scenes and grows into the den in phase 5. Any OBS calls it needs are added to `obs-client.js`, which stays the only module that talks to OBS.
+19. **Channel keys go in a row on the dock's live strip, plus hotkeys.** There's one key per Bair scene (Gameplay, Player TV, Bracket, Den), and the one on air is lit. The row shows only when OBS has scenes named "Bair…". Global hotkeys follow the app's usual rules: Ctrl, Alt or Win chords, exact modifiers, and a held key fires once. *Why:* in reach on every tab.
+20. **The Den is also an on-air scene (pre-show and breaks), live where a feed exists.** The gameplay console, player TV and KODIAK show their real scenes. The commentary TV (BRUIN) shows the casters' camera, the replay TV (URSA) shows `auto_replays.py`'s clip playlist, and STARTING SOON prints the loaded tournament's name. Test bars, static and the sponsor set are art.
+
+### The pages the mockups don't cover
+
+21. **The stats popup, caster cards and highlights frame become TVs of their own, after the wall, from new mockups.** *Why:* a Hundred Acres-styled popup or caster card on a CRT den would break the set.
+22. **Until then they stay off Bair scenes.** The player TV page embeds no popup, and no Bair scene includes caster cards or the highlights frame. Because no Bair scene shows the popup, **Bair's screen card ignores the "popup is up" check**† that hides the side panel's stats cards: pressing Stats (or Auto) must not empty the Bair card. The dock's Stats tab still drives the HA pages.
+
+### Assets
+
+23. **Commit the plates, fonts, logo and web-sized textures; never the placeholders.** The repo is public, so all of these become public.
+    - **Committed:** the baked plates and stickers; the fonts with their licence files; the Bair logo; and web-sized copies of the textures the bake reads, so any checkout can re-bake. The textures are ambientCG CC0 maps plus the owner's own walnut and GameCube photos.
+    - **Fonts:** VT323 (the phosphor text), Oswald (the badge, knob and readout captions), Archivo (the KODIAK chin), Permanent Marker (the wall's labels), all OFL or Apache, and **Impact Label Reversed** (the tape). Impact Label is free to embed, and any copy must carry its licence text: copy the Reversed `.ttf` with `info.txt`. The loose `overlays/assets/impact-label-font/` folder is left as it is. Every font is self-hosted, because venue Wi-Fi is unreliable.
+    - **Never committed:** the full-resolution maps (`overlays/assets/textures/` stays gitignored), and the mockups' placeholder gameplay grab and camera photos of people.
+
+### Testing†
+
+24. **Lean, as everywhere in this repo.** Tests cover only failures that are invisible until they're on stream, extending the existing files: `overlays-static` resolves the new pages, plates and fonts; `side-panel` pins the extracted engine; `dock-static` covers the strip row's ids and route. Pure rules that could silently go wrong (the tape seed, the sticker stack drawn from the games) get a check in the file that covers that area. The visual check is a gitignored `.scratch/` rig that boots the app on a past event and replays `.slp` files ([TESTING.md](TESTING.md)), with headless screenshots of each Bair page set beside its mockup. Every phase gets a pass in real OBS on the stream PC before it goes live: render time in OBS's stats, and nothing newer than Chromium 103 without a fallback.
+
+## Build order
+
+Each phase ends with its pages on the stream PC in OBS.
+
+1. **Foundations and singles gameplay.**
+   - `overlays/bair/`: the stylesheet, fonts, the bake script and its sources, the plates and stickers.
+   - The live parts: tape, sticker stack, knob, channel window, badge.
+   - The side-card engine pulled out of `side-panel.js`, with Bair's screen card on it.
+   - `/o/bair/gameplay` (singles).
+   - OBS script v1: a plain "Bair Gameplay" scene.
+2. **Player TV.** `/o/bair/player-tv`: the split cam glass and the chin with tapes, stickers, readouts, the round and the badge. Reuses phase 1's parts; adds the seven-segment readout.
+3. **KODIAK bracket.** `/o/bair/bracket`: Bair's renderer over `layout.js`, all four modes, the slim title, and the channel flip.
+4. **Doubles.** The gameplay page's doubles layout (two team screens, the logo card, team-colour lips, team tapes, no stickers), with the OBS scene carrying both layouts' cam items.
+5. **The wall.**
+   - `/o/bair/den` and the geometry file.
+   - The OBS script grows the Den scene, the nested sets, the cameras and the Move transition.
+   - The app's two-hop channel change over obs-websocket (a route and event documented in [BRIDGE-API.md](BRIDGE-API.md)).
+   - The strip's channel row and the hotkeys.
+   - The Den on air with its live TVs.
+6. **After the wall, each from a new mockup:** the stats popup's TV, the commentary TV (casters) and the replay TV (highlights).
+
+## Out of scope
+
+- **Crew battles.** Bair isn't designed for them. If one is run, use the Hundred Acres scenes: a crew's stocks run past the knob's 5.
+- **A `bair` theme pack.** Bair styles its own pages. The pages it doesn't cover wait for their TVs (decision 21).
+- **Any change to the Hundred Acres pages** beyond moving the side panel's card engine into the shared module.
+
+## Verify before relying on it
+
+- **The Move plugin on the stream PC.** It isn't installed on the dev machine, which has only StreamUP. Phase 5 needs it there.
+- **GPU with the Den on air.** Every nested scene renders whole, even when small. Measure render time in OBS before the Den goes live.
+- **Crisp nested scenes.** A set should be pixel-exact at full zoom. Check the script's transforms against a screenshot with guides.
+- **The second hop's timing.** The app must start the push-in only once OBS reports the first move has ended (`SceneTransitionEnded`), and a key pressed mid-move must not queue a third hop.
+- **Chromium 103.** Check every CSS feature the Bair pages use against it. Headless Edge being newer hides the failure.
