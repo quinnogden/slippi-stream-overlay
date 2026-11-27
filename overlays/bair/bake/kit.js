@@ -419,6 +419,6 @@
 
   root.BairKit = {
     G, bezel, walnut, cardBody, cardGlassTop, camScreen, knobBody, knobTop, channelBody, badgeGrain,
-    tvBody, powerLed, readoutBody, kodiakBody, kodiakGlassTop,
+    tvBody, powerLed, readoutBody, kodiakBody, kodiakGlassTop, shift,
   };
 })(window);

@@ -306,12 +306,26 @@
     return n.length <= 4 ? n : "";
   }
 
+  /**
+   * The Den deck's two lines: STARTING SOON until the event's first set has
+   * started (a set in the bracket under way or done, or a game on the
+   * scoreboard), then BE RIGHT BACK; and the tournament's name, its "#n"
+   * printed "Nº n" as on the posters.
+   */
+  function denSign(state) {
+    const sets = Object.values(state?.bracket?.sets ?? {});
+    const started = (!!state?.bracket && !state.bracket.preview && sets.some((s) => s.state === "live" || s.state === "done"))
+      || (state?.scoreboard?.games?.length ?? 0) > 0;
+    const name = String(state?.tournament?.name ?? "").trim().toUpperCase().replace(/\s*#\s*(\d+)/g, " Nº $1");
+    return { top: started ? "BE RIGHT BACK" : "STARTING SOON", name };
+  }
+
   return {
     INK, tube, hashSeed, rnd, seedFor,
     TAPE_SIZES, TAPE_TONES, glyphs, tapeWidth, tagSize, tapeLook, printable,
     stickerStack, playedBy, stickerUrl,
     KNOB_MAX, knobValue, knobAngle, knobGeom,
     READOUT_MAX, readoutValue, SEGMENTS, readoutGeom, segmentPoints,
-    bestOfLine, channelSizes, editionOf,
+    bestOfLine, channelSizes, editionOf, denSign,
   };
 });

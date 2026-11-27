@@ -98,6 +98,12 @@
           <button class="key ghost mini" id="btn-clear-score" type="button" title="Back to 0–0 on this set. The names stay">Clear score</button>
           <button class="key ghost mini" id="btn-clear-set" type="button" title="An empty scoreboard, for a set that isn't on start.gg: type the names in. Nothing is reported">Clear set</button>
         </div>
+        <!-- The Bair channels (lib/bair/channels.js): only once OBS has Bair's scenes.
+             The key on air is lit; the one the camera is heading for pulses. -->
+        <div class="bair-row gone" id="bair-row" role="group" aria-label="Bair channel">
+          <span class="bair-row-label">Channel</span>
+          <span class="bair-keys" id="bair-keys"></span>
+        </div>
         <div class="strip-hint" id="strip-hint"></div>
       </div>
       <!-- Outside the body, so Report from the folded strip asks in place. -->

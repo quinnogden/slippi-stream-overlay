@@ -194,6 +194,52 @@
     label: { x: 190, y: 1032, text: "CH 5 · BRACKET", seed: 35 },
   };
 
+  // ── The Den (the TV wall) ──────────────────────────────────────────────────
+  //
+  // The wall is one OBS scene ("Bair Den · Wall"): the page's plate, with the
+  // real scenes nested in their sets and the feeds in the holes. Each channel
+  // has a camera on it, a scene with the wall scaled up until that set fills
+  // the frame; OBS's Move transition travels between them, and the app comes
+  // to rest on the real scene once a push-in ends (docs/BAIR.md, phase 5).
+
+  /** Where a scene of `inner` (its own pixels: the whole frame, or part of it) shows on the wall, at `at`. */
+  const nest = (at, inner = { x: 0, y: 0, w: FRAME.w, h: FRAME.h }) => ({ ...at, inner, scale: at.w / inner.w });
+  const den = {
+    frame: FRAME,
+    /** The sets whose scene OBS nests over the page, whole: the plate keeps their screens dark. */
+    faces: {
+      gameplay: { x: 584, y: 444, w: 756, h: 425 },
+      playerTv: { x: 584, y: 100, w: 512, h: 288 },
+    },
+    /** The holes in the plate, under its glass: the feeds OBS puts under the page, and the deck's text. */
+    screens: {
+      kodiak: { x: 218, y: 765, w: 276, h: 152 },
+      bruin:  { x: 246, y: 302, w: 216, h: 119 },
+      ursa:   { x: 1447, y: 622, w: 222, h: 122 },
+      deck:   { x: 1416, y: 231, w: 158, h: 144 },
+    },
+    /** The deck's screen: the glass the page lays under its sign. */
+    deck: { bg: "radial-gradient(ellipse at 50% 40%, #13221e 0%, #0a1311 60%, #050908 100%)" },
+  };
+  /** What OBS nests where: the scene, its part that shows (inner) and its scale on the wall. */
+  den.nested = {
+    gameplay: nest(den.faces.gameplay),
+    playerTv: nest(den.faces.playerTv),
+    bracket: nest(den.screens.kodiak, { x: bracket.glass.x, y: bracket.glass.y, w: bracket.glass.w, h: bracket.glass.h }),
+  };
+  /**
+   * Each channel's camera: the wall's transform in its scene (scale, then
+   * position), so the set's scene lands where it is on air, at 1:1. The Den
+   * itself is the wall at 1:1.
+   */
+  den.cameras = {
+    den: { scale: 1, x: 0, y: 0 },
+    ...Object.fromEntries(Object.entries(den.nested).map(([id, n]) => {
+      const k = 1 / n.scale;
+      return [id, { scale: k, x: n.inner.x - n.x * k, y: n.inner.y - n.y * k }];
+    })),
+  };
+
   /** The two camera holes of the split screen: [left, right]. */
   function splitCams(cams) {
     const g = cams.glass;
@@ -204,5 +250,5 @@
     ];
   }
 
-  return { FRAME, gameplay, gameplayDoubles, LAYOUT_SWAP, playerTv, bracket, splitCams };
+  return { FRAME, gameplay, gameplayDoubles, LAYOUT_SWAP, playerTv, bracket, den, splitCams };
 });

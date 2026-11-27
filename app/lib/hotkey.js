@@ -31,6 +31,11 @@ const DEFAULTS = {
   rightMinus:  "Ctrl+Shift+Alt+2",
   clearScore:  "Ctrl+Shift+0",
   toggleStats: "Ctrl+Shift+G",
+  // The Bair channels (lib/bair/channels.js): the number on the wall's tape.
+  bairGameplay: "Ctrl+Alt+3",
+  bairPlayerTv: "Ctrl+Alt+4",
+  bairBracket:  "Ctrl+Alt+5",
+  bairDen:      "Ctrl+Alt+0",
 };
 
 const LABELS = {
@@ -42,17 +47,22 @@ const LABELS = {
   rightMinus:  "Right −1",
   clearScore:  "Clear score",
   toggleStats: "Stats popup",
+  bairGameplay: "Bair: Gameplay",
+  bairPlayerTv: "Bair: Player TV",
+  bairBracket:  "Bair: Bracket",
+  bairDen:      "Bair: Den",
 };
 
 // The fallback when the global listener can't load: keys typed into the app's
 // own terminal window. 1/2 add a game, q/w (under them) take one away, 0
-// clears the score.
+// clears the score; 3/4/5 and d change the Bair channel.
 const TERMINAL_KEYS = {
   s: "swapPorts", x: "switchSides",
   1: "leftPlus", 2: "rightPlus",
   q: "leftMinus", w: "rightMinus",
   0: "clearScore",
   g: "toggleStats",
+  3: "bairGameplay", 4: "bairPlayerTv", 5: "bairBracket", d: "bairDen",
 };
 
 const MODIFIERS = {

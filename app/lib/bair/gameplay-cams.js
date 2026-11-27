@@ -21,8 +21,9 @@
 const path = require("path");
 const { LAYOUT_SWAP } = require(path.join(__dirname, "..", "..", "..", "overlays", "bair", "geometry.js"));
 
-const SCENE = "Bair Gameplay";
-const CAMS = { singles: "Bair Gameplay · Singles cams", doubles: "Bair Gameplay · Doubles cams" };
+const { CHANNELS, GAMEPLAY_CAMS: CAMS } = require("./scenes");
+
+const SCENE = CHANNELS.find((c) => c.id === "gameplay").scene;
 
 function createGameplayCams({ store, obs, timers = { setTimeout, clearTimeout }, log = console }) {
   let shown = null;        // the layout last asked of OBS

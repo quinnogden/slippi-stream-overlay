@@ -7,7 +7,7 @@
  * @param {import("express").Express} app
  * @param {object} deps — { clipperSettings, obs, refreshControlStatus, clipperSnapshot, recordClip }
  */
-function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnapshot, recordClip }) {
+function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnapshot, recordClip, bairChannels }) {
   app.get("/api/clipper", (req, res) => {
     res.json({ ok: true, ...clipperSnapshot() });
   });
@@ -33,6 +33,11 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
   });
 
   // An overlay in OBS that failed to load never retries: press its Refresh.
+  // The Bair channel row and its hotkeys (lib/bair/channels.js): { channel: "gameplay" | "playerTv" | "bracket" | "den" }.
+  app.post("/api/bair/channel", (req, res) => {
+    res.json(bairChannels ? bairChannels.change(String(req.body?.channel ?? "")) : { ok: false, error: "No Bair channels" });
+  });
+
   app.post("/api/obs/refresh-source", async (req, res) => {
     const inputName = req.body?.inputName;
     if (typeof inputName !== "string" || !inputName) {

@@ -719,6 +719,18 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
 .strip.split .side.s1 .pre-row, .strip.split .side.s1 .sub-row { flex-direction: row-reverse; }
 .strip.split .side.s1 .sub-row { padding: 0 4px 0 0; }
 
+/* The Bair channels: a key per set on the wall, numbered as its tape was. */
+.bair-row { display: flex; align-items: center; gap: 6px; }
+.bair-row.gone { display: none; }
+.bair-row-label { font-size: 12px; color: var(--d-ink-dim); }
+.bair-keys { display: flex; flex: 1 1 auto; gap: 5px; min-width: 0; }
+.bair-keys .key { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bair-keys .key.heading { animation: bair-heading 0.9s ease-in-out infinite alternate; }
+@keyframes bair-heading { to { border-color: var(--d-amber); color: var(--d-amber); } }
+.strip.narrow .bair-keys .kl { display: inline; }
+.strip.tight .bair-keys .kl { display: none; }
+.strip.split .bair-row { grid-column: 1 / -1; }
+
 .strip-hint { font-size: 12px; color: var(--d-ink-dim); min-height: 1em; }
 .strip-hint:empty { display: none; }
 #report-confirm:empty, #clear-confirm:empty { display: none; }

@@ -22,6 +22,7 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `crew:notice` | app → dock | The `crew_notice` payload: a crew game that changed no stocks, or started with a side nobody was sent in for. Never on the broadcast |
 | `replays` | app → dock | The `replays_state` payload: the Replays tab's whole picture. Sticky |
 | `bracket-ops` | app → dock | The `bracket_ops` payload: the Bracket tab's "Run the bracket" card and the strip's stream chip. Sticky |
+| `bair-channel` | app → dock | The `bair_channel` payload: the strip's Bair channel row. Sticky |
 | `sets:changed` | app → dock | `event_sets` `{ at }`: the set picker changed (a report's next set, a read that caught up). The dock fetches `/api/sets` again. Not sticky — a dock that connects fetches anyway |
 | `theme` | app → both | `{ pack }` (from `theme_changed`), after `POST /api/theme` changed the pack. **An overlay fades out and reloads** — `connect()` and `followTheme()` both listen; the dock only updates its select. Not sticky: a page that loads later reads the new `theme.css` anyway |
 
@@ -291,6 +292,25 @@ Dock only (`bracket-ops`), sticky; sent on every event change, press and set loa
 - **Every press shows at once.** A press is laid over start.gg's lists until they agree (or 2 min), so a reported set leaves `sets` the moment start.gg accepts it, not at the next read.
 - **`onAir`'s set is never reported from here** — the strip's Report sends its games in order and queues its replays.
 
+### `bair_channel`
+
+Dock only (`bair-channel`), sticky; sent when any of it changes (`lib/bair/channels.js` `snapshot()`): on connect to OBS, a program scene change, a scene or transition added, removed or renamed, and each step of a change.
+
+```js
+{
+  show: true,              // connected to OBS, and it has a scene named "Bair…": the row shows
+  ready: true,             // every channel's scene and camera, "Bair Move" and a Cut transition are there
+  problem: null | "…",     // why not ready ("OBS has no the scene …"), or the last change's failure
+  onAir: "gameplay" | "playerTv" | "bracket" | "den" | null,   // the program scene, when it's a channel's real scene
+  target: null | "bracket",// the channel the camera is heading for
+  moving: false,
+  channels: [{ id, label, ch, action }],   // the row's keys in order: ch is the wall's tape number, action the hotkey's
+}
+```
+
+- **A camera scene on air isn't `onAir`**: it's only ever on air mid-change (or by hand in OBS).
+- **`problem` with `ready: true`** is the last change's failure; the next change that succeeds clears it.
+
 ### `slippi_clip_saved` / `slippi_clip_error`
 
 Same payload, split by outcome. **Only `slippi_clip_saved` reaches the broadcast overlay** — clip failures go to the operator's dock, never on stream. `slippi_clip_saved` is additionally suppressed when `notifySidePanel` is off.
@@ -509,6 +529,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/clipper/settings` | Validate, clamp, persist to `clipper-settings.json`, apply live. Partial: only the keys sent change. Also OBS's: `obsUrl`, `obsPassword`, `obsMonitor`, `obsExpectRecording`, `obsGameAudio` |
 | `POST` | `/api/clipper/toggle` | `{ enabled }` — master switch, applied immediately |
 | `POST` | `/api/clipper/test` | Save the replay buffer now; proves the OBS chain |
+| `POST` | `/api/bair/channel` | `{ channel: "gameplay" \| "playerTv" \| "bracket" \| "den" }` — change the Bair channel (the pull back to the wall and the push in). Answers at once: `{ ok }`, `{ ok, retargeted }` (pressed while the camera pulls back: it goes here instead), `{ ok, already }`, or `{ ok: false, error }` (not connected, a scene or the transition missing, or already pushing into another set). The change itself is followed on `bair_channel` |
 | `POST` | `/api/obs/refresh-source` | `{ inputName }` — press that browser source's "Refresh cache of current page" in OBS (an overlay that failed to load never retries) |
 | `GET` | `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters[?i=N]` | OBS browser sources. `?animate=false` skips the entrances. `/o/scoreboard/players` draws the stats popup too; `?stats=0` leaves it out |
 | `GET` | `/o/side-panel[?panel=<id>]` | The 611×1080 panel beside the cam. `?panel=` holds one panel (for styling); `&look=story\|reel\|box` with `?panel=last-game` holds one Last Game look |

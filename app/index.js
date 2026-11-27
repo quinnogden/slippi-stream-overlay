@@ -37,7 +37,10 @@ const { createState }        = require("./lib/state");
 const { createModes }        = require("./lib/modes");
 const { createClipRecorder } = require("./lib/clip-recorder");
 const { createGameplayCams } = require("./lib/bair/gameplay-cams");
+const { createChannels }     = require("./lib/bair/channels");
+const { createDenReplays }   = require("./lib/bair/den-replays");
 const { installHotkeys }     = require("./lib/hotkey");
+const { CHANNELS }           = require("./lib/bair/scenes");
 const { lanDockUrls }        = require("./lib/lan-urls");
 const { createMainsLearning } = require("./lib/players/mains-learning");
 const { SavedCrews }          = require("./lib/crew/saved-crews");
@@ -113,6 +116,9 @@ const controlStatus = createControlStatus(ctx, modes.portInfo);
 const clipRecorder  = createClipRecorder(ctx, controlStatus.refresh);
 // Which layout's cameras OBS's "Bair Gameplay" draws (singles or doubles), when that scene exists.
 const gameplayCams  = createGameplayCams(ctx);
+// The Bair channel change (the pull back to the wall and the push into the next set), and the Den's replay TV.
+const bairChannels  = createChannels({ obs: ctx.obs, io: ctx.io, config });
+const denReplays    = createDenReplays({ obs: ctx.obs });
 const playerStats   = createPlayerStats(ctx);
 // Each stream set's replays + context.json: archived, and uploaded to LuckyStats.
 const replays       = createReplays(ctx);
@@ -200,6 +206,11 @@ const hotkeys = installHotkeys(config.HOTKEYS, {
     if (!r.ok) return console.log(`[hotkey] Stats popup — ${r.error}`);
     console.log(`[hotkey] Stats popup ${store.statsShot().shown ? `up (${d.counted} of ${d.total} games)` : "down"}`);
   },
+  ...Object.fromEntries(CHANNELS.map((c) => [c.action, () => {
+    const r = bairChannels.change(c.id);
+    const how = !r.ok ? ` — ${r.error}` : r.already ? " (already on air)" : r.retargeted ? " (changed where the camera goes)" : "";
+    console.log(`[hotkey] Bair channel ${c.ch}: ${c.label}${how}`);
+  }])),
 });
 for (const err of hotkeys.errors) console.warn(`[hotkey] ${err} — left unbound`);
 
@@ -217,6 +228,7 @@ registerRoutes(app, {
   savedCrews: new SavedCrews(path.join(__dirname, "data", "crews.json")),
   clipperSettings,
   obs: ctx.obs,
+  bairChannels,
   refreshControlStatus: controlStatus.refresh,
   clipperSnapshot: controlStatus.clipperSnapshot,
   reportCurrentSet,
@@ -302,6 +314,8 @@ ctx.state.source.on("highlight",  clipRecorder.onHighlight);
 // Connect to OBS up front (Watch OBS or the clipper on), so the dock's lights
 // are real before the first set rather than after it.
 gameplayCams.start();
+bairChannels.start();
+denReplays.start();
 ctx.obs.applySettings();
 
 ctx.event.start();

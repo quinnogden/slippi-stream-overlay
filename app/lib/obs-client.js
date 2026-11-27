@@ -318,6 +318,82 @@ class ObsClient {
     });
   }
 
+  // ── Switching scenes (the Bair channels) ────────────────────────────────────
+  //
+  // lib/bair/channels.js changes the program scene in steps, each with its own
+  // transition, and waits for OBS to say each one ended; lib/bair/den-replays.js
+  // keeps a media source's playlist. These say it to OBS.
+
+  /**
+   * Hear one of OBS's own events, for the life of the client (the socket is
+   * the same object across reconnects): CurrentProgramSceneChanged,
+   * SceneTransitionEnded, SceneListChanged, ReplayBufferSaved…
+   */
+  onObsEvent(name, fn) {
+    this._obs.on(name, (data) => {
+      try { fn(data); } catch (err) { console.error(`[obs] a ${name} handler threw:`, err); }
+    });
+  }
+
+  /** Every scene's name and the one on the program. */
+  scenes() {
+    return this._ask(async () => {
+      const { scenes, currentProgramSceneName } = await this._obs.call("GetSceneList");
+      return { scenes: scenes.map((s) => s.sceneName), program: currentProgramSceneName };
+    });
+  }
+
+  /** Every transition ({ name, kind }), and the current one with its duration. */
+  transitions() {
+    return this._ask(async () => {
+      const r = await this._obs.call("GetSceneTransitionList");
+      const cur = await this._obs.call("GetCurrentSceneTransition");
+      return {
+        transitions: r.transitions.map((t) => ({ name: t.transitionName, kind: t.transitionKind })),
+        current: { name: cur.transitionName, durationMs: cur.transitionDuration ?? null },
+      };
+    });
+  }
+
+  /**
+   * Put `sceneName` on the program through `transition` (its name), at
+   * `durationMs` when given. The current transition stays changed: the caller
+   * puts the operator's back when it's done (setTransition).
+   */
+  switchScene(sceneName, transition, durationMs) {
+    return this._ask(async () => {
+      if (transition) await this._obs.call("SetCurrentSceneTransition", { transitionName: transition });
+      if (durationMs != null) await this._obs.call("SetCurrentSceneTransitionDuration", { transitionDuration: Math.round(durationMs) });
+      await this._obs.call("SetCurrentProgramScene", { sceneName });
+      return {};
+    });
+  }
+
+  /** The current transition by name, and its duration when given. */
+  setTransition(name, durationMs) {
+    return this._ask(async () => {
+      await this._obs.call("SetCurrentSceneTransition", { transitionName: name });
+      if (durationMs != null) await this._obs.call("SetCurrentSceneTransitionDuration", { transitionDuration: Math.round(durationMs) });
+      return {};
+    });
+  }
+
+  /** An input's settings, as OBS holds them. */
+  inputSettings(inputName) {
+    return this._ask(async () => {
+      const { inputSettings } = await this._obs.call("GetInputSettings", { inputName });
+      return { settings: inputSettings };
+    });
+  }
+
+  /** Lay `settings` over an input's own. */
+  setInputSettings(inputName, settings) {
+    return this._ask(async () => {
+      await this._obs.call("SetInputSettings", { inputName, inputSettings: settings, overlay: true });
+      return {};
+    });
+  }
+
   // ── Scene building ──────────────────────────────────────────────────────────
   //
   // For a script run by hand to lay out scenes (app/scripts/bair-obs.js), never
@@ -352,10 +428,12 @@ class ObsClient {
       const { scenes } = await this._obs.call("GetSceneList");
       const { inputs } = await this._obs.call("GetInputList");
       const { baseWidth, baseHeight } = await this._obs.call("GetVideoSettings");
+      const { inputKinds } = await this._obs.call("GetInputKindList");
       return {
         scenes: scenes.map((s) => s.sceneName),
         inputs: inputs.map((i) => ({ name: i.inputName, kind: i.inputKind })),
         canvas: { w: baseWidth, h: baseHeight },
+        kinds: inputKinds,
       };
     });
   }
@@ -392,21 +470,35 @@ class ObsClient {
   }
 
   /**
-   * A browser source by that name with these settings (url, width, height),
-   * made in `sceneName` if it doesn't exist; an existing one is updated and
-   * added to the scene if it isn't in it.
+   * An input of `inputKind` by that name with these settings, made in
+   * `sceneName` if it doesn't exist (with `initial` under them: what only a
+   * new one starts with, such as an empty playlist the app then keeps); an
+   * existing one is updated and added to the scene if it isn't in it.
    */
-  ensureBrowserSource(sceneName, inputName, inputSettings) {
+  ensureInput(sceneName, inputName, inputKind, inputSettings, initial = {}) {
     return this._ask(async () => {
       const { inputs } = await this._obs.call("GetInputList");
       if (!inputs.some((i) => i.inputName === inputName)) {
-        const { sceneItemId } = await this._obs.call("CreateInput", { sceneName, inputName, inputKind: "browser_source", inputSettings });
+        const { sceneItemId } = await this._obs.call("CreateInput", { sceneName, inputName, inputKind, inputSettings: { ...initial, ...inputSettings } });
         return { sceneItemId, created: true };
       }
       await this._obs.call("SetInputSettings", { inputName, inputSettings, overlay: true });
       const item = await this.ensureSceneItem(sceneName, inputName);
       if (!item.ok) throw new Error(item.error);
       return { sceneItemId: item.sceneItemId, created: false };
+    });
+  }
+
+  /** A browser source (url, width, height): ensureInput's commonest kind. */
+  ensureBrowserSource(sceneName, inputName, inputSettings) {
+    return this.ensureInput(sceneName, inputName, "browser_source", inputSettings);
+  }
+
+  /** Mute or unmute an input. */
+  setInputMute(inputName, muted) {
+    return this._ask(async () => {
+      await this._obs.call("SetInputMute", { inputName, inputMuted: Boolean(muted) });
+      return {};
     });
   }
 

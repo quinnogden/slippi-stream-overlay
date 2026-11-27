@@ -8,8 +8,11 @@
  */
 
 @font-face { font-family: "VT323"; src: url("./fonts/VT323-Regular.ttf") format("truetype"); font-display: block; }
-/* Archivo: only the KODIAK chin's wordmark, which is baked; no live page loads it. */
+/* Archivo and Permanent Marker: only baked art uses them (the KODIAK chin's
+   wordmark, the den's labels), so no live page downloads them. */
 @font-face { font-family: "Archivo"; src: url("./fonts/Archivo-Italic-Variable.ttf") format("truetype"); font-style: italic; font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Archivo"; src: url("./fonts/Archivo-Variable.ttf") format("truetype"); font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: block; }
+@font-face { font-family: "Permanent Marker"; src: url("./fonts/PermanentMarker-Regular.ttf") format("truetype"); font-display: block; }
 @font-face { font-family: "Oswald"; src: url("./fonts/Oswald-Variable.ttf") format("truetype"); font-weight: 200 700; font-display: block; }
 /* Impact Label: free to embed; its licence (fonts/Impact Label Licence-400d.txt) travels with it, unrenamed. */
 @font-face { font-family: "Impact Label Reversed"; src: url("./fonts/ImpactLabelReversed-nDMR.ttf") format("truetype"); font-display: block; }
@@ -444,3 +447,16 @@ body.no-animate .kd-head { transition: none; }
 .kd-static { position: absolute; inset: 0; overflow: hidden; opacity: 0; pointer-events: none; }
 .kd-static > i { position: absolute; inset: -24px; background: url("./plates/made/static.png") repeat; background-size: 256px 256px; }
 .kd-static.on > i { animation: bair-jitter calc(40ms * var(--motion-tempo)) steps(1) infinite; }
+
+/* ── The Den (/o/bair/den) ───────────────────────────────────────────────────
+   The deck's screen, under the plate's glass: the sign in gold, the
+   tournament's name in teal, as the wall board's STARTING SOON set. */
+.bair-deck {
+  position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4%;
+  font-family: "VT323", monospace; line-height: 1; white-space: nowrap; text-align: center;
+}
+.bair-deck .deck-top { font-size: 15px; letter-spacing: 0.1em; color: #E9C964; text-shadow: 0 0 3px rgba(242,207,99,0.35); }
+.bair-deck .deck-name {
+  font-size: 12px; box-sizing: border-box; width: 100%; padding: 0 10px; overflow: hidden; text-overflow: ellipsis;
+  letter-spacing: 0.2em; color: #66DACB; text-shadow: 0 0 3px rgba(91,224,207,0.35);
+}

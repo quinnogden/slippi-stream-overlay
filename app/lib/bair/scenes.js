@@ -1,0 +1,35 @@
+/**
+ * scenes.js — the Bair OBS scenes' and sources' names, in one place.
+ *
+ * The OBS script (app/scripts/bair-obs.js) makes them; the app finds them by
+ * these names (gameplay-cams.js, channels.js, den-replays.js). Everything
+ * starts with "Bair", the only names the script touches.
+ *
+ * A channel rests on its real scene. Its camera is a scene of the wall
+ * ("Bair Den · Wall") scaled up until that set fills the frame
+ * (overlays/bair/geometry.js den.cameras), used only while the camera
+ * travels: OBS's Move transition between two cameras is the pull back to
+ * the wall and the push into the next set. The Den's camera is the Den: the
+ * wall at 1:1, which is also on air before the event and in breaks.
+ */
+"use strict";
+
+/** The channels in the dock's order: the real scene, its camera, the wall's tape number and the hotkey's action. */
+const CHANNELS = [
+  { id: "gameplay", label: "Gameplay",  ch: 3, scene: "Bair Gameplay",  camera: "Bair Den · Gameplay camera",  action: "bairGameplay" },
+  { id: "playerTv", label: "Player TV", ch: 4, scene: "Bair Player TV", camera: "Bair Den · Player TV camera", action: "bairPlayerTv" },
+  { id: "bracket",  label: "Bracket",   ch: 5, scene: "Bair Bracket",   camera: "Bair Den · Bracket camera",   action: "bairBracket" },
+  { id: "den",      label: "Den",       ch: 0, scene: "Bair Den",       camera: "Bair Den",                    action: "bairDen" },
+];
+
+const GAMEPLAY_CAMS = { singles: "Bair Gameplay · Singles cams", doubles: "Bair Gameplay · Doubles cams" };
+
+const WALL = "Bair Den · Wall";
+/** The wall's own sources. */
+const DEN_PAGE = "Bair · Den page";
+const DEN_BLACK = "Bair Den · Screen black";
+const DEN_REPLAYS = "Bair Den · Replays";
+/** The transition the operator adds in OBS (obs-websocket can't make one): Exeldro's Move. */
+const MOVE = "Bair Move";
+
+module.exports = { CHANNELS, GAMEPLAY_CAMS, WALL, DEN_PAGE, DEN_BLACK, DEN_REPLAYS, MOVE };

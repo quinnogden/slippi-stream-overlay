@@ -1062,6 +1062,39 @@
 
   // ── Header ──────────────────────────────────────────────────────────────────
 
+  // ── The Bair channel (the strip's last row) ────────────────────────────────
+
+  let bair = null;  // the bair_channel snapshot
+  async function changeChannel(c) {
+    const r = await act("/api/bair/channel", { channel: c.id }, null, `Channel ${c.ch}`);
+    if (r.ok && r.already) toast(`${c.label} is already on air`, true);
+  }
+  const renderBair = guard("bair", () => {
+    const s = bair;
+    $("bair-row").classList.toggle("gone", !(s && s.show));
+    if (!s || !s.show) return;
+    const row = $("bair-keys");
+    if (row.children.length !== s.channels.length) {
+      row.replaceChildren(...s.channels.map((c) => {
+        const b = key(String(c.ch), "mini bair-key");
+        b.append(h("span", "kl", ` ${c.label}`));
+        b.addEventListener("click", () => changeChannel(c));
+        return b;
+      }));
+    }
+    s.channels.forEach((c, i) => {
+      const b = row.children[i];
+      b.classList.toggle("lit", s.onAir === c.id && !s.moving);
+      b.classList.toggle("heading", s.moving && s.target === c.id);
+      b.disabled = !s.ready;
+      const chord = chords[c.action] ? ` (${chords[c.action]})` : "";
+      b.title = !s.ready ? (s.problem || "OBS isn't ready")
+        : s.moving && s.target === c.id ? `The camera is on its way to ${c.label}`
+        : `Put ${c.label} on air: the camera pulls back to the wall and pushes in${chord}`;
+    });
+    $("bair-row").title = s.ready && s.problem ? s.problem : "";
+  });
+
   const renderLamp = guard("lamp", () => {
     $("lamp").classList.toggle("on", gameLive);
   });
@@ -4085,6 +4118,7 @@
   ov.on("crew:notice", (n) => toast((n && n.text) || "Crew battle: check the stocks", !!(n && n.ok)));
   ov.on("replays", (r) => { replays = r; renderReplays(); });
   ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); });
+  ov.on("bair-channel", (b) => { bair = b; renderBair(); });
   // The app read a change into the set list (a report's next set, start.gg's
   // lists catching up): Up next fetches it now. A hidden dock fetches when shown.
   let setsStale = false;

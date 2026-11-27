@@ -5,8 +5,9 @@
  *   node scripts/bair-obs.js --list
  *       the scenes and inputs OBS has, to find the names below (changes nothing)
  *   node scripts/bair-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" [--crop-from "<scene>"]
- *                            [--cam-top "<input>"] [--cam-bottom "<input>"] [--dry-run]
- *       make or update "Bair Gameplay", "Bair Player TV" and "Bair Bracket"
+ *                            [--cam-top "<input>"] [--cam-bottom "<input>"] [--cam-casters "<input>"] [--dry-run]
+ *       make or update "Bair Gameplay", "Bair Player TV", "Bair Bracket", the
+ *       Den's wall, "Bair Den" and the three camera scenes
  *
  * Every number comes from overlays/bair/geometry.js, the same file the page is
  * drawn from, so the game and the cameras land exactly in the page's holes. A
@@ -30,9 +31,17 @@
  * turns on the one the set on the scoreboard needs (lib/bair/gameplay-cams.js);
  * the script leaves singles on.
  *
- * Phases 1 to 4 of docs/BAIR.md: the plain gameplay (singles and doubles),
- * player TV and bracket scenes (the bracket is all page: no holes).
- * The den, its nested sets, cameras and the Move transition come in phase 5.
+ * The Den (phase 5) is one scene, "Bair Den · Wall", bottom to top: a black
+ * screen; the feeds under the den page's holes (the bracket scene cropped to
+ * its glass in KODIAK, the casters' camera in BRUIN, the replay clips in URSA,
+ * muted, a VLC playlist the app keeps: lib/bair/den-replays.js); the page;
+ * and the gameplay and player TV scenes nested whole over their sets' faces.
+ * "Bair Den" is the wall at 1:1, and each channel's camera scene is the wall
+ * scaled until that set fills the frame (geometry.js den.cameras), with no
+ * crop: OBS draws a nested scene's items through the composed transform, so
+ * a camera at full zoom is the real scene, pixel for pixel. The Move
+ * transition the cameras travel by ("Bair Move") can't be made from here:
+ * the script says so when it's missing (docs/BAIR.md, setting up OBS).
  */
 "use strict";
 
@@ -40,8 +49,8 @@ const fs = require("fs");
 const path = require("path");
 
 const APP = path.resolve(__dirname, "..");
-const { FRAME, gameplay, gameplayDoubles, playerTv, splitCams } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
-const { CAMS } = require(path.join(APP, "lib", "bair", "gameplay-cams.js"));
+const { FRAME, gameplay, gameplayDoubles, playerTv, den, splitCams } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
+const { CHANNELS, GAMEPLAY_CAMS: CAMS, WALL, DEN_PAGE, DEN_BLACK, DEN_REPLAYS, MOVE } = require(path.join(APP, "lib", "bair", "scenes.js"));
 
 const SAVED = path.join(APP, "data", "bair-obs.json");
 const ALIGN_TOP_LEFT = 5;   // OBS_ALIGN_LEFT | OBS_ALIGN_TOP
@@ -74,42 +83,112 @@ function holeTransform(hole, crop) {
   };
 }
 
+/** An item's transform at a fixed place and scale (its top-left), with an optional crop of its own pixels. */
+function exactTransform(at, scale = 1, crop = {}) {
+  return {
+    positionX: at.x, positionY: at.y, rotation: 0, alignment: ALIGN_TOP_LEFT, scaleX: scale, scaleY: scale,
+    boundsType: "OBS_BOUNDS_NONE",
+    cropLeft: crop.left || 0, cropRight: crop.right || 0, cropTop: crop.top || 0, cropBottom: crop.bottom || 0,
+  };
+}
+
+/** Covering a hole whatever the picture's size (a playlist has none until it plays): the overflow is under the page. */
+function coverTransform(hole) {
+  return {
+    positionX: hole.x, positionY: hole.y, rotation: 0, alignment: ALIGN_TOP_LEFT,
+    boundsType: "OBS_BOUNDS_SCALE_OUTER", boundsWidth: hole.w, boundsHeight: hole.h, boundsAlignment: 0,
+    cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0,
+  };
+}
+
+/** A page of this app as a plan entry: a browser source the size of the frame, at its top-left. */
+function page(source, url, port) {
+  return {
+    source, make: { kind: "browser_source", settings: { url: `http://localhost:${port}${url}`, width: FRAME.w, height: FRAME.h } },
+    transform: exactTransform({ x: 0, y: 0 }), note: `the page, http://localhost:${port}${url}`,
+  };
+}
+
+/**
+ * The Den's scenes, bottom to top, from geometry.js den: the wall, then
+ * "Bair Den" and each camera holding it. `camCasters` may be null (BRUIN
+ * stays a black screen); `replays` false leaves the URSA playlist out (no VLC).
+ */
+function denScenes({ camCasters, replays, port }) {
+  const S = den.screens, N = den.nested;
+  const whole = { x: 0, y: 0, w: FRAME.w, h: FRAME.h };
+  const glass = N.bracket.inner;
+  const wall = { name: WALL, plan: [
+    { source: DEN_BLACK, make: { kind: "color_source_v3", settings: { color: 0xFF000000, width: FRAME.w, height: FRAME.h } },
+      transform: exactTransform(whole), note: "black, behind every screen" },
+    { source: "Bair Bracket", transform: exactTransform(N.bracket, N.bracket.scale, {
+      left: glass.x, top: glass.y, right: FRAME.w - glass.x - glass.w, bottom: FRAME.h - glass.y - glass.h,
+    }), note: `its glass in KODIAK, ${S.kodiak.w}×${S.kodiak.h} at (${S.kodiak.x}, ${S.kodiak.y})` },
+    ...(camCasters ? [{ source: camCasters, hole: S.bruin }] : []),
+    ...(replays ? [{ source: DEN_REPLAYS, muted: true,
+      make: { kind: "vlc_source", settings: { loop: true, shuffle: false, playback_behavior: "pause_unpause" }, initial: { playlist: [] } },
+      transform: coverTransform(S.ursa), note: `the replay clips, muted, in URSA, ${S.ursa.w}×${S.ursa.h} at (${S.ursa.x}, ${S.ursa.y})` }] : []),
+    page(DEN_PAGE, "/o/bair/den", port),
+    ...["gameplay", "playerTv"].map((id) => ({
+      source: CHANNELS.find((c) => c.id === id).scene, transform: exactTransform(N[id], N[id].scale),
+      note: `whole, over its set: ${N[id].w}×${N[id].h} at (${N[id].x}, ${N[id].y})`,
+    })),
+  ] };
+  const cameras = CHANNELS.map((c) => {
+    const cam = den.cameras[c.id];
+    return { name: c.camera, plan: [{
+      source: WALL, transform: exactTransform(cam, cam.scale),
+      note: cam.scale === 1 ? "the wall at 1:1" : `the wall ×${cam.scale.toFixed(4)} at (${cam.x.toFixed(2)}, ${cam.y.toFixed(2)}): ${c.label} fills the frame`,
+    }] };
+  });
+  return [wall, ...cameras];
+}
+
 const cropOf = (t) => ({ left: t.cropLeft, right: t.cropRight, top: t.cropTop, bottom: t.cropBottom });
 const must = (r, what) => { if (!r.ok) throw new Error(`${what}: ${r.error}`); return r; };
 
-/** Make or update one scene: each source into its hole (bottom to top), then the page on top (if it has one). */
-async function buildScene(obs, { name, page, url, plan, enabled }, port) {
+/**
+ * Make or update one scene, its plan bottom to top. An entry is a source put
+ * in a hole at the hole's shape (`hole`, cropped from its own picture size),
+ * or at a fixed `transform`; `make` makes the input if OBS hasn't got it.
+ */
+async function buildScene(obs, { name, plan, enabled }) {
   const scene = must(await obs.ensureScene(name), `making "${name}"`);
   console.log(`${name}: ${scene.created ? "made" : "updating"}`);
 
   for (const [index, p] of plan.entries()) {
-    const item = must(await obs.ensureSceneItem(name, p.source), `adding "${p.source}"`);
-    const { transform: t } = must(await obs.sceneItemTransform(name, item.sceneItemId), `reading "${p.source}"`);
-    if (!(t.sourceWidth > 0 && t.sourceHeight > 0)) {
-      console.warn(`  ${p.source}: OBS reports no picture size (is it active?) — left where it is; run again once it shows`);
-      continue;
+    const item = p.make
+      ? must(await obs.ensureInput(name, p.source, p.make.kind, p.make.settings, p.make.initial), `making "${p.source}"`)
+      : must(await obs.ensureSceneItem(name, p.source), `adding "${p.source}"`);
+    let transform = p.transform;
+    if (!transform) {
+      const { transform: t } = must(await obs.sceneItemTransform(name, item.sceneItemId), `reading "${p.source}"`);
+      if (!(t.sourceWidth > 0 && t.sourceHeight > 0)) {
+        console.warn(`  ${p.source}: OBS reports no picture size (is it active?) — left where it is; run again once it shows`);
+        continue;
+      }
+      let start = item.created ? {} : cropOf(t);
+      if (p.borrow) {
+        // Read only: a scene that isn't Bair's is never changed.
+        const ref = must(await obs.findSceneItem(p.borrow, p.source), `"${p.source}" isn't in "${p.borrow}"`);
+        start = cropOf(must(await obs.sceneItemTransform(p.borrow, ref.sceneItemId), `reading "${p.borrow}"`).transform);
+      }
+      const crop = coverCrop({ w: t.sourceWidth, h: t.sourceHeight }, p.hole, start);
+      transform = holeTransform(p.hole, crop);
+      console.log(`  ${p.source} → ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y}), crop ${crop.left}/${crop.right}/${crop.top}/${crop.bottom}`);
+    } else {
+      console.log(`  ${p.source} → ${p.note}`);
     }
-    let start = item.created ? {} : cropOf(t);
-    if (p.borrow) {
-      // Read only: a scene that isn't Bair's is never changed.
-      const ref = must(await obs.findSceneItem(p.borrow, p.source), `"${p.source}" isn't in "${p.borrow}"`);
-      start = cropOf(must(await obs.sceneItemTransform(p.borrow, ref.sceneItemId), `reading "${p.borrow}"`).transform);
-    }
-    const crop = coverCrop({ w: t.sourceWidth, h: t.sourceHeight }, p.hole, start);
-    must(await obs.placeSceneItem(name, item.sceneItemId, holeTransform(p.hole, crop), index), `placing "${p.source}"`);
-    console.log(`  ${p.source} → ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y}), crop ${crop.left}/${crop.right}/${crop.top}/${crop.bottom}`);
+    must(await obs.placeSceneItem(name, item.sceneItemId, transform, index), `placing "${p.source}"`);
+    if (p.muted) must(await obs.setInputMute(p.source, true), `muting "${p.source}"`);
   }
   if (enabled) must(await obs.setSceneItemsEnabled(name, enabled), `turning "${name}"'s cameras on or off`);
-  if (!page) return;
+}
 
-  const item = must(await obs.ensureBrowserSource(name, page, {
-    url: `http://localhost:${port}${url}`, width: FRAME.w, height: FRAME.h,
-  }), `making "${page}"`);
-  must(await obs.placeSceneItem(name, item.sceneItemId, {
-    positionX: 0, positionY: 0, rotation: 0, alignment: ALIGN_TOP_LEFT, scaleX: 1, scaleY: 1, boundsType: "OBS_BOUNDS_NONE",
-    cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0,
-  }, plan.length), `making "${page}" the top item`);
-  console.log(`  ${page} → the page, on top`);
+/** What an entry will do, for --dry-run. */
+function describe(p) {
+  if (p.note) return `${p.source} → ${p.note}`;
+  return `${p.source} → ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y})${p.borrow ? `, its crop from "${p.borrow}"` : ""}`;
 }
 
 function args(argv) {
@@ -118,7 +197,7 @@ function args(argv) {
     const a = argv[i];
     if (a === "--list") out.list = true;
     else if (a === "--dry-run") out.dryRun = true;
-    else if (["--game", "--cam-left", "--cam-right", "--cam-top", "--cam-bottom", "--crop-from", "--port"].includes(a)) {
+    else if (["--game", "--cam-left", "--cam-right", "--cam-top", "--cam-bottom", "--cam-casters", "--crop-from", "--port"].includes(a)) {
       out[a.slice(2).replace(/-(\w)/g, (_, ch) => ch.toUpperCase())] = argv[++i];
     } else {
       throw new Error(`unknown argument: ${a}`);
@@ -154,7 +233,7 @@ async function main() {
     }
 
     const saved = fs.existsSync(SAVED) ? JSON.parse(fs.readFileSync(SAVED, "utf8")) : {};
-    const pick = { ...saved, ...Object.fromEntries(["game", "camLeft", "camRight", "camTop", "camBottom", "cropFrom"].filter((k) => opts[k]).map((k) => [k, opts[k]])) };
+    const pick = { ...saved, ...Object.fromEntries(["game", "camLeft", "camRight", "camTop", "camBottom", "camCasters", "cropFrom"].filter((k) => opts[k]).map((k) => [k, opts[k]])) };
     pick.camTop = pick.camTop || pick.camLeft;
     pick.camBottom = pick.camBottom || pick.camRight;
     const names = new Set(layout.inputs.map((i) => i.name));
@@ -163,6 +242,10 @@ async function main() {
       if (!names.has(pick[k])) throw new Error(`OBS has no input "${pick[k]}" (--list shows them)`);
     }
     if (pick.cropFrom && !layout.scenes.includes(pick.cropFrom)) throw new Error(`OBS has no scene "${pick.cropFrom}"`);
+    if (pick.camCasters && !names.has(pick.camCasters)) throw new Error(`OBS has no input "${pick.camCasters}" (--list shows them)`);
+    if (!pick.camCasters) console.warn("No casters' camera (--cam-casters): the Den's BRUIN set stays a black screen");
+    const replays = layout.kinds.includes("vlc_source");
+    if (!replays) console.warn("OBS has no VLC source (install VLC, then run this again): the Den's URSA set stays a black screen");
 
     const port = Number(opts.port) || config.BRIDGE_PORT || 5001;
     const [camL, camR] = splitCams(gameplay.cams);
@@ -179,31 +262,41 @@ async function main() {
         { source: pick.camTop, hole: gameplayDoubles.cams[0].glass },
         { source: pick.camBottom, hole: gameplayDoubles.cams[1].glass },
       ] },
-      { name: "Bair Gameplay", page: "Bair · Gameplay page", url: "/o/bair/gameplay", plan: [
+      { name: "Bair Gameplay", plan: [
         { source: pick.game, hole: gameplay.game, borrow: pick.cropFrom },
-        { source: CAMS.singles, hole: whole },
-        { source: CAMS.doubles, hole: whole },
+        { source: CAMS.singles, transform: exactTransform(whole), note: "the singles cameras, whole" },
+        { source: CAMS.doubles, transform: exactTransform(whole), note: "the doubles cameras, whole" },
+        page("Bair · Gameplay page", "/o/bair/gameplay", port),
       ], enabled: { [CAMS.singles]: true, [CAMS.doubles]: false } },
-      { name: "Bair Player TV", page: "Bair · Player TV page", url: "/o/bair/player-tv", plan: [
+      { name: "Bair Player TV", plan: [
         { source: pick.camLeft, hole: tvL },
         { source: pick.camRight, hole: tvR },
+        page("Bair · Player TV page", "/o/bair/player-tv", port),
       ] },
-      { name: "Bair Bracket", page: "Bair · Bracket page", url: "/o/bair/bracket", plan: [] },
+      { name: "Bair Bracket", plan: [page("Bair · Bracket page", "/o/bair/bracket", port)] },
+      // The Den last: its wall nests the three above.
+      ...denScenes({ camCasters: pick.camCasters, replays, port }),
     ];
 
     if (opts.dryRun) {
       for (const sc of scenes) {
         console.log(`Would make or update "${sc.name}" (bottom to top):`);
-        for (const p of sc.plan) console.log(`  ${p.source} → ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y})${p.borrow ? `, its crop from "${p.borrow}"` : ""}`);
-        if (sc.page) console.log(`  ${sc.page} → http://localhost:${port}${sc.url}, ${FRAME.w}×${FRAME.h} at (0, 0)`);
+        for (const p of sc.plan) console.log(`  ${describe(p)}`);
       }
       return;
     }
 
-    for (const sc of scenes) await buildScene(obs, sc, port);
+    for (const sc of scenes) await buildScene(obs, sc);
+
+    // The channel change travels by the Move transition, which only OBS's own UI can add.
+    const tr = await obs.transitions();
+    const move = tr.ok && tr.transitions.find((t) => t.name === MOVE);
+    if (!move) console.warn(`\nNo transition named "${MOVE}": add one (Exeldro's Move plugin: Scene Transitions → + → Move, named "${MOVE}"). The dock's channel keys stay off until it's there.`);
+    else if (move.kind !== "move_transition") console.warn(`\n"${MOVE}" is a ${move.kind}, not a Move transition: the camera would cut, not travel.`);
+    else console.log(`\n${MOVE}: there.`);
 
     fs.mkdirSync(path.dirname(SAVED), { recursive: true });
-    fs.writeFileSync(SAVED, JSON.stringify({ game: pick.game, camLeft: pick.camLeft, camRight: pick.camRight, camTop: opts.camTop ?? saved.camTop ?? null, camBottom: opts.camBottom ?? saved.camBottom ?? null, cropFrom: pick.cropFrom ?? null }, null, 2));
+    fs.writeFileSync(SAVED, JSON.stringify({ game: pick.game, camLeft: pick.camLeft, camRight: pick.camRight, camTop: opts.camTop ?? saved.camTop ?? null, camBottom: opts.camBottom ?? saved.camBottom ?? null, camCasters: pick.camCasters ?? null, cropFrom: pick.cropFrom ?? null }, null, 2));
   } finally {
     obs.close();
   }
@@ -213,4 +306,4 @@ if (require.main === module) {
   main().then(() => process.exit(0), (err) => { console.error(`[bair-obs] ${err.message}`); process.exit(1); });
 }
 
-module.exports = { coverCrop, holeTransform };
+module.exports = { coverCrop, holeTransform, exactTransform, denScenes };

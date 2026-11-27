@@ -53,11 +53,11 @@ Each decision with its reason. Items marked † are defaults filled in during pl
 
 ### The wall
 
-16. **The zoom uses OBS's Move plugin with live TVs.** Every live scene is nested in its TV inside one Den scene, and each on-air scene is a camera on the Den. Exeldro's Move transition animates between cameras, so the game and cams stay live during the move. *Why:* the TVs keep playing while the camera travels, which is the concept.
-17. **The app chains two hops through a wide Den camera.** Move alone would pan straight across the wall at full zoom, so one press asks the app, over obs-websocket, to move to the wide Den and then into the target set once that move ends. OBS's own scene buttons still work and give the direct pan.
+16. **The zoom uses OBS's Move plugin with live TVs.** Every live scene is nested in its TV inside one Den scene, and each on-air scene is a camera on the Den. Exeldro's Move transition animates between cameras, so the game and cams stay live during the move. *Why:* the TVs keep playing while the camera travels, which is the concept. **Amended in phase 5:** a camera is used only while it travels, and a channel comes to rest on its real scene ("Bair Gameplay" and so on). *Why:* the bracket's camera shows the wall's own KODIAK art round its glass, and a rest on the real scene can't be soft or off by a pixel.
+17. **The app chains two hops through a wide Den camera.** Move alone would pan straight across the wall at full zoom, so one press asks the app, over obs-websocket, to move to the wide Den and then into the target set once that move ends. OBS's own scene buttons still work and give the direct pan. With the phase 5 amendment a press is up to four switches: a cut from the real scene to its camera, the move to the Den, the move to the target's camera, and the rest on its scene.
 18. **The OBS collection is built by a script from one geometry file.** A geometry file in `overlays/bair/` holds each TV's rectangle and each camera. The den page draws from it, and a script in `app/scripts/` creates or updates the Bair scenes, nested sources, transforms and the Move transition over obs-websocket. It touches only scenes whose names start with "Bair". *Why:* a TV rectangle off by a pixel misaligns the edges and softens the live scene inside; one source of numbers can't drift, and a fresh stream PC is one command. The script starts in phase 1 with the plain scenes and grows into the den in phase 5. Any OBS calls it needs are added to `obs-client.js`, which stays the only module that talks to OBS.
 19. **Channel keys go in a row on the dock's live strip, plus hotkeys.** There's one key per Bair scene (Gameplay, Player TV, Bracket, Den), and the one on air is lit. The row shows only when OBS has scenes named "Bair…". Global hotkeys follow the app's usual rules: Ctrl, Alt or Win chords, exact modifiers, and a held key fires once. *Why:* in reach on every tab.
-20. **The Den is also an on-air scene (pre-show and breaks), live where a feed exists.** The gameplay console, player TV and KODIAK show their real scenes. The commentary TV (BRUIN) shows the casters' camera, the replay TV (URSA) shows `auto_replays.py`'s clip playlist, and STARTING SOON prints the loaded tournament's name. Test bars, static and the sponsor set are art.
+20. **The Den is also an on-air scene (pre-show and breaks), live where a feed exists.** The gameplay console, player TV and KODIAK show their real scenes. The commentary TV (BRUIN) shows the casters' camera, the replay TV (URSA) shows the clipper's clips, and STARTING SOON prints the loaded tournament's name. Test bars, static and the sponsor set are art. **Amended in phase 5:** URSA is a muted VLC playlist of its own that the app keeps (the last 20 clips, looping), not `auto_replays.py`'s, and it never clears: on the wall it's background. The replay scene's clearing belongs to its own full-screen TV, built last (step 6). The mockup's caption card and the CH tapes on each set were visual aids and are left out. The deck switches from STARTING SOON to BE RIGHT BACK once the event's first set is under way.
 
 ### The pages the mockups don't cover
 
@@ -68,12 +68,12 @@ Each decision with its reason. Items marked † are defaults filled in during pl
 
 23. **Commit the plates, fonts, logo and web-sized textures; never the placeholders.** The repo is public, so all of these become public.
     - **Committed:** the baked plates and stickers; the fonts with their licence files; the Bair logo; and web-sized copies of the textures the bake reads, so any checkout can re-bake. The textures are ambientCG CC0 maps plus the owner's own walnut and GameCube photos.
-    - **Fonts:** VT323 (the phosphor text), Oswald (the badge, knob and readout captions), Archivo (the KODIAK chin), Permanent Marker (the wall's labels), all OFL or Apache, and **Impact Label Reversed** (the tape). Impact Label is free to embed, and any copy must carry its licence text: copy the Reversed `.ttf` with `info.txt`. The loose `overlays/assets/impact-label-font/` folder is left as it is. Every font is self-hosted, because venue Wi-Fi is unreliable.
+    - **Fonts:** VT323 (the phosphor text), Oswald (the badge, knob and readout captions), Archivo (the KODIAK chin, italic; the den's small print, upright), Permanent Marker (the wall's labels), all OFL or Apache, and **Impact Label Reversed** (the tape). Impact Label is free to embed, and any copy must carry its licence text: copy the Reversed `.ttf` with `info.txt`. The loose `overlays/assets/impact-label-font/` folder is left as it is. Every font is self-hosted, because venue Wi-Fi is unreliable.
     - **Never committed:** the full-resolution maps (`overlays/assets/textures/` stays gitignored), and the mockups' placeholder gameplay grab and camera photos of people.
 
 ### Testing†
 
-24. **Lean, as everywhere in this repo.** Tests cover only failures that are invisible until they're on stream, extending the existing files: `overlays-static` resolves the new pages, plates and fonts; `side-panel` pins the extracted engine; `dock-static` covers the strip row's ids and route. Pure rules that could silently go wrong (the tape seed, the sticker stack drawn from the games) get a check in the file that covers that area. The visual check is a gitignored `.scratch/` rig that boots the app on a past event and replays `.slp` files ([TESTING.md](TESTING.md)), with headless screenshots of each Bair page set beside its mockup. Every phase gets a pass in real OBS on the stream PC before it goes live: render time in OBS's stats, and nothing newer than Chromium 103 without a fallback.
+24. **Lean, as everywhere in this repo.** Tests cover only failures that are invisible until they're on stream, extending the existing files: `overlays-static` resolves the new pages, plates and fonts; `side-panel` pins the extracted engine; `dock-static` covers the strip row's ids and route. Pure rules that could silently go wrong (the tape seed, the sticker stack drawn from the games) get a check in the file that covers that area. The visual check is a gitignored `.scratch/` rig that boots the app on a past event and replays `.slp` files ([TESTING.md](TESTING.md)), with headless screenshots of each Bair page set beside its mockup. Every phase gets a pass in real OBS on the stream PC before it goes live: render time in OBS's stats. **The stream PC runs the latest OBS** (33.0, whose browser is Chromium 150; the owner's word, 2026-11-27), so the Bair pages are built for that, not for Chromium 103. The "Chromium 103" notes in phases 1 to 3 predate this.
 
 ## Build order
 
@@ -94,7 +94,7 @@ Each phase ends with its pages on the stream PC in OBS.
    - The app's two-hop channel change over obs-websocket (a route and event documented in [BRIDGE-API.md](BRIDGE-API.md)).
    - The strip's channel row and the hotkeys.
    - The Den on air with its live TVs.
-6. **After the wall, each from a new mockup:** the stats popup's TV, the commentary TV (casters) and the replay TV (highlights).
+6. **After the wall, each from a new mockup:** the stats popup's TV, the commentary TV (casters) and the replay TV (highlights). The replay TV comes last: a full-screen scene of its own, and the only place the clips clear, when it's put on air (the owner, phase 5). URSA on the wall keeps looping and never clears.
 
 ## Phase 1: working notes
 
@@ -314,6 +314,83 @@ The app turns OBS's cams on the same clock, assuming the page's tempo of 3: the 
 - **OBS on the stream PC:** render time with two screen cards running (one hidden), and the crossfade.
 - **The tempo:** the app's camera timing assumes `--motion-tempo` 3. If the tempo changes, the cams turn over at the wrong moment of the fade.
 
+## Phase 5: working notes
+
+The wall. `/o/bair/den` is the 70s den's TV wall as one baked plate with holes, the OBS script builds the Den around it, and the app changes the channel: the camera pulls back to the wall and pushes into the next set.
+
+### Where things live
+
+| Path | What it is |
+|---|---|
+| `overlays/bair/geometry.js` `den` | The sets' faces (gameplay 756×425 at 584, 444; player TV 512×288 at 584, 100), the plate's holes (KODIAK, BRUIN, URSA and the deck's screen), what OBS nests where (`nested`: the scene, the part that shows, its scale) and each channel's camera (`cameras`: the wall's scale and position in that camera's scene). |
+| `overlays/bair/den.html`, `den.js` | The plate and the deck's sign (`BairParts.denSign`): STARTING SOON with the tournament's name ("#51" printed "Nº 51"), BE RIGHT BACK once a set in the bracket is under way or done, or a game is on the scoreboard. A change is the phosphor swap. |
+| `overlays/bair/bake/den.html`, `bake/den-holes.js` | The plate's source, generated from the canvas's TVWall board (`.scratch/bair-rig/gen-den.js`), without the caption card and the CH tapes. `den-holes.js` checks every face and hole against `geometry.js` (over 0.5px off fails the bake), cuts the holes, lays the glass over them and draws the VHS spine's tape. `?probe` prints the rects. |
+| `overlays/bair/plates/den.png`, `textures/` | The plate, and the textures its bake reads (pine panelling, the wood grains, paper, shag, the GameCube set). |
+| `app/lib/bair/scenes.js` | Every Bair scene's and source's name, and the channels (id, label, tape number, real scene, camera, hotkey action). |
+| `app/lib/bair/channels.js` | The channel change (below). `plan()` is the pure part. |
+| `app/lib/bair/den-replays.js` | URSA's playlist: each clip OBS's replay buffer saves goes on the end of "Bair Den · Replays", the newest 20 kept, files gone from disk dropped. |
+| `app/lib/obs-client.js` | New calls: OBS's events (`onObsEvent`), the scene list and program, the transitions, `switchScene`, `setTransition`, input settings, `ensureInput`, `setInputMute`. Still the only module that talks to OBS. |
+| `app/public/dock/` `#bair-row` | The strip's channel row. |
+
+### The Den in OBS
+
+One scene, **"Bair Den · Wall"**, bottom to top:
+
+1. **"Bair Den · Screen black"**, a black colour source the size of the frame.
+2. **The feeds under the plate's holes:** "Bair Bracket" cropped to its glass (148, 56, 1624×896) in KODIAK; the casters' camera (`--cam-casters`) in BRUIN, cropped to its shape; "Bair Den · Replays" (VLC, muted, looping) in URSA.
+3. **"Bair · Den page"**, the plate.
+4. **"Bair Gameplay" and "Bair Player TV"** nested whole, scaled onto their sets' faces.
+
+**"Bair Den"** is the wall at 1:1, and each **camera** ("Bair Den · Gameplay camera", "· Player TV camera", "· Bracket camera") is the wall scaled until its set fills the frame. A camera holds the wall with no crop: OBS draws a nested scene's items through the composed transform, so the set at full zoom is its real scene, pixel for pixel (a crop would render the wall to a texture at 1920×1080 first, and the zoom would blur it). Move matches items by name, and every camera holds one item, the wall, so the move between two cameras is the wall's transform interpolated.
+
+### The channel change
+
+- **A press** (the dock's row, Ctrl+Alt+3/4/5/0, `POST /api/bair/channel`) is up to four switches, each waited out: a cut from the real scene to its camera (the same picture), a move ("Bair Move") to "Bair Den", a move to the target's camera, and the rest on the target's real scene: a cut, or a 300ms fade for the bracket, whose camera shows the wall's art round the glass. The Den's own channel stops at the wide shot.
+- **A move is over when OBS says `SceneTransitionEnded`**, never on a timer of its own; the timer (the move plus 4s) only stops a lost event from hanging the change. A cut waits for `CurrentProgramSceneChanged`, or 600ms.
+- **A press while the camera pulls back** changes where it goes. **One while it pushes in is refused**, so a burst of presses is never a queue of moves.
+- **The operator's transition and its duration are put back** when the change ends. From a scene that isn't Bair's, the change is one cut.
+- Each move is 1200ms (`config.BAIR_MOVE_MS` overrides). The move's easing is the transition's own setting in OBS.
+- **The dock's row** shows only when OBS has scenes named "Bair…". The key on air is lit and the target pulses while the camera travels. With a scene, a camera or the transition missing, the keys are off and their tip says what's missing. The app tells the dock as the sticky `bair_channel` event ([BRIDGE-API.md](BRIDGE-API.md)).
+
+### The OBS script (v5)
+
+```powershell
+node scripts/bair-obs.js --game "<capture>" --cam-left "<cam>" --cam-right "<cam>" --cam-casters "<casters cam>" --dry-run
+```
+
+It builds the four phase 1 to 4 scenes as before, then the wall, "Bair Den" and the three cameras, all from `geometry.js den`. Every page is now an entry in its scene's plan like any other source, so the Den page can sit under the nested sets. Without `--cam-casters`, BRUIN stays black; without the VLC plugin, URSA stays black and the script says so. It checks for the "Bair Move" transition at the end and says what to do when it's missing. **Not yet run against a real OBS.**
+
+### Still to check for phase 5
+
+These are all on the stream PC: the checklist below has the steps.
+
+- **GPU with the Den on air.** Every nested scene renders whole, even small: the wall draws the gameplay, the player TV and the bracket at once.
+- **The cameras against the real scenes.** At the end of a push the camera and the real scene should be the same picture; a jump at the rest means a transform is off.
+- **Move's behaviour with nested scenes.** The forums report Move being flaky with them. The design doesn't rely on Move matching anything inside the wall, only the wall itself.
+- **The deck's sign** on a real event day: STARTING SOON before the first set, BE RIGHT BACK after.
+- **The fonts:** Permanent Marker (`fonts/PermanentMarker-Regular.ttf`, Apache 2.0, with `LICENSE-PermanentMarker.txt`: the VHS labels) and upright Archivo (`fonts/Archivo-Variable.ttf`, OFL, the same `OFL-Archivo.txt` as the italic: the den's small print) came from Google Fonts' repository on 2026-11-27, and the plate is baked with them. Only the bake uses them; `bair.css` declares them, and no live page downloads them.
+
+## Setting up OBS on the stream PC
+
+The dev PC isn't the stream PC: everything Bair needs in OBS is listed here, in order, to work through there. Every step that changes OBS is yours or the script's; the app only switches scenes and keeps URSA's playlist.
+
+1. **Update OBS** to the latest (33.0 or newer).
+2. **Install Exeldro's Move plugin** (obsproject.com forums → Resources → Move), and restart OBS.
+3. **Add the transition:** Scene Transitions → + → **Move**, named exactly **`Bair Move`**. In its properties pick an easing (a cubic in-out reads as a camera); the duration doesn't matter, the app sets it. Keep the stock **Cut** and **Fade** transitions: the change cuts, and fades onto the bracket.
+4. **Install VLC (64-bit)**, so OBS has the VLC Video Source: URSA's replay playlist needs it. Restart OBS.
+5. **Start the app first, then OBS**, with **Watch OBS** on (the Clips tab's OBS card). The app needs the OBS connection to change channels and keep URSA's playlist.
+6. **Run the script**, from `app/`:
+   - `node scripts/bair-obs.js --list`, to find the capture's and the cameras' input names.
+   - The full command with `--dry-run` (above), and read the plan.
+   - The same without `--dry-run`. The names are kept, so a later re-run is `node scripts/bair-obs.js`.
+7. **Check what the script printed:** no "no picture size" warnings (start any camera that wasn't active, then run it again), and "Bair Move: there."
+8. **Browser sources:** leave **Shutdown source when not visible** off on every "Bair ·" page, or the pages reload on every channel change.
+9. **The replay buffer** stays on, as for the clipper: each clip it saves goes onto URSA.
+10. **Hotkeys:** press Ctrl+Alt+3, 4, 5 and 0 by hand with each scene on air, and check nothing in OBS or the focused window also takes them.
+11. **Look at each Bair scene:** the game and the cameras in their holes; the Den with every set live; each camera at the end of a push the same picture as its real scene.
+12. **Render time:** OBS's Stats dock with the Den on air, then during a move. Note it here.
+13. **The tempo:** the app's gameplay camera timing assumes the pages' `--motion-tempo` 3. Watch a doubles set load with "Bair Gameplay" on air.
+
 ## Out of scope
 
 - **Crew battles.** Bair isn't designed for them. If one is run, use the Hundred Acres scenes: a crew's stocks run past the knob's 5.
@@ -322,8 +399,7 @@ The app turns OBS's cams on the same clock, assuming the page's tempo of 3: the 
 
 ## Verify before relying on it
 
-- **The Move plugin on the stream PC.** It isn't installed on the dev machine, which has only StreamUP. Phase 5 needs it there.
+- **The Move plugin on the stream PC.** It isn't installed on the dev machine, which has only StreamUP ([Setting up OBS](#setting-up-obs-on-the-stream-pc), steps 2 and 3).
 - **GPU with the Den on air.** Every nested scene renders whole, even when small. Measure render time in OBS before the Den goes live.
-- **Crisp nested scenes.** A set should be pixel-exact at full zoom. Check the script's transforms against a screenshot with guides.
-- **The second hop's timing.** The app must start the push-in only once OBS reports the first move has ended (`SceneTransitionEnded`), and a key pressed mid-move must not queue a third hop.
-- **Chromium 103.** Check every CSS feature the Bair pages use against it. Headless Edge being newer hides the failure.
+- **Crisp nested scenes.** A set should be pixel-exact at full zoom. `tests/bair.test.js` checks the script's transforms compose to 1:1; check a screenshot too.
+- **The second hop's timing** is built and tested against a stand-in OBS (`tests/bair.test.js`), not yet against the real one.

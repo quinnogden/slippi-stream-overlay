@@ -30,6 +30,13 @@
  * are the page the dock shows, in every mode the dock can put up (decision
  * 14), and a channel flip leaves the new page and nothing of the old.
  *
+ * **A camera that misses its set, or a channel change that hangs.** Each
+ * Den camera is the wall scaled until its set's scene is back where it is on
+ * air at 1:1 (what OBS composes from the script's two transforms), so the
+ * rest on the real scene is no jump. A change pulls back, then pushes in; a
+ * press while it pulls back changes where it goes, one while it pushes in is
+ * refused, and the operator's transition is put back after.
+ *
  * Usage: node tests/bair.test.js
  */
 
@@ -322,6 +329,98 @@ const tops = (stack) => stack.map((s) => s.codename);
     assert.ok(page.$(".kd-dots").classList.contains("empty"), "page dots on the Board");
     store.setBracketView("upnext");
     await settled(store.bracket().pages.upnext[0]?.setIds.length ?? 0, "Up Next");
+
+    // The Den's deck reads the same sections: a bracket under way is a break.
+    const sign = P.denSign({ tournament: store.tournament(), bracket: store.bracket(), scoreboard: store.scoreboard() });
+    assert.strictEqual(sign.top, "BE RIGHT BACK");
+    assert.match(sign.name, /^HUNDRED ACRES Nº 50 /, `the name, its # printed Nº (${sign.name})`);
+    assert.strictEqual(P.denSign({ tournament: store.tournament(), bracket: null, scoreboard: { games: [] } }).top, "STARTING SOON");
+  });
+
+  // ── The Den ────────────────────────────────────────────────────────────────
+
+  await test("the Den: each camera puts its set's scene back where it is on air, at 1:1", () => {
+    const { den, FRAME } = require("../overlays/bair/geometry");
+    const { denScenes } = require("../app/scripts/bair-obs");
+    const { CHANNELS, WALL } = require("../app/lib/bair/scenes");
+    const scenes = denScenes({ camCasters: "Cam", replays: true, port: 5001 });
+    const wall = scenes.find((s) => s.name === WALL).plan;
+    // OBS: a cropped item's top-left is its crop's corner; a nested scene's item is the parent's transform composed.
+    for (const c of CHANNELS.filter((x) => x.id !== "den")) {
+      const item = wall.find((p) => p.source === c.scene).transform;
+      const cam = scenes.find((s) => s.name === c.camera).plan[0].transform;
+      const inner = den.nested[c.id].inner;
+      const scale = item.scaleX * cam.scaleX;
+      const x = cam.positionX + item.positionX * cam.scaleX, y = cam.positionY + item.positionY * cam.scaleY;
+      assert.ok(Math.abs(scale - 1) < 1e-9, `${c.label}: at ${scale}×, not 1:1`);
+      assert.ok(Math.abs(x - inner.x) < 0.01 && Math.abs(y - inner.y) < 0.01, `${c.label}: lands at (${x}, ${y}), not (${inner.x}, ${inner.y})`);
+      assert.deepStrictEqual([item.cropLeft, item.cropTop, FRAME.w - item.cropRight - item.cropLeft, FRAME.h - item.cropBottom - item.cropTop],
+        [inner.x, inner.y, inner.w, inner.h], `${c.label}: shows exactly its glass`);
+    }
+    const den1 = scenes.find((s) => s.name === "Bair Den").plan[0];
+    assert.ok(den1.source === WALL && den1.transform.scaleX === 1 && den1.transform.positionX === 0);
+    assert.deepStrictEqual(wall.map((p) => p.source).slice(-3), ["Bair · Den page", "Bair Gameplay", "Bair Player TV"], "the page over the feeds, the nested sets over the page");
+
+    const { nextPlaylist, MAX } = require("../app/lib/bair/den-replays");
+    const on = (n) => ({ value: `c${n}.mp4` });
+    const list = nextPlaylist(Array.from({ length: MAX }, (_, i) => on(i)), "c1.mp4", (f) => f !== "c3.mp4");
+    assert.deepStrictEqual(list.map((e) => e.value), [0, 2, ...Array.from({ length: MAX - 4 }, (_, i) => i + 4), 1].map((n) => `c${n}.mp4`),
+      "a clip saved again moves to the end, a deleted one drops, the newest MAX");
+  });
+
+  await test("channels: pull back to the wall, push into the set, rest on its scene; a late press retargets or is refused", async () => {
+    const { createChannels, plan } = require("../app/lib/bair/channels");
+    const { CHANNELS, MOVE } = require("../app/lib/bair/scenes");
+    assert.deepStrictEqual(plan("Hundred Acres", "gameplay").map((x) => x.how), ["cut"], "from a scene that isn't Bair's: one cut");
+    assert.deepStrictEqual(plan("Bair Den", "den"), []);
+
+    const handlers = {};
+    const switches = [];
+    let current = { name: "Fade", durationMs: 500 };
+    const program = { scene: "Bair Gameplay" };
+    const emit = (ev, d) => (handlers[ev] || []).forEach((fn) => fn(d));
+    const obs = {
+      onObsEvent: (ev, fn) => { (handlers[ev] ||= []).push(fn); },
+      onConnected: () => {},
+      scenes: async () => ({ ok: true, scenes: CHANNELS.flatMap((c) => [c.scene, c.camera]), program: program.scene }),
+      transitions: async () => ({ ok: true, current, transitions: [
+        { name: "Cut", kind: "cut_transition" }, { name: "Fade", kind: "fade_transition" }, { name: MOVE, kind: "move_transition" }] }),
+      setTransition: async (name, durationMs) => { current = { name, durationMs }; return { ok: true }; },
+      switchScene: async (scene, transition, durationMs) => {
+        switches.push(`${transition}→${scene}`);
+        setImmediate(() => {
+          program.scene = scene;
+          emit("CurrentProgramSceneChanged", { sceneName: scene });
+          if (transition !== "Cut") setTimeout(() => emit("SceneTransitionEnded", {}), 15);
+        });
+        return { ok: true };
+      },
+    };
+    const sent = [];
+    const ch = createChannels({ obs, io: (ev, s) => sent.push(s), log: { log() {}, warn() {}, error() {} } });
+    ch.start();
+    await ch.refresh();
+    assert.ok(ch.snapshot().ready && ch.snapshot().onAir === "gameplay");
+
+    assert.ok(ch.change("playerTv").ok);
+    assert.ok(ch.change("bracket").retargeted, "still pulling back: where it goes changes");
+    for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
+    assert.deepStrictEqual(switches, ["Cut→Bair Den · Gameplay camera", `${MOVE}→Bair Den`, `${MOVE}→Bair Den · Bracket camera`, "Fade→Bair Bracket"]);
+    assert.deepStrictEqual(current, { name: "Fade", durationMs: 500 }, "the operator's transition put back");
+    assert.strictEqual(sent.at(-1).onAir, "bracket");
+
+    switches.length = 0;
+    assert.ok(ch.change("den").ok);
+    for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
+    assert.deepStrictEqual(switches, ["Cut→Bair Den · Bracket camera", `${MOVE}→Bair Den`]);
+
+    switches.length = 0;
+    ch.change("gameplay");
+    for (let i = 0; i < 200 && switches.length < 1; i++) await sleep(1);
+    const late = ch.change("playerTv");
+    assert.match(String(late.error), /Already moving into Gameplay/, `pushing in: refused (${JSON.stringify(late)})`);
+    for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
+    assert.deepStrictEqual(switches, [`${MOVE}→Bair Den · Gameplay camera`, "Cut→Bair Gameplay"]);
   });
 
   console.log(failed === 0 ? "bair: all passed" : `bair: ${failed} failed`);

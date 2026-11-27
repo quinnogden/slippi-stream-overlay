@@ -37,6 +37,8 @@ const PLATES = [
   { page: "gameplay-doubles.html", out: "plates/gameplay-doubles.png", w: 1920, h: 1080 },
   { page: "player-tv.html", out: "plates/player-tv.png", w: 1920, h: 1080 },
   { page: "bracket.html", out: "plates/bracket.png", w: 1920, h: 1080 },
+  // The Den checks its screens against geometry.js first: a mismatch stops the bake (check).
+  { page: "den.html", out: "plates/den.png", w: 1920, h: 1080, check: true },
   { page: "part.html?part=kodiak-glass", out: "plates/kodiak-glass.png", w: bracket.glass.w, h: bracket.glass.h },
   { page: "part.html?part=card-glass-dark", out: "plates/card-glass-dark.png", w: card.w - card.lip * 2, h: card.h - card.lip * 2 },
   { page: "part.html?part=card-glass-bright", out: "plates/card-glass-bright.png", w: card.w - card.lip * 2, h: card.h - card.lip * 2 },
@@ -148,6 +150,15 @@ function bakePlates(exe, base, only = []) {
   for (const p of PLATES.filter((x) => !only.length || only.some((o) => x.out.includes(o)))) {
     const file = path.join(BAIR, p.out);
     fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (p.check) {
+      const d = headless(exe, base + p.page, ["--virtual-time-budget=10000", `--window-size=${p.w},${p.h}`, "--dump-dom"]);
+      const err = /data-bake-error="([^"]*)"/.exec(d.stdout || "");
+      if (err || d.status !== 0) {
+        console.error(`${p.out}: ${err ? err[1].replace(/&quot;/g, '"') : "the page didn't load"}`);
+        failed = true;
+        continue;
+      }
+    }
     const r = headless(exe, base + p.page, [
       "--virtual-time-budget=10000", "--default-background-color=00000000",
       `--window-size=${p.w},${p.h}`, `--screenshot=${file}`,

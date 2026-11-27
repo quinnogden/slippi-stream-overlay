@@ -47,6 +47,8 @@ const RELAY = {
   bracket_ops:       {                        dock: "bracket-ops", sticky: true },
   // The set picker changed (lib/server/api/event.js): Up next fetches it again.
   event_sets:        {                        dock: "sets:changed" },
+  // The Bair channel row on the strip (lib/bair/channels.js): what's on air, what's missing.
+  bair_channel:      {                        dock: "bair-channel", sticky: true },
 };
 
 const NAMESPACES = ["overlay", "dock"];

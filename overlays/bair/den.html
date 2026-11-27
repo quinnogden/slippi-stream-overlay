@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Bair Necessities · Den</title>
+    <link rel="stylesheet" href="/o/shared/overlay.css" />
+    <link rel="stylesheet" href="/o/bair/bair.css" />
+  </head>
+  <!-- 1920 × 1080, the TV wall. In OBS it's the middle layer of "Bair Den ·
+       Wall": the feeds (the bracket's glass, the casters' camera, the replay
+       clips) under it in its holes, and the gameplay and player TV scenes
+       nested over it in their sets (geometry.js den; the OBS script places
+       them). The deck's screen prints the event's sign under the plate's
+       glass. -->
+  <body>
+    <div class="bair-frame">
+      <div class="bair-deck"><div class="deck-top"></div><div class="deck-name"></div></div>
+      <img class="bair-plate" src="/o/bair/plates/den.png" alt="" />
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/o/shared/overlay-client.js"></script>
+    <script src="/o/bair/geometry.js"></script>
+    <script src="/o/bair/parts.js"></script>
+    <script src="/o/bair/den.js"></script>
+  </body>
+</html>
