@@ -1,6 +1,6 @@
 # Bair Necessities: the CRT overlay set
 
-The plan for turning the Bair Necessities mockups into real overlay pages, agreed on 2026-11-26. **Phase 1 is built** (singles gameplay; see [Phase 1: working notes](#phase-1-working-notes)); the later phases aren't. Each phase's notes become the working reference as that phase lands, the way [OVERLAYS.md](OVERLAYS.md) is for the Hundred Acres pages.
+The plan for turning the Bair Necessities mockups into real overlay pages, agreed on 2026-11-26. **Phases 1 and 2 are built** (singles gameplay and the player TV; see [Phase 1: working notes](#phase-1-working-notes) and [Phase 2: working notes](#phase-2-working-notes)); the later phases aren't. Each phase's notes become the working reference as that phase lands, the way [OVERLAYS.md](OVERLAYS.md) is for the Hundred Acres pages.
 
 ## What it is
 
@@ -105,7 +105,7 @@ What phase 1 built, and the rules settled while building it. `/o/bair/gameplay` 
 |---|---|
 | `overlays/bair/geometry.js` | Every position on the page, in page pixels. The bake, the page and the OBS script all read it. |
 | `overlays/bair/parts.js` | The parts' rules, with no DOM: the tube outline, the seeds, the tape look and sizes, the sticker stack, the knob's angles, the best-of line, the edition. Loaded by the page, the bake and the tests. |
-| `overlays/bair/live.js` | The live parts: `Tapes`, `Stickers`, `Knob`, `Channel`, `Badge`. |
+| `overlays/bair/live.js` | The live parts: `Tapes`, `Stickers`, `Knob`, `Readout` (phase 2), `Channel`, `Badge`. |
 | `overlays/bair/screen-card.js` | The screen card on the shared engine (`overlays/shared/side-cards.js`). |
 | `overlays/bair/gameplay.html`, `gameplay.js` | The page: the plate, then the screen card, stickers, tapes and controls, in that order. |
 | `overlays/bair/bair.css` | The fonts and the live parts' styles. |
@@ -132,8 +132,8 @@ What phase 1 built, and the rules settled while building it. `/o/bair/gameplay` 
 ### The live parts
 
 - **Tapes.** Each tag is anchored at its outer edge (P1's left at panel x 70, P2's right at 541), so the two mirror about the panel's centre.
-  - **Size:** a tag wider than 226px steps down from the tag size to the small one, then condenses to 80% at most. Widths are worked out from the font's 0.6em advance, never measured, so every source agrees.
-  - **The small strips go over the tag's corners.** The prefix (teal) sits centred on the outer top corner. [L] (gold) takes the inner top corner, or the outer one when there's no prefix. The pronoun (green, mini) sits at the inner bottom end, running 16px past it.
+  - **Size:** a tag wider than 226px steps down from the tag size to the small one, then condenses as far as it takes to fit (a squeezed name beats one cut off; a 20-character tag, start.gg's limit, is about 85%). A tag a size down is centred on the line. Widths are worked out from the font's 0.6em advance, never measured, so every source agrees: each character prints in a slot of exactly that, and an emoji or a CJK character, which come from a fallback font, in two (`parts.js` `glyphs`).
+  - **The small strips go over the tag's corners.** The prefix (teal) sits centred on the outer top corner. [L] (gold) takes the inner top corner, or the outer one when there's no prefix. The pronoun (green, mini) sits at the inner bottom end, running 16px past it. Each laps 5px onto the tag (3px onto a small one, whose border is thinner), and stays on the panel (`bounds`) and on its own side of the middle (`limit`): two long tags never meet.
   - **Tilts:** ±3° for the tag and ±7° for the strips. Each is seeded from the set id, the side and the piece, never the text.
   - **Changes:** a new set peels every tape off (staggered, away from the middle), then slaps the new ones on. Within a set a changed name is reprinted where it is, a new strip is slapped on and a gone one peeled.
 - **Stickers.** `stickerStack()` is what the side has played: each recorded game's character, then the live game's.
@@ -154,6 +154,7 @@ The screen card shows the side panel's cards, through the same engine and by the
 - **Channels:** each card has its own, CH 02–09, top left with its title top right. The logo is a lit, near-white screen; the rest are dark glass in teal (left player) and gold (right player).
 - **A card change is a channel flip:** the old picture rolls down and flares out (300ms), the next rolls in at 330ms (460ms), and a burst of static covers the swap (780ms). New data for the card on screen gets a shorter flip.
 - **The luckystats credit** sits on the player and head-to-head cards whenever their numbers show.
+- **Long text:** names, tournaments and stages shrink to their floor (`fitText`/`fitGroup`), then end in an ellipsis, never cut mid-letter. A round prints abbreviated (WQF, R2); one the screen doesn't know prints as it is, capped at a third of its row (Current Run) or in a 96px badge (Just Finished). A region too long for its box gives way before its place.
 
 ### The moves
 
@@ -168,6 +169,8 @@ Durations are the Motion board's, written as its time ÷ 3, so at today's `--mot
 | Card flip: out / in / static | 300 / 460 / 780ms | out `(0.4, 0, 1, 1)`, in `(0.2, 0.8, 0.2, 1)` |
 
 ### The OBS script (v1)
+
+Phase 2 grew it to make "Bair Player TV" in the same run ([below](#the-obs-script-v2)).
 
 ```powershell
 node scripts/bair-obs.js --list
@@ -198,6 +201,37 @@ node scripts/bair-obs.js --game "<capture>" --cam-left "<cam>" --cam-right "<cam
 - **The OBS script**, run against the real collection on the stream PC, then a screenshot with the game and cameras in place.
 - **OBS on the stream PC:** render time in OBS's stats, the flip and the knob in motion, and the page's fonts loading.
 - **Chromium 103:** the live page uses `clip-path: path()` (Chrome 88), flex `gap`, `inset` and Web Animations with `offset`, all older than 103. Only the bake uses `path(evenodd, …)`, and it runs in a current Edge.
+
+## Phase 2: working notes
+
+`/o/bair/player-tv` is both player cameras full size in the charcoal-silver set (the `PlayerTV-Charcoal` board), with the chin under them. It runs on phase 1's parts, at the player TV's places and finishes, plus one new part: the score readout.
+
+### Where things live
+
+| Path | What it is |
+|---|---|
+| `overlays/bair/geometry.js` `playerTv` | The bevel, the camera glass (1540×866 at 190, 52, split down the middle), the grilles, the trim, and the chin's tapes, stickers, readouts, channel window, badge and power light. |
+| `overlays/bair/player-tv.html`, `player-tv.js` | The page: the plate, then the stickers, tapes and controls. No screen card and no popup (decision 22). `window.BairPlayerTv` in devtools. |
+| `overlays/bair/bake/player-tv.html` | The plate's source: `kit.js`'s `tvBody`, `camScreen` (no lip), `readoutBody`, `channelBody(…, "chrome")` and `powerLed`. |
+| `overlays/bair/plates/player-tv.png` | The plate. The camera glass is the one hole. |
+
+### What's the same, and what isn't
+
+- **Tapes** print a size up: the tag at xl (42px), the strips and the pronoun at small. A tag condenses to 88% at xl before it steps down to the tag size, then the small size, so a 7-letter tag still prints at the board's size and a 15-letter one prints small but whole; past that, phase 1's rules. Each tape is anchored at its outer edge beside the stickers, and its anchor's `limit` keeps the corner strips and the pronoun off the readout's buttons.
+- **Stickers** are phase 1's stack and spots, scaled to the anchor's size (70px here): `SPOTS` are written for a 66px top sticker.
+- **The channel window** has a chrome frame and teal phosphor (`Channel(…, "teal")`); **the badge** is chrome (`Badge(…, "chrome")`). Both are phase 1's parts.
+- **The readout** (`Readout`, `parts.js` `readoutGeom`, `segmentPoints`, `SEGMENTS`) is the `Part-Counter` board's: one seven-segment digit, 0–9 (a score past 9 shows 9), slanted 6°, unlit segments at 7% so they stay faintly visible, and a short bloom. The plate has its ▲/▼ buttons, the window, the smoked glass and its mesh, and GAMES; the page draws only the seven segments over them. A segment that comes on flickers up (240ms on the board's clock); one that goes off just goes.
+- **The plate's grain** is soft-light, baked onto the body it blends with (the case and the bevel), as phase 1's.
+
+### The OBS script (v2)
+
+The same command now makes or updates **"Bair Player TV"** as well as "Bair Gameplay": the two cameras (the same inputs, added by reference, each with its own crop) into the player TV's holes, then "Bair · Player TV page" on top. `--dry-run` prints both plans. Each hole is 768×866, so a 16:9 camera loses its sides, evenly from the middle. **Not yet run against a real OBS.**
+
+### Still to check for phase 2
+
+- **The OBS script** on the stream PC, then a screenshot with the cameras in place: whether 768×866 crops the players well, or wants an operator's framing (a crop at the hole's shape survives a re-run).
+- **OBS on the stream PC:** render time, the readout's flicker, the fonts.
+- **Chromium 103:** nothing new beyond phase 1's: an inline SVG with a CSS `skewX` and `drop-shadow` filters.
 
 ## Out of scope
 

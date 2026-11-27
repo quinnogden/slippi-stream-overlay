@@ -105,6 +105,12 @@ const tops = (stack) => stack.map((s) => s.codename);
       assert.ok(Math.abs(look("X", { setId: set }).tilt) <= 3, "a tag past ±3°");
     }
     assert.strictEqual(P.tapeLook("[L]", "small", 1, 7).chars.map((x) => x.ch).join(""), "(L)", "the font has no square brackets");
+    // An emoji or a CJK character prints about two letters wide, and is one piece however it's encoded.
+    assert.strictEqual(P.tapeWidth("🔥AB", "tag"), P.tapeWidth("ABCD", "tag"));
+    assert.strictEqual(P.tapeWidth("アイ", "tag"), P.tapeWidth("ABCD", "tag"));
+    assert.strictEqual(P.tapeLook("É👍🏽", "tag", 1, 3).chars.length, 2);
+    // The badge's edition: the name's last number, unless it's a year or an id.
+    assert.deepStrictEqual(["Bair Necessities #007", "Bair Necessities 2027", "Bair Necessities", "#12345678901234567890"].map(P.editionOf), ["7", "2027", "", ""]);
   });
 
   // ── The OBS script ─────────────────────────────────────────────────────────
@@ -114,7 +120,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     const G = require("../overlays/bair/geometry");
     const aspect = (src, c) => (src.w - c.left - c.right) / (src.h - c.top - c.bottom);
     const cam = { w: 1920, h: 1080 };
-    for (const hole of G.splitCams(G.gameplay.cams)) {
+    for (const hole of [...G.splitCams(G.gameplay.cams), ...G.splitCams(G.playerTv.cams)]) {
       const c = coverCrop(cam, hole);
       assert.ok(Math.abs(aspect(cam, c) / (hole.w / hole.h) - 1) < 0.005, `a ${hole.w}×${hole.h} hole cropped to ${aspect(cam, c)}`);
       assert.strictEqual(c.left - c.right <= 1 && c.right - c.left <= 1, true, "the crop isn't from the middle");
@@ -131,7 +137,7 @@ const tops = (stack) => stack.map((s) => s.codename);
 
   // ── The page ───────────────────────────────────────────────────────────────
 
-  await test("the gameplay page draws the set, and the stats popup can't empty its screen card", async () => {
+  await test("the gameplay page and the player TV draw the set, and the stats popup can't empty the screen card", async () => {
     const singles = eventFrom("hundred-acres-49", "singles");
     const graph = buildBracket(singles.sets, { phaseGroupId: singles.phaseGroup.id });
     const gf = loadPayload(graph, Object.values(graph.sets).find((s) => s.name === "Grand Final").id);
@@ -142,6 +148,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     const { io, nsps } = fakeIo();
     createOverlayChannel({ io, store });
     const page = await loadOverlay({ page: "bair/gameplay", htmlFile: path.join(__dirname, "..", "overlays", "bair", "gameplay.html"), nsps });
+    const tv = await loadOverlay({ page: "bair/player-tv", htmlFile: path.join(__dirname, "..", "overlays", "bair", "player-tv.html"), nsps });
 
     // Two games, with the stats popup's numbers for them, as the app builds them.
     const reads = new Map();
@@ -163,6 +170,30 @@ const tops = (stack) => stack.map((s) => s.codename);
     assert.deepStrictEqual(plain(page.$$(".bair-sticker img").map((i) => i.src)),
       ["/o/bair/stickers/marth_00.png", "/o/bair/stickers/sheik_00.png", "/o/bair/stickers/fox_00.png"]);
     assert.strictEqual(texts(page.$(".badge-edition")).join(""), "Nº 3");
+
+    // The player TV: the same set at its own sizes, each score lit on its readout.
+    const tvTags = tv.$$(".bair-tape.size-xl, .bair-tape.size-tag").map((t) => texts(t).join("").replace(/ /g, " "));
+    assert.ok(tvTags.includes(p[0]) && tvTags.includes(p[1]), `the TV's tags printed: ${tvTags.join(", ")}`);
+    const lit = (r) => "abcdefg".split("").filter((k) => r.segs[k].getAttribute("fill") === "#66DACB").join("");
+    // A 20-character tag (start.gg's limit) on both sides: every tape fits its letters,
+    // stays on its own side of the limit and in its bounds, on both pages.
+    const sb = store.scoreboard();
+    const long = { ...sb, sides: sb.sides.map((sd) => ({ ...sd, losers: true,
+      players: [{ ...sd.players[0], tag: "MMMMMMMMMMMMMMMMMMMM", prefix: "TEAMNAME", pronoun: "they/them" }] })) };
+    for (const [win, G] of [[page.window, require("../overlays/bair/geometry").gameplay], [tv.window, require("../overlays/bair/geometry").playerTv]]) {
+      for (const a of G.tapes) {
+        const plan = win.BairLive.tapePlan(long, a);
+        assert.deepStrictEqual(Object.keys(plan).sort(), ["losers", "prefix", "pronoun", "tag"]);
+        const [lo, hi] = a.bounds ?? [4, 1916];
+        for (const [what, t] of Object.entries(plan)) {
+          assert.ok(P.TAPE_SIZES[t.size].px * 2 + (P.tapeWidth(t.text, t.size) - P.TAPE_SIZES[t.size].px * 2) * t.k <= t.w + 0.5, `${what} cut off`);
+          assert.ok(t.x >= lo && t.x + t.w <= hi, `${what} off its bounds: ${t.x}–${t.x + t.w}`);
+          if (what !== "tag") assert.ok(a.edge === "left" ? t.x + t.w <= a.limit : t.x >= a.limit, `${what} past the limit`);
+        }
+      }
+    }
+    assert.deepStrictEqual(plain(tv.window.BairPlayerTv.readouts.map(lit)), [2, 0].map((n) => [...P.SEGMENTS[n]].sort().join("")));
+    assert.strictEqual(tv.$$(".bair-sticker img").length, 3);
 
     const slots = () => bair.screen.cards.rotator._slots;
     assert.ok(slots().includes("last-game"), `no Last Game in ${slots().join(", ")}`);

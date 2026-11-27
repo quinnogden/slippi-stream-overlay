@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Bair Necessities · Player TV</title>
+    <link rel="stylesheet" href="/o/shared/overlay.css" />
+    <link rel="stylesheet" href="/o/bair/bair.css" />
+  </head>
+  <!-- 1920 × 1080, the whole frame. The two player cameras sit under this
+       source in OBS, in its holes (geometry.js playerTv; the OBS script places
+       them). ?animate=false stills every move. No stats popup (docs/BAIR.md,
+       decision 22). -->
+  <body>
+    <div class="bair-frame">
+      <img class="bair-plate" src="/o/bair/plates/player-tv.png" alt="" />
+      <div class="bair-layer stickers"></div>
+      <div class="bair-layer tapes"></div>
+      <div class="bair-layer controls"></div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/o/shared/overlay-client.js"></script>
+    <script src="/o/bair/geometry.js"></script>
+    <script src="/o/bair/parts.js"></script>
+    <script src="/o/bair/live.js"></script>
+    <script src="/o/bair/player-tv.js"></script>
+  </body>
+</html>

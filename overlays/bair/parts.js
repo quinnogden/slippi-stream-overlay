@@ -76,6 +76,7 @@
   // like real embosser tape. Width ≈ 2 × px + letters × 0.6 × fs.
 
   const TAPE_SIZES = {
+    xl:    { fs: 42,   h: 44, px: 16 },   // the player TV's tags
     tag:   { fs: 31,   h: 33, px: 12 },
     small: { fs: 18,   h: 20, px: 8 },
     mini:  { fs: 13.5, h: 16, px: 6 },
@@ -91,18 +92,38 @@
   /** The font has no square brackets, so [L] prints as (L). */
   const printable = (ch) => (ch === "[" ? "(" : ch === "]" ? ")" : ch);
 
+  /**
+   * What a tape prints, one piece per character as a reader sees it (an
+   * accented letter or an emoji with its joiners is one), each with how many
+   * of the font's advances it takes: 2 for an emoji or a CJK character, which
+   * come from a fallback font and print about twice as wide; 1 for the rest.
+   */
+  const WIDE = /\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/u;
+  const segmenter = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter() : null;
+  function glyphs(text) {
+    const s = String(text ?? "");
+    const parts = segmenter ? Array.from(segmenter.segment(s), (x) => x.segment) : Array.from(s);
+    return parts.map((ch) => ({ ch, units: WIDE.test(ch) ? 2 : 1 }));
+  }
+
   /** A tape's printed width at a size, before any condensing. */
   function tapeWidth(text, size) {
     const S = TAPE_SIZES[size] || TAPE_SIZES.tag;
-    return Math.round(S.px * 2 + String(text).length * ADVANCE * S.fs);
+    const units = glyphs(text).reduce((n, g) => n + g.units, 0);
+    return Math.round(S.px * 2 + units * ADVANCE * S.fs);
   }
 
   /**
-   * A tag's size: the tag size if it fits maxW, else a size down. Past that
-   * the page condenses it (fitText's rules).
+   * A tag's size: the first of `steps` (big, then a size down) it fits maxW
+   * at, condensed to `squeeze` at most (1: not at all), else the last. Past
+   * that the page condenses it (fitText's rules).
    */
-  function tagSize(text, maxW) {
-    return tapeWidth(text, "tag") <= maxW ? "tag" : "small";
+  function tagSize(text, maxW, steps = ["tag", "small"], squeeze = 1) {
+    const fits = (s) => {
+      const px = TAPE_SIZES[s].px * 2;
+      return px + (tapeWidth(text, s) - px) * squeeze <= maxW;
+    };
+    return steps.find(fits) || steps[steps.length - 1];
   }
 
   /**
@@ -111,8 +132,8 @@
    */
   function tapeLook(text, size, seed, maxTilt) {
     const S = TAPE_SIZES[size] || TAPE_SIZES.tag;
-    const chars = Array.from(String(text).toUpperCase()).map((ch, i) => ({
-      ch: printable(ch),
+    const chars = glyphs(String(text).toUpperCase()).map(({ ch, units }, i) => ({
+      ch: printable(ch), units,
       dy: +((rnd(seed, i, 1) - 0.5) * S.fs * 0.06).toFixed(2),
       r: +((rnd(seed, i, 2) - 0.5) * 2.8).toFixed(2),
       o: +(0.86 + rnd(seed, i, 3) * 0.14).toFixed(2),
@@ -205,6 +226,55 @@
     };
   }
 
+  // ── Readout ────────────────────────────────────────────────────────────────
+  //
+  // The player TV's score: one seven-segment digit behind smoked glass, its
+  // ▲/▼ buttons on the outside edge, GAMES printed under it. Segments are
+  // named the usual way: a top, b/c right, d bottom, e/f left, g middle.
+
+  const READOUT_MAX = 9;
+  const readoutValue = (score) => Math.max(0, Math.min(READOUT_MAX, Math.round(Number(score) || 0)));
+  /** Which segments each digit lights. */
+  const SEGMENTS = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgecd", 7: "abc", 8: "abcdefg", 9: "abcdfg" };
+
+  /**
+   * The readout's measurements for a window height h, in its own box (the
+   * bake and the page share them). `right`: the buttons are on the right.
+   */
+  function readoutGeom(h, right = false) {
+    const f1 = (n) => Math.round(n * 10) / 10;
+    const dh = Math.round(h * 0.6), dw = Math.round(dh * 0.58), padX = Math.round(h * 0.22);
+    const ww = dw + padX * 2, gapB = Math.round(h * 0.1), bw = Math.round(h * 0.38);
+    const rim = Math.max(3, Math.round(h * 0.07));
+    const cfs = Math.max(8, Math.round(h * 0.13)), capT = h + Math.round(h * 0.07);
+    const winX = right ? 0 : bw + gapB;
+    return {
+      h, W: ww + gapB + bw, H: capT + cfs + 2, ww, bw, rim, cfs, capT, dw, dh,
+      winX, btnX: right ? ww + gapB : 0,
+      bGap: Math.max(4, Math.round(h * 0.08)), bR: Math.max(4, Math.round(h * 0.08)),
+      aw: Math.round(bw * 0.38), ah: Math.round(bw * 0.38 * 0.62),
+      wR: Math.max(5, Math.round(h * 0.11)), gR: Math.max(3, Math.round(h * 0.05)),
+      /** The digit's box, from the readout's top left. */
+      dX: f1(winX + rim + (ww - rim * 2 - dw) / 2), dY: f1(rim + (h - rim * 2 - dh) / 2),
+    };
+  }
+
+  /** Each segment's outline (pointed ends) for a digit dw × dh: { a: "x,y x,y …", … }. */
+  function segmentPoints(dw, dh) {
+    const f1 = (n) => Math.round(n * 10) / 10;
+    const t = dh * 0.13, g = t * 0.18;
+    const L = t / 2, R = dw - t / 2, T = t / 2, M = dh / 2, B = dh - t / 2;
+    const hz = (x1, x2, y) => [[x1, y], [x1 + t / 2, y - t / 2], [x2 - t / 2, y - t / 2], [x2, y], [x2 - t / 2, y + t / 2], [x1 + t / 2, y + t / 2]];
+    const vt = (x, y1, y2) => [[x, y1], [x + t / 2, y1 + t / 2], [x + t / 2, y2 - t / 2], [x, y2], [x - t / 2, y2 - t / 2], [x - t / 2, y1 + t / 2]];
+    const geo = {
+      a: hz(L + g, R - g, T), g: hz(L + g, R - g, M), d: hz(L + g, R - g, B),
+      f: vt(L, T + g, M - g), b: vt(R, T + g, M - g), e: vt(L, M + g, B - g), c: vt(R, M + g, B - g),
+    };
+    const out = {};
+    for (const k of "abcdefg") out[k] = geo[k].map(([x, y]) => `${f1(x)},${f1(y)}`).join(" ");
+    return out;
+  }
+
   // ── Channel window and badge ───────────────────────────────────────────────
 
   /** The best-of line: "Bo5" → "BEST OF 5", any other label as it is, "" (None) → no line. */
@@ -227,18 +297,21 @@
 
   /**
    * The badge's edition, read from the tournament's name: its last number
-   * ("Bair Necessities #3" → "3"), or "" when it has none.
+   * ("Bair Necessities #3" → "3"), or "" when it has none or it's past 4
+   * digits (a year, a date: not an edition, and too wide for the plate).
    */
   function editionOf(name) {
     const nums = String(name ?? "").match(/\d+/g);
-    return nums ? String(Number(nums[nums.length - 1])) : "";
+    const n = nums ? nums[nums.length - 1].replace(/^0+(?=\d)/, "") : "";
+    return n.length <= 4 ? n : "";
   }
 
   return {
     INK, tube, hashSeed, rnd, seedFor,
-    TAPE_SIZES, TAPE_TONES, tapeWidth, tagSize, tapeLook, printable,
+    TAPE_SIZES, TAPE_TONES, glyphs, tapeWidth, tagSize, tapeLook, printable,
     stickerStack, playedBy, stickerUrl,
     KNOB_MAX, knobValue, knobAngle, knobGeom,
+    READOUT_MAX, readoutValue, SEGMENTS, readoutGeom, segmentPoints,
     bestOfLine, channelSizes, editionOf,
   };
 });

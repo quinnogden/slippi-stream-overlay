@@ -54,6 +54,7 @@
     [/^(winners|losers) (quarter|semi)[- ]?finals?$/i, (m) => `${m[1][0]}${m[2][0]}F`],
     [/^(winners|losers) finals?$/i, (m) => `${m[1][0]}F`],
     [/^(winners|losers) round (\d+)$/i, (m) => `${m[1][0]}R${m[2]}`],
+    [/^round (\d+)$/i, (m) => `R${m[1]}`],
   ];
   /** A round as the screen prints it: "Winners Quarter-Final" → "WQF"; anything else as it is. */
   function abbrevRound(name) {
@@ -274,7 +275,10 @@
       if (lucky) body.appendChild(credit());
       fitText(tag, 34);
       fitText(charName, 18);
-      for (const v of values) fitText(v, 14);
+      for (const v of values) {
+        fitText(v, 14);
+        v.classList.toggle("over", v.scrollWidth > v.clientWidth + 1);
+      }
       fitGroup(fits, 16);
     }
 

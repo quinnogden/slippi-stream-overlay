@@ -44,7 +44,7 @@ Moved out of [CLAUDE.md](../CLAUDE.md) so it loads only when you work on this ar
 
 ## Bair Necessities
 
-- **`/o/bair/gameplay`** and the pages to come are their own family in `overlays/bair/`, with no theme-pack tokens: baked plates under live DOM, their own moves, and the screen card on the shared card engine. Everything about them is in [BAIR.md](BAIR.md).
+- **`/o/bair/gameplay`**, **`/o/bair/player-tv`** and the pages to come are their own family in `overlays/bair/`, with no theme-pack tokens: baked plates under live DOM, their own moves, and the screen card on the shared card engine. Everything about them is in [BAIR.md](BAIR.md).
 
 ## Theme packs
 

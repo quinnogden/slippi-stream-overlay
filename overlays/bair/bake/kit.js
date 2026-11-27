@@ -13,7 +13,7 @@
   "use strict";
 
   const G = root.BairGeometry;
-  const { tube, knobGeom } = root.BairParts;
+  const { tube, knobGeom, readoutGeom } = root.BairParts;
   const TEX = "/o/bair/textures/";
   const MADE = "/o/bair/plates/made/";   // the bake's own derived images (textures.html)
 
@@ -147,7 +147,7 @@
     return tube(g.x - ox, g.y - oy, g.w, g.h, cams.radius, g.w * 0.008, g.h * 0.014);
   }
 
-  function camScreen(cams, lip = "charcoal") {
+  function camScreen(cams, lip = "charcoal") {   // cams.lip 0: the glass alone, no lip (the player TV's)
     const g = cams.glass, L = cams.lip;
     const ow = g.w + L * 2, oh = g.h + L * 2;
     const outer = { x: g.x - L, y: g.y - L, w: ow, h: oh };
@@ -160,12 +160,12 @@
     // The shadow is the lip's alone: nothing may darken the hole, where the cameras show.
     return `
 <div style="${box(outer)}">
-  <div style="position:absolute;inset:0;filter:drop-shadow(0 9px 10px rgba(0,0,0,0.5)) drop-shadow(0 0 1px rgba(0,0,0,0.7));">
+  ${L ? `<div style="position:absolute;inset:0;filter:drop-shadow(0 9px 10px rgba(0,0,0,0.5)) drop-shadow(0 0 1px rgba(0,0,0,0.7));">
     <div style="position:absolute;inset:0;clip-path:path(evenodd,'${lipPath} ${glassPath}');background:${LIPS[lip]};">
       ${grain()}
       <svg width="${ow}" height="${oh}" style="position:absolute;left:0;top:0;"><path d="${lipPath}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="2"/></svg>
     </div>
-  </div>
+  </div>` : ""}
   <div style="position:absolute;inset:0;clip-path:path('${glassPath}');">
     <div style="position:absolute;left:${L + half}px;top:${L}px;width:${cams.divider}px;height:${g.h}px;background:linear-gradient(90deg,#050404,#2a2622 50%,#050404);"></div>
     <div style="position:absolute;left:${L}px;top:${L}px;width:${g.w}px;height:${g.h}px;background:repeating-linear-gradient(0deg,rgba(0,0,0,0.07) 0 1px,rgba(0,0,0,0) 1px 3px);"></div>
@@ -234,13 +234,82 @@
 
   // ── The channel window ─────────────────────────────────────────────────────
 
-  /** The brass frame and the dark screen; the round and best-of are the page's. */
-  function channelBody(ch) {
+  const CHANNEL = {
+    brass: { frame: "linear-gradient(180deg,#c4aa58 0%,#a3882f 50%,#77601d 100%)", haze: "rgba(242,207,99,0.05)" },
+    chrome: { frame: "linear-gradient(180deg,#cfcecb 0%,#a19f9a 45%,#75736e 56%,#b9b8b4 100%)", haze: "rgba(91,224,207,0.05)" },
+  };
+
+  /** The frame (brass, or the player TV's chrome) and the dark screen; the round and best-of are the page's. */
+  function channelBody(ch, finish = "brass") {
+    const F = CHANNEL[finish];
     return `
-<div style="${box(ch)}box-sizing:border-box;padding:7px;border-radius:13px;background:linear-gradient(180deg,#c4aa58 0%,#a3882f 50%,#77601d 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,0.2),inset 0 -1px 0 rgba(0,0,0,0.35),0 3px 6px rgba(0,0,0,0.5);">
-  <div style="position:relative;width:100%;height:100%;border-radius:7px;overflow:hidden;background:radial-gradient(ellipse at 50% 120%,rgba(242,207,99,0.05),rgba(0,0,0,0) 70%),#0f0c08;box-shadow:inset 0 3px 8px rgba(0,0,0,0.85),inset 0 0 0 1px rgba(0,0,0,0.6);">
+<div style="${box(ch)}box-sizing:border-box;padding:7px;border-radius:13px;background:${F.frame};box-shadow:inset 0 1px 0 rgba(255,255,255,0.2),inset 0 -1px 0 rgba(0,0,0,0.35),0 3px 6px rgba(0,0,0,0.5);">
+  <div style="position:relative;width:100%;height:100%;border-radius:7px;overflow:hidden;background:radial-gradient(ellipse at 50% 120%,${F.haze},rgba(0,0,0,0) 70%),#0f0c08;box-shadow:inset 0 3px 8px rgba(0,0,0,0.85),inset 0 0 0 1px rgba(0,0,0,0.6);">
     <div style="position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,0.03) 0 1px,rgba(0,0,0,0) 1px 4px),repeating-linear-gradient(0deg,rgba(255,255,255,0.025) 0 1px,rgba(0,0,0,0) 1px 4px);"></div>
   </div>
+</div>`;
+  }
+
+  // ── The player TV ──────────────────────────────────────────────────────────
+
+  const GRILLE = "radial-gradient(circle at 50% 50%,#060606 0 2px,rgba(6,6,6,0) 2.6px) 0 0/9px 9px,"
+    + "radial-gradient(circle at 50% 50%,#060606 0 2px,rgba(6,6,6,0) 2.6px) 4.5px 4.5px/9px 9px,"
+    + "linear-gradient(180deg,#57554f 0%,#3a3833 50%,#2b2925 100%)";
+
+  /**
+   * The set's charcoal-silver case: the moulded body and its grain, the
+   * speaker grilles, the bevel funnelling in to the tube and the chrome trim
+   * under it, with the camera glass cut out. The glass's own layer is
+   * camScreen's.
+   */
+  function tvBody(tv) {
+    const F = tv.frame, b = tv.bevel, e = b.edge, t = tv.trim;
+    const hole = camGlassPath(tv.cams);
+    const face = (poly, bg) => `<div style="position:absolute;inset:0;clip-path:polygon(${poly});background:${bg};"></div>`;
+    return `
+<div style="position:absolute;left:0;top:0;width:${F.w}px;height:${F.h}px;overflow:hidden;clip-path:path(evenodd,'M0 0 H${F.w} V${F.h} H0 Z ${hole}');background:linear-gradient(180deg,#3b3934 0%,#2a2824 40%,#1d1c19 100%);">
+  <img src="${TEX}plastic-matte.jpg" alt="" style="position:absolute;left:0;top:-420px;width:1920px;height:1920px;mix-blend-mode:soft-light;opacity:0.5;">
+  <div style="position:absolute;inset:0;background:radial-gradient(ellipse at 50% 0%,rgba(255,255,255,0.03),rgba(255,255,255,0) 55%),linear-gradient(90deg,rgba(0,0,0,0.25),rgba(0,0,0,0) 8%,rgba(0,0,0,0) 92%,rgba(0,0,0,0.25));"></div>
+  ${tv.grilles.map((g) => `<div style="${box(g)}border-radius:14px;background:${GRILLE};box-shadow:0 0 0 3px #7c7a75,0 0 0 4px #2a2824,0 2px 0 4px rgba(255,255,255,0.025),inset 0 2px 8px rgba(0,0,0,0.65);"></div>`).join("")}
+  <div style="${box(b)}background:#0b0a09;">
+    ${face(`0 0,100% 0,calc(100% - ${e}px) ${e}px,${e}px ${e}px`, "linear-gradient(180deg,#7a7873,#67655f)")}
+    ${face(`0 0,${e}px ${e}px,${e}px calc(100% - ${e}px),0 100%`, "linear-gradient(90deg,#6c6a65,#5a5853)")}
+    ${face(`100% 0,100% 100%,calc(100% - ${e}px) calc(100% - ${e}px),calc(100% - ${e}px) ${e}px`, "linear-gradient(270deg,#57554f,#4a4844)")}
+    ${face(`0 100%,100% 100%,calc(100% - ${e}px) calc(100% - ${e}px),${e}px calc(100% - ${e}px)`, "linear-gradient(0deg,#393733,#44423e)")}
+    ${grain()}
+  </div>
+  <div style="${box(t)}background:linear-gradient(90deg,#7a7873,#aeaca7 30%,#908e89 60%,#a5a39e 85%,#7a7873);box-shadow:0 1px 2px rgba(0,0,0,0.6);"></div>
+</div>`;
+  }
+
+  /** The power light and its label. */
+  function powerLed(p) {
+    return `
+<div style="position:absolute;left:${p.x}px;top:${p.y}px;width:10px;height:6px;border-radius:3px;background:#6BE8D8;box-shadow:0 0 6px rgba(91,224,207,0.8),0 0 14px rgba(91,224,207,0.4);"></div>
+<div style="position:absolute;left:${p.x - 18}px;top:${p.y + 14}px;width:46px;text-align:center;font-family:'Oswald',sans-serif;font-weight:600;font-size:10px;line-height:1.5;letter-spacing:0.2em;color:#8d8b86;text-shadow:0 -1px 0 rgba(0,0,0,0.6);">POWER</div>`;
+  }
+
+  // ── The readout ────────────────────────────────────────────────────────────
+
+  /** A score readout's static half: the up/down buttons, the window, its smoked glass and mesh, the caption. The digit is the page's. */
+  function readoutBody(r, caption = "GAMES") {
+    const m = readoutGeom(r.h, r.buttons === "right");
+    const button = (poly) => `
+    <div style="position:relative;flex:1;border-radius:${m.bR}px;background:linear-gradient(180deg,#2e2b28,#222120);box-shadow:inset 0 1px 0 rgba(255,255,255,0.05),inset 0 -1px 0 rgba(0,0,0,0.4),0 0 0 1px rgba(0,0,0,0.6),0 2px 3px rgba(0,0,0,0.45);">
+      <div style="position:absolute;left:50%;top:50%;width:${m.aw}px;height:${m.ah}px;transform:translate(-50%,-50%);clip-path:polygon(${poly});background:#8d8b86;"></div>
+    </div>`;
+    return `
+<div style="position:absolute;left:${r.x}px;top:${r.y}px;width:${m.W}px;height:${m.H}px;font-family:'Oswald',sans-serif;">
+  <div style="position:absolute;left:${m.btnX}px;top:0;width:${m.bw}px;height:${m.h}px;display:flex;flex-direction:column;gap:${m.bGap}px;">
+    ${button("50% 0,100% 100%,0 100%")}
+    ${button("0 0,100% 0,50% 100%")}
+  </div>
+  <div style="position:absolute;left:${m.winX}px;top:0;width:${m.ww}px;height:${m.h}px;border-radius:${m.wR}px;background:linear-gradient(180deg,#232120,#1a1917);box-shadow:inset 0 1px 0 rgba(255,255,255,0.04),0 0 0 1px rgba(0,0,0,0.6),0 2px 3px rgba(0,0,0,0.4);">
+    <div style="position:absolute;inset:${m.rim}px;border-radius:${m.gR}px;overflow:hidden;background:#040606;box-shadow:inset 0 2px 6px rgba(0,0,0,0.9),inset 0 0 0 1px rgba(0,0,0,0.8);">
+      <div style="position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,0.018) 0 1px,rgba(0,0,0,0) 1px 3px),repeating-linear-gradient(0deg,rgba(255,255,255,0.014) 0 1px,rgba(0,0,0,0) 1px 3px);"></div>
+    </div>
+  </div>
+  <div style="position:absolute;left:${m.winX}px;top:${m.capT}px;width:${m.ww}px;text-align:center;font-weight:600;font-size:${m.cfs}px;line-height:1;letter-spacing:0.2em;text-indent:0.2em;color:#8d8b86;text-shadow:0 -1px 0 rgba(0,0,0,0.6);">${caption}</div>
 </div>`;
   }
 
@@ -260,5 +329,8 @@
 </svg>`;
   }
 
-  root.BairKit = { G, bezel, walnut, cardBody, cardGlassTop, camScreen, knobBody, knobTop, channelBody, badgeGrain };
+  root.BairKit = {
+    G, bezel, walnut, cardBody, cardGlassTop, camScreen, knobBody, knobTop, channelBody, badgeGrain,
+    tvBody, powerLed, readoutBody,
+  };
 })(window);

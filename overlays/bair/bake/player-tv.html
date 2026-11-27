@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- Bake source: the player TV's plate (plates/player-tv.png). A hole where the
+     camera glass goes; app/scripts/bair-bake.js screenshots it. Never an OBS source. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/o/bair/bair.css">
+<style>html, body { margin: 0; background: transparent; } #plate { position: relative; width: 1920px; height: 1080px; overflow: hidden; }</style>
+<script src="/o/bair/geometry.js"></script>
+<script src="/o/bair/parts.js"></script>
+<script src="/o/bair/bake/kit.js"></script>
+</head>
+<body>
+<div id="plate"></div>
+<script>
+  const K = BairKit, tv = BairGeometry.playerTv;
+  document.getElementById("plate").innerHTML = [
+    K.tvBody(tv),
+    K.camScreen(tv.cams),
+    ...tv.readouts.map((r) => K.readoutBody(r)),
+    K.channelBody(tv.channel, "chrome"),
+    K.powerLed(tv.power),
+  ].join("");
+</script>
+</body>
+</html>

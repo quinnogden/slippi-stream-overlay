@@ -37,6 +37,7 @@ const PAGES = {
   "/o/set-stats":          "set-stats/index.html",
   // Bair Necessities: its own page family (docs/BAIR.md).
   "/o/bair/gameplay":      "bair/gameplay.html",
+  "/o/bair/player-tv":     "bair/player-tv.html",
 };
 
 /**

@@ -5,7 +5,7 @@
  *   node scripts/bair-obs.js --list
  *       the scenes and inputs OBS has, to find the names below (changes nothing)
  *   node scripts/bair-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" [--crop-from "<scene>"] [--dry-run]
- *       make or update "Bair Gameplay"
+ *       make or update "Bair Gameplay" and "Bair Player TV"
  *
  * Every number comes from overlays/bair/geometry.js, the same file the page is
  * drawn from, so the game and the cameras land exactly in the page's holes. A
@@ -22,8 +22,8 @@
  * app/data/bair-obs.json, so a re-run needs none. Talks to OBS through
  * lib/obs-client.js, at the Clips tab's OBS address and password.
  *
- * Phase 1 of docs/BAIR.md: the plain gameplay scene. The den, its nested sets,
- * cameras and the Move transition come in phase 5.
+ * Phases 1 and 2 of docs/BAIR.md: the plain gameplay and player TV scenes.
+ * The den, its nested sets, cameras and the Move transition come in phase 5.
  */
 "use strict";
 
@@ -31,10 +31,8 @@ const fs = require("fs");
 const path = require("path");
 
 const APP = path.resolve(__dirname, "..");
-const { gameplay, splitCams } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
+const { FRAME, gameplay, playerTv, splitCams } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
 
-const SCENE = "Bair Gameplay";
-const PAGE_INPUT = "Bair · Gameplay page";
 const SAVED = path.join(APP, "data", "bair-obs.json");
 const ALIGN_TOP_LEFT = 5;   // OBS_ALIGN_LEFT | OBS_ALIGN_TOP
 
@@ -67,6 +65,40 @@ function holeTransform(hole, crop) {
 }
 
 const cropOf = (t) => ({ left: t.cropLeft, right: t.cropRight, top: t.cropTop, bottom: t.cropBottom });
+const must = (r, what) => { if (!r.ok) throw new Error(`${what}: ${r.error}`); return r; };
+
+/** Make or update one scene: each source into its hole (bottom to top), then the page on top. */
+async function buildScene(obs, { name, page, url, plan }, port) {
+  const scene = must(await obs.ensureScene(name), `making "${name}"`);
+  console.log(`${name}: ${scene.created ? "made" : "updating"}`);
+
+  for (const [index, p] of plan.entries()) {
+    const item = must(await obs.ensureSceneItem(name, p.source), `adding "${p.source}"`);
+    const { transform: t } = must(await obs.sceneItemTransform(name, item.sceneItemId), `reading "${p.source}"`);
+    if (!(t.sourceWidth > 0 && t.sourceHeight > 0)) {
+      console.warn(`  ${p.source}: OBS reports no picture size (is it active?) — left where it is; run again once it shows`);
+      continue;
+    }
+    let start = item.created ? {} : cropOf(t);
+    if (p.borrow) {
+      // Read only: a scene that isn't Bair's is never changed.
+      const ref = must(await obs.findSceneItem(p.borrow, p.source), `"${p.source}" isn't in "${p.borrow}"`);
+      start = cropOf(must(await obs.sceneItemTransform(p.borrow, ref.sceneItemId), `reading "${p.borrow}"`).transform);
+    }
+    const crop = coverCrop({ w: t.sourceWidth, h: t.sourceHeight }, p.hole, start);
+    must(await obs.placeSceneItem(name, item.sceneItemId, holeTransform(p.hole, crop), index), `placing "${p.source}"`);
+    console.log(`  ${p.source} → ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y}), crop ${crop.left}/${crop.right}/${crop.top}/${crop.bottom}`);
+  }
+
+  const item = must(await obs.ensureBrowserSource(name, page, {
+    url: `http://localhost:${port}${url}`, width: FRAME.w, height: FRAME.h,
+  }), `making "${page}"`);
+  must(await obs.placeSceneItem(name, item.sceneItemId, {
+    positionX: 0, positionY: 0, rotation: 0, alignment: ALIGN_TOP_LEFT, scaleX: 1, scaleY: 1, boundsType: "OBS_BOUNDS_NONE",
+    cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0,
+  }, plan.length), `making "${page}" the top item`);
+  console.log(`  ${page} → the page, on top`);
+}
 
 function args(argv) {
   const out = { list: false, dryRun: false };
@@ -105,8 +137,8 @@ async function main() {
       return;
     }
 
-    if (layout.canvas.w !== gameplay.frame.w || layout.canvas.h !== gameplay.frame.h) {
-      throw new Error(`OBS's canvas is ${layout.canvas.w}×${layout.canvas.h}; the Bair pages are ${gameplay.frame.w}×${gameplay.frame.h}`);
+    if (layout.canvas.w !== FRAME.w || layout.canvas.h !== FRAME.h) {
+      throw new Error(`OBS's canvas is ${layout.canvas.w}×${layout.canvas.h}; the Bair pages are ${FRAME.w}×${FRAME.h}`);
     }
 
     const saved = fs.existsSync(SAVED) ? JSON.parse(fs.readFileSync(SAVED, "utf8")) : {};
@@ -120,50 +152,30 @@ async function main() {
 
     const port = Number(opts.port) || config.BRIDGE_PORT || 5001;
     const [camL, camR] = splitCams(gameplay.cams);
-    // Bottom to top: the game, the cameras, the page over them.
-    const plan = [
-      { source: pick.game, hole: gameplay.game, borrow: pick.cropFrom },
-      { source: pick.camLeft, hole: camL },
-      { source: pick.camRight, hole: camR },
+    const [tvL, tvR] = splitCams(playerTv.cams);
+    // Each scene bottom to top: what goes in its holes, then its page over them.
+    const scenes = [
+      { name: "Bair Gameplay", page: "Bair · Gameplay page", url: "/o/bair/gameplay", plan: [
+        { source: pick.game, hole: gameplay.game, borrow: pick.cropFrom },
+        { source: pick.camLeft, hole: camL },
+        { source: pick.camRight, hole: camR },
+      ] },
+      { name: "Bair Player TV", page: "Bair · Player TV page", url: "/o/bair/player-tv", plan: [
+        { source: pick.camLeft, hole: tvL },
+        { source: pick.camRight, hole: tvR },
+      ] },
     ];
 
     if (opts.dryRun) {
-      console.log(`Would make or update "${SCENE}" (bottom to top):`);
-      for (const p of plan) console.log(`  ${p.source} → ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y})${p.borrow ? `, its crop from "${p.borrow}"` : ""}`);
-      console.log(`  ${PAGE_INPUT} → http://localhost:${port}/o/bair/gameplay, 1920×1080 at (0, 0)`);
+      for (const sc of scenes) {
+        console.log(`Would make or update "${sc.name}" (bottom to top):`);
+        for (const p of sc.plan) console.log(`  ${p.source} → ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y})${p.borrow ? `, its crop from "${p.borrow}"` : ""}`);
+        console.log(`  ${sc.page} → http://localhost:${port}${sc.url}, ${FRAME.w}×${FRAME.h} at (0, 0)`);
+      }
       return;
     }
 
-    const must = (r, what) => { if (!r.ok) throw new Error(`${what}: ${r.error}`); return r; };
-    const scene = must(await obs.ensureScene(SCENE), `making "${SCENE}"`);
-    console.log(`${SCENE}: ${scene.created ? "made" : "updating"}`);
-
-    for (const [index, p] of plan.entries()) {
-      const item = must(await obs.ensureSceneItem(SCENE, p.source), `adding "${p.source}"`);
-      const { transform: t } = must(await obs.sceneItemTransform(SCENE, item.sceneItemId), `reading "${p.source}"`);
-      if (!(t.sourceWidth > 0 && t.sourceHeight > 0)) {
-        console.warn(`  ${p.source}: OBS reports no picture size (is it active?) — left where it is; run again once it shows`);
-        continue;
-      }
-      let start = item.created ? {} : cropOf(t);
-      if (p.borrow) {
-        // Read only: a scene that isn't Bair's is never changed.
-        const ref = must(await obs.findSceneItem(p.borrow, p.source), `"${p.source}" isn't in "${p.borrow}"`);
-        start =cropOf(must(await obs.sceneItemTransform(p.borrow, ref.sceneItemId), `reading "${p.borrow}"`).transform);
-      }
-      const crop = coverCrop({ w: t.sourceWidth, h: t.sourceHeight }, p.hole, start);
-      must(await obs.placeSceneItem(SCENE, item.sceneItemId, holeTransform(p.hole, crop), index), `placing "${p.source}"`);
-      console.log(`  ${p.source} → ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y}), crop ${crop.left}/${crop.right}/${crop.top}/${crop.bottom}`);
-    }
-
-    const page = must(await obs.ensureBrowserSource(SCENE, PAGE_INPUT, {
-      url: `http://localhost:${port}/o/bair/gameplay`, width: gameplay.frame.w, height: gameplay.frame.h,
-    }), `making "${PAGE_INPUT}"`);
-    must(await obs.placeSceneItem(SCENE, page.sceneItemId, {
-      positionX: 0, positionY: 0, rotation: 0, alignment: ALIGN_TOP_LEFT, scaleX: 1, scaleY: 1, boundsType: "OBS_BOUNDS_NONE",
-      cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0,
-    }, plan.length), `placing "${PAGE_INPUT}"`);
-    console.log(`  ${PAGE_INPUT} → the page, on top`);
+    for (const sc of scenes) await buildScene(obs, sc, port);
 
     fs.mkdirSync(path.dirname(SAVED), { recursive: true });
     fs.writeFileSync(SAVED, JSON.stringify({ game: pick.game, camLeft: pick.camLeft, camRight: pick.camRight, cropFrom: pick.cropFrom ?? null }, null, 2));

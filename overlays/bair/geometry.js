@@ -46,12 +46,13 @@
 
     /**
      * The name tapes: each tag's anchor (its outer edge, so the two mirror
-     * about the panel's centre) and the widest it may print before it steps
-     * down a size.
+     * about the panel's centre), the widest it may print before it steps
+     * down a size, the x no strip crosses towards the other side (limit)
+     * and the span every strip stays in (bounds: the panel).
      */
     tapes: [
-      { side: 0, edge: "left",  x: PANEL_X + 70,  y: 468, maxW: 226 },
-      { side: 1, edge: "right", x: PANEL_X + 541, y: 472, maxW: 226 },
+      { side: 0, edge: "left",  x: PANEL_X + 70,  y: 468, maxW: 226, limit: PANEL_X + 301, bounds: [PANEL_X + 6, FRAME.w - 6] },
+      { side: 1, edge: "right", x: PANEL_X + 541, y: 472, maxW: 226, limit: PANEL_X + 310, bounds: [PANEL_X + 6, FRAME.w - 6] },
     ],
 
     /** Each side's sticker stack, in the camera screen's top corners: where the top sticker lands. */
@@ -70,6 +71,50 @@
     badge: { cx: PANEL_X + 193 + 225 / 2, y: 1020, fs: 14 },
   };
 
+  // ── Player TV ──────────────────────────────────────────────────────────────
+  //
+  // Both cameras full size in one charcoal-silver 16:9 set: a bevel funnels
+  // in to the tube, and the chin under it is mirrored about the middle —
+  // each side's stickers and tapes outside its score readout, the round's
+  // channel window between the two.
+
+  const TV_TAPES = { tag: ["xl", "tag", "small"], squeeze: 0.88, strip: "small", pronoun: "small" };
+  const playerTv = {
+    frame: FRAME,
+    /** The bevel's outer box and its width; the glass sits inside it, edge to edge. */
+    bevel: { x: 166, y: 28, w: 1588, h: 914, edge: 24 },
+    /** The two cameras, split down the middle. No lip: the bevel is the surround. */
+    cams: { glass: { x: 190, y: 52, w: 1540, h: 866 }, lip: 0, radius: 44, divider: 4 },
+    /** The chrome trim under the bevel. */
+    trim: { x: 166, y: 944, w: 1588, h: 4 },
+    grilles: [
+      { x: 26, y: 64, w: 114, h: 982 },
+      { x: 1780, y: 64, w: 114, h: 982 },
+    ],
+    /**
+     * The tags print a size up here (xl, condensed to 88% before it steps
+     * down to the gameplay's sizes) and so do the pronoun strips. Anchored
+     * at the outer edge, beside the stickers; maxW keeps the tag clear of the
+     * readout, and limit is the x no strip crosses towards it.
+     */
+    tapes: [
+      { side: 0, edge: "left",  x: 477,  y: 990, maxW: 194, limit: 684,  sizes: TV_TAPES },
+      { side: 1, edge: "right", x: 1443, y: 994, maxW: 194, limit: 1236, sizes: TV_TAPES },
+    ],
+    stickers: [
+      { side: 0, x: 382,  y: 990, size: 70 },
+      { side: 1, x: 1468, y: 984, size: 70 },
+    ],
+    /** The score readouts (h = the window's height), their buttons on the outside edge. */
+    readouts: [
+      { side: 0, x: 692,  y: 968, h: 76, buttons: "left" },
+      { side: 1, x: 1130, y: 968, h: 76, buttons: "right" },
+    ],
+    channel: { x: 810, y: 968, w: 300, h: 76 },
+    badge: { cx: 960, y: 1050, fs: 14 },
+    power: { x: 1690, y: 1018 },
+  };
+
   /** The two camera holes of the split screen: [left, right]. */
   function splitCams(cams) {
     const g = cams.glass;
@@ -80,5 +125,5 @@
     ];
   }
 
-  return { FRAME, gameplay, splitCams };
+  return { FRAME, gameplay, playerTv, splitCams };
 });

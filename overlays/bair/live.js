@@ -1,6 +1,7 @@
 /**
  * live.js — the Bair parts that change on air: the name tapes, the sticker
- * stacks, the score knobs, the channel window and the maker's badge.
+ * stacks, the score knobs and readouts, the channel window and the maker's
+ * badge.
  *
  * Each part's static half is on the page's plate (bake/kit.js); these draw
  * what moves, at the places geometry.js gives, from the rules in parts.js.
@@ -23,7 +24,7 @@
   /** A Motion-board duration (ms at tempo 3), at the overlays' tempo. */
   const at3 = (n) => ms(n / 3);
 
-  const PEEL_MS = 420, SLAP_MS = 520, STICK_MS = 560, KNOB_MS = 760;
+  const PEEL_MS = 420, SLAP_MS = 520, STICK_MS = 560, KNOB_MS = 760, DIGIT_MS = 240;
   const SLAP_STAGGER = [0, 70, 105, 140];   // tag, prefix, [L], pronoun
   const EASE = {
     peel: "cubic-bezier(0.4, 0, 0.2, 1)",
@@ -71,54 +72,73 @@
     const letters = band.appendChild(h("span", "tape-letters"));
     if (k < 1) letters.style.transform = `scaleX(${k.toFixed(3)})`;
     for (const c of look.chars) {
-      const s = letters.appendChild(h("span", null, c.ch === " " ? " " : c.ch));
+      const s = letters.appendChild(h("span", c.units > 1 ? "wide" : null, c.ch === " " ?" " : c.ch));
       s.style.transform = `translateY(${c.dy}px) rotate(${c.r}deg)`;
       s.style.opacity = String(c.o);
     }
     return el;
   }
 
-  /** A tape's width at a size, condensed (down to 80%) to fit maxW. */
+  /**
+   * A tape's width at a size, condensed to fit maxW. The sizes step down
+   * first (tagSize), so only a name past the smallest is condensed, and then
+   * as far as it takes: a squeezed name beats one cut off.
+   */
   function fitWidth(text, size, maxW) {
     const S = P.TAPE_SIZES[size];
     const natural = P.tapeWidth(text, size);
     if (natural <= maxW) return { w: natural, k: 1 };
-    const k = Math.max(0.8, (maxW - S.px * 2) / (natural - S.px * 2));
-    return { w: Math.min(maxW, Math.round(S.px * 2 + (natural - S.px * 2) * k)), k };
+    return { w: maxW, k: (maxW - S.px * 2) / (natural - S.px * 2) };
   }
+
+  /** Which sizes a page prints its tapes at: the tag (big, then a size down), the corner strips, the pronoun. */
+  const TAPE_PLAN_SIZES = { tag: ["tag", "small"], strip: "small", pronoun: "mini" };
 
   /** What a side's tapes should be now: { tag, prefix?, losers?, pronoun? }, each placed; {} with no tag. */
   function tapePlan(sb, a) {
+    const sizes = { ...TAPE_PLAN_SIZES, ...a.sizes };
     const side = sb?.sides?.[a.side];
     const p = side?.players?.[0];
     const name = sb?.isDoubles ? (side?.teamName || (side?.players ?? []).map((x) => x?.tag).filter(Boolean).join(" / ")) : p?.tag;
     const tag = String(name ?? "").trim().toUpperCase();
     if (!tag) return {};
     const out = {};
-    const tagSize = P.tagSize(tag, a.maxW);
+    const tagSize = P.tagSize(tag, a.maxW, sizes.tag, sizes.squeeze);
     const tw = fitWidth(tag, tagSize, a.maxW);
     const left = a.edge === "left" ? a.x : a.x - tw.w;
-    const top = a.y;
+    // A tag a size down sits on the same line, centred on the big size's height,
+    // so the strips (placed from the tag's own edges) stay on its border.
     const H = P.TAPE_SIZES[tagSize].h;
+    const top = a.y + Math.round((P.TAPE_SIZES[sizes.tag[0]].h - H) / 2);
     const right = left + tw.w;
     const outer = a.edge === "left" ? left : right;
     const inner = a.edge === "left" ? right : left;
     out.tag = { text: tag, tone: "black", size: tagSize, seed: P.seedFor(sb, a.side, "tag"), maxTilt: TAG_TILT, x: left, y: top, ...tw };
 
     // The small strips are slapped over the tag's corners, on its border, clear of its letters.
+    // `a.limit`, where there is one, is the x no strip crosses on the inner side (the player TV's readouts);
+    // `a.bounds` is the span they all stay in (the gameplay's panel; else the frame).
+    const [minX, maxX] = a.bounds ?? [4, 1916];
+    const clampX = (x, w) => {
+      const kept = a.limit == null ? x : a.edge === "left" ? Math.min(x, a.limit - w) : Math.max(x, a.limit);
+      return Math.max(minX, Math.min(kept, maxX - w));
+    };
     const strip = (what, text, tone, size, cornerX, y) => {
       const f = fitWidth(text, size, 150);
-      return { text, tone, size, seed: P.seedFor(sb, a.side, what), maxTilt: STRIP_TILT, x: Math.round(cornerX - f.w / 2), y, ...f };
+      return { text, tone, size, seed: P.seedFor(sb, a.side, what), maxTilt: STRIP_TILT, x: clampX(Math.round(cornerX - f.w / 2), f.w), y, ...f };
     };
     const prefix = sb?.isDoubles ? "" : String(p?.prefix ?? "").trim().toUpperCase();
-    if (prefix) out.prefix = strip("prefix", prefix, "teal", "small", outer, top - 15);
-    if (side?.losers) out.losers = strip("losers", "[L]", "gold", "small", prefix ? inner : outer, top - 15);
+    // How far a strip laps onto the tag: its border, which a small tag hasn't much of.
+    const lap = Math.min(5, Math.round(H * 0.15));
+    const above = top - P.TAPE_SIZES[sizes.strip].h + lap;
+    if (prefix) out.prefix = strip("prefix", prefix, "teal", sizes.strip, outer, above);
+    if (side?.losers) out.losers = strip("losers", "[L]", "gold", sizes.strip, prefix ? inner : outer, above);
     const pronoun = sb?.isDoubles ? "" : String(p?.pronoun ?? "").trim().toUpperCase();
     if (pronoun) {
-      const f = fitWidth(pronoun, "mini", 150);
+      const f = fitWidth(pronoun, sizes.pronoun, 150);
       // Bottom, at the inner end, running 16px past it.
-      const x = a.edge === "left" ? right + 16 - f.w : left - 16;
-      out.pronoun = { text: pronoun, tone: "green", size: "mini", seed: P.seedFor(sb, a.side, "pronoun"), maxTilt: STRIP_TILT, x, y: top + H - 5, ...f };
+      const x = clampX(a.edge === "left" ? right + 16 - f.w : left - 16, f.w);
+      out.pronoun = { text: pronoun, tone: "green", size: sizes.pronoun, seed: P.seedFor(sb, a.side, "pronoun"), maxTilt: STRIP_TILT, x, y: top + H - lap, ...f };
     }
     return out;
   }
@@ -222,7 +242,10 @@
 
   // ── Stickers ───────────────────────────────────────────────────────────────
 
-  /** Where each spot sits from the side's anchor (the left side's; the right mirrors it), and its size. */
+  /**
+   * Where each spot sits from the side's anchor (the left side's; the right
+   * mirrors it), and its size, for a 66px top sticker: a bigger anchor scales them.
+   */
   const SPOTS = [
     { dx: 0, dy: 0, size: 66 },
     { dx: -20, dy: -10, size: 62 },
@@ -267,7 +290,9 @@
     }
 
     _make(s, seed) {
-      const spot = SPOTS[s.spot] || SPOTS[0];
+      const k = (this.a.size || 66) / 66;
+      const base = SPOTS[s.spot] || SPOTS[0];
+      const spot = { dx: Math.round(base.dx * k), dy: Math.round(base.dy * k), size: Math.round(base.size * k) };
       const dir = this.a.side === 0 ? 1 : -1;
       const tilt = ((P.rnd(seed, s.n, 7) * 2 - 1) * 13).toFixed(1);
       const el = h("div", "bair-sticker");
@@ -361,13 +386,62 @@
     }
   }
 
+  // ── Readout ────────────────────────────────────────────────────────────────
+  //
+  // The player TV's score: one teal seven-segment digit, 0–9. The plate has
+  // the buttons, the window, its smoked glass and mesh, and the caption;
+  // here are the seven segments, unlit ones faintly there as on the real
+  // thing. A segment that comes on flickers up; one that goes off just goes.
+
+  const SEG_ON = "#66DACB", SEG_OFF = "rgba(102,218,203,0.07)";
+
+  class Readout {
+    constructor(layer, r) {
+      const m = P.readoutGeom(r.h, r.buttons === "right");
+      const NS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("class", "bair-readout");
+      svg.setAttribute("width", String(m.dw));
+      svg.setAttribute("height", String(m.dh));
+      svg.setAttribute("aria-hidden", "true");
+      Object.assign(svg.style, { left: `${r.x + m.dX}px`, top: `${r.y + m.dY}px` });
+      const pts = P.segmentPoints(m.dw, m.dh);
+      this.segs = {};
+      for (const k of "abcdefg") {
+        const poly = svg.appendChild(document.createElementNS(NS, "polygon"));
+        poly.setAttribute("points", pts[k]);
+        poly.setAttribute("fill", SEG_OFF);
+        this.segs[k] = poly;
+      }
+      layer.appendChild(svg);
+      this.value = null;
+    }
+
+    set(score) {
+      const v = P.readoutValue(score);
+      if (v === this.value) return;
+      const was = this.value === null ? null : P.SEGMENTS[this.value];
+      this.value = v;
+      const lit = P.SEGMENTS[v];
+      for (const k of "abcdefg") {
+        const on = lit.includes(k);
+        this.segs[k].setAttribute("fill", on ? SEG_ON : SEG_OFF);
+        if (on && was !== null && !was.includes(k)) {
+          run(this.segs[k], [
+            { opacity: 0.15 }, { opacity: 1, offset: 0.3 }, { opacity: 0.55, offset: 0.55 }, { opacity: 1 },
+          ], { duration: at3(DIGIT_MS), easing: "linear" });
+        }
+      }
+    }
+  }
+
   // ── Channel window ─────────────────────────────────────────────────────────
 
-  /** The round on line 1, the best-of on line 2 (none when the best-of is None), in gold phosphor. */
+  /** The round on line 1, the best-of on line 2 (none when the best-of is None), in gold phosphor or teal (`ink`). */
   class Channel {
-    constructor(layer, ch) {
+    constructor(layer, ch, ink = "gold") {
       this.ch = ch;
-      const el = layer.appendChild(h("div", "bair-channel"));
+      const el = layer.appendChild(h("div", `bair-channel ink-${ink}`));
       Object.assign(el.style, { left: `${ch.x + 7}px`, top: `${ch.y + 7}px`, width: `${ch.w - 14}px`, height: `${ch.h - 14}px` });
       this.round = el.appendChild(h("div", "ch-round"));
       this.best = el.appendChild(h("div", "ch-best"));
@@ -388,12 +462,12 @@
 
   // ── Badge ──────────────────────────────────────────────────────────────────
 
-  /** "BAIR NECESSITIES Nº n", stamped in a brass plate; n from the tournament's name, or none. */
+  /** "BAIR NECESSITIES Nº n", stamped in a brass (or chrome) plate; n from the tournament's name, or none. */
   class Badge {
-    constructor(layer, b) {
+    constructor(layer, b, finish = "brass") {
       const fs = b.fs;
       const pad = Math.round(fs * 1.05), sd = Math.max(4, Math.round(fs * 0.34));
-      const el = layer.appendChild(h("div", "bair-badge"));
+      const el = layer.appendChild(h("div", `bair-badge finish-${finish}`));
       Object.assign(el.style, {
         left: `${b.cx}px`, top: `${b.y}px`, height: `${Math.round(fs * 1.75)}px`, padding: `0 ${pad}px`,
         gap: `${Math.round(fs * 0.5)}px`, fontSize: `${fs}px`,
@@ -422,5 +496,5 @@
     }
   }
 
-  root.BairLive = { Tapes, Stickers, Knob, Channel, Badge, tapePlan, at3 };
+  root.BairLive = { Tapes, Stickers, Knob, Readout, Channel, Badge, tapePlan, at3 };
 })(window);
