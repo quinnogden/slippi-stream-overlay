@@ -35,6 +35,7 @@ const PLATES = [
   { page: "part.html?part=card-glass-dark", out: "plates/card-glass-dark.png", w: card.w - card.lip * 2, h: card.h - card.lip * 2 },
   { page: "part.html?part=card-glass-bright", out: "plates/card-glass-bright.png", w: card.w - card.lip * 2, h: card.h - card.lip * 2 },
   { page: "part.html?part=knob-top", out: "plates/knob-top.png", w: knobGeom(gameplay.knobs[0].size).D, h: knobGeom(gameplay.knobs[0].size).D },
+  { page: "part.html?part=badge-grain", out: "plates/badge-grain.png", w: 256, h: 64 },
 ];
 
 const BROWSERS = [

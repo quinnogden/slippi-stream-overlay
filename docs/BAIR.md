@@ -123,10 +123,11 @@ What phase 1 built, and the rules settled while building it. `/o/bair/gameplay` 
 - **Canvas-made images** come back from `textures.html` as data urls in the page's text (`--dump-dom`):
   - **A die-cut sticker for every stock icon**, ported from the canvas's sticker maker: 8× nearest-neighbour, a 13px white border from an exact distance transform, a shaded cut edge and a faint gloss.
   - **The glass dust**, as white whose alpha is the smudge's brightness × 8%. The canvas screen-blended the smudge at 8%, which is exactly this over a camera, and OBS blends it normally.
-  - **The grain tiles** (`grain.png`, `tape-grain.png`) and **the static** (`static.png`).
+  - **The tapes' grain tile** (`tape-grain.png`) and **the static** (`static.png`).
+- **The badge's grain** (`badge-grain.png`) is the canvas's own noise, screenshotted unblended as a seamless tile (`part.html?part=badge-grain`).
 - **Re-bake when** a look changes in `bake/` or a position changes in `geometry.js`. Re-bake too when an icon is added: `overlays-static` fails on a character or costume with no sticker.
 
-**Where it differs from the canvas:** the canvas laid its grain on with blend modes (soft-light, overlay) and live SVG turbulence. A live part can't cheaply blend with a baked image, so the tape and badge grain are light and dark specks with alpha, laid on normally. It's the same speckle, close but not identical. The plastic's grain blends exactly as before, inside the plate, and so does the knob's: it's baked onto the knob's rim, dial and hub, under the turning numbers and bar. **Never bake a blend-mode layer on its own:** on a transparent image soft-light has nothing to blend with and comes out flat grey. The knob's grain did, and laid a grey film over the whole knob.
+**Where it differs from the canvas:** the canvas laid its grain on with blend modes (soft-light, overlay) and live SVG turbulence. A live part can't cheaply blend with a baked image, so the tapes' grain is light and dark specks with alpha, laid on normally. It's the same speckle, close but not identical. The plastic's grain blends exactly as before, inside the plate, and so does the knob's: it's baked onto the knob's rim, dial and hub, under the turning numbers and bar. The badge's blends live, exactly as the canvas did (soft-light, 40%): the badge is its own layer (its transform), so the only thing under the grain is its own brass. **Never bake a blend-mode layer on its own:** on a transparent image soft-light has nothing to blend with and comes out flat grey. The knob's grain did, and laid a grey film over the whole knob.
 
 ### The live parts
 

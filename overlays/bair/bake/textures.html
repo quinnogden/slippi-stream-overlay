@@ -32,9 +32,10 @@ function random(seed) {
 
 // ── Grain ────────────────────────────────────────────────────────────────────
 //
-// The canvas laid its grain on with blend modes over the part beneath. A live
-// part can't blend with a baked image cheaply, so the grain is light and dark
-// specks with alpha, laid on normally: the same speckle, no blending.
+// The canvas laid its grain on with blend modes over the part beneath. A
+// tape is live over the baked walnut and can't blend with it cheaply, so its
+// grain is light and dark specks with alpha, laid on normally: the same
+// speckle, no blending.
 
 /**
  * A tile of value noise, smoothed along x by `streak` px (1 = none): each
@@ -179,7 +180,6 @@ function sticker(icon) {
 
 (async () => {
   try {
-    save("plates/made/grain.png", grainTile(128, 128, 1, 0.5, 11));
     save("plates/made/tape-grain.png", grainTile(256, 64, 8, 0.5, 7));
     save("plates/made/static.png", staticTile(256, 256, 23));
     save("plates/made/glass-dust.png", await glassDust());

@@ -244,5 +244,21 @@
 </div>`;
   }
 
-  root.BairKit = { G, bezel, walnut, cardBody, cardGlassTop, camScreen, knobBody, knobTop, channelBody };
+  // ── The badge's grain ──────────────────────────────────────────────────────
+
+  /**
+   * The canvas's badge noise, unblended, as a tile that repeats seamlessly.
+   * The badge is live, but its grain has only the badge's own brass under it,
+   * in the same layer, so the page blends it as the canvas did (soft-light, 40%).
+   */
+  function badgeGrain(w, h) {
+    const f = id("badge-grain");
+    return `
+<svg width="${w}" height="${h}" style="position:absolute;left:0;top:0;">
+  <filter id="${f}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+  <rect width="${w}" height="${h}" filter="url(#${f})"/>
+</svg>`;
+  }
+
+  root.BairKit = { G, bezel, walnut, cardBody, cardGlassTop, camScreen, knobBody, knobTop, channelBody, badgeGrain };
 })(window);
