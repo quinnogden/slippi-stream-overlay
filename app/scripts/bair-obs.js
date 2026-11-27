@@ -5,7 +5,7 @@
  *   node scripts/bair-obs.js --list
  *       the scenes and inputs OBS has, to find the names below (changes nothing)
  *   node scripts/bair-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" [--crop-from "<scene>"] [--dry-run]
- *       make or update "Bair Gameplay" and "Bair Player TV"
+ *       make or update "Bair Gameplay", "Bair Player TV" and "Bair Bracket"
  *
  * Every number comes from overlays/bair/geometry.js, the same file the page is
  * drawn from, so the game and the cameras land exactly in the page's holes. A
@@ -22,7 +22,8 @@
  * app/data/bair-obs.json, so a re-run needs none. Talks to OBS through
  * lib/obs-client.js, at the Clips tab's OBS address and password.
  *
- * Phases 1 and 2 of docs/BAIR.md: the plain gameplay and player TV scenes.
+ * Phases 1 to 3 of docs/BAIR.md: the plain gameplay, player TV and bracket
+ * scenes (the bracket is all page: no holes).
  * The den, its nested sets, cameras and the Move transition come in phase 5.
  */
 "use strict";
@@ -164,6 +165,7 @@ async function main() {
         { source: pick.camLeft, hole: tvL },
         { source: pick.camRight, hole: tvR },
       ] },
+      { name: "Bair Bracket", page: "Bair · Bracket page", url: "/o/bair/bracket", plan: [] },
     ];
 
     if (opts.dryRun) {

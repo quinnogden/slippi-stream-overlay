@@ -38,6 +38,7 @@ const PAGES = {
   // Bair Necessities: its own page family (docs/BAIR.md).
   "/o/bair/gameplay":      "bair/gameplay.html",
   "/o/bair/player-tv":     "bair/player-tv.html",
+  "/o/bair/bracket":       "bair/bracket.html",
 };
 
 /**

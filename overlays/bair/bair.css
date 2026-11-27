@@ -8,6 +8,8 @@
  */
 
 @font-face { font-family: "VT323"; src: url("./fonts/VT323-Regular.ttf") format("truetype"); font-display: block; }
+/* Archivo: only the KODIAK chin's wordmark, which is baked; no live page loads it. */
+@font-face { font-family: "Archivo"; src: url("./fonts/Archivo-Italic-Variable.ttf") format("truetype"); font-style: italic; font-weight: 100 900; font-display: block; }
 @font-face { font-family: "Oswald"; src: url("./fonts/Oswald-Variable.ttf") format("truetype"); font-weight: 200 700; font-display: block; }
 /* Impact Label: free to embed; its licence (fonts/Impact Label Licence-400d.txt) travels with it, unrenamed. */
 @font-face { font-family: "Impact Label Reversed"; src: url("./fonts/ImpactLabelReversed-nDMR.ttf") format("truetype"); font-display: block; }
@@ -280,3 +282,141 @@
 .bair-screen .js-win { text-shadow: 0 0 5px rgba(230,242,234,0.4); }
 .bair-screen .js-score { color: var(--gold); text-shadow: var(--gold-glow); }
 .bair-screen .js-lose { text-align: right; }
+
+/* ── KODIAK: the bracket ───────────────────────────────────────────────────
+   Teal and gold phosphor on the silver set's glass. The board is drawn at
+   layout.js's sizes (a card is 320 × 88) inside the app's 1824 × 912
+   viewport, which the page scales evenly into the glass under the title
+   line; every size in the board is at that scale. The plate has the set
+   and the dark glass; kodiak-glass.png (scanlines, dust, the tube's dark
+   edge) lies over the picture. */
+
+.kd-screen { position: absolute; overflow: hidden; font-family: "VT323", monospace; line-height: 1; }
+.kd-picture { position: absolute; inset: 0; }
+.kd-glass { position: absolute; left: 0; top: 0; width: 1624px; height: 896px; }
+.kd-osd {
+  position: absolute; left: 46px; top: 18px; font-size: 40px; letter-spacing: 0.08em;
+  color: #66DACB; text-shadow: 0 0 6px rgba(91,224,207,0.45);
+}
+
+/* The slim title line: the view in gold, then the tournament · event. */
+.kd-title {
+  position: absolute; left: 196px; top: 14px; width: 1232px; height: 44px;
+  display: flex; justify-content: center; align-items: center; white-space: nowrap;
+}
+.kd-view {
+  flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis;
+  font-size: 46px; letter-spacing: 0.16em; color: #E9C964; text-shadow: 0 0 8px rgba(242,207,99,0.4);
+}
+.kd-sub {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-left: 22px; padding-left: 22px;
+  border-left: 2px solid rgba(102,218,203,0.4);
+  font-size: 24px; letter-spacing: 0.2em; color: rgba(102,218,203,0.85); text-shadow: 0 0 5px rgba(91,224,207,0.35);
+}
+.kd-sub.empty { display: none; }
+
+/* A bar per page; the one up fills over its hold. */
+.kd-dots { position: absolute; right: 46px; top: 30px; display: flex; gap: 8px; }
+.kd-dots.empty { display: none; }
+.kd-dots i { position: relative; display: block; width: 14px; height: 6px; overflow: hidden; background: rgba(102,218,203,0.25); }
+.kd-dots i.on { width: 36px; }
+.kd-dots b { position: absolute; inset: 0; background: #66DACB; box-shadow: 0 0 6px rgba(91,224,207,0.5); transform-origin: 0 50%; }
+.kd-dots b.fill { animation: kd-fill linear forwards; }
+body.no-animate .kd-dots b.fill { animation: none; }
+@keyframes kd-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.kd-viewport { position: absolute; overflow: hidden; transform-origin: 0 0; }
+/* --s is the board's scale on screen (its page or zoom × the glass's): the
+   small labels below grow on a dense page so they never print under 12px. */
+.kd-board { position: absolute; left: 0; top: 0; transform-origin: 0 0; --s: 1; }
+.kd-placeholder {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  font-size: 60px; letter-spacing: 0.2em; color: rgba(102,218,203,0.75); text-shadow: 0 0 8px rgba(91,224,207,0.4);
+}
+
+/* Connectors: dim until the winner has travelled along them. */
+.kd-links { position: absolute; left: 0; top: 0; overflow: visible; }
+.kd-links path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.kd-links .dim { stroke: rgba(102,218,203,0.28); stroke-width: 3; }
+.kd-links .glow { stroke: rgba(91,224,207,0.16); stroke-width: 10; }
+.kd-links .lit { stroke: #66DACB; stroke-width: 3; }
+
+/* Round headers. Solid behind the text: on the Board they ride over the cards. */
+.kd-head { position: absolute; width: 320px; height: 46px; display: flex; justify-content: center; align-items: flex-start; }
+.kd-plate {
+  box-sizing: border-box; max-width: 100%; height: 32px; padding: 0 16px; display: flex; align-items: center; gap: 9px;
+  overflow: hidden; white-space: nowrap; font-size: 19px; letter-spacing: 0.14em;
+  color: rgba(102,218,203,0.85); text-shadow: 0 0 5px rgba(91,224,207,0.3); border-radius: 999px;
+  background: linear-gradient(rgba(102,218,203,0.05), rgba(102,218,203,0.05)), #0b1412;
+  box-shadow: inset 0 0 0 1px rgba(102,218,203,0.3);
+}
+.kd-plate .kd-maybe { flex: none; font-size: max(0.72em, calc(12px / var(--s))); letter-spacing: 0.12em; color: rgba(102,218,203,0.5); }
+.kd-board.on-board .kd-head { z-index: 2; transition: top calc(400ms * var(--motion-tempo)) cubic-bezier(0.25, 1, 0.5, 1); }
+body.no-animate .kd-head { transition: none; }
+
+/* A set: two rows of seed, character, tag and score. The set being played is gold. */
+.kd-card {
+  position: absolute; width: 320px; height: 88px; box-sizing: border-box; overflow: hidden; border-radius: 6px;
+  background: rgba(102,218,203,0.045); border: 2px solid rgba(102,218,203,0.42);
+  box-shadow: 0 0 10px rgba(91,224,207,0.12), inset 0 0 14px rgba(91,224,207,0.05);
+}
+.kd-card.live { border-color: #E9C964; box-shadow: 0 0 0 1px rgba(242,207,99,0.3), 0 0 18px rgba(242,207,99,0.28), inset 0 0 16px rgba(242,207,99,0.08); }
+.kd-card.maybe { border-style: dashed; border-color: rgba(102,218,203,0.35); box-shadow: none; }
+.kd-row { position: relative; box-sizing: border-box; height: 42px; display: flex; align-items: center; gap: 7px; padding-left: 7px; }
+.kd-row + .kd-row { border-top: 1px solid rgba(102,218,203,0.2); }
+.kd-seed {
+  flex: none; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 19px;
+  color: rgba(102,218,203,0.95); border-radius: 4px; background: rgba(102,218,203,0.1); box-shadow: inset 0 0 0 1px rgba(102,218,203,0.35);
+}
+.kd-char { flex: none; width: 32px; height: 32px; }
+.kd-char img { display: block; width: 100%; height: 100%; filter: saturate(0.85) drop-shadow(0 0 3px rgba(0,0,0,0.6)); }
+.kd-board.no-chars .kd-char { display: none; }
+.kd-name {
+  flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: 30px; letter-spacing: 0.02em; color: #dff6f0; text-shadow: 0 0 5px rgba(91,224,207,0.4);
+}
+.kd-prefix { font-size: max(0.66em, calc(12px / var(--s))); margin-right: 0.3em; color: rgba(102,218,203,0.7); }
+.kd-drop {
+  flex: none; font-size: max(14px, calc(12px / var(--s))); letter-spacing: 0.06em; padding: 3px 6px; border-radius: 999px;
+  color: rgba(102,218,203,0.85); box-shadow: inset 0 0 0 1px rgba(102,218,203,0.45);
+}
+.kd-score {
+  flex: none; width: 46px; height: 34px; margin-right: 4px; display: flex; align-items: center; justify-content: center;
+  font-size: 30px; border-radius: 4px; color: #66DACB; text-shadow: 0 0 6px rgba(91,224,207,0.5);
+  background: rgba(102,218,203,0.1); box-shadow: inset 0 0 0 1px rgba(102,218,203,0.5);
+}
+.kd-row.win { background: linear-gradient(90deg, rgba(102,218,203,0.13), rgba(102,218,203,0) 70%); }
+.kd-row.win .kd-name { color: #eafbf6; text-shadow: 0 0 6px rgba(91,224,207,0.45); }
+.kd-row.win .kd-score { color: #10201b; text-shadow: none; background: #E9C964; box-shadow: 0 0 10px rgba(242,207,99,0.35), inset 0 -2px 0 rgba(0,0,0,0.18); }
+.kd-row.lose .kd-name { color: rgba(102,218,203,0.5); text-shadow: none; }
+.kd-row.lose .kd-prefix { color: rgba(102,218,203,0.4); }
+.kd-row.lose .kd-seed { color: rgba(102,218,203,0.5); }
+.kd-row.lose .kd-char img { opacity: 0.55; }
+.kd-row.lose .kd-drop { color: rgba(102,218,203,0.45); box-shadow: inset 0 0 0 1px rgba(102,218,203,0.25); }
+.kd-row.lose .kd-score { color: rgba(102,218,203,0.5); text-shadow: none; background: rgba(102,218,203,0.06); box-shadow: inset 0 0 0 1px rgba(102,218,203,0.22); }
+.kd-row.empty .kd-seed { visibility: hidden; }
+.kd-row.empty .kd-name { font-size: 24px; letter-spacing: 0.1em; color: rgba(102,218,203,0.5); text-shadow: none; }
+.kd-row.empty .kd-score { background: rgba(102,218,203,0.05); box-shadow: inset 0 0 0 1px rgba(102,218,203,0.18); }
+/* The Overview: the set being played still stands out at a small scale. */
+.kd-board.overview .kd-card.live { box-shadow: 0 0 0 3px rgba(242,207,99,0.5), 0 0 26px rgba(242,207,99,0.4); }
+
+/* Up Next: a header line (the round · the pool, and a chip) over each card. */
+.kd-ucard { position: absolute; width: 320px; }
+.kd-ucard .kd-card { position: relative; }
+.kd-uhead {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 34px;
+  font-size: 19px; letter-spacing: 0.12em; color: rgba(102,218,203,0.8); text-shadow: 0 0 5px rgba(91,224,207,0.3);
+}
+.kd-uround { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kd-chip {
+  flex: none; font-size: 15px; letter-spacing: 0.1em; padding: 3px 8px; border-radius: 999px;
+  color: #66DACB; box-shadow: inset 0 0 0 1px rgba(102,218,203,0.45);
+}
+.kd-ucard.onstream .kd-chip { color: #10201b; text-shadow: none; background: #E9C964; box-shadow: 0 0 10px rgba(242,207,99,0.35); }
+.kd-ucard.onstream .kd-card { border-color: #E9C964; }
+.kd-ucard.live .kd-chip { color: #E9C964; box-shadow: inset 0 0 0 1px rgba(242,207,99,0.6); }
+
+/* Snow for a channel change, as on the screen card. */
+.kd-static { position: absolute; inset: 0; overflow: hidden; opacity: 0; pointer-events: none; }
+.kd-static > i { position: absolute; inset: -24px; background: url("./plates/made/static.png") repeat; background-size: 256px 256px; }
+.kd-static.on > i { animation: bair-jitter calc(40ms * var(--motion-tempo)) steps(1) infinite; }

@@ -5,6 +5,7 @@
  *   node scripts/bair-bake.js              everything
  *   node scripts/bair-bake.js textures     the stickers, the glass's dust and the grain tiles
  *   node scripts/bair-bake.js plates       the plates (they use the textures: bake those first)
+ *   node scripts/bair-bake.js plates kodiak bracket   only the plates whose file names have one of these in them
  *
  * The sources are overlays/bair/bake/*.html, drawn from overlays/bair/geometry.js
  * and parts.js. Each is opened in headless Edge (or Chrome) from a small server
@@ -26,13 +27,15 @@ const { spawnSync } = require("child_process");
 const REPO = path.resolve(__dirname, "../..");
 const OVERLAYS = path.join(REPO, "overlays");
 const BAIR = path.join(OVERLAYS, "bair");
-const { gameplay } = require(path.join(BAIR, "geometry.js"));
+const { gameplay, bracket } = require(path.join(BAIR, "geometry.js"));
 const { knobGeom } = require(path.join(BAIR, "parts.js"));
 
 const card = gameplay.card;
 const PLATES = [
   { page: "gameplay-singles.html", out: "plates/gameplay-singles.png", w: 1920, h: 1080 },
   { page: "player-tv.html", out: "plates/player-tv.png", w: 1920, h: 1080 },
+  { page: "bracket.html", out: "plates/bracket.png", w: 1920, h: 1080 },
+  { page: "part.html?part=kodiak-glass", out: "plates/kodiak-glass.png", w: bracket.glass.w, h: bracket.glass.h },
   { page: "part.html?part=card-glass-dark", out: "plates/card-glass-dark.png", w: card.w - card.lip * 2, h: card.h - card.lip * 2 },
   { page: "part.html?part=card-glass-bright", out: "plates/card-glass-bright.png", w: card.w - card.lip * 2, h: card.h - card.lip * 2 },
   { page: "part.html?part=knob-top", out: "plates/knob-top.png", w: knobGeom(gameplay.knobs[0].size).D, h: knobGeom(gameplay.knobs[0].size).D },
@@ -110,7 +113,7 @@ async function main() {
   let failed = false;
   try {
     if (what !== "plates") failed = bakeTextures(exe, base) || failed;
-    if (what !== "textures") failed = bakePlates(exe, base) || failed;
+    if (what !== "textures") failed = bakePlates(exe, base, process.argv.slice(3)) || failed;
   } finally {
     child.kill();
   }
@@ -136,9 +139,9 @@ function bakeTextures(exe, base) {
   return false;
 }
 
-function bakePlates(exe, base) {
+function bakePlates(exe, base, only = []) {
   let failed = false;
-  for (const p of PLATES) {
+  for (const p of PLATES.filter((x) => !only.length || only.some((o) => x.out.includes(o)))) {
     const file = path.join(BAIR, p.out);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const r = headless(exe, base + p.page, [

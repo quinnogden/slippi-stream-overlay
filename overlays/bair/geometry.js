@@ -115,6 +115,40 @@
     power: { x: 1690, y: 1018 },
   };
 
+  // ── KODIAK (the bracket) ───────────────────────────────────────────────────
+  //
+  // The silver widescreen from the TV wall, pushed in: its sloped surround on
+  // the frame's edges and its chin along the bottom. No holes: the bracket is
+  // all page. The tube is 16:9, as the wall's set, so the wall can show this
+  // same glass in its own screen (phase 5).
+
+  const KODIAK_TUBE = { x: 128, y: 36, w: 1664, h: 936 };
+  const KODIAK_LIP = 20;
+  const bracket = {
+    frame: FRAME,
+    /** The tube: its corner radius and how far each side bows out (fractions of its size). */
+    tube: { ...KODIAK_TUBE, r: 56, bowX: 0.008, bowY: 0.012 },
+    /** The sloped surround outside the tube, and the black lip round the picture inside it. */
+    surround: 32,
+    lip: KODIAK_LIP,
+    glass: {
+      x: KODIAK_TUBE.x + KODIAK_LIP, y: KODIAK_TUBE.y + KODIAK_LIP,
+      w: KODIAK_TUBE.w - KODIAK_LIP * 2, h: KODIAK_TUBE.h - KODIAK_LIP * 2, r: 36,
+    },
+    /**
+     * In the glass's own pixels: the slim title line, and the app's board
+     * viewport (overlays/bracket/layout.js VIEWPORT, 1824×912) scaled evenly
+     * to `w` under it, so the dock's pages show here as they are cut.
+     */
+    osd: { x: 46, y: 18 },
+    title: { x: 196, y: 14, w: 1232, h: 44 },
+    dots: { right: 46, y: 34 },
+    board: { x: 24, y: 66, w: 1576 },
+    /** The chin, from the surround's foot down: the parts are baked; only the label is a tape. */
+    chin: { y: 1004 },
+    label: { x: 190, y: 1032, text: "CH 5 · BRACKET", seed: 35 },
+  };
+
   /** The two camera holes of the split screen: [left, right]. */
   function splitCams(cams) {
     const g = cams.glass;
@@ -125,5 +159,5 @@
     ];
   }
 
-  return { FRAME, gameplay, playerTv, splitCams };
+  return { FRAME, gameplay, playerTv, bracket, splitCams };
 });

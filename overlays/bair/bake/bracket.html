@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- Bake source: the KODIAK set's plate (plates/bracket.png): the silver body,
+     the surround, the tube and its dark glass, and the chin with its channel
+     label. No holes: the bracket is all page. app/scripts/bair-bake.js
+     screenshots it. Never an OBS source. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/o/bair/bair.css">
+<style>html, body { margin: 0; background: transparent; } #plate { position: relative; width: 1920px; height: 1080px; overflow: hidden; }</style>
+<script src="/o/shared/overlay-client.js"></script>
+<script src="/o/bair/geometry.js"></script>
+<script src="/o/bair/parts.js"></script>
+<script src="/o/bair/live.js"></script>
+<script src="/o/bair/bake/kit.js"></script>
+</head>
+<body>
+<div id="plate"></div>
+<script>
+  const K = BairKit, k = BairGeometry.bracket, P = BairParts;
+  const plate = document.getElementById("plate");
+  plate.innerHTML = K.kodiakBody(k);
+  // The channel label, slapped on the chin like the others on the wall: a tape, printed by the page's own code.
+  const l = k.label;
+  plate.appendChild(BairLive.tapeEl({ text: l.text, tone: "gold", size: "small", seed: l.seed, maxTilt: 2,
+    x: l.x, y: l.y, w: P.tapeWidth(l.text, "small"), k: 1 }));
+</script>
+</body>
+</html>

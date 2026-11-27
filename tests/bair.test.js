@@ -18,6 +18,11 @@
  * side panel's stats cards down: pressing Stats must not take Last Game off
  * the Bair screen.
  *
+ * **A KODIAK screen that disagrees with the dock, or goes blank.** The
+ * bracket draws the app's own pages (decision 13), so the cards on the glass
+ * are the page the dock shows, in every mode the dock can put up (decision
+ * 14), and a channel flip leaves the new page and nothing of the old.
+ *
  * Usage: node tests/bair.test.js
  */
 
@@ -30,7 +35,14 @@ const { createOverlayChannel } = require("../app/lib/overlay/channel");
 const { loadPayload } = require("../app/lib/event/set-model");
 const { buildBracket } = require("../app/lib/event/bracket-model");
 const { buildSetView } = require("../app/lib/set-stats/set-view");
-const { eventFrom } = require("./helpers/fake-startgg");
+const fs = require("fs");
+const os = require("os");
+const { EventService } = require("../app/lib/event/event-service");
+const { createBracketFeed } = require("../app/lib/event/bracket-feed");
+const { createBracketDirector } = require("../app/lib/event/bracket-director");
+const { PlayerDb, serialize } = require("../app/lib/players/player-db");
+const Layout = require("../overlays/bracket/layout");
+const { eventFrom, fakeStartgg } = require("./helpers/fake-startgg");
 const { loadOverlay, fakeIo, texts, sleep } = require("./helpers/overlay-sandbox");
 
 let failed = 0;
@@ -200,6 +212,49 @@ const tops = (stack) => stack.map((s) => s.codename);
     store.setStatsShot({ shown: true, mode: "game" });
     await sleep(15);
     assert.ok(slots().includes("last-game") && slots().includes("set-recap"), "the popup took a stats card off the Bair screen");
+  });
+
+  // ── The bracket ────────────────────────────────────────────────────────────
+
+  await test("the KODIAK bracket: the dock's own pages in every mode, scaled whole into the glass; a flip leaves only the new page", async () => {
+    const G = require("../overlays/bair/geometry").bracket;
+    const k = G.board.w / Layout.VIEWPORT.w;
+    assert.ok(G.board.x + Layout.VIEWPORT.w * k <= G.glass.w && G.board.y + Layout.VIEWPORT.h * k <= G.glass.h, "the board overflows the glass");
+
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "bair-")), "players.json");
+    fs.writeFileSync(file, serialize([], "\r\n"));
+    const store = new ScoreboardStore({ setText: { topN: 8, topLabel: "Bo5", defaultLabel: "Flex" } });
+    const config = { BRACKETS: { shortLink: "x", events: { singles: { match: ["melee", "singles"] }, doubles: { match: ["melee", "doubles"] } } } };
+    const playerDb = new PlayerDb(file, { debounceMs: 60000 });
+    const event = new EventService({ config, startgg: fakeStartgg("hundred-acres-50"), store, playerDb }, { log: () => {} });
+    createBracketFeed({ event, store, playerDb }).start();
+    const director = createBracketDirector({ store, timers: { setTimeout: () => 1, clearTimeout: () => {} } });
+    director.start();
+    await event.switchEvent("singles");
+    const { io, nsps } = fakeIo();
+    createOverlayChannel({ io, store });
+    const page = await loadOverlay({ page: "bair/bracket", htmlFile: path.join(__dirname, "..", "overlays", "bair", "bracket.html"), nsps });
+    const cards = () => page.$$(".kd-board .kd-card").length;
+    const up = () => store.bracket().pages[store.view().bracketView].find((p) => p.key === store.bracketShot().page);
+    const settled = async (want, what) => {
+      for (let i = 0; i < 100 && cards() !== want; i++) await sleep(5);
+      assert.strictEqual(cards(), want, what);
+    };
+
+    await settled(up().setIds.length, "the page up, card for card");
+    assert.strictEqual(page.$(".kd-view").textContent, "TOP 8");
+    store.setBracketView("full");
+    await sleep(1);
+    assert.strictEqual(page.$(".kd-view").textContent, "TOP 8", "the old picture stays until the flip's swap");
+    await settled(up().setIds.length, "after the flip, the new page and nothing of the old");
+    assert.strictEqual(page.$(".kd-view").textContent, "BRACKET");
+    assert.ok(page.$$(".kd-dots i").length === store.bracket().pages.full.length && page.$$(".kd-dots i.on").length === 1);
+
+    director.command({ action: "pan", dir: "right" });
+    await settled(Layout.prunedView(store.bracket(), "full").setIds.length, "the Board: the whole (pruned) view");
+    assert.ok(page.$(".kd-dots").classList.contains("empty"), "page dots on the Board");
+    store.setBracketView("upnext");
+    await settled(store.bracket().pages.upnext[0]?.setIds.length ?? 0, "Up Next");
   });
 
   console.log(failed === 0 ? "bair: all passed" : `bair: ${failed} failed`);

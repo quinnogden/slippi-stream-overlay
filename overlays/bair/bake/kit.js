@@ -313,6 +313,87 @@
 </div>`;
   }
 
+  // ── KODIAK (the bracket) ───────────────────────────────────────────────────
+
+  /** The glass's bowed outline, in its own pixels. The page clips its picture to the same path. */
+  function kodiakGlassPath(k) {
+    const g = k.glass;
+    return tube(0, 0, g.w, g.h, g.r, g.w * k.tube.bowX, g.h * k.tube.bowY);
+  }
+
+  /**
+   * The silver set: the body and its grain, the surround's four sloped facets
+   * lit from above, the tube's black lip and the dark glass the phosphor
+   * lights. The board, the title and the glass's top layer are the page's.
+   */
+  function kodiakBody(k) {
+    const F = k.frame, t = k.tube, g = k.glass, b = k.surround;
+    const bx = t.w * t.bowX, by = t.h * t.bowY;
+    const fw = t.w + b * 2, fh = t.h + b * 2;
+    const tubePath = tube(0, 0, t.w, t.h, t.r, bx, by);
+    const frame = tube(0, 0, fw, fh, t.r + b, bx, by);
+    const edge = tube(0, 0, fw + 4, fh + 4, t.r + b + 2, bx, by);
+    const rim = tube(0, 0, t.w + 6, t.h + 6, t.r + 3, bx, by);
+    const facet = (poly, bg) => `<div style="position:absolute;inset:0;clip-path:polygon(${poly});background:${bg};"></div>`;
+    const matte = (l, tp) => `<img src="${TEX}plastic-matte.jpg" alt="" style="position:absolute;left:${l}px;top:${tp}px;width:2600px;height:2600px;mix-blend-mode:soft-light;opacity:0.45;">`;
+    return `
+<div style="position:absolute;left:0;top:0;width:${F.w}px;height:${F.h}px;overflow:hidden;background:linear-gradient(180deg,#c8c6c0 0%,#bdbbb5 55%,#a7a59f 100%);">
+  ${matte(-260, -760)}
+  <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,0.12),rgba(0,0,0,0) 5%,rgba(0,0,0,0) 95%,rgba(0,0,0,0.12));"></div>
+  <div style="position:absolute;left:${t.x - b - 2}px;top:${t.y - b - 2}px;width:${fw + 4}px;height:${fh + 4}px;clip-path:path('${edge}');background:linear-gradient(180deg,rgba(0,0,0,0.4),rgba(255,255,255,0.45));"></div>
+  <div style="position:absolute;left:${t.x - b}px;top:${t.y - b}px;width:${fw}px;height:${fh}px;clip-path:path('${frame}');">
+    ${facet(`0 0,100% 0,calc(100% - ${b}px) ${b}px,${b}px ${b}px`, "linear-gradient(180deg,#6f6d68,#878580)")}
+    ${facet(`0 0,${b}px ${b}px,${b}px calc(100% - ${b}px),0 100%`, "linear-gradient(90deg,#8b8984,#9d9b96)")}
+    ${facet(`100% 0,100% 100%,calc(100% - ${b}px) calc(100% - ${b}px),calc(100% - ${b}px) ${b}px`, "linear-gradient(270deg,#7e7c77,#918f8a)")}
+    ${facet(`0 100%,100% 100%,calc(100% - ${b}px) calc(100% - ${b}px),${b}px calc(100% - ${b}px)`, "linear-gradient(0deg,#c4c2bc,#b0aea8)")}
+    ${matte(-400, -300)}
+  </div>
+  <div style="position:absolute;left:${t.x - 3}px;top:${t.y - 3}px;width:${t.w + 6}px;height:${t.h + 6}px;clip-path:path('${rim}');background:rgba(0,0,0,0.45);"></div>
+  <div style="position:absolute;left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;clip-path:path('${tubePath}');background:#0b0a09;"></div>
+  <div style="${box(g)}clip-path:path('${kodiakGlassPath(k)}');background:radial-gradient(ellipse at 50% 42%,#13221e 0%,#0a1311 62%,#050908 100%);"></div>
+  ${kodiakChin(k)}
+</div>`;
+  }
+
+  /** The chin: the seam, the maker's wordmark, the pill speaker, the VOL and CH keys, power, its light and the AV jacks. */
+  function kodiakChin(k) {
+    const F = k.frame, y = k.chin.y;
+    const ink = "#4a4844";
+    const btn = "linear-gradient(180deg,#d4d2cc,#a8a6a0)";
+    const dot = "radial-gradient(circle,rgba(24,22,20,0.85) 0 2px,rgba(0,0,0,0) 2.6px)";
+    const keys = Array.from({ length: 4 }, () => `<div style="width:40px;height:14px;border-radius:3px;background:${btn};box-shadow:0 1px 2px rgba(0,0,0,0.45),inset 0 0 0 1px rgba(0,0,0,0.12);"></div>`).join("");
+    const jacks = ["#d6ae3a", "#ebe8e1", "#c4402e"].map((c) => `<div style="width:16px;height:16px;border-radius:50%;background:radial-gradient(circle,#141210 0 30%,${c} 34%);box-shadow:0 1px 2px rgba(0,0,0,0.45);"></div>`).join("");
+    const caption = `font-family:'Oswald',sans-serif;font-weight:600;font-size:11px;line-height:1;color:${ink};white-space:nowrap;`;
+    return `
+  <div style="position:absolute;left:0;top:${y + 1}px;width:${F.w}px;height:3px;background:linear-gradient(180deg,rgba(0,0,0,0.28),rgba(255,255,255,0.22));"></div>
+  <div style="position:absolute;left:0;top:${y + 12}px;width:${F.w}px;text-align:center;font-family:'Archivo',sans-serif;font-weight:800;font-style:italic;font-size:24px;line-height:1;letter-spacing:0.2em;text-indent:0.2em;color:${ink};text-shadow:0 1px 0 rgba(255,255,255,0.3);">KODIAK</div>
+  <div style="position:absolute;left:690px;top:${y + 43}px;width:540px;height:30px;border-radius:15px;background:${dot} 0 0/8px 8px,${dot} 4px 4px/8px 8px,#8f8d88;box-shadow:inset 0 1px 3px rgba(0,0,0,0.5),0 1px 0 rgba(255,255,255,0.3);"></div>
+  <div style="position:absolute;left:452px;top:${y + 44}px;display:flex;flex-direction:column;align-items:center;gap:5px;">
+    <div style="display:flex;gap:6px;">${keys}</div>
+    <div style="${caption}letter-spacing:0.12em;">– VOL +&#160;&#160;&#160;&#160;&#160;&#160;&#160;– CH +</div>
+  </div>
+  <div style="position:absolute;left:1290px;top:${y + 45}px;display:flex;align-items:center;gap:10px;">
+    <div style="width:26px;height:26px;border-radius:50%;background:${btn};box-shadow:0 1px 2px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(0,0,0,0.15);"></div>
+    <div style="width:7px;height:7px;border-radius:50%;background:#7fd36c;box-shadow:0 0 5px rgba(127,211,108,0.55);"></div>
+    <div style="display:flex;gap:6px;margin-left:8px;">${jacks}</div>
+  </div>
+  <div style="position:absolute;left:1666px;top:${y + 18}px;${caption}letter-spacing:0.16em;opacity:0.8;">WIDESCREEN</div>`;
+  }
+
+  /**
+   * What lies over the picture: scanlines, dust, the tube's dark edge and a
+   * soft reflection top left. At the glass's size, at (0, 0).
+   */
+  function kodiakGlassTop(k) {
+    const g = k.glass;
+    return `
+<div style="position:absolute;left:0;top:0;width:${g.w}px;height:${g.h}px;clip-path:path('${kodiakGlassPath(k)}');overflow:hidden;">
+  <div style="position:absolute;inset:0;background:repeating-linear-gradient(180deg,rgba(0,0,0,0.22) 0px,rgba(0,0,0,0.22) 1.5px,rgba(0,0,0,0) 1.5px,rgba(0,0,0,0) 4px);"></div>
+  ${dust()}
+  <div style="position:absolute;inset:0;box-shadow:inset 0 0 120px rgba(0,0,0,0.6),inset 0 0 24px rgba(0,0,0,0.5);background:radial-gradient(ellipse at 18% 8%,rgba(255,255,255,0.035),rgba(255,255,255,0) 42%);"></div>
+</div>`;
+  }
+
   // ── The badge's grain ──────────────────────────────────────────────────────
 
   /**
@@ -331,6 +412,6 @@
 
   root.BairKit = {
     G, bezel, walnut, cardBody, cardGlassTop, camScreen, knobBody, knobTop, channelBody, badgeGrain,
-    tvBody, powerLed, readoutBody,
+    tvBody, powerLed, readoutBody, kodiakBody, kodiakGlassTop,
   };
 })(window);

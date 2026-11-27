@@ -1,6 +1,6 @@
 # Bair Necessities: the CRT overlay set
 
-The plan for turning the Bair Necessities mockups into real overlay pages, agreed on 2026-11-26. **Phases 1 and 2 are built** (singles gameplay and the player TV; see [Phase 1: working notes](#phase-1-working-notes) and [Phase 2: working notes](#phase-2-working-notes)); the later phases aren't. Each phase's notes become the working reference as that phase lands, the way [OVERLAYS.md](OVERLAYS.md) is for the Hundred Acres pages.
+The plan for turning the Bair Necessities mockups into real overlay pages, agreed on 2026-11-26. **Phases 1 to 3 are built** (singles gameplay, the player TV and the KODIAK bracket; see [Phase 1: working notes](#phase-1-working-notes), [Phase 2: working notes](#phase-2-working-notes) and [Phase 3: working notes](#phase-3-working-notes)); the later phases aren't. Each phase's notes become the working reference as that phase lands, the way [OVERLAYS.md](OVERLAYS.md) is for the Hundred Acres pages.
 
 ## What it is
 
@@ -232,6 +232,50 @@ The same command now makes or updates **"Bair Player TV"** as well as "Bair Game
 - **The OBS script** on the stream PC, then a screenshot with the cameras in place: whether 768×866 crops the players well, or wants an operator's framing (a crop at the hole's shape survives a re-run).
 - **OBS on the stream PC:** render time, the readout's flicker, the fonts.
 - **Chromium 103:** nothing new beyond phase 1's: an inline SVG with a CSS `skewX` and `drop-shadow` filters.
+
+## Phase 3: working notes
+
+`/o/bair/bracket` is the bracket as teal and gold phosphor on the KODIAK set's glass (the `Bracket-Kodiak` board). `overlays/bracket/layout.js` stays the engine: it places the cards and connectors, cuts the pages and does the Board camera's maths, for this page exactly as for the Hundred Acres one. Only the drawing and the motion are Bair's.
+
+### Where things live
+
+| Path | What it is |
+|---|---|
+| `overlays/bair/geometry.js` `bracket` | The tube (1664×936 at 128, 36, 16:9 like the wall's set), the surround, the lip, the glass (1624×896 at 148, 56), and in the glass's own pixels the channel, the title line, the page bars and the board box. |
+| `overlays/bair/bracket.html`, `bracket.js` | The page: the plate, then the glass (the picture, the channel, the static, the glass's top layer). `window.BairBracket` in devtools. |
+| `overlays/bair/bake/bracket.html` | The plate's source: `kit.js`'s `kodiakBody` (the body, the surround's facets, the tube, the dark glass and the chin) and the chin's "CH 5 · BRACKET" tape, printed by `live.js`'s own `tapeEl`. |
+| `overlays/bair/plates/bracket.png`, `kodiak-glass.png` | The plate (no holes: the bracket is all page), and the scanlines, dust and dark edge over the picture (`part.html?part=kodiak-glass`). |
+
+`node scripts/bair-bake.js plates bracket kodiak` re-bakes just these two: `plates` now takes names to filter by.
+
+### The board on the glass
+
+- **The app's pages, scaled.** The page holds the app's board viewport (`layout.VIEWPORT`, 1824×912) at `board.w / 1824` (0.864) in the glass, under the title line. Inside it everything is at `layout.js`'s sizes, so a page is drawn, fitted and centred exactly as the dock cut it, and the Board's camera transforms apply unchanged.
+- **The slim title line** replaces the mockup's big TOP 8 block: the view in gold, then the tournament · event in teal, both fitted to the line. "CH 05" is fixed top left (decision 11), and a bar per page sits top right, the one up filling over its hold.
+- **Cards:** the mockup's, at `layout.js`'s card size (320×88): seed, stock icon, prefix and tag, the drop-in chip and the score well. A finished row's winner has a gold well; the loser dims. A set being played has a gold border, and an empty slot says TBD, or WINNER OF / LOSER OF its feeder. Round headers are pills, solid behind the text, so on the Board they can ride over the cards.
+- **All four modes:** the tour and a held page, the Board (the whole pruned view under the dock's camera, its headers pinned while their side is on screen) and Up Next (a grid, each card under its round · pool and an ON STREAM / LIVE / READY chip).
+- **Text:** everything prints in capitals, as on the screen card. Names shrink as a group, then alone to 60%, then end in "…". A prefix longer than 8 characters is cut to 7 and "…", because a team name spelled out pushed the tag off its card. The small labels (the drop-in chip, a prefix, IF NEEDED) never print under 12px on screen: on a dense page they grow to stay readable (`--s`, the board's scale on screen).
+
+### The moves
+
+- **A page, view or mode change is the channel flip**, the screen card's own: the picture (the title line, the bars and the board) rolls down and flares out in a burst of static, and the next rolls in. The channel number and the glass stay put. Anything that arrives mid-flip is drawn at the swap.
+- **A data change** (a score, a reported set) **redraws in place**, with no motion.
+- **The Board's camera glides** (1200ms on the board's clock); a jump of more than a screen, or in or out of the Overview, is a channel flip instead.
+
+### The OBS script (v3)
+
+The same command now also makes or updates **"Bair Bracket"**: only the page, "Bair · Bracket page", with no sources under it. **Not yet run against a real OBS.**
+
+### Where it differs from the mockup
+
+- **Smaller type:** the board runs at the app's card size (320 wide, names at 30px), and the glass holds it at 86%. On a Top 8, the names print about 26px on screen against the mockup's 32px. That's the cost of keeping the dock's pages (decision 13).
+- **The chin** says WIDESCREEN where the mockup said 16:9 WIDE. Its KODIAK wordmark is Archivo Italic (`fonts/Archivo-Italic-Variable.ttf`, OFL, with `OFL-Archivo.txt`), used only by the bake.
+
+### Still to check for phase 3
+
+- **The OBS script** on the stream PC.
+- **OBS on the stream PC:** render time with the flip and a Board glide, and the fonts.
+- **Chromium 103:** CSS `max()` (Chrome 79) for the small labels' floor, and phase 1's `clip-path: path()`.
 
 ## Out of scope
 

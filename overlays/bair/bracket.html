@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Bair Necessities · Bracket</title>
+    <link rel="stylesheet" href="/o/shared/overlay.css" />
+    <link rel="stylesheet" href="/o/bair/bair.css" />
+  </head>
+  <!-- 1920 × 1080, the whole frame: the KODIAK set, the bracket on its glass.
+       What's up follows the dock (the tour, a held page, the Board, Up Next);
+       ?view=<name> pins this source to one view, which then tours its own
+       pages. ?animate=false stills every move. -->
+  <body>
+    <div class="bair-frame">
+      <img class="bair-plate" src="/o/bair/plates/bracket.png" alt="" />
+      <div class="kd-screen">
+        <div class="kd-picture">
+          <div class="kd-title"><span class="kd-view"></span><span class="kd-sub"></span></div>
+          <nav class="kd-dots"></nav>
+          <div class="kd-viewport"><div class="kd-board"></div></div>
+        </div>
+        <div class="kd-osd">CH 05</div>
+        <div class="kd-static"><i></i></div>
+        <img class="kd-glass" src="/o/bair/plates/kodiak-glass.png" alt="" />
+      </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/o/shared/overlay-client.js"></script>
+    <script src="/o/bracket/layout.js"></script>
+    <script src="/o/bair/geometry.js"></script>
+    <script src="/o/bair/parts.js"></script>
+    <script src="/o/bair/live.js"></script>
+    <script src="/o/bair/bracket.js"></script>
+  </body>
+</html>

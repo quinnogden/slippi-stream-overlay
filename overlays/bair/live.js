@@ -496,5 +496,5 @@
     }
   }
 
-  root.BairLive = { Tapes, Stickers, Knob, Readout, Channel, Badge, tapePlan, at3 };
+  root.BairLive = { Tapes, Stickers, Knob, Readout, Channel, Badge, tapePlan, tapeEl, at3 };
 })(window);

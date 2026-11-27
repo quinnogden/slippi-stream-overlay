@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- Bake source: one small layer that sits over a live part, at (0, 0) —
-     ?part=card-glass-dark | card-glass-bright | knob-top | badge-grain (a tile).
+     ?part=card-glass-dark | card-glass-bright | knob-top | badge-grain (a tile)
+     | kodiak-glass.
      Never an OBS source. -->
 <html lang="en">
 <head>
@@ -19,6 +20,7 @@
     "card-glass-bright": () => K.cardGlassTop(geo.card, true),
     "knob-top": () => K.knobTop(geo.knobs[0].size),
     "badge-grain": () => K.badgeGrain(256, 64),
+    "kodiak-glass": () => K.kodiakGlassTop(BairGeometry.bracket),
   };
   const name = new URLSearchParams(location.search).get("part");
   document.getElementById("part").innerHTML = PARTS[name] ? PARTS[name]() : "";
