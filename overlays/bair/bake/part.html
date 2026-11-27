@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Bake source: one small layer that sits over a live part, at (0, 0) —
-     ?part=card-glass-dark | card-glass-bright | knob-top | badge-grain (a tile)
-     | kodiak-glass.
+     ?part=card-glass-dark | card-glass-bright | card-glass-dark-doubles |
+     card-glass-bright-doubles | knob-top | badge-grain (a tile) | kodiak-glass.
      Never an OBS source. -->
 <html lang="en">
 <head>
@@ -18,6 +18,8 @@
   const PARTS = {
     "card-glass-dark": () => K.cardGlassTop(geo.card, false),
     "card-glass-bright": () => K.cardGlassTop(geo.card, true),
+    "card-glass-dark-doubles": () => K.cardGlassTop(BairGeometry.gameplayDoubles.card, false),
+    "card-glass-bright-doubles": () => K.cardGlassTop(BairGeometry.gameplayDoubles.card, true),
     "knob-top": () => K.knobTop(geo.knobs[0].size),
     "badge-grain": () => K.badgeGrain(256, 64),
     "kodiak-glass": () => K.kodiakGlassTop(BairGeometry.bracket),

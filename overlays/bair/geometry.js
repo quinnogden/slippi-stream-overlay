@@ -71,6 +71,51 @@
     badge: { cx: PANEL_X + 193 + 225 / 2, y: 1020, fs: 14 },
   };
 
+  // ── Gameplay (doubles) ─────────────────────────────────────────────────────
+  //
+  // The same tube; the panel is laid out again around two team screens, one
+  // camera each, top and bottom. Between them a smaller screen card, the
+  // round's channel window and the badge, flanked by each team's knob, with
+  // each team's tapes under (or over) its screen. The page crossfades
+  // between the two layouts, and the app turns the OBS cam items of the
+  // layout that's off out of the scene (lib/bair/gameplay-cams.js): the
+  // bottom team's hole overlaps the singles split screen's.
+
+  const teamCam = (y) => ({ glass: { ...P(44, y), w: 523, h: 294 }, lip: 12, radius: 28, divider: 0 });
+  const gameplayDoubles = {
+    frame: FRAME,
+    game: gameplay.game,
+    bezel: gameplay.bezel,
+    seamX: gameplay.seamX,
+    panel: gameplay.panel,
+    /** The screen card: smaller, so a thinner lip and tighter corners (the canvas's compact card). */
+    card: { ...P(32, 428), w: 340, h: 232, lip: 9, outerR: 22, innerR: 15, rim: 18 },
+    /** [the scoreboard's left team, its right team]: one camera each. */
+    cams: [teamCam(26), teamCam(760)],
+    /**
+     * Each team's two tags in a row from x, the second slapped over the end
+     * of the first (overlap) and set off from it by dy2; maxW is the row's
+     * widest, clear of the knob. The (L) goes over the first tag's outer corner.
+     */
+    tapes: [
+      { side: 0, team: true, edge: "left", x: PANEL_X + 44, y: 352, dy2: 8,  overlap: 10, maxW: 380, bounds: [PANEL_X + 6, FRAME.w - 6] },
+      { side: 1, team: true, edge: "left", x: PANEL_X + 44, y: 678, dy2: -6, overlap: 10, maxW: 380, bounds: [PANEL_X + 6, FRAME.w - 6] },
+    ],
+    knobs: [
+      { side: 0, ...P(435, 340), size: 92 },
+      { side: 1, ...P(435, 592), size: 92 },
+    ],
+    channel: { ...P(384, 474), w: 195, h: 80 },
+    badge: { cx: PANEL_X + 384 + 195 / 2, y: 562, fs: 12 },
+  };
+
+  /**
+   * Switching layouts, at tempo 3: the old tapes peel for `peelMs`, then the
+   * panel crossfades for `fadeMs`. The app turns the incoming layout's cams on
+   * as the fade starts and the outgoing ones off as it ends.
+   */
+  const LAYOUT_SWAP = { peelMs: 560, fadeMs: 520 };
+
   // ── Player TV ──────────────────────────────────────────────────────────────
   //
   // Both cameras full size in one charcoal-silver 16:9 set: a bevel funnels
@@ -159,5 +204,5 @@
     ];
   }
 
-  return { FRAME, gameplay, playerTv, bracket, splitCams };
+  return { FRAME, gameplay, gameplayDoubles, LAYOUT_SWAP, playerTv, bracket, splitCams };
 });

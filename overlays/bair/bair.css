@@ -21,6 +21,13 @@
 .bair-frame { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
 .bair-plate { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 .bair-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+/* The gameplay page's two layouts, singles and doubles: the one showing, and
+   on a change the old one on top of it, fading off (gameplay.js). */
+.bair-layout { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.bair-layout.off { visibility: hidden; }
+.bair-layout.going { z-index: 2; }
+/* A doubles team's colour round its camera's glass (live.js TeamLip). */
+.bair-lip { position: absolute; overflow: visible; }
 
 /* ── Tapes ──────────────────────────────────────────────────────────────────
    Embosser tape: flat vinyl with fine lengthwise streaks, raised letters.
@@ -282,6 +289,23 @@
 .bair-screen .js-win { text-shadow: 0 0 5px rgba(230,242,234,0.4); }
 .bair-screen .js-score { color: var(--gold); text-shadow: var(--gold-glow); }
 .bair-screen .js-lose { text-align: right; }
+
+/* The doubles layout's smaller card (the canvas's compact one): no channel
+   line on the logos, a small one on Just Finished, three sets to a screen,
+   each two lines. */
+.bair-screen.compact .scr-pane { padding: 10px 14px; }
+.bair-screen.compact .card-logo-primary .scr-osd, .bair-screen.compact .card-logo-sponsor .scr-osd { display: none; }
+.bair-screen.compact .scr-osd { height: 18px; margin-bottom: 4px; font-size: 18px; letter-spacing: 0.1em; }
+.bair-screen.compact .js-two {
+  display: flex; align-items: center; gap: 10px; flex: none; height: 56px; font-size: 22px; white-space: nowrap;
+}
+.bair-screen.compact .js-two:last-child { border-bottom: none; }
+.bair-screen.compact .js-two .js-round { min-width: 44px; max-width: 64px; font-size: 16px; padding: 2px 3px 1px; }
+.bair-screen.compact .js-names, .bair-screen.compact .js-scores { display: flex; flex-direction: column; gap: 4px; }
+.bair-screen.compact .js-names { flex: 1; min-width: 0; }
+.bair-screen.compact .js-names > span { overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.bair-screen.compact .js-scores { flex: none; align-items: flex-end; }
+.bair-screen.compact .js-score.dim { color: var(--dim); text-shadow: none; }
 
 /* ── KODIAK: the bracket ───────────────────────────────────────────────────
    Teal and gold phosphor on the silver set's glass. The board is drawn at

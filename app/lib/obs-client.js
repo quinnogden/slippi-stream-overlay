@@ -101,6 +101,7 @@ class ObsClient {
     this._sourcesSoon = null;
     this._polling = false;
     this._listing = false;
+    this._connectedHandlers = [];
 
     this._obs.on("ConnectionClosed", () => {
       const wasConnected = this._connected;
@@ -298,6 +299,25 @@ class ObsClient {
     }
   }
 
+  /** Run fn each time the socket connects (and reconnects). */
+  onConnected(fn) { this._connectedHandlers.push(fn); }
+
+  /**
+   * Turn a scene's items on or off by their source's name: { [sourceName]: bool }.
+   * The app's one standing scene change (lib/bair/gameplay-cams.js): which
+   * layout's cameras the Bair gameplay scene draws. A missing scene or item
+   * answers ok: false.
+   */
+  setSceneItemsEnabled(sceneName, enabled) {
+    return this._ask(async () => {
+      for (const [sourceName, on] of Object.entries(enabled)) {
+        const { sceneItemId } = await this._obs.call("GetSceneItemId", { sceneName, sourceName });
+        await this._obs.call("SetSceneItemEnabled", { sceneName, sceneItemId, sceneItemEnabled: Boolean(on) });
+      }
+      return {};
+    });
+  }
+
   // ── Scene building ──────────────────────────────────────────────────────────
   //
   // For a script run by hand to lay out scenes (app/scripts/bair-obs.js), never
@@ -450,6 +470,9 @@ class ObsClient {
         this._appliedPassword = s.obsPassword;
         console.log(`[obs] Connected to OBS at ${url}`);
         this._startWatching();
+        for (const fn of this._connectedHandlers) {
+          try { fn(); } catch (err) { console.error("[obs] a connect handler threw:", err); }
+        }
 
         try {
           const { outputActive } = await this._obs.call("GetReplayBufferStatus");

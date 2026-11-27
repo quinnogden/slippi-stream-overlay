@@ -66,17 +66,24 @@
 
   // ── The walnut panel ───────────────────────────────────────────────────────
 
-  /** The wood, with the camera screen's glass cut out: the cameras are under the page. */
+  /**
+   * The wood, with each camera screen's glass cut out: the cameras are under
+   * the page. The singles panel has its two brass screws and darkens towards
+   * the knobs; the doubles one (geo.cams a list) is the canvas's plainer board.
+   */
   function walnut(geo) {
     const p = geo.panel;
-    const hole = camGlassPath(geo.cams, p.x, p.y);
+    const doubles = Array.isArray(geo.cams);
+    const holes = [].concat(geo.cams).map((c) => camGlassPath(c, p.x, p.y)).join(" ");
     const screw = (pos) => `<div style="position:absolute;${pos}width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f4dc8a,#8c7124 70%);box-shadow:0 1px 1px rgba(0,0,0,0.6);"></div>`;
+    const shade = doubles
+      ? "linear-gradient(90deg,rgba(0,0,0,0.6),rgba(0,0,0,0) 56px),linear-gradient(180deg,rgba(0,0,0,0.18),rgba(0,0,0,0) 30%,rgba(0,0,0,0) 70%,rgba(0,0,0,0.25))"
+      : "linear-gradient(90deg,rgba(0,0,0,0.6),rgba(0,0,0,0) 56px),linear-gradient(180deg,rgba(0,0,0,0) 55%,rgba(0,0,0,0.3))";
     return `
-<div style="${box(p)}overflow:hidden;clip-path:path(evenodd,'M0 0 H${p.w} V${p.h} H0 Z ${hole}');">
+<div style="${box(p)}overflow:hidden;clip-path:path(evenodd,'M0 0 H${p.w} V${p.h} H0 Z ${holes}');">
   <img src="${TEX}walnut.jpg" alt="" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;">
-  <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,0.6),rgba(0,0,0,0) 56px),linear-gradient(180deg,rgba(0,0,0,0) 55%,rgba(0,0,0,0.3));"></div>
-  ${screw("right:12px;top:10px;")}
-  ${screw("right:12px;bottom:10px;")}
+  <div style="position:absolute;inset:0;background:${shade};"></div>
+  ${doubles ? "" : screw("right:12px;top:10px;") + screw("right:12px;bottom:10px;")}
 </div>`;
   }
 
@@ -122,7 +129,7 @@
   ${dust()}
   <svg width="${gw}" height="${gh}" style="position:absolute;left:0;top:0;">
     <filter id="${soft}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter>
-    <path d="${glassPath}" fill="none" stroke="#000" stroke-width="28" opacity="0.5" filter="url(#${soft})"/>
+    <path d="${glassPath}" fill="none" stroke="#000" stroke-width="${c.rim ?? 28}" opacity="0.5" filter="url(#${soft})"/>
     <path d="${glassPath}" fill="none" stroke="#000" stroke-width="4"/>
   </svg>
 </div>`;
@@ -147,7 +154,7 @@
     return tube(g.x - ox, g.y - oy, g.w, g.h, cams.radius, g.w * 0.008, g.h * 0.014);
   }
 
-  function camScreen(cams, lip = "charcoal") {   // cams.lip 0: the glass alone, no lip (the player TV's)
+  function camScreen(cams, lip = "charcoal") {   // cams.lip 0: the glass alone, no lip (the player TV's); divider 0: one camera
     const g = cams.glass, L = cams.lip;
     const ow = g.w + L * 2, oh = g.h + L * 2;
     const outer = { x: g.x - L, y: g.y - L, w: ow, h: oh };
@@ -167,7 +174,7 @@
     </div>
   </div>` : ""}
   <div style="position:absolute;inset:0;clip-path:path('${glassPath}');">
-    <div style="position:absolute;left:${L + half}px;top:${L}px;width:${cams.divider}px;height:${g.h}px;background:linear-gradient(90deg,#050404,#2a2622 50%,#050404);"></div>
+    ${cams.divider ? `<div style="position:absolute;left:${L + half}px;top:${L}px;width:${cams.divider}px;height:${g.h}px;background:linear-gradient(90deg,#050404,#2a2622 50%,#050404);"></div>` : ""}
     <div style="position:absolute;left:${L}px;top:${L}px;width:${g.w}px;height:${g.h}px;background:repeating-linear-gradient(0deg,rgba(0,0,0,0.07) 0 1px,rgba(0,0,0,0) 1px 3px);"></div>
     ${dust()}
     <svg width="${ow}" height="${oh}" style="position:absolute;left:0;top:0;">

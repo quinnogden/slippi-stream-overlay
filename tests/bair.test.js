@@ -18,6 +18,13 @@
  * side panel's stats cards down: pressing Stats must not take Last Game off
  * the Bair screen.
  *
+ * **A doubles set on the singles panel, or both layouts' cameras at once.**
+ * The gameplay page redraws its panel for a doubles set (two team screens,
+ * each team's tags, its colour on the lip, no stickers) and back; the bottom
+ * team's hole overlaps the singles screen's, so the app turns OBS's cameras
+ * over with it (lib/bair/gameplay-cams.js): the incoming layout's on as the
+ * page's crossfade starts, the outgoing off as it ends.
+ *
  * **A KODIAK screen that disagrees with the dock, or goes blank.** The
  * bracket draws the app's own pages (decision 13), so the cards on the glass
  * are the page the dock shows, in every mode the dock can put up (decision
@@ -212,6 +219,66 @@ const tops = (stack) => stack.map((s) => s.codename);
     store.setStatsShot({ shown: true, mode: "game" });
     await sleep(15);
     assert.ok(slots().includes("last-game") && slots().includes("set-recap"), "the popup took a stats card off the Bair screen");
+  });
+
+  await test("doubles: the page redraws its panel for the teams and back, and OBS's cameras turn over on the page's clock", async () => {
+    const store = new ScoreboardStore({ setText: { topN: 8, topLabel: "Bo5", defaultLabel: "Flex" } });
+    store.setPlayer(0, 0, { tag: "Zain" });
+    store.setPlayer(1, 0, { tag: "Cody" });
+    const { io, nsps } = fakeIo();
+    createOverlayChannel({ io, store });
+    const page = await loadOverlay({ page: "bair/gameplay", htmlFile: path.join(__dirname, "..", "overlays", "bair", "gameplay.html"), nsps });
+    const bair = page.window.BairGameplay;
+    const shown = () => page.$$(".bair-layout").filter((l) => !l.classList.contains("off")).map((l) => (l.classList.contains("doubles") ? "doubles" : "singles"));
+    const printed = (name) => page.$$(`.bair-layout.${name} .bair-tape`).map((t) => texts(t).join("").replace(/ /g, " "));
+    assert.deepStrictEqual(shown(), ["singles"]);
+    // A change peels, crossfades, then slaps the new tapes on (about half a second here).
+    const settle = async (want) => {
+      for (let i = 0; i < 150 && !(shown().join() === want && !page.$(".bair-layout.going")); i++) await sleep(10);
+      await sleep(30);
+      assert.deepStrictEqual(shown(), [want]);
+    };
+
+    // The OBS side, on a clock the test turns.
+    const { createGameplayCams, CAMS } = require("../app/lib/bair/gameplay-cams");
+    const { LAYOUT_SWAP } = require("../overlays/bair/geometry");
+    const timers = [];
+    const calls = [];
+    const obs = { onConnected: (fn) => { obs.connect = fn; }, setSceneItemsEnabled: async (scene, on) => { calls.push(on); return { ok: true }; } };
+    createGameplayCams({ store, obs, timers: { setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: () => {} } }).start();
+    assert.deepStrictEqual(calls.splice(0), [{ [CAMS.singles]: true, [CAMS.doubles]: false }], "the layout said at the start");
+
+    store.setDoubles(true);
+    [["Alder", "Tincan"], ["Bramble", "Pike"]].forEach((tags, side) => tags.forEach((tag, i) => store.setPlayer(side, i, { tag })));
+    store.setSideColor(1, "#1565C0");
+    store.setOverrides({ losers: [false, true] });
+    await settle("doubles");
+    assert.deepStrictEqual(printed("doubles").sort(), ["(L)", "ALDER/", "BRAMBLE/", "PIKE", "TINCAN"]);
+    assert.strictEqual(page.$$(".bair-layout.doubles .bair-sticker").length, 0);
+    assert.deepStrictEqual(plain(bair.layouts.doubles.lips.map((l) => l.color)), [null, "#1565C0"], "a colour only once Slippi says it");
+    assert.deepStrictEqual(timers.map((t) => t.ms), [LAYOUT_SWAP.peelMs, LAYOUT_SWAP.peelMs + LAYOUT_SWAP.fadeMs]);
+    timers.splice(0).forEach((t) => t.fn());
+    assert.deepStrictEqual(calls.splice(0), [{ [CAMS.doubles]: true }, { [CAMS.singles]: false }], "the incoming on first, the outgoing off after");
+    obs.connect();
+    assert.deepStrictEqual(calls.splice(0), [{ [CAMS.singles]: false, [CAMS.doubles]: true }], "a reconnect says it at once");
+
+    // Two 20-character tags a team: both fit their tapes, the row clear of the knob and on the panel.
+    const G = require("../overlays/bair/geometry").gameplayDoubles;
+    const long = { ...store.scoreboard() };
+    long.sides = long.sides.map((sd) => ({ ...sd, losers: true, players: sd.players.map((p) => ({ ...p, tag: "MMMMMMMMMMMMMMMMMMMM" })) }));
+    for (const a of G.tapes) {
+      const plan = page.window.BairLive.tapePlan(long, a);
+      assert.deepStrictEqual(Object.keys(plan).sort(), ["losers", "tag", "tag2"]);
+      for (const [what, t] of Object.entries(plan)) {
+        assert.ok(P.TAPE_SIZES[t.size].px * 2 + (P.tapeWidth(t.text, t.size) - P.TAPE_SIZES[t.size].px * 2) * t.k <= t.w + 0.5, `${what} cut off`);
+        assert.ok(t.x >= a.bounds[0] && t.x + t.w <= G.knobs[a.side].x - 4, `${what} off its row: ${t.x}–${t.x + t.w}`);
+      }
+    }
+
+    store.setDoubles(false);
+    await settle("singles");
+    assert.deepStrictEqual(printed("doubles"), [], "the teams' tapes peeled with their layout");
+    assert.ok(printed("singles").includes("ALDER"), `the singles tapes: ${printed("singles").join(", ")}`);
   });
 
   // ── The bracket ────────────────────────────────────────────────────────────

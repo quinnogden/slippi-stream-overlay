@@ -14,6 +14,11 @@
  *
  *   const card = BairScreenCard.mount(document.querySelector(".bair-screen"), BairGeometry.gameplay.card);
  *   card.connect(ov);
+ *
+ * The doubles layout's smaller card is `mount(el, geo, { compact: true })`:
+ * only the cards a doubles set can show (the logo, the sponsor and Just
+ * Finished, three sets to a screen), the channel line on Just Finished alone,
+ * and its own glass images (card-glass-*-doubles.png).
  */
 (function (root) {
   "use strict";
@@ -106,8 +111,13 @@
 
   // ── The card ───────────────────────────────────────────────────────────────
 
-  function mount(screen, geo) {
+  /** What the compact card shows: what's left of the rotation in doubles. */
+  const COMPACT = ["logo-primary", "logo-sponsor", "completed-sets"];
+
+  function mount(screen, geo, { compact = false } = {}) {
     const gw = geo.w - geo.lip * 2, gh = geo.h - geo.lip * 2;
+    const order = compact ? ORDER.filter((id) => COMPACT.includes(id)) : ORDER;
+    screen.classList.toggle("compact", compact);
     Object.assign(screen.style, {
       left: `${geo.x + geo.lip}px`, top: `${geo.y + geo.lip}px`, width: `${gw}px`, height: `${gh}px`,
       clipPath: `path('${P.tube(0, 0, gw, gh, geo.innerR, gw * 0.008, gh * 0.014)}')`,
@@ -115,7 +125,7 @@
     screen.appendChild(h("div", "scr-glow dark"));
     screen.appendChild(h("div", "scr-glow bright"));
     const panes = {};
-    for (const id of ORDER) {
+    for (const id of order) {
       const pane = screen.appendChild(h("div", `scr-pane off card-${id}`));
       pane.dataset.card = id;
       const osd = pane.appendChild(h("div", "scr-osd"));
@@ -128,7 +138,7 @@
     for (const tone of ["dark", "bright"]) {
       const img = screen.appendChild(h("img", `scr-top ${tone}`));
       img.alt = "";
-      img.src = `/o/bair/plates/card-glass-${tone}.png`;
+      img.src = `/o/bair/plates/card-glass-${tone}${compact ? "-doubles" : ""}.png`;
     }
 
     // ── The channel flip ─────────────────────────────────────────────────────
@@ -201,7 +211,7 @@
       },
     };
 
-    const cards = root.SideCards.create({ tag: "bair-screen", stage, order: ORDER, respectPopup: false });
+    const cards = root.SideCards.create({ tag: compact ? "bair-screen-doubles" : "bair-screen", stage, order, respectPopup: false });
     const { playerOf, historyView, runView, luckyLine, h2hCardView, completedView, statsView } = cards;
 
     // ── The cards' insides ───────────────────────────────────────────────────
@@ -393,6 +403,21 @@
       const body = bodyOf("completed-sets");
       body.replaceChildren();
       const names = [];
+      if (compact) {
+        // Three sets, each two lines: the round and the score beside the winner over the loser.
+        for (const s of completedView().slice(0, 3)) {
+          const [sw, sl] = s.winner === 0 ? scoreLabels(s.scores, 0) : scoreLabels(s.scores, 1).reverse();
+          const set = body.appendChild(h("div", "js-set js-two"));
+          set.appendChild(h("span", "js-round", abbrevRound(s.round)));
+          const who = set.appendChild(h("span", "js-names"));
+          names.push(who.appendChild(h("span", "js-win", String(s.names?.[s.winner] ?? "").toUpperCase())));
+          names.push(who.appendChild(h("span", "js-lose dim", String(s.names?.[1 - s.winner] ?? "").toUpperCase())));
+          const score = set.appendChild(h("span", "js-scores"));
+          score.append(h("span", "js-score", sw), h("span", "js-score dim", sl));
+        }
+        fitGroup(names, 15);
+        return;
+      }
       for (const s of completedView().slice(0, 6)) {
         const [sw, sl] = s.winner === 0 ? scoreLabels(s.scores, 0) : scoreLabels(s.scores, 1).reverse();
         const row = body.appendChild(h("div", "scr-row js-set"));
@@ -409,7 +434,7 @@
       return p && [p.tag, p.character?.name ?? null];
     };
 
-    cards.setFeeds([
+    const feeds = [
       ["logo-primary", () => 1, () => renderLogo("logo-primary", "/o/bair/logo.png", "Bair Necessities")],
       ["logo-sponsor", () => 1, () => renderLogo("logo-sponsor", "/o/bair/sponsor.png", "Sponsor")],
       ["player-1", () => [ident(0), historyView(0), runView(0), luckyLine(0)], () => renderPlayer(0)],
@@ -418,7 +443,8 @@
       ["completed-sets", completedView, renderCompleted],
       ["last-game", () => statsView("game"), renderLastGame],
       ["set-recap", () => [statsView("set"), cards.state.setStats?.games ?? null], renderRecap],
-    ]);
+    ];
+    cards.setFeeds(feeds.filter(([id]) => order.includes(id)));
 
     return { cards, connect: (ov) => cards.connect(ov), abbrevRound };
   }

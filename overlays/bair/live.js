@@ -24,8 +24,8 @@
   /** A Motion-board duration (ms at tempo 3), at the overlays' tempo. */
   const at3 = (n) => ms(n / 3);
 
-  const PEEL_MS = 420, SLAP_MS = 520, STICK_MS = 560, KNOB_MS = 760, DIGIT_MS = 240;
-  const SLAP_STAGGER = [0, 70, 105, 140];   // tag, prefix, [L], pronoun
+  const PEEL_MS = 420, SLAP_MS = 520, STICK_MS = 560, KNOB_MS = 760, DIGIT_MS = 240, LIP_MS = 520;
+  const SLAP_STAGGER = [0, 70, 105, 140];   // tag, prefix, [L], pronoun (a team: tag, tag2, [L])
   const EASE = {
     peel: "cubic-bezier(0.4, 0, 0.2, 1)",
     slap: "cubic-bezier(0.2, 0.8, 0.2, 1)",
@@ -96,6 +96,7 @@
 
   /** What a side's tapes should be now: { tag, prefix?, losers?, pronoun? }, each placed; {} with no tag. */
   function tapePlan(sb, a) {
+    if (a.team) return teamTapePlan(sb, a);
     const sizes = { ...TAPE_PLAN_SIZES, ...a.sizes };
     const side = sb?.sides?.[a.side];
     const p = side?.players?.[0];
@@ -143,7 +144,50 @@
     return out;
   }
 
+  /**
+   * A doubles team's tapes: each player's tag on its own black tape (the first ending in " /"), in a row
+   * from the anchor, the second slapped over the end of the first; the team's
+   * (L) over the first tag's outer corner. No prefixes or pronouns: four
+   * players' worth would bury the panel. A team with no tags prints its name.
+   * Both tags step down a size together, then condense together.
+   */
+  function teamTapePlan(sb, a) {
+    const side = sb?.sides?.[a.side];
+    let tags = (side?.players ?? []).map((x) => String(x?.tag ?? "").trim().toUpperCase()).filter(Boolean).slice(0, 2);
+    if (!tags.length) tags = [String(side?.teamName ?? "").trim().toUpperCase()].filter(Boolean);
+    if (!tags.length) return {};
+    // The first tag ends in a slash, printed on its own tape, so the two read as a team.
+    if (tags.length > 1) tags[0] = `${tags[0]} /`;
+    const laps = a.overlap * (tags.length - 1);
+    const natural = (size) => tags.map((t) => P.tapeWidth(t, size));
+    const sum = (ws) => ws.reduce((n, w) => n + w, 0);
+    const size = ["tag", "small"].find((s) => sum(natural(s)) - laps <= a.maxW) || "small";
+    const ws = natural(size);
+    const f = sum(ws) - laps > a.maxW ? (a.maxW + laps) / sum(ws) : 1;
+    const H = P.TAPE_SIZES[size].h;
+    const top = a.y + Math.round((P.TAPE_SIZES.tag.h - H) / 2);
+    const out = {};
+    let x = a.x;
+    tags.forEach((text, i) => {
+      const fit = fitWidth(text, size, Math.floor(ws[i] * f));
+      const key = i ? "tag2" : "tag";
+      out[key] = { text, tone: "black", size, seed: P.seedFor(sb, a.side, key), maxTilt: TAG_TILT, x, y: top + (i ? a.dy2 : 0), ...fit };
+      x += fit.w - a.overlap;
+    });
+    if (side?.losers) {
+      const f2 = fitWidth("[L]", "small", 150);
+      const lap = Math.min(5, Math.round(H * 0.15));
+      const [minX, maxX] = a.bounds ?? [4, 1916];
+      out.losers = {
+        text: "[L]", tone: "gold", size: "small", seed: P.seedFor(sb, a.side, "losers"), maxTilt: STRIP_TILT,
+        x: Math.max(minX, Math.min(Math.round(a.x - f2.w / 2), maxX - f2.w)), y: top - P.TAPE_SIZES.small.h + lap, ...f2,
+      };
+    }
+    return out;
+  }
+
   const PIECES = ["tag", "prefix", "losers", "pronoun"];
+  const TEAM_PIECES = ["tag", "tag2", "losers"];
   const same = (a, b) => a && b && a.text === b.text && a.size === b.size && a.tone === b.tone && a.w === b.w;
 
   /**
@@ -155,6 +199,7 @@
     constructor(layer, anchor) {
       this.layer = layer;
       this.a = anchor;
+      this.pieces = anchor.team ? TEAM_PIECES : PIECES;
       this.set = undefined;   // the set the tapes are for
       this.on = {};           // piece → { spec, el }
       this.timer = null;
@@ -182,9 +227,24 @@
       this._draw(tapePlan(sb, this.a), true);
     }
 
+    /** Peel everything off and forget the set (the layout is going); returns when the last is gone. */
+    peelOff() {
+      clearTimeout(this.timer);
+      this.timer = null;
+      this.set = undefined;
+      return this._peelAll();
+    }
+
+    /** Slap the set's tapes on fresh (the layout has come in). */
+    slapOn(sb) {
+      this.latest = sb;
+      this.set = sb?.setId || `manual:${sb?.round ?? ""}`;
+      this._draw(tapePlan(sb, this.a), true);
+    }
+
     /** Bring the tapes to `plan`: reprint what changed, slap on what's new, peel what's gone. */
     _draw(plan, animate) {
-      PIECES.forEach((name, i) => {
+      this.pieces.forEach((name, i) => {
         const want = plan[name], have = this.on[name];
         if (!want) {
           if (have) this._peel(have.el, 0);
@@ -202,8 +262,8 @@
         this.on[name] = { spec: want, el };
         if (!have && animate) this._slap(el, at3(SLAP_STAGGER[i]));
       });
-      // The strips go on over the tag.
-      for (const name of PIECES) if (this.on[name]) this.layer.appendChild(this.on[name].el);
+      // The strips go on over the tag (and the second tag over the first).
+      for (const name of this.pieces) if (this.on[name]) this.layer.appendChild(this.on[name].el);
     }
 
     _slap(el, delay) {
@@ -231,7 +291,7 @@
 
     _peelAll() {
       let gone = 0;
-      PIECES.forEach((name, i) => {
+      this.pieces.forEach((name, i) => {
         const have = this.on[name];
         if (have) gone = Math.max(gone, this._peel(have.el, at3(i * 40)));
       });
@@ -261,6 +321,7 @@
     constructor(layer, anchor) {
       this.layer = layer;
       this.a = anchor;
+      this.pieces = anchor.team ? TEAM_PIECES : PIECES;
       this.on = new Map();   // key → { el, skin }
       this.first = true;
     }
@@ -435,6 +496,51 @@
     }
   }
 
+  // ── Team lip ───────────────────────────────────────────────────────────────
+  //
+  // A doubles team's camera screen carries its in-game colour: a stripe round
+  // the glass, on the lip, with the screen's dark edge run up to it. The app
+  // learns the colour from Slippi at the first game (a new set has none), so
+  // the stripe fades in then, and out when a set has none.
+
+  class TeamLip {
+    constructor(layer, cams) {
+      const g = cams.glass, L = cams.lip, R = cams.radius;
+      const ow = g.w + L * 2, oh = g.h + L * 2;
+      const bx = g.w * 0.008, by = g.h * 0.014;
+      const NS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("class", "bair-lip");
+      svg.setAttribute("width", String(ow));
+      svg.setAttribute("height", String(oh));
+      svg.setAttribute("aria-hidden", "true");
+      Object.assign(svg.style, { left: `${g.x - L}px`, top: `${g.y - L}px`, opacity: "0" });
+      const path = (d, w) => {
+        const el = svg.appendChild(document.createElementNS(NS, "path"));
+        el.setAttribute("d", d);
+        el.setAttribute("fill", "none");
+        el.setAttribute("stroke-width", String(w));
+        return el;
+      };
+      path(P.tube(L - 1, L - 1, g.w + 2, g.h + 2, R + 1, bx, by), 3.5).setAttribute("stroke", "#000");
+      this.stripe = path(P.tube(L - 3.5, L - 3.5, g.w + 7, g.h + 7, R + 3.5, bx, by), 4);
+      layer.appendChild(svg);
+      this.svg = svg;
+      this.color = null;
+    }
+
+    set(color) {
+      const c = color || null;
+      if (c === this.color) return;
+      const was = this.color;
+      this.color = c;
+      if (c) this.stripe.setAttribute("stroke", c);
+      if (Boolean(c) === Boolean(was)) return;   // one colour for another: just the stroke
+      this.svg.style.opacity = c ? "1" : "0";
+      run(this.svg, [{ opacity: c ? 0 : 1 }, { opacity: c ? 1 : 0 }], { duration: at3(LIP_MS), easing: EASE.slap });
+    }
+  }
+
   // ── Channel window ─────────────────────────────────────────────────────────
 
   /** The round on line 1, the best-of on line 2 (none when the best-of is None), in gold phosphor or teal (`ink`). */
@@ -496,5 +602,5 @@
     }
   }
 
-  root.BairLive = { Tapes, Stickers, Knob, Readout, Channel, Badge, tapePlan, tapeEl, at3 };
+  root.BairLive = { Tapes, Stickers, Knob, Readout, TeamLip, Channel, Badge, tapePlan, tapeEl, at3, run, EASE };
 })(window);

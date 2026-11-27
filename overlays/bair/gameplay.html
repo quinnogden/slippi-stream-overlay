@@ -6,17 +6,28 @@
     <link rel="stylesheet" href="/o/shared/overlay.css" />
     <link rel="stylesheet" href="/o/bair/bair.css" />
   </head>
-  <!-- 1920 × 1080, the whole frame. The game capture and the two cameras sit
+  <!-- 1920 × 1080, the whole frame. The game capture and the cameras sit
        under this source in OBS, in its holes (geometry.js; the OBS script
-       places them). ?animate=false stills every move; ?panel=<id> holds one
-       screen card. -->
+       places them, and the app turns on the cams of the layout that shows).
+       Two layouts, singles and doubles, each its plate with its live parts
+       on it; the set on the scoreboard picks one. ?animate=false stills every
+       move; ?panel=<id> holds one screen card. -->
   <body>
     <div class="bair-frame">
-      <img class="bair-plate" src="/o/bair/plates/gameplay-singles.png" alt="" />
-      <div class="bair-screen"></div>
-      <div class="bair-layer stickers"></div>
-      <div class="bair-layer tapes"></div>
-      <div class="bair-layer controls"></div>
+      <div class="bair-layout singles off">
+        <img class="bair-plate" src="/o/bair/plates/gameplay-singles.png" alt="" />
+        <div class="bair-screen"></div>
+        <div class="bair-layer stickers"></div>
+        <div class="bair-layer tapes"></div>
+        <div class="bair-layer controls"></div>
+      </div>
+      <div class="bair-layout doubles off">
+        <img class="bair-plate" src="/o/bair/plates/gameplay-doubles.png" alt="" />
+        <div class="bair-layer lips"></div>
+        <div class="bair-screen"></div>
+        <div class="bair-layer tapes"></div>
+        <div class="bair-layer controls"></div>
+      </div>
     </div>
 
     <script src="/socket.io/socket.io.js"></script>

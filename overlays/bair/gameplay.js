@@ -1,61 +1,141 @@
 /**
- * gameplay.js — /o/bair/gameplay: the singles gameplay frame.
+ * gameplay.js — /o/bair/gameplay: the gameplay frame, singles or doubles.
  *
  * The tube's bezel around the game and the walnut panel beside it are one
- * baked plate; on it go the screen card (the side cards, on the shared
- * engine), each side's name tapes and sticker stack, the two score knobs,
- * the round's channel window and the maker's badge. Everything comes from
- * the app's state: the scoreboard, the tournament, the stats and the stats
- * popup's numbers, plus the live game (a sticker goes on when a game starts).
+ * baked plate per layout; on each go its live parts. Singles: the screen
+ * card, each side's name tapes and sticker stack, the two score knobs, the
+ * round's channel window and the maker's badge. Doubles: a team screen per
+ * team with its colour on the lip, each team's tapes (two tags and the (L)),
+ * a smaller screen card, the knobs, the channel window and the badge; no
+ * stickers. Everything comes from the app's state, plus the live game (a
+ * sticker goes on when a game starts).
  *
- * The doubles layout is phase 4 of docs/BAIR.md; until then a doubles set
- * shows each team's name on its tape and no stickers.
+ * The set on the scoreboard picks the layout. A change peels the old
+ * layout's tapes, crossfades the panel (the old one fading off the new,
+ * which is already whole underneath, so the bezel never dims) and slaps the
+ * new tapes on. The app turns the OBS cams over on the same clock
+ * (geometry.js LAYOUT_SWAP; lib/bair/gameplay-cams.js).
  */
 (function (root) {
   "use strict";
 
-  const G = root.BairGeometry.gameplay;
+  const GEO = root.BairGeometry;
   const L = root.BairLive;
   const P = root.BairParts;
 
   const $ = (sel) => document.querySelector(sel);
-  const tapes = G.tapes.map((a) => new L.Tapes($(".bair-layer.tapes"), a));
-  const stickers = G.stickers.map((a) => new L.Stickers($(".bair-layer.stickers"), a));
-  const controls = $(".bair-layer.controls");
-  const knobs = G.knobs.map((k) => new L.Knob(controls, k));
-  const channel = new L.Channel(controls, G.channel);
-  const badge = new L.Badge(controls, G.badge);
-  const screen = root.BairScreenCard.mount($(".bair-screen"), G.card);
+  const still = () => document.body.classList.contains("no-animate") || !document.body.animate;
+
+  function build(name, G, compact) {
+    const el = $(`.bair-layout.${name}`);
+    const q = (sel) => el.querySelector(sel);
+    const controls = q(".bair-layer.controls");
+    return {
+      el,
+      tapes: G.tapes.map((a) => new L.Tapes(q(".bair-layer.tapes"), a)),
+      stickers: (G.stickers ?? []).map((a) => new L.Stickers(q(".bair-layer.stickers"), a)),
+      lips: Array.isArray(G.cams) ? G.cams.map((c) => new L.TeamLip(q(".bair-layer.lips"), c)) : [],
+      knobs: G.knobs.map((k) => new L.Knob(controls, k)),
+      channel: new L.Channel(controls, G.channel),
+      badge: new L.Badge(controls, G.badge),
+      screen: root.BairScreenCard.mount(q(".bair-screen"), G.card, { compact }),
+    };
+  }
+  const layouts = {
+    singles: build("singles", GEO.gameplay, false),
+    doubles: build("doubles", GEO.gameplayDoubles, true),
+  };
+  const all = Object.values(layouts);
 
   let sb = null;
   let liveGame = false;   // a game is on: its character is a sticker already
+  let on = null;          // the layout showing
+  let switching = false;  // a layout change is under way: its end draws the latest
+
+  const layoutOf = (s) => (s?.isDoubles ? "doubles" : "singles");
 
   function drawSets() {
-    tapes.forEach((t) => t.update(sb));
-    stickers.forEach((s) => s.update(sb, liveGame));
+    if (!on || switching) return;
+    const lay = layouts[on];
+    lay.tapes.forEach((t) => t.update(sb));
+    lay.stickers.forEach((s) => s.update(sb, liveGame));
+  }
+
+  /** Show `name` at once: the first draw, or with nothing animating. */
+  function cut(name) {
+    for (const [n, lay] of Object.entries(layouts)) {
+      lay.el.classList.toggle("off", n !== name);
+      lay.el.classList.remove("going");
+      lay.el.style.opacity = "";
+    }
+    on = name;
+  }
+
+  function switchTo(name) {
+    const from = layouts[on], to = layouts[name];
+    if (still()) {
+      from.tapes.forEach((t) => t.peelOff());
+      cut(name);
+      drawSets();
+      return;
+    }
+    switching = true;
+    let gone = 0;
+    for (const t of from.tapes) gone = Math.max(gone, t.peelOff());
+    // The incoming layout catches up while it's still hidden under the old one.
+    to.stickers.forEach((s) => s.update(sb, liveGame));
+    const fadeAt = Math.max(gone, L.at3(GEO.LAYOUT_SWAP.peelMs));
+    const fade = L.at3(GEO.LAYOUT_SWAP.fadeMs);
+    setTimeout(() => {
+      to.el.classList.remove("off");
+      from.el.classList.add("going");      // on top, fading off the new one
+      from.el.style.opacity = "0";
+      L.run(from.el, [{ opacity: 1 }, { opacity: 0 }], { duration: fade, easing: "ease-in-out" });
+      setTimeout(() => {
+        on = name;
+        from.el.classList.add("off");
+        from.el.classList.remove("going");
+        from.el.style.opacity = "";
+        to.tapes.forEach((t) => t.slapOn(sb));
+        switching = false;
+        const want = layoutOf(sb);
+        if (want !== on) switchTo(want);   // flipped back while this one ran
+        else drawSets();
+      }, fade);
+    }, fadeAt);
   }
 
   const ov = Overlay.connect({ tag: "bair-gameplay" });
-  screen.connect(ov);
+  for (const lay of all) lay.screen.connect(ov);
   ov.select("scoreboard", (s) => {
     sb = s;
-    drawSets();
-    knobs.forEach((k, i) => k.set(s?.sides?.[i]?.score ?? 0));
-    channel.set(s?.round, s?.bestOfLabel);
+    for (const lay of all) {
+      lay.knobs.forEach((k, i) => k.set(s?.sides?.[i]?.score ?? 0));
+      lay.channel.set(s?.round, s?.bestOfLabel);
+    }
+    layouts.doubles.lips.forEach((lip, i) => lip.set(s?.isDoubles ? s?.sides?.[i]?.color : null));
+    const want = layoutOf(s);
+    if (on === null) { cut(want); drawSets(); return; }
+    if (switching) return;
+    if (want !== on) switchTo(want);
+    else drawSets();
   });
-  ov.select("tournament", (t) => badge.set(P.editionOf(t?.name)));
+  ov.select("tournament", (t) => all.forEach((lay) => lay.badge.set(P.editionOf(t?.name))));
   // game:start is sticky, so a source loaded mid-game hears it too. Each
   // waits a moment for the scoreboard: the event can land before the state
   // patch that carries the game's characters (or, at the end, the recorded
   // game), and drawing in between would peel a sticker and stick it again.
   let gameTimer = null;
-  const afterPatch = (on, wait) => {
+  const afterPatch = (live, wait) => {
     clearTimeout(gameTimer);
-    gameTimer = setTimeout(() => { liveGame = on; drawSets(); }, wait);
+    gameTimer = setTimeout(() => { liveGame = live; drawSets(); }, wait);
   };
   ov.on("game:start", () => afterPatch(true, 300));
   ov.on("game:end", () => afterPatch(false, 1500));
 
   // For poking at from OBS's devtools.
-  root.BairGameplay = { tapes, stickers, knobs, channel, badge, screen };
+  // The layout showing's parts at the top level (knobs, screen, tapes…), each layout's under `layouts`.
+  const api = { layouts, get on() { return on; } };
+  for (const key of Object.keys(layouts.singles)) Object.defineProperty(api, key, { get: () => layouts[on ?? "singles"][key] });
+  root.BairGameplay = api;
 })(window);

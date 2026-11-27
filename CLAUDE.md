@@ -92,6 +92,7 @@ lib/
   set-stats/               index.js  game-stats.js  worker.js  set-view.js  director.js  portraits.js
                            art-packs.js  catalog.js  stages.js  fun-stats.js  accolades.js  stories.js
   replays/                 index.js  stream-sets.js  context.js  bundle.js  archive.js  uploader.js  slp-file.js
+  bair/                    gameplay-cams.js
   game-source.js  combo-detector.js  clip-recorder.js  obs-client.js  obs-health.js  clipper-settings.js  safe-emitter.js
   startgg-client.js  hotkey.js  lan-urls.js  port-guard.js  handwarmer.js  char_map.js
   players.js  state.js
@@ -270,7 +271,7 @@ Gotchas (do not regress): use `totalDamage`, not `totalDamageDealt`; read stocks
 
 Detects notable combos **live, mid-game** and asks OBS to save its replay buffer, so the clip exists by the time the point is over (the buffer only holds the last N seconds, so a scan at game end is too late). `obs-scripts/auto_replays.py` collects the clips into a break-scene playlist.
 
-**Pipeline:** `game-source.js` (tick) → `combo-detector.js` (qualify; pure, no clock) → `clip-recorder.js` (cooldown, per-game cap, save delay, the recent-clips ring) → `obs-client.js` (`SaveReplayBuffer`; the only module that talks to OBS, which it also watches for OBS health below and lays scenes out through for `scripts/bair-obs.js`; lazy connect with backoff, never throws upward, `getStatus()` and `health()` synchronous) → `slippi_clip_saved` → the dock and the side panel's toast. Clip errors go to the dock only, never the broadcast.
+**Pipeline:** `game-source.js` (tick) → `combo-detector.js` (qualify; pure, no clock) → `clip-recorder.js` (cooldown, per-game cap, save delay, the recent-clips ring) → `obs-client.js` (`SaveReplayBuffer`; the only module that talks to OBS, which it also watches for OBS health below, lays scenes out through for `scripts/bair-obs.js` and switches the Bair gameplay cams through; lazy connect with backoff, never throws upward, `getStatus()` and `health()` synchronous) → `slippi_clip_saved` → the dock and the side panel's toast. Clip errors go to the dock only, never the broadcast.
 
 - **`slippi_clip_saved` carries the attacker.** slippi-js's `conversion.playerIndex` is the player who got **hit**; the attacker is `lastHitBy`.
 - **Buffer ≥ 20s.** Conversions run 6–9s and `saveDelayMs` adds ~2.5s.
@@ -324,7 +325,7 @@ All pages load `/o/shared/overlay.css` and `/o/shared/overlay-client.js`; the br
   - **Every card showing luckystats data carries "Powered by LuckyStats.gg"** and the clover: the endpoint was given on that condition.
   - **A card that can't be populated never comes on**, and neither stats card shows while the popup is up (`statsShot.shown && setStats.available`, the players bar's own condition).
   - **`fitText(node, minPx)` is synchronous**: call it after the node is in the document (`rAF` never fires in a source that isn't painting). A list's rows use `fitGroup(nodes, minPx)` once, after the last row is appended.
-- **Bair Necessities** (`/o/bair/gameplay`, `/o/bair/player-tv`, more to come) — a page family of its own, not a theme pack: old CRT TVs in a 70s den. Each page is a baked plate (`overlays/bair/plates/`, rendered by `app/scripts/bair-bake.js` from `overlays/bair/bake/`) with holes for the game and the cameras and live DOM on top, every position from `overlays/bair/geometry.js`, which `app/scripts/bair-obs.js` also reads to lay the OBS scenes out. **Change a look in the bake sources, then re-bake; change a position in `geometry.js`, then re-bake and re-run the OBS script.** It reads no pack token, so a theme switch changes nothing on it. Everything else is in [docs/BAIR.md](docs/BAIR.md).
+- **Bair Necessities** (`/o/bair/gameplay`, `/o/bair/player-tv`, `/o/bair/bracket`, more to come) — a page family of its own, not a theme pack: old CRT TVs in a 70s den. Each page is a baked plate (`overlays/bair/plates/`, rendered by `app/scripts/bair-bake.js` from `overlays/bair/bake/`) with holes for the game and the cameras and live DOM on top, every position from `overlays/bair/geometry.js`, which `app/scripts/bair-obs.js` also reads to lay the OBS scenes out. **Change a look in the bake sources, then re-bake; change a position in `geometry.js`, then re-bake and re-run the OBS script.** It reads no pack token, so a theme switch changes nothing on it. **The gameplay page has a singles and a doubles layout, and the app turns OBS's cameras over with it** (`lib/bair/gameplay-cams.js`, through `obs-client.js`): the doubles bottom cam overlaps the singles screen, so only the showing layout's cams may draw. Everything else is in [docs/BAIR.md](docs/BAIR.md).
 
 ### Theme packs
 

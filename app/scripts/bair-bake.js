@@ -27,17 +27,21 @@ const { spawnSync } = require("child_process");
 const REPO = path.resolve(__dirname, "../..");
 const OVERLAYS = path.join(REPO, "overlays");
 const BAIR = path.join(OVERLAYS, "bair");
-const { gameplay, bracket } = require(path.join(BAIR, "geometry.js"));
+const { gameplay, gameplayDoubles, bracket } = require(path.join(BAIR, "geometry.js"));
 const { knobGeom } = require(path.join(BAIR, "parts.js"));
 
 const card = gameplay.card;
+const dcard = gameplayDoubles.card;
 const PLATES = [
   { page: "gameplay-singles.html", out: "plates/gameplay-singles.png", w: 1920, h: 1080 },
+  { page: "gameplay-doubles.html", out: "plates/gameplay-doubles.png", w: 1920, h: 1080 },
   { page: "player-tv.html", out: "plates/player-tv.png", w: 1920, h: 1080 },
   { page: "bracket.html", out: "plates/bracket.png", w: 1920, h: 1080 },
   { page: "part.html?part=kodiak-glass", out: "plates/kodiak-glass.png", w: bracket.glass.w, h: bracket.glass.h },
   { page: "part.html?part=card-glass-dark", out: "plates/card-glass-dark.png", w: card.w - card.lip * 2, h: card.h - card.lip * 2 },
   { page: "part.html?part=card-glass-bright", out: "plates/card-glass-bright.png", w: card.w - card.lip * 2, h: card.h - card.lip * 2 },
+  { page: "part.html?part=card-glass-dark-doubles", out: "plates/card-glass-dark-doubles.png", w: dcard.w - dcard.lip * 2, h: dcard.h - dcard.lip * 2 },
+  { page: "part.html?part=card-glass-bright-doubles", out: "plates/card-glass-bright-doubles.png", w: dcard.w - dcard.lip * 2, h: dcard.h - dcard.lip * 2 },
   { page: "part.html?part=knob-top", out: "plates/knob-top.png", w: knobGeom(gameplay.knobs[0].size).D, h: knobGeom(gameplay.knobs[0].size).D },
   { page: "part.html?part=badge-grain", out: "plates/badge-grain.png", w: 256, h: 64 },
 ];

@@ -36,6 +36,7 @@ const { createOverlayChannel } = require("./lib/overlay/channel");
 const { createState }        = require("./lib/state");
 const { createModes }        = require("./lib/modes");
 const { createClipRecorder } = require("./lib/clip-recorder");
+const { createGameplayCams } = require("./lib/bair/gameplay-cams");
 const { installHotkeys }     = require("./lib/hotkey");
 const { lanDockUrls }        = require("./lib/lan-urls");
 const { createMainsLearning } = require("./lib/players/mains-learning");
@@ -110,6 +111,8 @@ const mainsLearning = createMainsLearning({ store, playerDb: ctx.playerDb });
 const modes         = createModes(ctx);
 const controlStatus = createControlStatus(ctx, modes.portInfo);
 const clipRecorder  = createClipRecorder(ctx, controlStatus.refresh);
+// Which layout's cameras OBS's "Bair Gameplay" draws (singles or doubles), when that scene exists.
+const gameplayCams  = createGameplayCams(ctx);
 const playerStats   = createPlayerStats(ctx);
 // Each stream set's replays + context.json: archived, and uploaded to LuckyStats.
 const replays       = createReplays(ctx);
@@ -298,6 +301,7 @@ ctx.state.source.on("highlight",  clipRecorder.onHighlight);
 
 // Connect to OBS up front (Watch OBS or the clipper on), so the dock's lights
 // are real before the first set rather than after it.
+gameplayCams.start();
 ctx.obs.applySettings();
 
 ctx.event.start();

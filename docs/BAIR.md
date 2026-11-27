@@ -1,6 +1,6 @@
 # Bair Necessities: the CRT overlay set
 
-The plan for turning the Bair Necessities mockups into real overlay pages, agreed on 2026-11-26. **Phases 1 to 3 are built** (singles gameplay, the player TV and the KODIAK bracket; see [Phase 1: working notes](#phase-1-working-notes), [Phase 2: working notes](#phase-2-working-notes) and [Phase 3: working notes](#phase-3-working-notes)); the later phases aren't. Each phase's notes become the working reference as that phase lands, the way [OVERLAYS.md](OVERLAYS.md) is for the Hundred Acres pages.
+The plan for turning the Bair Necessities mockups into real overlay pages, agreed on 2026-11-26. **Phases 1 to 4 are built** (singles gameplay, the player TV, the KODIAK bracket and the doubles gameplay; see [Phase 1](#phase-1-working-notes), [Phase 2](#phase-2-working-notes), [Phase 3](#phase-3-working-notes) and [Phase 4: working notes](#phase-4-working-notes)); the later phases aren't. Each phase's notes become the working reference as that phase lands, the way [OVERLAYS.md](OVERLAYS.md) is for the Hundred Acres pages.
 
 ## What it is
 
@@ -28,7 +28,8 @@ Each decision with its reason. Items marked † are defaults filled in during pl
 
 1. **A new page family in `overlays/bair/`, not a theme pack and not a switch.** Pages go at `/o/bair/gameplay`, `/o/bair/player-tv` and `/o/bair/bracket`, then `/o/bair/den`, all added to `PAGES` in `lib/server/overlays.js`. A Bair OBS scene collection points at them. *Why:* every scene has its own layout, which a theme pack can't carry. A layout switch on the same URLs would be one more thing to forget after an event, and the OBS scenes differ anyway because the geometry does. The Hundred Acres pages stay as they are.
 2. **The shared runtime, but no pack tokens.**† Bair pages load `/o/shared/overlay.css` and `overlay-client.js`, which give them the motion vocabulary, `Overlay.h()`/`swap()`/`fitText()`, the `.ready` reveal and the state mirror. Their colours and fonts are their own (`overlays/bair/bair.css`), so whichever pack is active changes nothing on them. A theme switch still reloads them, which is harmless.
-3. **Gameplay is one full-frame page with holes, and it adapts to doubles.** The page is 1920×1080: the tube's lip and the walnut panel are drawn, and transparent holes are left for the game capture (at 16,16, 1277×1048, Melee's 73:60 frame) and the cams. A doubles set redraws the panel in its doubles layout. The OBS scene holds both layouts' cam items (references to the same camera sources), and the page's panel covers whichever layout is off. *Why:* one scene for every set, nothing for the operator to switch. The cost is two extra camera draws.
+3. **Gameplay is one full-frame page with holes, and it adapts to doubles.** The page is 1920×1080: the tube's lip and the walnut panel are drawn, and transparent holes are left for the game capture (at 16,16, 1277×1048, Melee's 73:60 frame) and the cams. A doubles set redraws the panel in its doubles layout. The OBS scene holds both layouts' cam items (references to the same camera sources). *Why:* one scene for every set, nothing for the operator to switch.
+   - **Changed in phase 4:** the page can't cover the layout that's off, because the bottom team's hole overlaps the singles split screen's. Each layout's cams are a nested scene in "Bair Gameplay", and **the app turns on the one the set needs** over obs-websocket (`lib/bair/gameplay-cams.js`), timed to the page's crossfade. Only one layout's cams draw.
 4. **Static art is baked to images; live parts are DOM.** A repo script renders each scene's static layer (the tube bezel, the walnut panel in both layouts, the TV bodies, the chins, the KODIAK frame, later the den) to one PNG or WebP with headless Edge, from source HTML kept in the repo. The page draws that plate, with only the live parts as DOM on top. *Why:* no blend modes, texture filters or layered gradients get redrawn every frame in OBS, and the result matches the mockups exactly. An art change means re-running the script.
    - **Stickers are baked too:**† a die-cut white sticker per stock icon (every character and costume in `overlays/assets/icons/`), rather than outline filters on live elements.
    - **The tape's vinyl grain and the CRT glass** (scanlines, smudge, vignette) are small baked images, not live SVG turbulence.†
@@ -144,7 +145,7 @@ What phase 1 built, and the rules settled while building it. `/o/bair/gameplay` 
 - **Knobs** turn the numbers and the grip bar together, with the board's overshoot curve. A number lights as the dial settles on it.
 - **The channel window** prints the round and the best-of line ("Bo5" → "BEST OF 5", none for None). Its font sizes are worked out from the text's length, like the canvas's, and a change is `swap()`'s new `phosphor` motion: the text dims out and blooms back in where it stands.
 - **The badge**'s edition is the last number in the tournament's name; with none it prints "BAIR NECESSITIES" alone.
-- **Until phase 4**, a doubles set keeps the singles panel: each tape shows the team's name (or its players' tags) and there are no stickers.
+- **A doubles set** gets the doubles layout (phase 4). The player TV has none: there a doubles set shows each team's name (or its players' tags) on its tape, and no stickers.
 
 ### The screen card
 
@@ -276,6 +277,42 @@ The same command now also makes or updates **"Bair Bracket"**: only the page, "B
 - **The OBS script** on the stream PC.
 - **OBS on the stream PC:** render time with the flip and a Board glide, and the fonts.
 - **Chromium 103:** CSS `max()` (Chrome 79) for the small labels' floor, and phase 1's `clip-path: path()`.
+
+## Phase 4: working notes
+
+`/o/bair/gameplay` now has two layouts, singles and doubles (the `Doubles-Walnut` board), and the set on the scoreboard (`isDoubles`) picks one. Doubles keeps the tube and lays the panel out again: a camera screen per team, top and bottom, with the team's colour on its lip; each team's tapes; a smaller screen card in the middle with the round's channel window and the badge beside it, flanked by the two knobs. No stickers.
+
+### Where things live
+
+| Path | What it is |
+|---|---|
+| `overlays/bair/geometry.js` `gameplayDoubles` | The two team screens (523×294 glass each, at panel 44, 26 and 44, 760), the card (340×232, the canvas's compact one: lip 9), the team tapes' rows, the knobs (92), the channel window (195×80) and the badge (12px). `LAYOUT_SWAP` is the change's clock, read by the page and the app. |
+| `overlays/bair/gameplay.html`, `gameplay.js` | Both layouts, each its plate with its live parts in a `.bair-layout` of its own. `window.BairGameplay` has the showing layout's parts at the top level, both under `layouts`. |
+| `overlays/bair/bake/gameplay-doubles.html` | The plate's source: `kit.js`'s `bezel`, `walnut` (two holes, the board's plainer shading, no screws), `camScreen` per team (`divider: 0`), `cardBody`, `knobBody`, `channelBody`. |
+| `overlays/bair/plates/gameplay-doubles.png`, `card-glass-*-doubles.png` | The plate, and the small card's glass layers (rim shade 18, as the canvas's compact card). |
+| `app/lib/bair/gameplay-cams.js` | Which layout's cams "Bair Gameplay" draws. |
+
+### The doubles panel
+
+- **Team tapes** (`live.js` `teamTapePlan`): each player's tag on its own black tape, the first ending in a slash ("ALDER /"), in a row, the second slapped over the end of the first (10px) and set a little off its line; the team's (L) on gold over the first tag's outer corner. No prefixes or pronouns: four players' worth buried the panel. Both tags step down a size together, then condense together, to keep the row clear of the knob (a pair of 20-character tags condenses hard, but whole). A team with no tags prints its name.
+- **The lip's colour** (`TeamLip`) is the side's `color`, which Slippi gives at a game start: a stripe round the glass, the screen's dark edge run up to it. A new set has none, so the lip is plain until the first game, and the stripe fades in.
+- **The screen card** is a second card on the shared engine, `mount(…, { compact: true })`: the logo, the sponsor and Just Finished only (what doubles leaves of the rotation), the channel line on Just Finished alone, and Just Finished as three sets, each two lines (the winner over the loser, the scores beside them).
+
+### The change between layouts
+
+On the page's clock (`LAYOUT_SWAP`, at tempo 3): the old layout's tapes peel (560ms), then the old layout fades off the new one (520ms), which sits whole underneath, so the bezel the two share never dims. The new tapes slap on as the fade ends. A set loaded mid-change is drawn when it ends; a change back mid-way runs again after it.
+
+The app turns OBS's cams on the same clock, assuming the page's tempo of 3: the incoming layout's cams on as the fade starts, the outgoing off as it ends. On every connect to OBS it says the layout at once. With no "Bair Gameplay" scene in OBS (a Hundred Acres setup) it does nothing and says nothing. It talks to OBS through `obs-client.js` (`setSceneItemsEnabled`, `onConnected`), which stays the only module that does. Like the clipper, it needs the OBS connection, which is open while **Watch OBS** or the clipper is on.
+
+### The OBS script (v4)
+
+"Bair Gameplay" is now the game, two nested scenes and the page: **"Bair Gameplay · Singles cams"** (the left and right cameras in the split screen) and **"Bair Gameplay · Doubles cams"** (a camera per team screen). `--cam-top` and `--cam-bottom` pick the team cameras; they default to `--cam-left` and `--cam-right`, and either can be swapped in OBS afterwards (decision 15). The script leaves the singles cams on; the app sets the right one when it connects. **Not yet run against a real OBS.**
+
+### Still to check for phase 4
+
+- **The OBS script** on the stream PC, then a doubles set loaded with the scene on air: the cams turning over with the crossfade, and each team camera's crop in its 523×294 hole.
+- **OBS on the stream PC:** render time with two screen cards running (one hidden), and the crossfade.
+- **The tempo:** the app's camera timing assumes `--motion-tempo` 3. If the tempo changes, the cams turn over at the wrong moment of the fade.
 
 ## Out of scope
 
