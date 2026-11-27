@@ -1064,7 +1064,14 @@
 
   // ── The Bair channel (the strip's last row) ────────────────────────────────
 
-  let bair = null;  // the bair_channel snapshot
+  // Hundred Acres or Bair (lib/series.js): the body's class hides the other's controls.
+  let series = "hundred-acres";
+  function setSeries(s) {
+    series = s === "bair" ? "bair" : "hundred-acres";
+    document.body.classList.toggle("series-bair", series === "bair");
+  }
+  let bair = null;    // the bair_channel snapshot
+  let bairTv = null;  // the bair_tv snapshot: { view, seq }
   async function changeChannel(c) {
     const r = await act("/api/bair/channel", { channel: c.id }, null, `Channel ${c.ch}`);
     if (r.ok && r.already) toast(`${c.label} is already on air`, true);
@@ -1093,7 +1100,47 @@
         : `Put ${c.label} on air: the camera pulls back to the wall and pushes in${chord}`;
     });
     $("bair-row").title = s.ready && s.problem ? s.problem : "";
+    renderBairTv();
   });
+
+  // The player TV's cameras, while it's on air or the camera is heading for it.
+  const TV_VIEWS = [
+    { view: "both", action: "bairTvBoth" },
+    { view: "left", action: "bairTvLeft", side: 0 },
+    { view: "right", action: "bairTvRight", side: 1 },
+  ];
+  const tvName = (v) => {
+    if (v.side == null) return "Both";
+    const p = sb && sb.sides[v.side] && sb.sides[v.side].players[0];
+    return (p && p.tag) || (v.side ? "Right" : "Left");
+  };
+  async function changeTvView(v) {
+    await act("/api/bair/tv", { view: v.view }, null, v.side == null ? "Both cameras" : `${tvName(v)}'s camera`);
+  }
+  function renderBairTv() {
+    const s = bair;
+    const on = !!(s && s.show && (s.onAir === "playerTv" || s.target === "playerTv"));
+    $("bair-tv-row").classList.toggle("gone", !on);
+    if (!on) return;
+    const row = $("bair-tv-keys");
+    if (!row.children.length) {
+      row.replaceChildren(...TV_VIEWS.map((v) => {
+        const b = key("", "mini bair-key");
+        b.addEventListener("click", () => changeTvView(v));
+        return b;
+      }));
+    }
+    TV_VIEWS.forEach((v, i) => {
+      const b = row.children[i];
+      const name = tvName(v);
+      if (b.textContent !== name) b.textContent = name;
+      b.classList.toggle("lit", (bairTv ? bairTv.view : "both") === v.view);
+      const chord = chords[v.action] ? ` (${chords[v.action]})` : "";
+      b.title = v.side == null ? `Both cameras on the player TV, split down the middle${chord}`
+        : `${name}'s camera on the player TV's whole glass${chord}`;
+    });
+  }
+  const renderBairTvGuarded = guard("bair-tv", renderBairTv);
 
   const renderLamp = guard("lamp", () => {
     $("lamp").classList.toggle("on", gameLive);
@@ -3380,33 +3427,39 @@
   /** "hundred-acres" → "Hundred Acres": a pack is named by its folder. */
   const packName = (pack) => pack.split(/[-_]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 
+  // The packs, then Bair Necessities: a series of its own (lib/series.js), not a pack.
+  const BAIR = { id: "bair", name: "Bair Necessities" };
   function renderThemes() {
     const sel = $("theme-pack");
     const packs = setup.themes || [];
     // A theme.css pointing at a pack that isn't there still shows what it says.
     const list = setup.theme && !packs.includes(setup.theme) ? [setup.theme, ...packs] : packs;
-    const want = list.join("|");
+    const want = [...list, BAIR.id].join("|");
     if (sel.dataset.ids !== want) {
       sel.replaceChildren(...list.map((p) => {
         const o = h("option", "", packName(p));
         o.value = p;
         return o;
-      }));
+      }), Object.assign(h("option", "", BAIR.name), { value: BAIR.id }));
       sel.dataset.ids = want;
     }
-    sel.value = setup.theme || "";
-    sel.disabled = packs.length < 2;
-    setSum("sum-theme", setup.theme ? packName(setup.theme) : "—");
+    sel.value = series === "bair" ? BAIR.id : setup.theme || "";
+    sel.disabled = false;
+    setSum("sum-theme", series === "bair" ? BAIR.name : setup.theme ? packName(setup.theme) : "—");
   }
 
   $("theme-pack").addEventListener("change", async () => {
     const sel = $("theme-pack");
     const pack = sel.value;
+    const wasPack = setup.theme;
     sel.disabled = true;
     const r = await api("/api/theme", { pack });
     if (r.ok) {
       setup.theme = r.pack;
-      toast(`Theme: ${packName(r.pack)} — the overlays are reloading`, true);
+      setSeries(r.series);
+      toast(r.series === "bair" ? "Bair Necessities on: its keys and hotkeys are live"
+        : r.pack !== wasPack ? `Theme: ${packName(r.pack)} — the overlays are reloading` : "Hundred Acres on: Bair's keys and hotkeys are off", true);
+      if (r.warning) toast(r.warning, false);
     } else {
       toast(`Theme switch failed: ${r.error}`, false);
     }
@@ -3994,7 +4047,8 @@
       cfg.auto ? `auto ${cfg.delaySec}s` : "auto off"].filter(Boolean).join(" · ");
     $("sum-stats").textContent = shot.shown ? `On · ${sum}` : sum;
     const sets = (statsCatalog && statsCatalog.stagePacks) || [];
-    $("stats-source").textContent = statsCatalog && !packs.length && !sets.length ? "No art yet: Setup → Art packs" : "OBS: in the Players bar, or /o/set-stats above it";
+    $("stats-source").textContent = series === "bair" ? "OBS: the player TV's stats channel (/o/bair/player-tv)"
+      : statsCatalog && !packs.length && !sets.length ? "No art yet: Setup → Art packs" : "OBS: in the Players bar, or /o/set-stats above it";
   });
 
   $("btn-stats-show").addEventListener("click", () => statsShow("show"));
@@ -4058,6 +4112,7 @@
     sb = now;
     renderStrip();
     renderStreamMark();
+    renderBairTvGuarded();
     renderRules();
     renderPicker();
     renderCrewTab();
@@ -4119,6 +4174,12 @@
   ov.on("replays", (r) => { replays = r; renderReplays(); });
   ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); });
   ov.on("bair-channel", (b) => { bair = b; renderBair(); });
+  ov.on("series", (s) => {
+    setSeries(s && s.series);
+    if (setup) renderThemes();
+    renderStats();
+  });
+  ov.on("bair-tv", (t) => { bairTv = t; renderBairTvGuarded(); });
   // The app read a change into the set list (a report's next set, start.gg's
   // lists catching up): Up next fetches it now. A hidden dock fetches when shown.
   let setsStale = false;

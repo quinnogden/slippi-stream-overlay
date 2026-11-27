@@ -2,7 +2,7 @@
  * scenes.js — the Bair OBS scenes' and sources' names, in one place.
  *
  * The OBS script (app/scripts/bair-obs.js) makes them; the app finds them by
- * these names (gameplay-cams.js, channels.js, den-replays.js). Everything
+ * these names (gameplay-cams.js, player-tv-cams.js, channels.js, den-replays.js). Everything
  * starts with "Bair", the only names the script touches.
  *
  * A channel rests on its real scene. Its camera is a scene of the wall
@@ -23,6 +23,8 @@ const CHANNELS = [
 ];
 
 const GAMEPLAY_CAMS = { singles: "Bair Gameplay · Singles cams", doubles: "Bair Gameplay · Doubles cams" };
+/** The player TV's camera views (lib/bair/player-tv-cams.js): both cameras split, or one on the whole glass. */
+const PLAYER_TV_CAMS = { both: "Bair Player TV · Both cams", left: "Bair Player TV · Left cam", right: "Bair Player TV · Right cam" };
 
 const WALL = "Bair Den · Wall";
 /** The wall's own sources. */
@@ -32,4 +34,7 @@ const DEN_REPLAYS = "Bair Den · Replays";
 /** The transition the operator adds in OBS (obs-websocket can't make one): Exeldro's Move. */
 const MOVE = "Bair Move";
 
-module.exports = { CHANNELS, GAMEPLAY_CAMS, WALL, DEN_PAGE, DEN_BLACK, DEN_REPLAYS, MOVE };
+/** Why a Bair key does nothing while Hundred Acres is on (lib/series.js). */
+const OFF = "Bair is off: pick Bair Necessities in Setup → Theme";
+
+module.exports = { OFF, CHANNELS, GAMEPLAY_CAMS, PLAYER_TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, DEN_REPLAYS, MOVE };

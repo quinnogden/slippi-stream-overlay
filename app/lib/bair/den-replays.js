@@ -25,10 +25,12 @@ function nextPlaylist(playlist, file, exists = fs.existsSync) {
   return [...kept, { value: file, hidden: false, selected: false }].slice(-MAX);
 }
 
-function createDenReplays({ obs, log = console }) {
+/** `series` (lib/series.js): with Hundred Acres on, a saved clip leaves the Den's playlist alone. */
+function createDenReplays({ obs, series = null, log = console }) {
   let chain = Promise.resolve();
 
   async function add(file) {
+    if (series && !series.isBair()) return;
     const cur = await obs.inputSettings(DEN_REPLAYS);
     if (!cur.ok) return;   // no Den, or not connected
     const playlist = nextPlaylist(cur.settings.playlist, file);

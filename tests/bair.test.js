@@ -37,6 +37,11 @@
  * press while it pulls back changes where it goes, one while it pushes in is
  * refused, and the operator's transition is put back after.
  *
+ * **A player TV that shows the wrong thing.** The stats channel covers the
+ * cameras while the popup is up and gives them back when it goes; a camera
+ * view asked for under it is the one that comes back; the cameras switch in
+ * OBS on the page's clock, under its black, and a new set goes back to both.
+ *
  * Usage: node tests/bair.test.js
  */
 
@@ -172,7 +177,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     store.loadSet(gf);
     store.clearScore();   // the capture's Grand Final comes finished, with its games
     const { io, nsps } = fakeIo();
-    createOverlayChannel({ io, store });
+    const relay = createOverlayChannel({ io, store });
     const page = await loadOverlay({ page: "bair/gameplay", htmlFile: path.join(__dirname, "..", "overlays", "bair", "gameplay.html"), nsps });
     const tv = await loadOverlay({ page: "bair/player-tv", htmlFile: path.join(__dirname, "..", "overlays", "bair", "player-tv.html"), nsps });
 
@@ -226,6 +231,65 @@ const tops = (stack) => stack.map((s) => s.codename);
     store.setStatsShot({ shown: true, mode: "game" });
     await sleep(15);
     assert.ok(slots().includes("last-game") && slots().includes("set-recap"), "the popup took a stats card off the Bair screen");
+
+    // The player TV: the stats channel over the cameras while the popup is up.
+    const st = () => plain(tv.window.BairPlayerTv.state());
+    for (let i = 0; i < 100 && st().shown !== "stats"; i++) await sleep(10);   // the channel change
+    assert.strictEqual(st().shown, "stats");
+    assert.strictEqual(tv.$$(".ts-row").length, 8, "eight rows of numbers");
+    const who = texts(tv.$(".ts-who")).join(" ");
+    assert.ok(who.includes(p[0]) && who.includes(p[1]), `the names over the rows: ${who}`);
+    relay.emit("bair_tv", { view: "left", seq: 1 });
+    await sleep(15);
+    assert.strictEqual(st().shown, "stats", "a camera asked for under the stats waits for them to go");
+    store.setStatsShot({ shown: false, mode: "game" });
+    for (let i = 0; i < 100 && st().shown !== "left"; i++) await sleep(10);
+    assert.strictEqual(st().shown, "left", "the stats gone, the camera asked for");
+    assert.ok(tv.$(".tv-divider").classList.contains("off"), "one camera on the whole glass: no divider");
+  });
+
+  await test("the player TV's cameras switch in OBS under the page's black; a new set goes back to both", async () => {
+    const { createPlayerTvCams, CAMS } = require("../app/lib/bair/player-tv-cams");
+    const { TV_FLIP, tvViews, playerTv } = require("../overlays/bair/geometry");
+    const g = playerTv.cams.glass;
+    assert.ok(Math.abs(g.w / g.h / (16 / 9) - 1) < 0.02, "a 16:9 camera fills the whole glass uncropped");
+    assert.deepStrictEqual(tvViews().left, [g]);
+
+    const store = new ScoreboardStore();
+    const timers = [], calls = [], sent = [];
+    const obs = { onConnected: () => {}, setSceneItemsEnabled: async (scene, on) => { calls.push(on); return { ok: true }; } };
+    const cams = createPlayerTvCams({ store, obs, io: { emit: (ev, d) => sent.push(d) }, timers: { setTimeout: (fn, ms) => timers.push({ fn, ms }) && timers.length, clearTimeout: () => {} } });
+    cams.start();
+    const on = (v) => Object.keys(CAMS).filter((k) => calls.at(-1)[CAMS[k]]).join() === v;
+    assert.ok(on("both"), "both at the start");
+    assert.ok(cams.setView("right").ok);
+    assert.strictEqual(sent.at(-1).view, "right");
+    assert.deepStrictEqual(timers.map((t) => t.ms), [TV_FLIP.switchAtMs], "switched under the page's black, not before");
+    timers.splice(0).forEach((t) => t.fn());
+    await sleep(1);
+    assert.ok(on("right"));
+    assert.ok(cams.setView("right").already);
+    assert.match(cams.setView("p1").error, /No view/);
+    store.loadSet({ setId: "x", sides: [{ players: [{ tag: "A" }] }, { players: [{ tag: "B" }] }] });
+    assert.strictEqual(sent.at(-1).view, "both", "a new set: both cameras again");
+
+    // Hundred Acres on (lib/series.js): nothing of Bair's asks OBS anything, and its keys say why.
+    const { createChannels } = require("../app/lib/bair/channels");
+    const { createGameplayCams } = require("../app/lib/bair/gameplay-cams");
+    const ha = { isBair: () => false };
+    calls.length = 0;
+    const off = createPlayerTvCams({ store, obs, io: { emit() {} }, series: ha, timers: { setTimeout() {}, clearTimeout() {} } });
+    off.start();
+    createGameplayCams({ store, obs, series: ha }).start();
+    await sleep(1);
+    assert.deepStrictEqual(calls, [], "no camera switched in OBS");
+    assert.match(off.setView("left").error, /Bair is off/);
+    const obsUp = { onObsEvent() {}, onConnected() {}, scenes: async () => ({ ok: true, scenes: ["Bair Gameplay"], program: null }),
+      transitions: async () => ({ ok: true, current: null, transitions: [] }) };
+    const ch = createChannels({ obs: obsUp, io: { emit() {} }, series: ha });
+    await ch.refresh();
+    assert.strictEqual(ch.snapshot().show, false, "no channel row");
+    assert.match(ch.change("bracket").error, /Bair is off/);
   });
 
   await test("doubles: the page redraws its panel for the teams and back, and OBS's cameras turn over on the page's clock", async () => {
@@ -397,7 +461,7 @@ const tops = (stack) => stack.map((s) => s.codename);
       },
     };
     const sent = [];
-    const ch = createChannels({ obs, io: (ev, s) => sent.push(s), log: { log() {}, warn() {}, error() {} } });
+    const ch = createChannels({ obs, io: { emit: (ev, s) => sent.push(s) }, log: { log() {}, warn() {}, error() {} } });
     ch.start();
     await ch.refresh();
     assert.ok(ch.snapshot().ready && ch.snapshot().onAir === "gameplay");

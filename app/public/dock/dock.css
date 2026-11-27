@@ -720,6 +720,9 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
 .strip.split .side.s1 .sub-row { padding: 0 4px 0 0; }
 
 /* The Bair channels: a key per set on the wall, numbered as its tape was. */
+/* Hundred Acres or Bair (Setup → Theme, lib/series.js): each hides the other's controls. */
+body.series-bair .ha-only { display: none !important; }
+body:not(.series-bair) .bair-only { display: none !important; }
 .bair-row { display: flex; align-items: center; gap: 6px; }
 .bair-row.gone { display: none; }
 .bair-row-label { font-size: 12px; color: var(--d-ink-dim); }

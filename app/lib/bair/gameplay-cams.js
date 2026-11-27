@@ -14,7 +14,8 @@
  * cameras come on as the fade starts and the outgoing go off as it ends,
  * so neither layout's holes are ever empty. On every OBS connect it says
  * the layout at once. No "Bair Gameplay" scene (a Hundred Acres setup) is
- * the normal case and says nothing.
+ * the normal case and says nothing. With Hundred Acres on (lib/series.js) it
+ * asks OBS nothing at all; switching to Bair says the layout.
  */
 "use strict";
 
@@ -25,7 +26,7 @@ const { CHANNELS, GAMEPLAY_CAMS: CAMS } = require("./scenes");
 
 const SCENE = CHANNELS.find((c) => c.id === "gameplay").scene;
 
-function createGameplayCams({ store, obs, timers = { setTimeout, clearTimeout }, log = console }) {
+function createGameplayCams({ store, obs, series = null, timers = { setTimeout, clearTimeout }, log = console }) {
   let shown = null;        // the layout last asked of OBS
   let pending = [];
   let lastError = null;
@@ -33,6 +34,7 @@ function createGameplayCams({ store, obs, timers = { setTimeout, clearTimeout },
   const layoutOf = () => (store.scoreboard().isDoubles ? "doubles" : "singles");
 
   async function apply(enabled) {
+    if (series && !series.isBair()) return;
     const r = await obs.setSceneItemsEnabled(SCENE, enabled);
     if (r.ok || /not connected|no (source|scene)|not found/i.test(r.error ?? "")) { lastError = null; return; }
     if (r.error !== lastError) log.warn(`[bair] couldn't switch the gameplay cameras: ${r.error}`);

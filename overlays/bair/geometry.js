@@ -116,6 +116,15 @@
    */
   const LAYOUT_SWAP = { peelMs: 560, fadeMs: 520 };
 
+  /**
+   * The player TV changing channel, at tempo 3: the glass goes to black and
+   * static over `coverMs`, holds while the app switches the cameras in OBS
+   * (`switchAtMs` after the change), and the next channel comes up at
+   * `revealAtMs`, done by `doneMs`. The hold is long on purpose: the switch
+   * is a request to OBS, and the black has to outlast it.
+   */
+  const TV_FLIP = { coverMs: 120, switchAtMs: 260, revealAtMs: 520, doneMs: 900 };
+
   // ── Player TV ──────────────────────────────────────────────────────────────
   //
   // Both cameras full size in one charcoal-silver 16:9 set: a bevel funnels
@@ -128,7 +137,11 @@
     frame: FRAME,
     /** The bevel's outer box and its width; the glass sits inside it, edge to edge. */
     bevel: { x: 166, y: 28, w: 1588, h: 914, edge: 24 },
-    /** The two cameras, split down the middle. No lip: the bevel is the surround. */
+    /**
+     * The two cameras, split down the middle. No lip: the bevel is the surround.
+     * The divider is the page's, not the plate's: one camera on the whole
+     * glass (the player TV's channels) has none.
+     */
     cams: { glass: { x: 190, y: 52, w: 1540, h: 866 }, lip: 0, radius: 44, divider: 4 },
     /** The chrome trim under the bevel. */
     trim: { x: 166, y: 944, w: 1588, h: 4 },
@@ -250,5 +263,12 @@
     ];
   }
 
-  return { FRAME, gameplay, gameplayDoubles, LAYOUT_SWAP, playerTv, bracket, den, splitCams };
+  /** The player TV's camera views: the holes each one fills. */
+  function tvViews() {
+    const [l, r] = splitCams(playerTv.cams);
+    const g = playerTv.cams.glass;
+    return { both: [l, r], left: [g], right: [g] };
+  }
+
+  return { FRAME, gameplay, gameplayDoubles, LAYOUT_SWAP, TV_FLIP, playerTv, bracket, den, splitCams, tvViews };
 });

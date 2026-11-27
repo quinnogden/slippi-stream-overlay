@@ -16,7 +16,7 @@
   const K = BairKit, tv = BairGeometry.playerTv;
   document.getElementById("plate").innerHTML = [
     K.tvBody(tv),
-    K.camScreen(tv.cams),
+    K.camScreen({ ...tv.cams, divider: 0 }),   // the divider is the page's: a camera on the whole glass has none
     ...tv.readouts.map((r) => K.readoutBody(r)),
     K.channelBody(tv.channel, "chrome"),
     K.powerLed(tv.power),

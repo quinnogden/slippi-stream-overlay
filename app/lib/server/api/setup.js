@@ -101,7 +101,7 @@ function setThemePack(overlaysDir, pack) {
  *   setupInfo is built in index.js from what only the composition root knows
  *   (config, the hotkeys it installed); emit is the overlay channel's.
  */
-function register(app, { setupInfo, overlaysDir, emit, setStats }) {
+function register(app, { setupInfo, overlaysDir, emit, setStats, series }) {
   app.get("/api/setup", (req, res) => {
     res.json({ ok: true, overlays: OVERLAYS, ...setupInfo() });
   });
@@ -125,14 +125,26 @@ function register(app, { setupInfo, overlaysDir, emit, setStats }) {
 
   // Every overlay reloads into the new pack on the `theme` event; the dock
   // follows it too, so a second dock (a phone) shows the switch.
+  // `pack: "bair"` is the Bair Necessities series (lib/series.js), not a pack:
+  // overlays/theme.css stays as it is, for the Hundred Acres pages. A pack
+  // switches back to Hundred Acres as well.
   app.post("/api/theme", (req, res) => {
-    const r = setThemePack(overlaysDir, String(req.body?.pack ?? ""));
+    const pack = String(req.body?.pack ?? "");
+    if (pack === "bair") {
+      if (!series) return res.status(503).json({ ok: false, error: "No series switch" });
+      const s = series.set("bair");
+      if (s.changed) console.log("[theme] Series: Bair Necessities");
+      return res.json({ ok: true, pack: activeThemePack(overlaysDir), series: s.series, changed: s.changed, warning: s.warning });
+    }
+    const r = setThemePack(overlaysDir, pack);
     if (!r.ok) return res.status(400).json(r);
     if (r.changed) {
       console.log(`[theme] Switched to ${r.pack}`);
       emit("theme_changed", { pack: r.pack });
     }
-    res.json(r);
+    const s = series ? series.set("hundred-acres") : { series: "hundred-acres", changed: false };
+    if (s.changed) console.log("[theme] Series: Hundred Acres");
+    res.json({ ...r, series: s.series, changed: r.changed || s.changed });
   });
 }
 

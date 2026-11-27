@@ -8,10 +8,25 @@
   </head>
   <!-- 1920 × 1080, the whole frame. The two player cameras sit under this
        source in OBS, in its holes (geometry.js playerTv; the OBS script places
-       them). ?animate=false stills every move. No stats popup (docs/BAIR.md,
-       decision 22). -->
+       them). ?animate=false stills every move. Under the plate, on the glass:
+       the divider between the two cameras, the stats channel, the channel's
+       on-screen display and the black and static of a channel change. -->
   <body>
     <div class="bair-frame">
+      <div class="tv-glass">
+        <div class="tv-divider"></div>
+        <div class="tv-stats off"></div>
+        <div class="tv-osd off"><span class="tv-osd-ch"></span><span class="tv-osd-name"></span></div>
+        <div class="tv-blank"></div>
+        <div class="kd-static"><i></i></div>
+      </div>
+      <svg class="tv-defs" width="0" height="0" aria-hidden="true">
+        <!-- The portraits' phosphor: each pixel's brightness, in the screen's teal. -->
+        <filter id="tv-teal" color-interpolation-filters="sRGB">
+          <feColorMatrix type="matrix" values="0.085 0.286 0.029 0 0  0.182 0.611 0.062 0 0  0.169 0.569 0.057 0 0  0 0 0 1 0" />
+          <feComponentTransfer><feFuncR type="gamma" exponent="1.2" amplitude="1.25" /><feFuncG type="gamma" exponent="1.2" amplitude="1.25" /><feFuncB type="gamma" exponent="1.2" amplitude="1.25" /></feComponentTransfer>
+        </filter>
+      </svg>
       <img class="bair-plate" src="/o/bair/plates/player-tv.png" alt="" />
       <div class="bair-layer stickers"></div>
       <div class="bair-layer tapes"></div>
@@ -23,6 +38,8 @@
     <script src="/o/bair/geometry.js"></script>
     <script src="/o/bair/parts.js"></script>
     <script src="/o/bair/live.js"></script>
+    <script src="/o/shared/side-cards.js"></script>
+    <script src="/o/bair/tv-stats.js"></script>
     <script src="/o/bair/player-tv.js"></script>
   </body>
 </html>

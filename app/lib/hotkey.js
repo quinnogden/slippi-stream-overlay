@@ -36,6 +36,10 @@ const DEFAULTS = {
   bairPlayerTv: "Ctrl+Alt+4",
   bairBracket:  "Ctrl+Alt+5",
   bairDen:      "Ctrl+Alt+0",
+  // The player TV's cameras (lib/bair/player-tv-cams.js): both, the left player's, the right player's.
+  bairTvBoth:   "Ctrl+Alt+7",
+  bairTvLeft:   "Ctrl+Alt+8",
+  bairTvRight:  "Ctrl+Alt+9",
 };
 
 const LABELS = {
@@ -51,11 +55,14 @@ const LABELS = {
   bairPlayerTv: "Bair: Player TV",
   bairBracket:  "Bair: Bracket",
   bairDen:      "Bair: Den",
+  bairTvBoth:   "Bair TV: both cams",
+  bairTvLeft:   "Bair TV: left cam",
+  bairTvRight:  "Bair TV: right cam",
 };
 
 // The fallback when the global listener can't load: keys typed into the app's
 // own terminal window. 1/2 add a game, q/w (under them) take one away, 0
-// clears the score; 3/4/5 and d change the Bair channel.
+// clears the score; 3/4/5 and d change the Bair channel, 7/8/9 the player TV's cameras.
 const TERMINAL_KEYS = {
   s: "swapPorts", x: "switchSides",
   1: "leftPlus", 2: "rightPlus",
@@ -63,6 +70,7 @@ const TERMINAL_KEYS = {
   0: "clearScore",
   g: "toggleStats",
   3: "bairGameplay", 4: "bairPlayerTv", 5: "bairBracket", d: "bairDen",
+  7: "bairTvBoth", 8: "bairTvLeft", 9: "bairTvRight",
 };
 
 const MODIFIERS = {

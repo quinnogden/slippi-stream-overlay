@@ -31,6 +31,11 @@
  * turns on the one the set on the scoreboard needs (lib/bair/gameplay-cams.js);
  * the script leaves singles on.
  *
+ * "Bair Player TV" holds its camera views the same way (phase 6): "… · Both
+ * cams" (split down the middle), "… · Left cam" and "… · Right cam" (one on
+ * the whole glass, a 16:9 camera uncropped). The app turns on the one the
+ * operator asks for (lib/bair/player-tv-cams.js); the script leaves both on.
+ *
  * The Den (phase 5) is one scene, "Bair Den · Wall", bottom to top: a black
  * screen; the feeds under the den page's holes (the bracket scene cropped to
  * its glass in KODIAK, the casters' camera in BRUIN, the replay clips in URSA,
@@ -49,8 +54,8 @@ const fs = require("fs");
 const path = require("path");
 
 const APP = path.resolve(__dirname, "..");
-const { FRAME, gameplay, gameplayDoubles, playerTv, den, splitCams } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
-const { CHANNELS, GAMEPLAY_CAMS: CAMS, WALL, DEN_PAGE, DEN_BLACK, DEN_REPLAYS, MOVE } = require(path.join(APP, "lib", "bair", "scenes.js"));
+const { FRAME, gameplay, gameplayDoubles, den, splitCams, tvViews } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
+const { CHANNELS, GAMEPLAY_CAMS: CAMS, PLAYER_TV_CAMS: TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, DEN_REPLAYS, MOVE } = require(path.join(APP, "lib", "bair", "scenes.js"));
 
 const SAVED = path.join(APP, "data", "bair-obs.json");
 const ALIGN_TOP_LEFT = 5;   // OBS_ALIGN_LEFT | OBS_ALIGN_TOP
@@ -249,7 +254,7 @@ async function main() {
 
     const port = Number(opts.port) || config.BRIDGE_PORT || 5001;
     const [camL, camR] = splitCams(gameplay.cams);
-    const [tvL, tvR] = splitCams(playerTv.cams);
+    const tv = tvViews();
     const whole = { x: 0, y: 0, w: FRAME.w, h: FRAME.h };
     // Each scene bottom to top: what goes in its holes, then its page over them.
     // The gameplay's two camera scenes first: "Bair Gameplay" holds them.
@@ -268,11 +273,17 @@ async function main() {
         { source: CAMS.doubles, transform: exactTransform(whole), note: "the doubles cameras, whole" },
         page("Bair · Gameplay page", "/o/bair/gameplay", port),
       ], enabled: { [CAMS.singles]: true, [CAMS.doubles]: false } },
-      { name: "Bair Player TV", plan: [
-        { source: pick.camLeft, hole: tvL },
-        { source: pick.camRight, hole: tvR },
-        page("Bair · Player TV page", "/o/bair/player-tv", port),
+      // The player TV's three camera views, then the scene holding them.
+      { name: TV_CAMS.both, plan: [
+        { source: pick.camLeft, hole: tv.both[0] },
+        { source: pick.camRight, hole: tv.both[1] },
       ] },
+      { name: TV_CAMS.left, plan: [{ source: pick.camLeft, hole: tv.left[0] }] },
+      { name: TV_CAMS.right, plan: [{ source: pick.camRight, hole: tv.right[0] }] },
+      { name: "Bair Player TV", plan: [
+        ...Object.entries(TV_CAMS).map(([view, source]) => ({ source, transform: exactTransform(whole), note: `the ${view === "both" ? "two cameras" : `${view} camera`}, whole` })),
+        page("Bair · Player TV page", "/o/bair/player-tv", port),
+      ], enabled: { [TV_CAMS.both]: true, [TV_CAMS.left]: false, [TV_CAMS.right]: false } },
       { name: "Bair Bracket", plan: [page("Bair · Bracket page", "/o/bair/bracket", port)] },
       // The Den last: its wall nests the three above.
       ...denScenes({ camCasters: pick.camCasters, replays, port }),

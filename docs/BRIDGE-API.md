@@ -23,6 +23,8 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `replays` | app → dock | The `replays_state` payload: the Replays tab's whole picture. Sticky |
 | `bracket-ops` | app → dock | The `bracket_ops` payload: the Bracket tab's "Run the bracket" card and the strip's stream chip. Sticky |
 | `bair-channel` | app → dock | The `bair_channel` payload: the strip's Bair channel row. Sticky |
+| `bair-tv` | app → page, dock | The `bair_tv` payload: the player TV's cameras. Sticky |
+| `series` | app → dock | `{ series: "hundred-acres" \| "bair" }` (from `series_changed`, `lib/series.js`): the dock hides the other series' controls (`body.series-bair`, `.ha-only` / `.bair-only`). Sticky |
 | `sets:changed` | app → dock | `event_sets` `{ at }`: the set picker changed (a report's next set, a read that caught up). The dock fetches `/api/sets` again. Not sticky — a dock that connects fetches anyway |
 | `theme` | app → both | `{ pack }` (from `theme_changed`), after `POST /api/theme` changed the pack. **An overlay fades out and reloads** — `connect()` and `followTheme()` both listen; the dock only updates its select. Not sticky: a page that loads later reads the new `theme.css` anyway |
 
@@ -311,6 +313,17 @@ Dock only (`bair-channel`), sticky; sent when any of it changes (`lib/bair/chann
 - **A camera scene on air isn't `onAir`**: it's only ever on air mid-change (or by hand in OBS).
 - **`problem` with `ready: true`** is the last change's failure; the next change that succeeds clears it.
 
+### `bair_tv`
+
+Overlay and dock (`bair-tv`), sticky; sent on each change and at the start (`lib/bair/player-tv-cams.js`).
+
+```js
+{ view: "both" | "left" | "right", seq: 3 }   // seq: one more each change
+```
+
+- **A page that hears it first draws the view at once**; a later one with a new `seq` is a change, the channel flip. The cameras switch in OBS `TV_FLIP.switchAtMs` after it (`overlays/bair/geometry.js`).
+- **Left and right are the cameras**, the scoreboard's columns: no player id.
+
 ### `slippi_clip_saved` / `slippi_clip_error`
 
 Same payload, split by outcome. **Only `slippi_clip_saved` reaches the broadcast overlay** — clip failures go to the operator's dock, never on stream. `slippi_clip_saved` is additionally suppressed when `notifySidePanel` is off.
@@ -524,12 +537,13 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/api/setup` | The Setup tab: `{ overlays: [{ name, path, size, note? }], base, lan: [{ url, name, tailscale }], hotkeys: { mode, bindings, errors }, players: { file, count }, slippiFolder, startgg: { token, shortLink }, theme, themes }` — `theme` is the pack `overlays/theme.css` imports (null if unreadable), `themes` every folder under `overlays/themes/` with a `theme.css` |
 | `GET` | `/api/art-packs` | The stats popup's art packs: `{ folder, source, packs: [{ id, kind: "portraits" or "stages", name, description, credits, size, latest, installed: { version, at } or null, current }], manifestError, job }`. Reads the release's pack list from GitHub (cached 10 min, 8s timeout — offline, `latest` and `size` are null and `manifestError` says why). `job` is the download running or last run: `{ running, ids, done, failed: [{ id, error }], pack, step: "downloading" or "unpacking", received, total }` |
 | `POST` | `/api/art-packs/download` | Downloads every pack that's missing or behind the release, in the background; answers at once with the same shape (plus `upToDate: true` when there was nothing to do). A press while one runs returns that job. 502 when GitHub's pack list can't be read |
-| `POST` | `/api/theme` | `{ pack }` — rewrites the `@import` line in `overlays/theme.css` (atomic; the header comment is kept) and sends `theme`. 400 for a pack not in `themes` or a `theme.css` with no `@import` line to repoint. `{ ok, pack, changed }`. The file is git-tracked, so a non-default pack shows as a local change |
+| `POST` | `/api/theme` | `{ pack }` — rewrites the `@import` line in `overlays/theme.css` (atomic; the header comment is kept) and sends `theme`, and switches the series to Hundred Acres. **`pack: "bair"`** is the Bair Necessities series instead: `theme.css` is left alone and no `theme` goes out. 400 for a pack not in `themes` or a `theme.css` with no `@import` line to repoint. `{ ok, pack, series, changed, warning? }` (`warning`: the series couldn't be saved, but is on for this session). The file is git-tracked, so a non-default pack shows as a local change |
 | `GET` | `/api/clipper` | `{ settings, obs, recentClips, clipsThisGame }` |
 | `POST` | `/api/clipper/settings` | Validate, clamp, persist to `clipper-settings.json`, apply live. Partial: only the keys sent change. Also OBS's: `obsUrl`, `obsPassword`, `obsMonitor`, `obsExpectRecording`, `obsGameAudio` |
 | `POST` | `/api/clipper/toggle` | `{ enabled }` — master switch, applied immediately |
 | `POST` | `/api/clipper/test` | Save the replay buffer now; proves the OBS chain |
 | `POST` | `/api/bair/channel` | `{ channel: "gameplay" \| "playerTv" \| "bracket" \| "den" }` — change the Bair channel (the pull back to the wall and the push in). Answers at once: `{ ok }`, `{ ok, retargeted }` (pressed while the camera pulls back: it goes here instead), `{ ok, already }`, or `{ ok: false, error }` (not connected, a scene or the transition missing, or already pushing into another set). The change itself is followed on `bair_channel` |
+| `POST` | `/api/bair/tv` | `{ view: "both" \| "left" \| "right" }` — the player TV's cameras: both split, or one on the whole glass. `{ ok, view }`, `{ ok, already }`, or `{ ok: false, error }` for an unknown view. The switch is followed on `bair_tv` |
 | `POST` | `/api/obs/refresh-source` | `{ inputName }` — press that browser source's "Refresh cache of current page" in OBS (an overlay that failed to load never retries) |
 | `GET` | `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters[?i=N]` | OBS browser sources. `?animate=false` skips the entrances. `/o/scoreboard/players` draws the stats popup too; `?stats=0` leaves it out |
 | `GET` | `/o/side-panel[?panel=<id>]` | The 611×1080 panel beside the cam. `?panel=` holds one panel (for styling); `&look=story\|reel\|box` with `?panel=last-game` holds one Last Game look |

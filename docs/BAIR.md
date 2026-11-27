@@ -1,6 +1,6 @@
 # Bair Necessities: the CRT overlay set
 
-The plan for turning the Bair Necessities mockups into real overlay pages, agreed on 2026-11-26. **Phases 1 to 4 are built** (singles gameplay, the player TV, the KODIAK bracket and the doubles gameplay; see [Phase 1](#phase-1-working-notes), [Phase 2](#phase-2-working-notes), [Phase 3](#phase-3-working-notes) and [Phase 4: working notes](#phase-4-working-notes)); the later phases aren't. Each phase's notes become the working reference as that phase lands, the way [OVERLAYS.md](OVERLAYS.md) is for the Hundred Acres pages.
+The plan for turning the Bair Necessities mockups into real overlay pages, agreed on 2026-11-26. **Phases 1 to 5 are built** (singles gameplay, the player TV, the KODIAK bracket, the doubles gameplay and the wall; see each phase's working notes below), and **phase 6 has begun**: the player TV's channels, the stats channel among them ([Phase 6](#phase-6-working-notes)). The casters' TV and the replay TV aren't built yet. Each phase's notes become the working reference as that phase lands, the way [OVERLAYS.md](OVERLAYS.md) is for the Hundred Acres pages.
 
 ## What it is
 
@@ -61,8 +61,8 @@ Each decision with its reason. Items marked † are defaults filled in during pl
 
 ### The pages the mockups don't cover
 
-21. **The stats popup, caster cards and highlights frame become TVs of their own, after the wall, from new mockups.** *Why:* a Hundred Acres-styled popup or caster card on a CRT den would break the set.
-22. **Until then they stay off Bair scenes.** The player TV page embeds no popup, and no Bair scene includes caster cards or the highlights frame. Because no Bair scene shows the popup, **Bair's screen card ignores the "popup is up" check**† that hides the side panel's stats cards: pressing Stats (or Auto) must not empty the Bair card. The dock's Stats tab still drives the HA pages.
+21. **The stats popup, caster cards and highlights frame become TVs of their own, after the wall, from new mockups.** *Why:* a Hundred Acres-styled popup or caster card on a CRT den would break the set. **Decided in phase 6 (the stats):** the stats aren't a TV of their own but **a channel on the player TV**, where Hundred Acres puts its popup (over the player cams): the glass flips from the cameras to one phosphor stat screen while the popup is up, and back. The player TV also gets **camera channels**: both cameras split, or one player's on the whole glass, from the dock's row and Ctrl+Alt+7/8/9.
+22. **Until then they stay off Bair scenes.** No Bair scene includes caster cards or the highlights frame. (The player TV draws the stats itself since phase 6, as a channel, never the HA popup.) Because no Bair scene shows the popup, **Bair's screen card ignores the "popup is up" check**† that hides the side panel's stats cards: pressing Stats (or Auto) must not empty the Bair card. The dock's Stats tab still drives the HA pages.
 
 ### Assets
 
@@ -94,7 +94,7 @@ Each phase ends with its pages on the stream PC in OBS.
    - The app's two-hop channel change over obs-websocket (a route and event documented in [BRIDGE-API.md](BRIDGE-API.md)).
    - The strip's channel row and the hotkeys.
    - The Den on air with its live TVs.
-6. **After the wall, each from a new mockup:** the stats popup's TV, the commentary TV (casters) and the replay TV (highlights). The replay TV comes last: a full-screen scene of its own, and the only place the clips clear, when it's put on air (the owner, phase 5). URSA on the wall keeps looping and never clears.
+6. **After the wall, each from a new mockup:** the stats popup's TV (built: the player TV's channels, below), the commentary TV (casters) and the replay TV (highlights). The replay TV comes last: a full-screen scene of its own, and the only place the clips clear, when it's put on air (the owner, phase 5). URSA on the wall keeps looping and never clears.
 
 ## Phase 1: working notes
 
@@ -370,6 +370,54 @@ These are all on the stream PC: the checklist below has the steps.
 - **The deck's sign** on a real event day: STARTING SOON before the first set, BE RIGHT BACK after.
 - **The fonts:** Permanent Marker (`fonts/PermanentMarker-Regular.ttf`, Apache 2.0, with `LICENSE-PermanentMarker.txt`: the VHS labels) and upright Archivo (`fonts/Archivo-Variable.ttf`, OFL, the same `OFL-Archivo.txt` as the italic: the den's small print) came from Google Fonts' repository on 2026-11-27, and the plate is baked with them. Only the bake uses them; `bair.css` declares them, and no live page downloads them.
 
+## Phase 6: working notes
+
+The player TV's channels, from the canvas's `PlayerTV-Stats` and `PlayerTV-OneCam` boards. The player TV now changes channel: **both cameras** split down the middle (as before), **one player's camera on the whole glass** (CH 04-1, CH 04-2), and **the stats channel** while the stats popup is up.
+
+### Where things live
+
+| Path | What it is |
+|---|---|
+| `overlays/bair/geometry.js` `TV_FLIP`, `tvViews()` | The channel change's clock (the app's too) and the holes each camera view fills: both are the split halves, left and right the whole 1540×866 glass, which a 16:9 camera fills uncropped. |
+| `overlays/bair/player-tv.html`, `player-tv.js` | Under the plate, on the glass (clipped to its bowed outline): the divider between the two cameras, the stats channel, the channel's number after a change, and the black and static of the change. The divider moved from the plate to the page, so one camera on the whole glass has none. `BairPlayerTv.state()` in devtools. |
+| `overlays/bair/tv-stats.js` | The stats screen, built from `setStats` (below). |
+| `app/lib/bair/player-tv-cams.js` | Which cameras OBS's "Bair Player TV" shows. `setView()`, the sticky `bair_tv` event, the switch on the page's clock. |
+| `app/public/dock/` `#bair-tv-row` | The strip's **TV cams** row: Both, then each side's tag. |
+
+### The camera channels
+
+- **A press** (the TV cams row, Ctrl+Alt+7 both, 8 left, 9 right, `POST /api/bair/tv`) sends `bair_tv` at once. The page takes the glass to black and static, the app switches the cameras in OBS 260ms in, under the black, and the page brings the next channel up at 520ms with its number on screen ("CH 04-1" and the player's tag) for a few seconds. A second press while the glass is black waits out the switch again.
+- **In OBS** each view is a nested scene of "Bair Player TV": "… · Both cams", "… · Left cam", "… · Right cam". The app turns on the one asked for and the others off; the script leaves Both on.
+- **Left and right are the cameras**, not the players: the left camera is the scoreboard's left column. The keys and the screen name whoever is in that column now.
+- **A new set goes back to both cameras.** The row shows while the player TV is on air or the camera is heading for it; the hotkeys work any time.
+
+### The stats channel
+
+- **Up while the popup is** (`statsShot.shown`, with `setStats.available`), whatever the Stats tab's layout: the dock's Show / Hide / Auto, the strip's Stats key and Ctrl+Shift+G drive it as they drive the Hundred Acres popup. The reading is the popup's (`statsShot.mode`): the game just played, the set so far, or once won, the set.
+- **It covers the cameras**, which stay on under it: a camera view asked for while it's up switches under it, and that view is what comes back.
+- **The screen** (1540×866): the channel number and the title (GAME n, THE SET SO FAR, THE SET), the stage, the game's length and the set's score line; both tags over eight rows (kills, damage, openings per kill, damage per opening, neutral wins, counter hits, highest punish, L-cancel; a missing one topped up from the side panel's fallbacks), each with a bar of blocks out from the middle and the side ahead lit; the two best callouts; and the summaries as a RECAP ticker that runs when it's longer than its box. Each character stands at its edge as a teal duotone (an SVG colour matrix over the VS screen render, the committed `full` pack, else whichever pack is installed), faded toward the middle.
+- **Not the Stats tab's picks:** its layout, style and pack choices are the Hundred Acres popup's. A doubles set has no stats, so no stats channel.
+
+### Hundred Acres or Bair: the series switch
+
+The two sets are kept apart by one setting, the **series** (`app/lib/series.js`), picked in the dock's **Setup → Theme** dropdown: the Hundred Acres packs, then **Bair Necessities**. It's saved in `app/data/series.json` (gitignored: this machine's), and no file is Hundred Acres.
+
+- **Hundred Acres on:** nothing of Bair's runs. The app asks OBS nothing about the Bair scenes (the gameplay and player TV cameras, the channel change, URSA's playlist), the strip's Channel and TV cams rows are gone, and the Bair hotkeys (Ctrl+Alt+3/4/5/0/7/8/9) answer only with a log line saying Bair is off. The global hook never swallows a key, so the chords still reach whatever window has focus.
+- **Bair on:** all of that runs, and switching to it tells OBS the cameras the set needs at once. The dock hides what only the Hundred Acres popup reads: the Stats tab's Layout, Look, Style, Portraits, ★ Save and the Layouts card. Show, Hide, Auto, Reads, Wait and Hold stay: they drive the player TV's stats channel.
+- **`overlays/theme.css` isn't touched by Bair**: the Hundred Acres pages keep their pack, and picking that same pack again only switches the series back (no overlay reloads).
+- **OBS isn't switched** (the owner's choice): both sets of scenes can live in one scene collection, and you pick the scenes in OBS.
+- Every page is still served either way; the switch is about the app and the dock.
+
+### The OBS script (v6)
+
+"Bair Player TV" now holds three nested scenes, the camera views, then the page. The same command makes them; `--dry-run` prints them. **Not yet run against a real OBS.**
+
+### Still to check for phase 6
+
+- **The switch under the black, in OBS.** The cameras switch 260ms after the press, the glass comes back at 520ms. If a switch shows (the old camera for a frame, or the new one before the black), lengthen `TV_FLIP` in `geometry.js`, which both sides read.
+- **The cameras on the whole glass:** a 16:9 camera fills it uncropped. Check each player's framing at full size.
+- **The stats channel's text** with real tags and real callouts, and the ticker's speed.
+
 ## Setting up OBS on the stream PC
 
 The dev PC isn't the stream PC: everything Bair needs in OBS is listed here, in order, to work through there. Every step that changes OBS is yours or the script's; the app only switches scenes and keeps URSA's playlist.
@@ -378,18 +426,20 @@ The dev PC isn't the stream PC: everything Bair needs in OBS is listed here, in 
 2. **Install Exeldro's Move plugin** (obsproject.com forums → Resources → Move), and restart OBS.
 3. **Add the transition:** Scene Transitions → + → **Move**, named exactly **`Bair Move`**. In its properties pick an easing (a cubic in-out reads as a camera); the duration doesn't matter, the app sets it. Keep the stock **Cut** and **Fade** transitions: the change cuts, and fades onto the bracket.
 4. **Install VLC (64-bit)**, so OBS has the VLC Video Source: URSA's replay playlist needs it. Restart OBS.
-5. **Start the app first, then OBS**, with **Watch OBS** on (the Clips tab's OBS card). The app needs the OBS connection to change channels and keep URSA's playlist.
+5. **Start the app first, then OBS**, with **Watch OBS** on (the Clips tab's OBS card). The app needs the OBS connection to change channels and keep URSA's playlist. Then, in the dock, **Setup → Theme → Bair Necessities**: with Hundred Acres on, the app leaves the Bair scenes alone and the Bair keys and hotkeys do nothing. It's remembered on this machine.
 6. **Run the script**, from `app/`:
    - `node scripts/bair-obs.js --list`, to find the capture's and the cameras' input names.
    - The full command with `--dry-run` (above), and read the plan.
    - The same without `--dry-run`. The names are kept, so a later re-run is `node scripts/bair-obs.js`.
+   - **Re-run it after updating the app** to a version with a new phase: phase 6 adds the player TV's three camera scenes. A re-run keeps every operator's crop that's already the hole's shape.
 7. **Check what the script printed:** no "no picture size" warnings (start any camera that wasn't active, then run it again), and "Bair Move: there."
 8. **Browser sources:** leave **Shutdown source when not visible** off on every "Bair ·" page, or the pages reload on every channel change.
 9. **The replay buffer** stays on, as for the clipper: each clip it saves goes onto URSA.
-10. **Hotkeys:** press Ctrl+Alt+3, 4, 5 and 0 by hand with each scene on air, and check nothing in OBS or the focused window also takes them.
+10. **Hotkeys:** press Ctrl+Alt+3, 4, 5 and 0 by hand with each scene on air, and Ctrl+Alt+7, 8 and 9 with the player TV on air, and check nothing in OBS or the focused window also takes them.
 11. **Look at each Bair scene:** the game and the cameras in their holes; the Den with every set live; each camera at the end of a push the same picture as its real scene.
 12. **Render time:** OBS's Stats dock with the Den on air, then during a move. Note it here.
 13. **The tempo:** the app's gameplay camera timing assumes the pages' `--motion-tempo` 3. Watch a doubles set load with "Bair Gameplay" on air.
+14. **The player TV's channels:** with "Bair Player TV" on air, press each TV cams key and watch for the old camera showing after the black lifts (see phase 6's notes). Then put the stats up from the Stats tab and take them down.
 
 ## Out of scope
 

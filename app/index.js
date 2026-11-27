@@ -36,7 +36,9 @@ const { createOverlayChannel } = require("./lib/overlay/channel");
 const { createState }        = require("./lib/state");
 const { createModes }        = require("./lib/modes");
 const { createClipRecorder } = require("./lib/clip-recorder");
+const { createSeries }       = require("./lib/series");
 const { createGameplayCams } = require("./lib/bair/gameplay-cams");
+const { createPlayerTvCams } = require("./lib/bair/player-tv-cams");
 const { createChannels }     = require("./lib/bair/channels");
 const { createDenReplays }   = require("./lib/bair/den-replays");
 const { installHotkeys }     = require("./lib/hotkey");
@@ -84,8 +86,13 @@ const channel = createOverlayChannel({ io, store });
  * Everything the feature modules need, in one object. Each lib/ module takes
  * this and returns its own functions — see lib/state.js for who writes what.
  */
+// Hundred Acres or Bair Necessities: the Setup tab's Theme dropdown. With
+// Hundred Acres on, nothing of Bair's runs (lib/series.js).
+const series = createSeries({ file: path.join(__dirname, "data", "series.json") });
+
 const ctx = {
   config,
+  series,
   io:              channel,
   state:           createState(),
   store,
@@ -116,9 +123,19 @@ const controlStatus = createControlStatus(ctx, modes.portInfo);
 const clipRecorder  = createClipRecorder(ctx, controlStatus.refresh);
 // Which layout's cameras OBS's "Bair Gameplay" draws (singles or doubles), when that scene exists.
 const gameplayCams  = createGameplayCams(ctx);
+// Which cameras OBS's "Bair Player TV" shows: both, or one player's on the whole glass.
+const playerTvCams  = createPlayerTvCams(ctx);
 // The Bair channel change (the pull back to the wall and the push into the next set), and the Den's replay TV.
-const bairChannels  = createChannels({ obs: ctx.obs, io: ctx.io, config });
-const denReplays    = createDenReplays({ obs: ctx.obs });
+const bairChannels  = createChannels({ obs: ctx.obs, io: ctx.io, config, series });
+const denReplays    = createDenReplays({ obs: ctx.obs, series });
+// A series switch: the dock shows or hides Bair's rows, and switching to Bair
+// tells OBS the cameras the set needs at once.
+const sayBairState = () => {
+  ctx.io.emit("series_changed", { series: series.get() });
+  bairChannels.publish();
+  if (series.isBair()) { gameplayCams.sync(); playerTvCams.sync(); bairChannels.refresh().catch(() => {}); }
+};
+series.onChange(sayBairState);
 const playerStats   = createPlayerStats(ctx);
 // Each stream set's replays + context.json: archived, and uploaded to LuckyStats.
 const replays       = createReplays(ctx);
@@ -211,6 +228,10 @@ const hotkeys = installHotkeys(config.HOTKEYS, {
     const how = !r.ok ? ` — ${r.error}` : r.already ? " (already on air)" : r.retargeted ? " (changed where the camera goes)" : "";
     console.log(`[hotkey] Bair channel ${c.ch}: ${c.label}${how}`);
   }])),
+  ...Object.fromEntries([["bairTvBoth", "both"], ["bairTvLeft", "left"], ["bairTvRight", "right"]].map(([action, view]) => [action, () => {
+    const r = playerTvCams.setView(view);
+    console.log(`[hotkey] Bair player TV: ${view === "both" ? "both cameras" : `the ${view} camera`}${!r.ok ? ` — ${r.error}` : r.already ? " (already)" : ""}`);
+  }])),
 });
 for (const err of hotkeys.errors) console.warn(`[hotkey] ${err} — left unbound`);
 
@@ -229,6 +250,7 @@ registerRoutes(app, {
   clipperSettings,
   obs: ctx.obs,
   bairChannels,
+  playerTvCams,
   refreshControlStatus: controlStatus.refresh,
   clipperSnapshot: controlStatus.clipperSnapshot,
   reportCurrentSet,
@@ -244,6 +266,7 @@ registerRoutes(app, {
   playerStatsSnapshot: playerStats.snapshot,
   overlaysDir,
   emit: channel.emit,
+  series,
   setupInfo: () => ({
     base: `http://localhost:${config.BRIDGE_PORT}`,
     lan: lanDockUrls(config),
@@ -253,6 +276,7 @@ registerRoutes(app, {
     startgg: { token: ctx.startgg.enabled, shortLink: ctx.event.shortLink ?? null },
     theme: activeThemePack(overlaysDir),
     themes: themePacks(overlaysDir),
+    series: series.get(),
   }),
 });
 
@@ -313,7 +337,9 @@ ctx.state.source.on("highlight",  clipRecorder.onHighlight);
 
 // Connect to OBS up front (Watch OBS or the clipper on), so the dock's lights
 // are real before the first set rather than after it.
+ctx.io.emit("series_changed", { series: series.get() });
 gameplayCams.start();
+playerTvCams.start();
 bairChannels.start();
 denReplays.start();
 ctx.obs.applySettings();

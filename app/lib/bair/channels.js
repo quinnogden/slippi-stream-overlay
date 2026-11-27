@@ -30,7 +30,7 @@
  */
 "use strict";
 
-const { CHANNELS, MOVE } = require("./scenes");
+const { CHANNELS, MOVE, OFF } = require("./scenes");
 
 const MOVE_MS = 1200;          // each hop; config.BAIR_MOVE_MS overrides
 const REST_FADE_MS = 300;      // the bracket's rest
@@ -66,7 +66,9 @@ function plan(program, to) {
   return steps;
 }
 
-function createChannels({ obs, io, config = {}, timers = { setTimeout, clearTimeout }, log = console }) {
+/** `series` (lib/series.js): with Hundred Acres on, the row is hidden and a change refused. */
+function createChannels({ obs, io, config = {}, series = null, timers = { setTimeout, clearTimeout }, log = console }) {
+  const on = () => !series || series.isBair();
   const moveMs = Number(config.BAIR_MOVE_MS) > 0 ? Number(config.BAIR_MOVE_MS) : MOVE_MS;
   let connected = false;
   let scenes = new Set();
@@ -94,7 +96,7 @@ function createChannels({ obs, io, config = {}, timers = { setTimeout, clearTime
   function snapshot() {
     const gaps = connected ? missing() : [];
     return {
-      show: connected && bairScenes().length > 0,
+      show: on() && connected && bairScenes().length > 0,
       ready: connected && gaps.length === 0,
       problem: !connected ? "Not connected to OBS" : gaps.length ? `OBS has no ${gaps.join(", no ")} (scripts/bair-obs.js)` : lastError,
       onAir: (() => { const c = CHANNELS.find((x) => x.scene === program); return c ? c.id : null; })(),
@@ -109,7 +111,7 @@ function createChannels({ obs, io, config = {}, timers = { setTimeout, clearTime
     const json = JSON.stringify(s);
     if (json === sent) return;
     sent = json;
-    io("bair_channel", s);
+    io.emit("bair_channel", s);
   }
 
   async function refresh() {
@@ -188,6 +190,7 @@ function createChannels({ obs, io, config = {}, timers = { setTimeout, clearTime
   function change(id) {
     const c = byId[id];
     if (!c) return { ok: false, error: `no channel "${id}"` };
+    if (!on()) return { ok: false, error: OFF };
     if (!connected) return { ok: false, error: "Not connected to OBS" };
     const gaps = missing();
     if (gaps.length) return { ok: false, error: `OBS has no ${gaps.join(", no ")}` };
@@ -220,6 +223,7 @@ function createChannels({ obs, io, config = {}, timers = { setTimeout, clearTime
     change,
     snapshot,
     refresh,
+    publish,
   };
 }
 

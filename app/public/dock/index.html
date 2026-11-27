@@ -99,10 +99,15 @@
           <button class="key ghost mini" id="btn-clear-set" type="button" title="An empty scoreboard, for a set that isn't on start.gg: type the names in. Nothing is reported">Clear set</button>
         </div>
         <!-- The Bair channels (lib/bair/channels.js): only once OBS has Bair's scenes.
-             The key on air is lit; the one the camera is heading for pulses. -->
+             The key on air is lit; the one the camera is heading for pulses. While the
+             player TV is on air, its cameras too (lib/bair/player-tv-cams.js). -->
         <div class="bair-row gone" id="bair-row" role="group" aria-label="Bair channel">
           <span class="bair-row-label">Channel</span>
           <span class="bair-keys" id="bair-keys"></span>
+        </div>
+        <div class="bair-row gone" id="bair-tv-row" role="group" aria-label="Player TV cameras">
+          <span class="bair-row-label">TV cams</span>
+          <span class="bair-keys" id="bair-tv-keys"></span>
         </div>
         <div class="strip-hint" id="strip-hint"></div>
       </div>
@@ -321,26 +326,27 @@
           </div>
           <div class="hint stats-status" id="stats-status">—</div>
 
+          <div class="hint bair-only">Bair Necessities: the player TV's stats channel. It comes up and goes down with Show, Hide and Auto, in the reading below; the Hundred Acres popup's layouts and looks don't apply.</div>
           <div class="stats-grid">
-            <label class="field"><span>Layout</span>
+            <label class="field ha-only"><span>Layout</span>
               <select id="stats-layout" title="Auto: a layout from the Layouts table's Mid-set ticks, then its Set-over ticks once the set is won, a different one at each show. A layout picked here takes Auto off"></select></label>
             <label class="field"><span>Reads</span>
               <select id="stats-mode" title="Auto: the game just played, then the wrap-up once the set is won. Random: either one, picked at each show">
                 <option value="auto">Auto</option><option value="game">Last game</option><option value="set">Wrap-up</option><option value="random">Random</option>
               </select></label>
           </div>
-          <div class="field">
+          <div class="field ha-only">
             <span>Look</span>
             <div class="seg" id="stats-look">
               <button class="key" type="button" data-value="fit" title="Each layout in its best fit: the combo saved for it, else the recommended one">Best fit</button>
               <button class="key" type="button" data-value="manual" title="The style and portraits picked here, for every layout">Manual</button>
             </div>
           </div>
-          <div class="stats-grid" id="stats-manual">
+          <div class="stats-grid ha-only" id="stats-manual">
             <label class="field"><span>Style</span><select id="stats-style"></select></label>
             <label class="field"><span>Portraits</span><select id="stats-pack"></select></label>
           </div>
-          <div class="stats-combo">
+          <div class="stats-combo ha-only">
             <span class="hint" id="stats-combo"></span>
             <button class="key mini" id="btn-stats-save-combo" type="button">★ Save</button>
             <button class="key mini" id="btn-stats-forget-combo" type="button">Forget</button>
@@ -356,8 +362,9 @@
         </div>
         </div>
 
-        <!-- Each layout's look (its saved combo, else the recommended one) and which layouts Auto draws in each phase. -->
-        <div class="col">
+        <!-- Each layout's look (its saved combo, else the recommended one) and which layouts Auto draws in each phase.
+             The Hundred Acres popup's only: hidden with Bair on. -->
+        <div class="col ha-only">
         <div class="card" data-fold="stats.table">
           <div class="card-head">
             <span class="label">Layouts</span>
@@ -589,10 +596,11 @@
             <span class="fold-sum" id="sum-theme"></span>
           </div>
           <label class="field">
-            <span>Pack on stream</span>
+            <span>On stream</span>
             <select id="theme-pack"></select>
           </label>
-          <div class="hint">Every overlay fades out and reloads in the new pack. It's saved in overlays/theme.css, so it stays after a restart — switch back when the event is over.</div>
+          <div class="hint ha-only">A pack: every Hundred Acres overlay fades out and reloads in it. It's saved in overlays/theme.css, so it stays after a restart — switch back when the event is over. Bair Necessities turns on the Bair pages' keys and hotkeys and hides the Hundred Acres-only controls.</div>
+          <div class="hint bair-only">Bair Necessities is on: the strip's channel and TV cams rows, the Ctrl+Alt hotkeys and the app's work in OBS's Bair scenes. The Hundred Acres overlays keep their pack. Saved on this machine (app/data/series.json). Pick a pack to go back to Hundred Acres.</div>
         </div>
         <div class="card" data-fold="setup.art">
           <div class="card-head">

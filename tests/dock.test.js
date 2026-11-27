@@ -56,6 +56,7 @@ const { loadOverlay, fakeIo, texts, sleep, fire } = require("./helpers/overlay-s
 const { activeThemePack } = require("../app/lib/server/api/setup");
 const { SavedCrews } = require("../app/lib/crew/saved-crews");
 const { createReplays } = require("../app/lib/replays");
+const { createSeries } = require("../app/lib/series");
 
 const ROOT = path.resolve(__dirname, "..");
 const PUBLIC = path.join(ROOT, "app", "public");
@@ -204,6 +205,7 @@ async function rig() {
     savedCrews: new SavedCrews(path.join(TMP, `crews-${dbNo}.json`)),
     setupInfo: () => SETUP,
     overlaysDir: THEME_DIR,
+    series: createSeries({ file: path.join(TMP, `series-${dbNo}.json`) }),
     emit: channel.emit,
     clipperSettings: { save: () => ({ ok: true }), get: () => ({}) },
     obs: { applySettings() {}, saveReplayBuffer: async () => ({ ok: false, error: "no OBS here" }) },
@@ -798,7 +800,7 @@ async function rig() {
       await until(() => r.page.$$("#setup-overlays .u-url").length >= 6, "the overlays");
       assert.strictEqual(r.page.$$("#setup-overlays .u-url")[0].value, "http://localhost:5001/o/scoreboard");
       assert.strictEqual(r.page.$("#theme-pack").value, "hundred-acres");
-      assert.deepStrictEqual(r.page.$$("#theme-pack option").map((o) => o.textContent), ["Hundred Acres", "Salty Suite"]);
+      assert.deepStrictEqual(r.page.$$("#theme-pack option").map((o) => o.textContent), ["Hundred Acres", "Salty Suite", "Bair Necessities"]);
       assert.deepStrictEqual(r.page.$$("#setup-hotkeys .hk-row").map((x) => texts(x).join("")),
         ["Swap portsCtrlShiftS", "Left +1CtrlShift1"]);
       assert.match(texts(r.page.$("#hotkeys-hint")).join(""), /Shift\+X.*needs Ctrl/, "a chord that didn't bind says why");
@@ -842,6 +844,21 @@ async function rig() {
       });
       assert.strictEqual(bad.status, 400, "a pack that isn't a folder under themes/ is refused");
       assert.strictEqual(activeThemePack(THEME_DIR), "salty-suite");
+
+      // Bair Necessities: a series, not a pack. theme.css stays for the
+      // Hundred Acres pages; the dock hides their controls; a pack switches back.
+      const body = r.page.document.body;
+      heard.length = 0;
+      r.page.$("#theme-pack").value = "bair";
+      fire(r.page.$("#theme-pack"), "change");
+      await until(() => body.classList.contains("series-bair"), "Bair on");
+      assert.strictEqual(activeThemePack(THEME_DIR), "salty-suite", "the Hundred Acres pack kept");
+      assert.ok(!heard.some(([e]) => e === "theme"), "no overlay reloads");
+      assert.strictEqual(r.page.$("#theme-pack").value, "bair");
+      r.page.$("#theme-pack").value = "salty-suite";
+      fire(r.page.$("#theme-pack"), "change");
+      await until(() => !body.classList.contains("series-bair"), "Hundred Acres again");
+      assert.ok(!heard.some(([e]) => e === "theme"), "the same pack: still no reload");
     } finally {
       fs.writeFileSync(file, before);
       r.close();
