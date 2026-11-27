@@ -205,6 +205,25 @@ test("the icon url the overlays build names a real file for every character and 
   assert.strictEqual(Overlay.icon({ codename: "" }), null);
 });
 
+// Bair's static art is baked (app/scripts/bair-bake.js) and committed: a new
+// icon, or a plate renamed in a page, is a hole in the frame until it's re-baked.
+test("every image a Bair page draws resolves: its plates and a sticker for every character and costume", () => {
+  const P = require("../overlays/bair/parts");
+  for (const f of fs.readdirSync(path.join(roots.overlaysDir, "assets", "icons"))) {
+    const m = /^chara_2_(.+)_(\d\d)\.png$/.exec(f);
+    if (!m) continue;
+    const url = P.stickerUrl(m[1], Number(m[2]));
+    assert.ok(resolveOverlayPath(url, roots), `${url}: no sticker — run app/scripts/bair-bake.js`);
+  }
+  const bair = path.join(roots.overlaysDir, "bair");
+  const urls = new Set(["/o/bair/plates/card-glass-dark.png", "/o/bair/plates/card-glass-bright.png"]);   // screen-card.js builds these two
+  for (const f of fs.readdirSync(bair).filter((n) => /\.(js|html)$/.test(n))) {
+    for (const [url] of fs.readFileSync(path.join(bair, f), "utf8").matchAll(/\/o\/bair\/[\w./-]+\.(png|svg|jpg)/g)) urls.add(url);
+  }
+  assert.ok(urls.size >= 6);
+  for (const url of urls) assert.ok(resolveOverlayPath(url, roots), `${url} → nothing`);
+});
+
 test("the url resolver can't be walked out of its folders", () => {
   assert.strictEqual(resolveOverlayPath("/o/../app/config.local.js", roots), null);
   assert.strictEqual(resolveOverlayPath("/o/%2e%2e/app/config.js", roots), null);

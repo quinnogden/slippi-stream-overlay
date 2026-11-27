@@ -1,0 +1,248 @@
+/*
+ * bair.css — the Bair Necessities pages' own look: fonts and the live parts.
+ *
+ * Bair styles its own pages and reads no theme-pack token (docs/BAIR.md,
+ * decision 2), so the pack on air changes nothing here. The static art is
+ * baked (plates/, stickers/); only what moves or changes is styled here.
+ * Every font is self-hosted: venue Wi-Fi is unreliable.
+ */
+
+@font-face { font-family: "VT323"; src: url("./fonts/VT323-Regular.ttf") format("truetype"); font-display: block; }
+@font-face { font-family: "Oswald"; src: url("./fonts/Oswald-Variable.ttf") format("truetype"); font-weight: 200 700; font-display: block; }
+/* Impact Label: free to embed; its licence (fonts/Impact Label Licence-400d.txt) travels with it, unrenamed. */
+@font-face { font-family: "Impact Label Reversed"; src: url("./fonts/ImpactLabelReversed-nDMR.ttf") format("truetype"); font-display: block; }
+
+/* ── The frame ──────────────────────────────────────────────────────────────
+   One 1920×1080 page: the plate (the static art, with holes) and the live
+   parts over it, every box at geometry.js's numbers. */
+
+.bair-frame { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
+.bair-plate { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.bair-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+
+/* ── Tapes ──────────────────────────────────────────────────────────────────
+   Embosser tape: flat vinyl with fine lengthwise streaks, raised letters.
+   Each tape's look is set inline from its seed (live.js). */
+
+.bair-tape { position: absolute; }
+.bair-tape .tape-tilt {
+  width: 100%; height: 100%;
+  filter: drop-shadow(0 1px 1px rgba(0,0,0,0.5)) drop-shadow(0 3px 4px rgba(0,0,0,0.25));
+}
+.bair-tape .tape-band {
+  position: relative; box-sizing: border-box; display: flex; align-items: center;
+  width: 100%; overflow: hidden; white-space: nowrap;
+  font-family: "Impact Label Reversed", monospace; line-height: 1;
+}
+.bair-tape .tape-grain {
+  position: absolute; inset: 0; pointer-events: none;
+  background: url("./plates/made/tape-grain.png") repeat; background-size: 128px 32px; opacity: 0.35;
+}
+.bair-tape.tone-gold .tape-grain { opacity: 0.28; }
+.bair-tape .tape-letters { position: relative; display: inline-block; transform-origin: 0 50%; }
+.bair-tape .tape-letters > span { display: inline-block; }
+
+/* ── Stickers ─────────────────────────────────────────────────────────────── */
+
+.bair-sticker { position: absolute; }
+.bair-sticker img {
+  display: block; width: 100%; height: 100%;
+  filter: drop-shadow(0 1px 1px rgba(0,0,0,0.55)) drop-shadow(0 3px 4px rgba(0,0,0,0.3));
+}
+
+/* ── Knob ─────────────────────────────────────────────────────────────────
+   The numbers and the grip bar turn; the light over them doesn't. A number
+   lights once the dial has nearly settled on it. */
+
+.bair-knob { position: absolute; border-radius: 50%; font-family: "Oswald", sans-serif; }
+.bair-knob .knob-turn, .bair-knob .knob-bar-shade { position: absolute; inset: 0; }
+.bair-knob .knob-num {
+  position: absolute; display: flex; align-items: center; justify-content: center;
+  font-weight: 600; line-height: 1;
+  color: rgba(196,166,74,0.8); text-shadow: 0 -1px 0 rgba(0,0,0,0.8);
+  transition:
+    color calc(120ms * var(--motion-tempo)) ease calc(87ms * var(--motion-tempo)),
+    text-shadow calc(120ms * var(--motion-tempo)) ease calc(87ms * var(--motion-tempo));
+}
+.bair-knob .knob-num.lit { color: #F4DA8A; text-shadow: 0 0 2px rgba(255,226,140,0.5), 0 0 6px rgba(242,207,99,0.22); }
+.bair-knob .knob-bar {
+  position: absolute; transform: rotate(30deg);
+  background: linear-gradient(90deg, #080707 0%, #1c1a17 24%, #34302b 44%, #3e3a34 50%, #2c2925 60%, #1a1815 80%, #080707 100%);
+}
+.bair-knob .knob-top { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 50%; }
+
+/* ── Channel window ───────────────────────────────────────────────────────── */
+
+.bair-channel {
+  position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-family: "VT323", monospace; color: #E9C964; white-space: nowrap;
+  text-shadow: 0 0 2px rgba(242,207,99,0.45), 0 0 7px rgba(242,207,99,0.16);
+}
+.bair-channel .ch-round { line-height: 0.9; letter-spacing: 0.06em; }
+.bair-channel .ch-best { line-height: 0.9; letter-spacing: 0.14em; opacity: 0.72; }
+
+/* ── Badge ────────────────────────────────────────────────────────────────
+   One brushed brass plate, the name and edition stamped into it. */
+
+.bair-badge {
+  position: absolute; transform: translateX(-50%);
+  display: inline-flex; align-items: center; border-radius: 3px; overflow: hidden;
+  background: linear-gradient(180deg, #cdb04c 0%, #c2a23c 100%);
+  box-shadow: inset 0 1px 0 rgba(255,246,205,0.75), inset 0 -1px 0 rgba(90,64,0,0.55), inset 0 0 0 1px rgba(120,90,10,0.35),
+    0 0 0 1px rgba(40,30,5,0.65), 0 2px 3px rgba(0,0,0,0.55);
+  font-family: "Oswald", sans-serif; font-weight: 700; line-height: 1; white-space: nowrap; color: #33270a;
+  text-shadow: 0 1px 0 rgba(255,244,200,0.55), 0 -1px 0 rgba(60,40,0,0.25);
+}
+.bair-badge .badge-brush { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,0.07) 0 1px, rgba(0,0,0,0.05) 1px 2px, rgba(0,0,0,0) 2px 4px); }
+.bair-badge .badge-grain { position: absolute; inset: 0; background: url("./plates/made/grain.png") repeat; opacity: 0.3; }
+.bair-badge .badge-screw {
+  position: absolute; top: 50%; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle at 35% 30%, #f3dc8e, #a8892b 70%);
+  box-shadow: inset 0 -1px 1px rgba(0,0,0,0.45), 0 1px 0 rgba(255,255,255,0.35);
+}
+.bair-badge .badge-screw > i { position: absolute; left: 12%; right: 12%; top: 50%; height: 1px; margin-top: -0.5px; background: rgba(0,0,0,0.6); }
+.bair-badge .badge-name { position: relative; letter-spacing: 0.1em; }
+.bair-badge .badge-divider { position: relative; display: block; width: 1px; background: rgba(51,39,10,0.55); box-shadow: 1px 0 0 rgba(255,244,200,0.45); }
+.bair-badge .badge-edition { position: relative; letter-spacing: 0.06em; }
+
+/* ── The screen card ──────────────────────────────────────────────────────
+   Phosphor on a small tube: teal for the left player, gold for the right,
+   a short bloom rather than a neon halo. The plate has the plastic around
+   it; the glass's scanlines, vignette, dust and rim shade are a baked image
+   over the text (plates/card-glass-*.png). */
+
+.bair-screen {
+  position: absolute; overflow: hidden;
+  font-family: "VT323", monospace; color: #E6F2EA; line-height: 1;
+  --teal: #6BE8D8; --gold: #F5D46C; --dim: #7f938a;
+  --teal-glow: 0 0 6px rgba(91,224,207,0.55); --gold-glow: 0 0 6px rgba(242,207,99,0.5);
+}
+.bair-screen .scr-glow { position: absolute; inset: 0; }
+.bair-screen .scr-glow.dark { background: radial-gradient(ellipse at 50% 40%, #13221e 0%, #0a1311 60%, #050908 100%); }
+.bair-screen .scr-glow.bright { background: radial-gradient(ellipse at 50% 46%, #f6f1e2 0%, #ddd6c0 58%, #9f977f 100%); opacity: 0; }
+.bair-screen.bright .scr-glow.bright { opacity: 1; }
+.bair-screen .scr-top { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.bair-screen .scr-top.bright, .bair-screen.bright .scr-top.dark { display: none; }
+.bair-screen.bright .scr-top.bright { display: block; }
+
+/* Snow for a channel change: a baked noise tile, jumping in steps. */
+.bair-screen .scr-static { position: absolute; inset: 0; overflow: hidden; opacity: 0; }
+.bair-screen .scr-static > i {
+  position: absolute; inset: -24px; background: url("./plates/made/static.png") repeat; background-size: 256px 256px;
+}
+.bair-screen .scr-static.on > i { animation: bair-jitter calc(40ms * var(--motion-tempo)) steps(1) infinite; }
+@keyframes bair-jitter {
+  0%   { transform: translate(0, 0); }
+  25%  { transform: translate(-9px, 5px); }
+  50%  { transform: translate(7px, -8px); }
+  75%  { transform: translate(-5px, 9px); }
+}
+
+.bair-screen .scr-pane {
+  position: absolute; inset: 0; box-sizing: border-box; padding: 20px 28px 24px;
+  display: flex; flex-direction: column;
+}
+.bair-screen .scr-pane.off { visibility: hidden; opacity: 0; }
+.bair-screen .scr-osd {
+  display: flex; align-items: baseline; justify-content: space-between; flex: none;
+  height: 28px; margin-bottom: 10px; font-size: 26px; letter-spacing: 0.12em;
+}
+.bair-screen .scr-ch { color: var(--teal); text-shadow: var(--teal-glow); }
+.bair-screen .scr-title { color: var(--gold); text-shadow: var(--gold-glow); }
+.bair-screen .card-logo-primary .scr-ch { color: #116C6A; text-shadow: none; }
+.bair-screen .card-logo-primary .scr-title { color: #3a3316; text-shadow: none; }
+.bair-screen .scr-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+.bair-screen .dim { color: var(--dim); text-shadow: none; }
+.bair-screen .gold { color: var(--gold); }
+.bair-screen .grow { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.bair-screen .l { color: var(--teal); text-shadow: var(--teal-glow); }
+.bair-screen .r { color: var(--gold); text-shadow: var(--gold-glow); }
+
+.bair-screen .scr-logo { margin: auto; max-width: 88%; max-height: 100%; object-fit: contain; }
+.bair-screen .card-logo-primary .scr-logo { filter: contrast(1.05) saturate(0.95); }
+.bair-screen .card-logo-sponsor .scr-logo { max-width: 78%; max-height: 96%; filter: drop-shadow(0 0 6px rgba(230,242,234,0.45)); }
+
+.bair-screen .scr-head {
+  display: flex; align-items: center; gap: 10px; flex: none; height: 28px;
+  font-size: 21px; letter-spacing: 0.22em; color: var(--gold); text-shadow: 0 0 6px rgba(242,207,99,0.45);
+}
+.bair-screen .scr-head > i { flex: 1; height: 1px; background: rgba(242,207,99,0.35); }
+.bair-screen .scr-row { display: flex; align-items: center; gap: 14px; flex: none; height: 25px; font-size: 24px; white-space: nowrap; }
+.bair-screen .scr-arrow { width: 18px; text-align: center; }
+.bair-screen .scr-credit {
+  position: absolute; right: -2px; bottom: -18px; display: flex; align-items: center; gap: 5px;
+  font-size: 16px; letter-spacing: 0.06em; color: var(--dim);
+}
+.bair-screen .clover { width: 13px; height: 13px; }
+
+/* Player cards */
+.bair-screen .pc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex: none; height: 112px; }
+.bair-screen .pc-id { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.bair-screen .pc-tag { font-size: 66px; line-height: 0.9; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-shadow: 0 0 6px rgba(230,242,234,0.5); }
+.bair-screen .pc-sub { display: flex; align-items: center; gap: 14px; font-size: 27px; white-space: nowrap; }
+.bair-screen .pc-char { color: var(--teal); text-shadow: var(--teal-glow); letter-spacing: 0.08em; overflow: hidden; min-width: 0; }
+.bair-screen .pc-rank { display: flex; align-items: center; gap: 5px; color: var(--gold); text-shadow: var(--gold-glow); }
+.bair-screen .pc-rank .clover { width: 20px; height: 20px; }
+.bair-screen .pc-boxes { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.bair-screen .pc-box { border: 1px solid rgba(107,232,216,0.4); padding: 3px 9px 4px; min-width: 150px; max-width: 196px; box-sizing: border-box; }
+.bair-screen .pc-box-label { font-size: 16px; letter-spacing: 0.18em; color: var(--dim); }
+.bair-screen .pc-box-value { font-size: 23px; white-space: nowrap; overflow: hidden; }
+.bair-screen .pc-wl { width: 18px; color: var(--dim); }
+.bair-screen .pc-wl.w { color: var(--teal); text-shadow: var(--teal-glow); }
+.bair-screen .pc-score { width: 46px; }
+.bair-screen .pc-place { width: 46px; color: var(--gold); text-shadow: 0 0 6px rgba(242,207,99,0.45); }
+.bair-screen .pc-run .dim { letter-spacing: 0.1em; }
+
+/* Head to head */
+.bair-screen .h2h-names { display: flex; align-items: center; flex: none; height: 76px; }
+.bair-screen .h2h-name { flex: 1; min-width: 0; font-size: 36px; letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; }
+.bair-screen .h2h-name.r { text-align: right; }
+.bair-screen .h2h-tally { padding: 0 10px; font-size: 80px; text-shadow: 0 0 8px rgba(230,242,234,0.55); }
+.bair-screen .h2h-prob { display: flex; align-items: center; gap: 12px; flex: none; height: 28px; font-size: 28px; }
+.bair-screen .h2h-bar {
+  flex: 1; height: 10px; box-shadow: 0 0 8px rgba(242,207,99,0.25);
+  background: linear-gradient(90deg, #5BE0CF 0%, #5BE0CF var(--p), #F2CF63 var(--p), #F2CF63 100%);
+}
+.bair-screen .h2h-elo { display: flex; justify-content: space-between; flex: none; height: 24px; font-size: 19px; line-height: 1.2; letter-spacing: 0.12em; }
+.bair-screen .card-recent-sets .scr-head { height: 26px; font-size: 20px; }
+.bair-screen .h2h-set { height: 21px; font-size: 21px; gap: 12px; }
+.bair-screen .h2h-date { width: 52px; }
+.bair-screen .h2h-score { width: 34px; text-align: right; }
+
+/* Last game and the set recap */
+.bair-screen .lg-top { display: flex; justify-content: space-between; gap: 14px; flex: none; height: 30px; font-size: 24px; letter-spacing: 0.08em; white-space: nowrap; }
+.bair-screen .lg-stage { min-width: 0; overflow: hidden; }
+.bair-screen .scr-stat { display: flex; align-items: center; flex: none; border-bottom: 1px solid rgba(230,242,234,0.1); }
+.bair-screen .scr-stat.big { height: 40px; }
+.bair-screen .scr-stat.mid { height: 36px; }
+.bair-screen .scr-stat .st-v { width: 110px; white-space: nowrap; }
+.bair-screen .scr-stat.big .st-v { font-size: 40px; }
+.bair-screen .scr-stat.mid .st-v { font-size: 36px; }
+.bair-screen .scr-stat .st-v.right { text-align: right; }
+.bair-screen .scr-stat .st-k { flex: 1; text-align: center; font-size: 19px; letter-spacing: 0.16em; color: var(--dim); white-space: nowrap; overflow: hidden; }
+.bair-screen .scr-callout { flex: none; margin-top: 12px; padding: 8px 12px 10px; border: 1px dashed rgba(242,207,99,0.5); }
+.bair-screen .scr-callout.inline { display: flex; align-items: center; gap: 16px; margin-top: 10px; padding: 7px 12px 9px; }
+.bair-screen .co-tag { font-size: 19px; letter-spacing: 0.22em; color: var(--gold); text-shadow: 0 0 6px rgba(242,207,99,0.45); }
+.bair-screen .co-line { display: flex; align-items: baseline; gap: 14px; margin-top: 4px; white-space: nowrap; overflow: hidden; }
+.bair-screen .co-big { font-size: 52px; line-height: 0.9; text-shadow: 0 0 8px rgba(230,242,234,0.5); white-space: nowrap; }
+.bair-screen .scr-callout.inline .co-big { font-size: 48px; }
+.bair-screen .co-text { font-size: 24px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bair-screen .scr-callout.inline .co-text { font-size: 22px; }
+.bair-screen .co-col { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.bair-screen .co-who { font-size: 18px; margin-top: 4px; letter-spacing: 0.16em; }
+.bair-screen .rc-game { height: 32px; font-size: 26px; }
+.bair-screen .rc-n { width: 34px; color: var(--gold); text-shadow: 0 0 6px rgba(242,207,99,0.45); }
+.bair-screen .rc-game .scr-arrow { width: 22px; }
+.bair-screen .rc-len { width: 48px; text-align: right; }
+.bair-screen .rc-rule { flex: none; height: 1px; margin: 8px 0 2px; background: rgba(242,207,99,0.35); }
+
+/* Just finished */
+.bair-screen .js-set { height: 47px; font-size: 30px; border-bottom: 1px solid rgba(230,242,234,0.1); }
+.bair-screen .js-round {
+  width: 54px; padding: 3px 0 2px; text-align: center; font-size: 20px; letter-spacing: 0.08em;
+  color: #0b1210; background: #F2CF63; box-shadow: 0 0 8px rgba(242,207,99,0.45);
+}
+.bair-screen .js-win { text-shadow: 0 0 5px rgba(230,242,234,0.4); }
+.bair-screen .js-score { color: var(--gold); text-shadow: var(--gold-glow); }
+.bair-screen .js-lose { text-align: right; }

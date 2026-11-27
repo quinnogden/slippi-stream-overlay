@@ -1,0 +1,247 @@
+/**
+ * kit.js — the static half of each Bair part, drawn for the bake.
+ *
+ * Each function returns markup for one part at its place on the page. The
+ * bake's pages compose them, and app/scripts/bair-bake.js screenshots each
+ * page to a plate (a PNG with holes where the game, the cameras and the live
+ * parts go). Never loaded by a live page.
+ *
+ * Ported from the Design canvas's Part-* components: change a look there,
+ * then here, then re-bake.
+ */
+(function (root) {
+  "use strict";
+
+  const G = root.BairGeometry;
+  const { tube, knobGeom } = root.BairParts;
+  const TEX = "/o/bair/textures/";
+  const MADE = "/o/bair/plates/made/";   // the bake's own derived images (textures.html)
+
+  const px = (n) => `${Math.round(n * 10) / 10}px`;
+  const box = (r) => `position:absolute;left:${px(r.x)};top:${px(r.y)};width:${px(r.w)};height:${px(r.h)};`;
+  let uid = 0;
+  const id = (name) => `${name}-${++uid}`;
+
+  /** The plastic's fine matte grain, soft-lit over whatever it covers (clipped by the caller). */
+  const grain = (opacity = 0.5) =>
+    `<img src="${TEX}plastic-matte.jpg" alt="" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;mix-blend-mode:soft-light;opacity:${opacity};">`;
+
+  /**
+   * Dust on the glass. The canvas screen-blends the smudge at 8%; over a
+   * hole there's nothing to blend with, so textures.html bakes it as white
+   * whose alpha is the smudge's brightness × 8% — the same result in OBS.
+   */
+  const dust = () =>
+    `<img src="${MADE}glass-dust.png" alt="" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;">`;
+
+  // ── The gameplay tube ──────────────────────────────────────────────────────
+
+  /** The bezel around the game: moulded plastic with a bowed opening, rim shading on the glass. */
+  function bezel(geo) {
+    const g = geo.game, b = geo.bezel, H = geo.frame.h;
+    const glass = tube(g.x, g.y, g.w, g.h, b.r, g.w * b.bowX, g.h * b.bowY);
+    const body = `M0 0 H${b.w} V${H} H0 Z ${glass}`;
+    const [soft, tight, gl, gc, bc, glare] = ["bz-soft", "bz-tight", "bz-light", "bz-glass", "bz-body", "bz-glare"].map(id);
+    return `
+<svg width="${b.w}" height="${H}" style="position:absolute;left:0;top:0;">
+  <defs>
+    <filter id="${soft}" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="12"/></filter>
+    <filter id="${tight}" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="4"/></filter>
+    <clipPath id="${gc}"><path d="${glass}"/></clipPath>
+    <clipPath id="${bc}"><path d="${body}" clip-rule="evenodd"/></clipPath>
+    <linearGradient id="${gl}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.02"/><stop offset="0.5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.18"/></linearGradient>
+    <radialGradient id="${glare}" cx="0.06" cy="0.04" r="0.42"><stop offset="0" stop-color="#fff" stop-opacity="0.025"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <path d="${body}" fill-rule="evenodd" fill="#1c1a17"/>
+  <path d="${body}" fill-rule="evenodd" fill="url(#${gl})"/>
+  <image href="${TEX}plastic-matte.jpg" x="0" y="0" width="${b.w}" height="${b.w}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${bc})" opacity="0.5" style="mix-blend-mode:soft-light"/>
+  <g clip-path="url(#${gc})">
+    <path d="${glass}" fill="none" stroke="#000" stroke-width="44" opacity="0.5" filter="url(#${soft})"/>
+    <path d="${glass}" fill="none" stroke="#000" stroke-width="16" opacity="0.45" filter="url(#${tight})"/>
+    <rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" fill="url(#${glare})"/>
+  </g>
+</svg>
+<div style="position:absolute;left:${geo.seamX}px;top:0;width:9px;height:${H}px;background:linear-gradient(90deg,rgba(0,0,0,0),rgba(0,0,0,0.7) 65%,#050404);"></div>`;
+  }
+
+  // ── The walnut panel ───────────────────────────────────────────────────────
+
+  /** The wood, with the camera screen's glass cut out: the cameras are under the page. */
+  function walnut(geo) {
+    const p = geo.panel;
+    const hole = camGlassPath(geo.cams, p.x, p.y);
+    const screw = (pos) => `<div style="position:absolute;${pos}width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f4dc8a,#8c7124 70%);box-shadow:0 1px 1px rgba(0,0,0,0.6);"></div>`;
+    return `
+<div style="${box(p)}overflow:hidden;clip-path:path(evenodd,'M0 0 H${p.w} V${p.h} H0 Z ${hole}');">
+  <img src="${TEX}walnut.jpg" alt="" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;">
+  <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,0.6),rgba(0,0,0,0) 56px),linear-gradient(180deg,rgba(0,0,0,0) 55%,rgba(0,0,0,0.3));"></div>
+  ${screw("right:12px;top:10px;")}
+  ${screw("right:12px;bottom:10px;")}
+</div>`;
+  }
+
+  // ── The screen card ────────────────────────────────────────────────────────
+
+  /** The card's glass outline, in the glass's own coordinates. */
+  function cardGlassPath(c) {
+    const gw = c.w - c.lip * 2, gh = c.h - c.lip * 2;
+    return tube(0, 0, gw, gh, c.innerR, gw * 0.008, gh * 0.014);
+  }
+
+  /** The card's plastic surround, with its shadow on the wood. The glass and its text are the page's. */
+  function cardBody(c) {
+    const lipPath = tube(0, 0, c.w, c.h, c.outerR, c.w * 0.008, c.h * 0.014);
+    const glassPath = cardGlassPath(c);
+    // The body is the lip with the glass cut out, so the page's glass shows through.
+    const body = `${lipPath} ${shift(glassPath, c.lip, c.lip)}`;
+    return `
+<div style="${box(c)}filter:drop-shadow(0 10px 11px rgba(0,0,0,0.5)) drop-shadow(0 0 1.5px rgba(0,0,0,0.6));">
+  <div style="position:absolute;inset:0;clip-path:path(evenodd,'${body}');background:linear-gradient(180deg,#2b2824 0%,#1e1c19 45%,#161412 100%);">
+    ${grain()}
+    <svg width="${c.w}" height="${c.h}" style="position:absolute;left:0;top:0;"><path d="${lipPath}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="2"/></svg>
+  </div>
+</div>`;
+  }
+
+  /**
+   * What lies over the card's text: scanlines, the vignette, dust and the
+   * rim's shade along the bowed edge. Drawn at the glass's size, at (0, 0);
+   * `bright` is the logo card's lit screen.
+   */
+  function cardGlassTop(c, bright) {
+    const gw = c.w - c.lip * 2, gh = c.h - c.lip * 2;
+    const glassPath = cardGlassPath(c);
+    const scan = bright ? "rgba(0,0,0,0.07)" : "rgba(0,0,0,0.22)";
+    const vig = bright ? "rgba(40,30,10,0.4)" : "rgba(0,0,0,0.55)";
+    const soft = id("sc-soft");
+    return `
+<div style="position:absolute;left:0;top:0;width:${gw}px;height:${gh}px;clip-path:path('${glassPath}');overflow:hidden;">
+  <div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,${scan} 0px,${scan} 1px,rgba(0,0,0,0) 1px,rgba(0,0,0,0) 3px);"></div>
+  <div style="position:absolute;inset:0;border-radius:${c.innerR}px;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 56%,${vig} 100%);box-shadow:inset 0 0 26px rgba(0,0,0,0.55);"></div>
+  <div style="position:absolute;inset:0;background:radial-gradient(ellipse at 16% 6%,rgba(255,255,255,0.03),rgba(255,255,255,0) 42%);"></div>
+  ${dust()}
+  <svg width="${gw}" height="${gh}" style="position:absolute;left:0;top:0;">
+    <filter id="${soft}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter>
+    <path d="${glassPath}" fill="none" stroke="#000" stroke-width="28" opacity="0.5" filter="url(#${soft})"/>
+    <path d="${glassPath}" fill="none" stroke="#000" stroke-width="4"/>
+  </svg>
+</div>`;
+  }
+
+  /** A path moved by (dx, dy): every coordinate pair in it. */
+  function shift(path, dx, dy) {
+    let i = 0;
+    return path.replace(/-?\d+(\.\d+)?/g, (n) => String(Math.round((Number(n) + (i++ % 2 ? dy : dx)) * 10) / 10));
+  }
+
+  // ── The camera screen ──────────────────────────────────────────────────────
+
+  /**
+   * The split camera screen: the plastic lip, and over the hole the glass —
+   * scanlines, dust, the rim's shade and the divider. The cameras are under
+   * the page, in OBS.
+   */
+  /** The camera glass's bowed outline, with the page's origin at (ox, oy). */
+  function camGlassPath(cams, ox = 0, oy = 0) {
+    const g = cams.glass;
+    return tube(g.x - ox, g.y - oy, g.w, g.h, cams.radius, g.w * 0.008, g.h * 0.014);
+  }
+
+  function camScreen(cams, lip = "charcoal") {
+    const g = cams.glass, L = cams.lip;
+    const ow = g.w + L * 2, oh = g.h + L * 2;
+    const outer = { x: g.x - L, y: g.y - L, w: ow, h: oh };
+    const outerR = Math.round(cams.radius + L * 0.7);
+    const lipPath = tube(0, 0, ow, oh, outerR, ow * 0.008, oh * 0.014);
+    const glassPath = camGlassPath(cams, outer.x, outer.y);
+    const half = Math.floor((g.w - cams.divider) / 2);
+    const LIPS = { charcoal: "linear-gradient(180deg,#2b2824 0%,#1e1c19 45%,#171513 100%)" };
+    const soft = id("cam-soft");
+    // The shadow is the lip's alone: nothing may darken the hole, where the cameras show.
+    return `
+<div style="${box(outer)}">
+  <div style="position:absolute;inset:0;filter:drop-shadow(0 9px 10px rgba(0,0,0,0.5)) drop-shadow(0 0 1px rgba(0,0,0,0.7));">
+    <div style="position:absolute;inset:0;clip-path:path(evenodd,'${lipPath} ${glassPath}');background:${LIPS[lip]};">
+      ${grain()}
+      <svg width="${ow}" height="${oh}" style="position:absolute;left:0;top:0;"><path d="${lipPath}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="2"/></svg>
+    </div>
+  </div>
+  <div style="position:absolute;inset:0;clip-path:path('${glassPath}');">
+    <div style="position:absolute;left:${L + half}px;top:${L}px;width:${cams.divider}px;height:${g.h}px;background:linear-gradient(90deg,#050404,#2a2622 50%,#050404);"></div>
+    <div style="position:absolute;left:${L}px;top:${L}px;width:${g.w}px;height:${g.h}px;background:repeating-linear-gradient(0deg,rgba(0,0,0,0.07) 0 1px,rgba(0,0,0,0) 1px 3px);"></div>
+    ${dust()}
+    <svg width="${ow}" height="${oh}" style="position:absolute;left:0;top:0;">
+      <filter id="${soft}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9"/></filter>
+      <path d="${glassPath}" fill="none" stroke="#000" stroke-width="34" opacity="0.5" filter="url(#${soft})"/>
+      <path d="${glassPath}" fill="none" stroke="#000" stroke-width="4"/>
+    </svg>
+    <div style="position:absolute;inset:0;background:radial-gradient(ellipse at 12% 8%,rgba(255,255,255,0.025),rgba(255,255,255,0) 38%);"></div>
+  </div>
+</div>`;
+  }
+
+  // ── The knob ───────────────────────────────────────────────────────────────
+  //
+  // The knob turns, so it comes in three layers: the body (here, on the
+  // plate: the arrow, the rim, the dial, the hub and the caption), the
+  // turning numbers and grip bar (the page's), and the light and grain over
+  // all of it (knobTop, its own small image).
+
+  const KNOB = {
+    rim: "conic-gradient(from 200deg,#bca35a,#7a6424 25%,#a68d42 50%,#6c5720 75%,#bca35a)",
+    face: "radial-gradient(circle at 50% 42%,#1d1b18 0%,#121110 62%,#0a0908 100%)",
+    hub: "radial-gradient(circle at 45% 38%,#242220,#0e0d0c 70%)",
+    arrow: "linear-gradient(180deg,#c7ad5e 0%,#a1852f 55%,#7a621f 100%)",
+    plate: "linear-gradient(180deg,#c2a64e,#ad903a)",
+    ink: "#2e2205", inkShadow: "0 1px 0 rgba(255,242,196,0.25)",
+  };
+
+  function knobBody(k, caption = "GAMES") {
+    const m = knobGeom(k.size);
+    const D = m.D;
+    const fL = (D - m.fD) / 2, hL = (D - m.hD) / 2;
+    return `
+<div style="position:absolute;left:${k.x}px;top:${k.y}px;width:${D}px;height:${m.H}px;font-family:'Oswald',sans-serif;">
+  <div style="position:absolute;left:${(D - m.aW) / 2}px;top:0;width:${m.aW}px;height:${m.A}px;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.75));">
+    <div style="width:100%;height:100%;clip-path:polygon(0 0,100% 0,50% 100%);background:${KNOB.arrow};"></div>
+  </div>
+  <div style="position:absolute;left:0;top:${m.A}px;width:${D}px;height:${D}px;border-radius:50%;box-shadow:0 ${Math.round(D * 0.05)}px ${Math.round(D * 0.08)}px rgba(0,0,0,0.6),0 2px 3px rgba(0,0,0,0.55);">
+    <div style="position:absolute;inset:0;border-radius:50%;background:${KNOB.rim};box-shadow:inset 0 1px 1px rgba(255,255,255,0.18),inset 0 -1px 2px rgba(0,0,0,0.5);"></div>
+    <div style="position:absolute;left:${fL}px;top:${fL}px;width:${m.fD}px;height:${m.fD}px;border-radius:50%;background:${KNOB.face};box-shadow:inset 0 2px 5px rgba(0,0,0,0.75),0 0 0 1px rgba(0,0,0,0.6);"></div>
+    <div style="position:absolute;left:${hL}px;top:${hL}px;width:${m.hD}px;height:${m.hD}px;border-radius:50%;background:${KNOB.hub};box-shadow:inset 0 1px 1px rgba(255,255,255,0.14),0 0 0 1px rgba(0,0,0,0.6),0 2px 4px rgba(0,0,0,0.5);"></div>
+  </div>
+  <div style="position:absolute;left:${(D - m.pW) / 2}px;top:${m.A + D + m.g}px;width:${m.pW}px;height:${m.C}px;border-radius:2px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:${KNOB.plate};box-shadow:inset 0 1px 0 rgba(255,255,255,0.22),inset 0 -1px 0 rgba(0,0,0,0.3),0 0 0 1px rgba(0,0,0,0.45),0 2px 3px rgba(0,0,0,0.5);font-weight:600;font-size:${m.cfs}px;line-height:1;letter-spacing:0.26em;text-indent:0.26em;color:${KNOB.ink};text-shadow:${KNOB.inkShadow};">
+    <div style="position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,0.08) 0 1px,rgba(0,0,0,0.05) 1px 2px,rgba(0,0,0,0) 2px 3px);"></div>
+    <span style="position:relative;">${caption}</span>
+  </div>
+</div>`;
+  }
+
+  /** The light and grain that stay still while the knob turns, at the dial's size, at (0, 0). */
+  function knobTop(D) {
+    const f = id("knob-grain");
+    const c = D / 2;
+    return `
+<div style="position:absolute;left:0;top:0;width:${D}px;height:${D}px;border-radius:50%;">
+  <div style="position:absolute;inset:0;border-radius:50%;background:radial-gradient(ellipse at 36% 22%,rgba(255,244,220,0.05),rgba(255,255,255,0) 46%),radial-gradient(circle at 50% 50%,rgba(0,0,0,0) 64%,rgba(0,0,0,0.3) 100%);"></div>
+  <svg width="${D}" height="${D}" style="position:absolute;left:0;top:0;opacity:0.55;mix-blend-mode:soft-light;">
+    <filter id="${f}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="2" seed="5"/><feColorMatrix type="saturate" values="0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+    <circle cx="${c}" cy="${c}" r="${c}" fill="#000" filter="url(#${f})"/>
+  </svg>
+</div>`;
+  }
+
+  // ── The channel window ─────────────────────────────────────────────────────
+
+  /** The brass frame and the dark screen; the round and best-of are the page's. */
+  function channelBody(ch) {
+    return `
+<div style="${box(ch)}box-sizing:border-box;padding:7px;border-radius:13px;background:linear-gradient(180deg,#c4aa58 0%,#a3882f 50%,#77601d 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,0.2),inset 0 -1px 0 rgba(0,0,0,0.35),0 3px 6px rgba(0,0,0,0.5);">
+  <div style="position:relative;width:100%;height:100%;border-radius:7px;overflow:hidden;background:radial-gradient(ellipse at 50% 120%,rgba(242,207,99,0.05),rgba(0,0,0,0) 70%),#0f0c08;box-shadow:inset 0 3px 8px rgba(0,0,0,0.85),inset 0 0 0 1px rgba(0,0,0,0.6);">
+    <div style="position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,0.03) 0 1px,rgba(0,0,0,0) 1px 4px),repeating-linear-gradient(0deg,rgba(255,255,255,0.025) 0 1px,rgba(0,0,0,0) 1px 4px);"></div>
+  </div>
+</div>`;
+  }
+
+  root.BairKit = { G, bezel, walnut, cardBody, cardGlassTop, camScreen, knobBody, knobTop, channelBody };
+})(window);

@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- Bake source: one small layer that sits over a live part, at (0, 0) —
+     ?part=card-glass-dark | card-glass-bright | knob-top. Never an OBS source. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>html, body { margin: 0; background: transparent; } #part { position: relative; }</style>
+<script src="/o/bair/geometry.js"></script>
+<script src="/o/bair/parts.js"></script>
+<script src="/o/bair/bake/kit.js"></script>
+</head>
+<body>
+<div id="part"></div>
+<script>
+  const K = BairKit, geo = BairGeometry.gameplay;
+  const PARTS = {
+    "card-glass-dark": () => K.cardGlassTop(geo.card, false),
+    "card-glass-bright": () => K.cardGlassTop(geo.card, true),
+    "knob-top": () => K.knobTop(geo.knobs[0].size),
+  };
+  const name = new URLSearchParams(location.search).get("part");
+  document.getElementById("part").innerHTML = PARTS[name] ? PARTS[name]() : "";
+</script>
+</body>
+</html>

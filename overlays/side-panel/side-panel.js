@@ -5,6 +5,10 @@
  * through the logos, both players' cards, their head-to-head and the event's
  * just-finished sets, skipping any slot with nothing to show.
  *
+ * Which cards come round, what each reads and how long each stays are the
+ * shared engine's (overlays/shared/side-cards.js), which Bair's screen card
+ * runs on too. This file draws the cards and moves from one to the next.
+ *
  * Everything comes from the app: the scoreboard and tournament sections of
  * the state, and the `stats` event (lib/stats/ — start.gg histories fetched
  * by the app, plus luckystats.gg's ratings, all keyed by start.gg player id).
@@ -37,19 +41,9 @@
   const { ease, ms, restOf, pose, play, TEXT } = Overlay.motion;
 
   // Animation durations are at tempo 1; Overlay.motion.ms() scales them by
-  // overlay.css's --motion-tempo. The interval is a dwell, and doesn't.
-  const PANEL_INTERVAL = 20000;   // ms per slot, logos included
-  const PANEL_HOLD     = { "last-game": 25000, "set-recap": 25000 };   // the stats cards: more to read
+  // overlay.css's --motion-tempo. Which cards come round, and for how long,
+  // is the shared engine's (overlays/shared/side-cards.js).
   const H2H_SHOWN      = 7;       // the pair's newest sets on the head-to-head (the app sends 7)
-  const HOLD_PANEL     = param("panel");
-
-  // A crew battle has only the logos and the crews; a set never has the crews.
-  // The two stats cards sit either side of the sponsor's logo, never back to back.
-  const PANEL_ORDER = [
-    "logo-primary", "crew-1",
-    "player-1", "player-2", "recent-sets", "last-game",
-    "logo-sponsor", "crew-2", "set-recap", "completed-sets",
-  ];
 
   // Resting states, as inline style. Motion lives in the keyframes below.
   const HIDDEN = { opacity: "0", transform: "", filter: "" };
@@ -85,206 +79,6 @@
   // The panels' shared tint (.panel-surface).
   const SURFACE_IN_MS  = 440;
   const SURFACE_OUT_MS = 300;
-
-  let sb = null;         // state.scoreboard
-  let stats = null;      // the last `stats` event
-  let setStats = null;   // state.setStats — the stats popup's numbers
-  let statsShot = null;  // state.statsShot — whether the popup is up
-
-  // ── Views ───────────────────────────────────────────────────────────────────
-  //
-  // Each panel reads a view — display-ready rows — so the renderers, the slot
-  // predicates and the change detection all agree on what "has content" means.
-  // Columns are sides[0] (left) and sides[1] (right) as the scoreboard has them
-  // now; stats are keyed by start.gg player id and oriented against those
-  // columns on every render, so Switch Sides needs nothing from the stats.
-
-  const playerOf = (i) => sb?.sides?.[i]?.players?.[0] ?? null;
-  const isDoubles = () => Boolean(sb?.isDoubles);
-  const isCrew = () => Boolean(sb?.crew);
-
-  /**
-   * A column's crew in a crew battle: { name, total, members: [{ id, tag,
-   * icon, stocks, status: "active"|"in"|"out" }] }, or null outside one.
-   */
-  function crewView(i) { return sb?.crew?.teams?.[i] ?? null; }
-
-  function playerIdOf(i) {
-    const id = playerOf(i)?.playerId;
-    return id ? String(id) : null;
-  }
-
-  function statsPlayer(i) {
-    if (!stats?.enabled) return null;
-    const pid = playerIdOf(i);
-    const p = pid ? stats.players?.[pid] : null;
-    return p && p.state === "done" ? p : null;
-  }
-
-  /** Past placements: [{ tournament, event, placement, entrants }], newest first. */
-  function historyView(i) { return statsPlayer(i)?.history ?? []; }
-
-  /** This event's finished sets: [{ opponent, round, myScore, oppScore, won }], newest first. */
-  function runView(i) { return statsPlayer(i)?.run ?? []; }
-
-  /**
-   * The head-to-head, oriented to the columns as they are now:
-   * { wins: [left, right], sets: [{ tournament, round, timestamp, score: [l, r], winner: 0|1 }] },
-   * or null when there is none to show.
-   */
-  function h2hView() {
-    const h2h = stats?.enabled ? stats.h2h : null;
-    const p1 = playerIdOf(0);
-    const p2 = playerIdOf(1);
-    if (!h2h || h2h.state !== "done" || !h2h.total || !p1 || !p2 || p1 === p2) return null;
-    // A record for any other pair — the previous set's, answered late — is
-    // not this pair's, whatever the names say.
-    const ids = (h2h.players ?? []).map(String);
-    if (!ids.includes(p1) || !ids.includes(p2)) return null;
-    return {
-      wins: [h2h.wins?.[p1] ?? 0, h2h.wins?.[p2] ?? 0],
-      sets: (h2h.recent ?? []).map((s) => ({
-        tournament: s.tournament,
-        round: s.round,
-        timestamp: s.completedAt,
-        score: [s.scores?.[p1], s.scores?.[p2]],
-        winner: String(s.winner) === p1 ? 0 : 1,
-      })),
-    };
-  }
-
-  /** Just finished in this event: [{ names: [a, b], scores: [a, b], winner: 0|1, round }]. */
-  function completedView() {
-    const c = stats?.completedSets;
-    return c && Array.isArray(c.sets) ? c.sets.slice(0, 8) : [];
-  }
-
-  /**
-   * luckystats' numbers for a column's player: { rank, className, badge,
-   * region, regionIcon, regionRank }, or null. Keyed by player id, so a player
-   * carried over from the previous set keeps theirs.
-   */
-  function luckyPlayer(i) {
-    const lucky = stats?.enabled ? stats.lucky : null;
-    const pid = playerIdOf(i);
-    if (!lucky || lucky.state !== "done" || !pid) return null;
-    return lucky.ratings?.[pid] ?? null;
-  }
-
-  /** What the player card shows right of the tag; null when there's nothing. */
-  function luckyLine(i) {
-    const r = luckyPlayer(i);
-    if (!r || !(r.rank || r.className || r.region)) return null;
-    return {
-      rank: r.rank ?? null,
-      className: r.className ?? null, badge: r.badge ?? null,
-      region: r.region ?? null, regionIcon: r.regionIcon ?? null, regionRank: r.regionRank ?? null,
-    };
-  }
-
-  /**
-   * luckystats' win probability, oriented to the columns: [left, right], or
-   * null. Like the head-to-head, a projection for another pair isn't this one's.
-   */
-  function projectionView() {
-    if (isDoubles()) return null;
-    const lucky = stats?.enabled ? stats.lucky : null;
-    const ids = [playerIdOf(0), playerIdOf(1)];
-    if (!lucky || lucky.state !== "done" || !lucky.matchup || !ids[0] || !ids[1] || ids[0] === ids[1]) return null;
-    const pair = (lucky.players ?? []).map(String);
-    if (!ids.every((id) => pair.includes(id))) return null;
-    const prob = ids.map((id) => lucky.matchup.winProbability?.[id]);
-    return prob.every((p) => typeof p === "number" && Number.isFinite(p)) ? prob : null;
-  }
-
-  /**
-   * The head-to-head card: start.gg's record and, when luckystats has one for
-   * this pair, the win probability. Null without a record — two players who
-   * have never met get no card, probability or not.
-   */
-  function h2hCardView() {
-    const record = h2hView();
-    if (!record) return null;
-    const prob = projectionView();
-    // Each player's Elo, beside their chance; a side luckystats has none for is blank.
-    const elo = prob ? [0, 1].map((i) => luckyPlayer(i)?.elo ?? null) : null;
-    return { record, prob, elo };
-  }
-
-  function hasPlayerCard(i) {
-    if (!playerOf(i)?.tag) return false;
-    return historyView(i).length > 0 || runView(i).length > 0;
-  }
-
-  /** The popup up — with stats, as the players bar reads it — has the same numbers on screen already. */
-  const popupUp = () => Boolean(statsShot?.shown && setStats?.available);
-
-  /**
-   * What a stats card reads, for one reading — "game" (Last Game) or "set"
-   * (Set Recap, from the second counted game: with one, it's the game again)
-   * — or null. Left and right are the scoreboard's columns now: set-view.js
-   * builds them from each game's ports, which Switch Sides reverses.
-   */
-  function statsView(mode) {
-    const d = setStats;
-    if (!d?.available || isDoubles() || isCrew() || !d.games?.length) return null;
-    if (mode === "set" && d.counted < 2) return null;
-    const last = d.games[d.games.length - 1];
-    const v = {
-      mode, key: d.key, round: d.round, format: d.format, bestOf: d.bestOf, over: !!d.over,
-      total: d.total, counted: d.counted, last: mode === "game" ? last : { n: last.n },
-      stats: d.stats ?? {}, rows: d.rows ?? {},
-      // Last Game leaves what's about the set (a streak) to Set Recap, which follows it.
-      ins: (d.insights?.[mode] ?? []).filter((x) => mode !== "game" || x.span !== "set"),
-      stories: d.stories?.[mode] ?? [], facts: d.facts?.[mode] ?? [],
-    };
-    // A title over nothing isn't a card: it needs a stat to show, a callout or a summary.
-    if (!keysFor(v, FALLBACK_KEYS).length && !v.ins.length && !v.stories.length) return null;
-    return v;
-  }
-
-  /**
-   * A panel whose data couldn't be read or drawn (data of a shape the code
-   * didn't expect, a bug): emptied, and out of the rotation until its data
-   * changes and draws. Never half a card on stream, never a stalled rotation.
-   */
-  const broken = {};
-
-  function slotHasContent(id) {
-    if (broken[id]) return false;
-    try {
-      return hasContent(id);
-    } catch (err) {
-      console.error(`[side-panel] ${id}: couldn't read its data`, err);
-      return false;
-    }
-  }
-
-  function hasContent(id) {
-    switch (id) {
-      case "logo-primary":
-      case "logo-sponsor":   return true;
-      case "crew-1":         return crewView(0) !== null;
-      case "crew-2":         return crewView(1) !== null;
-      case "player-1":       return !isDoubles() && !isCrew() && hasPlayerCard(0);
-      case "player-2":       return !isDoubles() && !isCrew() && hasPlayerCard(1);
-      case "recent-sets":    return !isDoubles() && !isCrew() && h2hCardView() !== null;
-      case "completed-sets": return !isCrew() && completedView().length > 0;
-      case "last-game":      return !popupUp() && statsView("game") !== null;
-      case "set-recap":      return !popupUp() && statsView("set") !== null;
-      default:               return false;
-    }
-  }
-
-  /**
-   * The two score labels for a set. A set reported as a bare winner has no
-   * game counts, so those always read W/L from the winner.
-   */
-  function scoreLabels(score, winner) {
-    const num = (v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
-    if (score && num(score[0]) && num(score[1])) return [String(score[0]), String(score[1])];
-    return winner === 0 ? ["W", "L"] : ["L", "W"];
-  }
 
   // ── Animation ───────────────────────────────────────────────────────────────
   //
@@ -443,236 +237,115 @@
     return beats.map((_, i) => (prev = Math.max(prev, base + own[i], waits[i])));
   }
 
-  // ── Rotation ────────────────────────────────────────────────────────────────
+  // ── The card change ─────────────────────────────────────────────────────────
+  //
+  // How this page moves from one card to the next, for the shared engine.
+  // Panels are absolutely stacked and only opacity separates them. A logo comes
+  // and goes whole; an info panel stays put while its beats cascade out, and
+  // the next panel's beats take their places as soon as the old rows there
+  // have left.
 
-  class Rotator {
-    constructor() {
-      this._slots   = ["logo-primary"];
-      this._index   = 0;
-      this._timer   = null;
-      this._current = null;
-      this._run     = 0;   // bumped per transition; a stale one's onDone is dropped
-      this._busy    = {};  // panel id → a token while its beats are leaving
-      this._pending = {};  // panel id → its newest render, held while the panel's rows are leaving
-    }
+  const isLogo = (id) => Boolean(id) && id.startsWith("logo-");
 
-    buildSlots() {
-      const active = PANEL_ORDER.filter(slotHasContent);
-      const next = active.length > 0 ? active : ["logo-primary"];
-      const changed = next.length !== this._slots.length || next.some((id, i) => id !== this._slots[i]);
-      this._slots = next;
-      if (!changed || !this._current) return;
-
-      // The visible panel survived: leave it on screen for its full dwell and
-      // just re-aim the cursor at whatever follows it now. Restarting here
-      // instead flashes the logo — slot 0 — on every stats answer.
-      const pos = this._slots.indexOf(this._current);
-      if (pos !== -1) {
-        this._index = (pos + 1) % this._slots.length;
-        return;
-      }
-      // The visible panel has dropped out. It must not stay on screen, and only
-      // a restart guarantees nothing is left stacked underneath it.
-      this.restart();
-    }
-
-    start() {
-      this._advance();
-    }
-
-    /**
-     * Cancel the pending advance and any transition in flight, force every
-     * panel but the visible one hidden, and rotate from the top. The current
-     * panel is kept so it still leaves rather than cutting.
-     */
-    restart() {
-      clearTimeout(this._timer);
-      this._run++;
-      this._hideAllExcept([this._current]);
-      this._index = 0;
-      this._advance();
-    }
-
-    /**
-     * Panels are absolutely stacked and only opacity separates them, so a
-     * panel abandoned mid-fade would stay visible under the next one. This
-     * sets the hidden state outright rather than trusting a fade to finish,
-     * and puts its beats back at rest for the next time it shows.
-     */
-    _hideAllExcept(keep) {
-      for (const id of PANEL_ORDER) {
-        if (keep.includes(id)) continue;
-        const el = this._el(id);
-        if (el) this._settleHidden(id, el);
-      }
-    }
-
-    /** A panel off screen: hidden outright, its beats back at rest, and any render it was holding drawn now. */
-    _settleHidden(id, el) {
-      delete this._busy[id];
-      setStyle(el, HIDDEN);
-      beatsOf(el).forEach((b) => setStyle(b, SHOWN));
-      this._flush(id);
-    }
-
-    /**
-     * Draw a panel's new content. Off screen: at once. Leaving: once it's
-     * hidden. On screen: `patch` first, if given (true = it updated the rows
-     * in place); else between two cascades — the rows leave, the new ones are
-     * drawn and come in — so data landing mid-dwell never pops.
-     */
-    render(id, fn, patch) {
-      if (this._busy[id]) { this._pending[id] = fn; return; }
-      if (id !== this._current) { delete this._pending[id]; fn(); return; }
-      if (patch && patch()) return;
-
-      const el = this._el(id);
-      const token = this._busy[id] = {};
-      this._pending[id] = fn;
-      const beats = beatsOf(el);
-      const anims = beatsOut(beats, cascadeOffsets(beats.length, CASCADE_OUT).map(ms));
-      Promise.all(anims.map((a) => a.finished)).then(() => {
-        if (this._busy[id] !== token) return; // a transition or restart took it over
-        delete this._busy[id];
-        this._flush(id);
-        const fresh = beatsOf(el);
-        beatsIn(fresh, cascadeOffsets(fresh.length, CASCADE_IN).map(ms));
-      }, () => {});
-    }
-
-    _flush(id) {
-      const fn = this._pending[id];
-      if (!fn) return;
-      delete this._pending[id];
-      fn();
-    }
-
-    _advance() {
-      clearTimeout(this._timer);
-      if (HOLD_PANEL) {
-        this._transitionTo(HOLD_PANEL, () => {});
-        return;
-      }
-      const id = this._slots[this._index];
-      this._index = (this._index + 1) % this._slots.length;
-      this._transitionTo(id, () => {
-        this._timer = setTimeout(() => this._advance(), PANEL_HOLD[this._current] ?? PANEL_INTERVAL);
-      });
-    }
-
-    _el(id) {
-      if (id === "logo-primary") return document.querySelector(".logo-primary");
-      if (id === "logo-sponsor") return document.querySelector(".logo-sponsor");
-      return document.getElementById("panel-" + id);
-    }
-
-    _transitionTo(id, onDone) {
-      const incoming = this._el(id);
-      if (!incoming) { onDone(); return; }
-      const outgoing = this._current ? this._el(this._current) : null;
-      // A one-slot rotation advancing onto itself: already showing, so no blink.
-      if (outgoing === incoming && id === this._current) { onDone(); return; }
-
-      // Nothing but these two may be on screen — so a stray panel can never
-      // survive more than one transition.
-      this._hideAllExcept([id, this._current]);
-      // Drawn while it's still hidden: a render held while it was leaving, and a
-      // stats card's next look. One that turns out to have nothing (or couldn't
-      // be drawn) never comes on: the panel up stays, and the rotation moves on.
-      delete this._busy[id];
-      this._flush(id);
-      if (BEFORE_SHOW[id]) BEFORE_SHOW[id]();
-      if (!HOLD_PANEL && !slotHasContent(id)) { this._skip(); return; }
-      const leaving = this._current;
-      this._current = id;
-      const run = ++this._run;
-
-      // Out: a logo drifts away whole; an info panel stays put while its beats
-      // cascade out, top first. outSpans / outEnds: where each outgoing thing
-      // was and when it has gone, for the handoff below.
-      let outSpans = [];
-      let outEnds = [];
-      if (outgoing && outgoing !== incoming) {
-        const token = this._busy[leaving] = {};
-        let anims;
-        if (this._isLogo(leaving)) {
-          const from = getComputedStyle(outgoing).opacity;
-          stopAnims(outgoing);
-          const rest = restOf(outgoing);
-          anims = [play(outgoing, [pose(rest, { opacity: from }), pose(rest, { ...LOGO_OUT, opacity: 0 })],
-            { duration: ms(LOGO_OUT_MS), easing: ease("out"), fill: "forwards" })];
-          // The logo stands for the whole card, gone half-way (--ease-out: ~97%).
-          outSpans = [{ top: -Infinity, bottom: Infinity }];
-          outEnds = [ms(LOGO_OUT_MS) * 0.5];
-        } else {
-          const beats = beatsOf(outgoing);
-          outSpans = beats.map(spanOf); // before anything moves
-          const delays = cascadeOffsets(beats.length, CASCADE_OUT).map(ms);
-          anims = beatsOut(beats, delays);
-          outEnds = delays.map((d) => d + ms(BEAT_OUT_MS));
-        }
-        // Settled once everything has gone — unless the panel was taken over
-        // meanwhile (shown again, or hidden outright by a restart).
-        Promise.all(anims.map((a) => a.finished)).then(() => {
-          if (this._busy[leaving] === token) this._settleHidden(leaving, outgoing);
-        }, () => {});
-      }
-      const allGone = outEnds.length ? Math.max(...outEnds) : 0;
-
-      // In. A logo arrives whole once everything has gone. An info panel
-      // appears at once (it has no surface of its own) and each of its beats
-      // takes its place as soon as the old rows there have left.
-      const logo = this._isLogo(id);
-      let end;
-      if (logo) {
-        this._surface(false, 0);
-        stopAnims(incoming);
-        const rest = restOf(incoming);
-        tween(incoming, [pose(rest, { ...LOGO_IN, opacity: 0 }), pose(rest)], SHOWN,
-          { duration: ms(LOGO_IN_MS), delay: allGone, easing: ease("out") });
-        end = allGone + ms(LOGO_IN_MS);
-      } else {
-        setStyle(incoming, SHOWN);
-        const beats = beatsOf(incoming);
-        const delays = handoff(beats, cascadeOffsets(beats.length, CASCADE_IN).map(ms), outSpans, outEnds);
-        this._surface(true, delays.length ? delays[0] : allGone);
-        beatsIn(beats, delays);
-        end = (delays.length ? delays[delays.length - 1] : allGone) + ms(BEAT_IN_MS);
-      }
-      // On a timer, not an animation's promise: a beat cancelled later (a
-      // re-render) must never stall the rotation.
-      setTimeout(() => { if (run === this._run) onDone(); }, end);
-    }
-
-    /** The panel about to come on has nothing: out of the list, and on to the next now. */
-    _skip() {
-      const run = this._run;
-      this.buildSlots(); // may restart the rotation itself (the panel up left the list too)
-      if (run === this._run) this._advance();
-    }
-
-    _isLogo(id) {
-      return Boolean(id) && id.startsWith("logo-");
-    }
-
-    /**
-     * The panels' shared tint: in under an info panel, out under a logo,
-     * left alone between two of the same kind. `delay` lines its fade-in
-     * up with the incoming panel.
-     */
-    _surface(on, delay) {
-      const el = document.querySelector(".panel-surface");
-      if (!el || el.__on === on) return;
-      el.__on = on;
-      const from = getComputedStyle(el).opacity;
-      const to = on ? "1" : "0";
-      stopAnims(el);
-      tween(el, [{ opacity: from }, { opacity: to }], { opacity: to },
-        { duration: ms(on ? SURFACE_IN_MS : SURFACE_OUT_MS), delay: on ? delay : 0, easing: ease("out") });
-    }
+  function panelEl(id) {
+    if (id === "logo-primary") return document.querySelector(".logo-primary");
+    if (id === "logo-sponsor") return document.querySelector(".logo-sponsor");
+    return document.getElementById("panel-" + id);
   }
 
-  const rotator = new Rotator();
+  /** A panel off screen: hidden outright, and its beats back at rest for the next time it shows. */
+  function hidePanel(id, el) {
+    setStyle(el, HIDDEN);
+    beatsOf(el).forEach((b) => setStyle(b, SHOWN));
+  }
+
+  /** New content for the panel on screen: its rows leave, the new ones are drawn and come in. */
+  function redrawPanel(id, el, commit) {
+    const beats = beatsOf(el);
+    const anims = beatsOut(beats, cascadeOffsets(beats.length, CASCADE_OUT).map(ms));
+    Promise.all(anims.map((a) => a.finished)).then(() => {
+      if (!commit()) return;
+      const fresh = beatsOf(el);
+      beatsIn(fresh, cascadeOffsets(fresh.length, CASCADE_IN).map(ms));
+    }, () => {});
+  }
+
+  function changePanel(leaving, outgoing, id, incoming) {
+    // Out: a logo drifts away whole; an info panel stays put while its beats
+    // cascade out, top first. outSpans / outEnds: where each outgoing thing
+    // was and when it has gone, for the handoff below.
+    let outSpans = [];
+    let outEnds = [];
+    let anims = null;
+    if (outgoing) {
+      if (isLogo(leaving)) {
+        const from = getComputedStyle(outgoing).opacity;
+        stopAnims(outgoing);
+        const rest = restOf(outgoing);
+        anims = [play(outgoing, [pose(rest, { opacity: from }), pose(rest, { ...LOGO_OUT, opacity: 0 })],
+          { duration: ms(LOGO_OUT_MS), easing: ease("out"), fill: "forwards" })];
+        // The logo stands for the whole card, gone half-way (--ease-out: ~97%).
+        outSpans = [{ top: -Infinity, bottom: Infinity }];
+        outEnds = [ms(LOGO_OUT_MS) * 0.5];
+      } else {
+        const beats = beatsOf(outgoing);
+        outSpans = beats.map(spanOf); // before anything moves
+        const delays = cascadeOffsets(beats.length, CASCADE_OUT).map(ms);
+        anims = beatsOut(beats, delays);
+        outEnds = delays.map((d) => d + ms(BEAT_OUT_MS));
+      }
+    }
+    const allGone = outEnds.length ? Math.max(...outEnds) : 0;
+
+    // In. A logo arrives whole once everything has gone. An info panel
+    // appears at once (it has no surface of its own) and each of its beats
+    // takes its place as soon as the old rows there have left.
+    let end;
+    if (isLogo(id)) {
+      surface(false, 0);
+      stopAnims(incoming);
+      const rest = restOf(incoming);
+      tween(incoming, [pose(rest, { ...LOGO_IN, opacity: 0 }), pose(rest)], SHOWN,
+        { duration: ms(LOGO_IN_MS), delay: allGone, easing: ease("out") });
+      end = allGone + ms(LOGO_IN_MS);
+    } else {
+      setStyle(incoming, SHOWN);
+      const beats = beatsOf(incoming);
+      const delays = handoff(beats, cascadeOffsets(beats.length, CASCADE_IN).map(ms), outSpans, outEnds);
+      surface(true, delays.length ? delays[0] : allGone);
+      beatsIn(beats, delays);
+      end = (delays.length ? delays[delays.length - 1] : allGone) + ms(BEAT_IN_MS);
+    }
+    return { out: anims ? Promise.all(anims.map((a) => a.finished)) : null, end };
+  }
+
+  /**
+   * The panels' shared tint: in under an info panel, out under a logo,
+   * left alone between two of the same kind. `delay` lines its fade-in
+   * up with the incoming panel.
+   */
+  function surface(on, delay) {
+    const el = document.querySelector(".panel-surface");
+    if (!el || el.__on === on) return;
+    el.__on = on;
+    const from = getComputedStyle(el).opacity;
+    const to = on ? "1" : "0";
+    stopAnims(el);
+    tween(el, [{ opacity: from }, { opacity: to }], { opacity: to },
+      { duration: ms(on ? SURFACE_IN_MS : SURFACE_OUT_MS), delay: on ? delay : 0, easing: ease("out") });
+  }
+
+  const cards = SideCards.create({
+    tag: "side-panel",
+    stage: { el: panelEl, hide: hidePanel, change: changePanel, redraw: redrawPanel },
+    beforeShow: (id) => { if (BEFORE_SHOW[id]) BEFORE_SHOW[id](); },
+    onBroken: (id) => { if (id === "last-game") stopReel(); },
+  });
+  const {
+    rotator, drawSafely, playerOf, crewView, historyView, runView, h2hView, completedView,
+    luckyPlayer, luckyLine, projectionView, h2hCardView, statsView, slotHasContent,
+  } = cards;
+  const { scoreLabels, keysFor } = SideCards;
 
   // ── Rendering ───────────────────────────────────────────────────────────────
 
@@ -1022,13 +695,6 @@
   }
   const storyOf = (v, s) => (v.stories.length ? v.stories[s.story % v.stories.length] : null);
 
-  /** The keys a card asks for that the set has, topped up from the rest. */
-  const FALLBACK_KEYS = ["neutral", "opk", "dpo", "damage", "kills", "punish", "counter", "combo", "earliest", "lcancel", "avgkill", "ipm"];
-  function keysFor(v, prefer) {
-    const out = prefer.filter((k) => v.rows[k] && v.stats[k]);
-    for (const k of FALLBACK_KEYS) if (out.length < prefer.length && v.rows[k] && v.stats[k] && !out.includes(k)) out.push(k);
-    return out;
-  }
 
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const sideCls = (side) => (side === 0 ? " lead-l" : side === 1 ? " lead-r" : "");
@@ -1317,40 +983,10 @@
     fitCard(panel);
   }
 
-  // Each panel remembers the slice it last drew and skips the rebuild when
-  // that slice is unchanged — a score bump must not re-cascade the visible
-  // panel, nor re-run fitText's measuring. A change goes through the rotator,
-  // which draws it at once off screen and between two cascades on screen.
-  const lastRendered = {};
-  function renderIfChanged(key, slice, render, patch) {
-    const json = JSON.stringify(slice === undefined ? null : slice);
-    if (lastRendered[key] === json) return;
-    lastRendered[key] = json;
-    rotator.render(key, render, patch);
-  }
-
   const identity = (i) => {
     const p = playerOf(i);
     return p && [p.tag, p.prefix, p.character?.name ?? null];
   };
-
-  /**
-   * Draw a panel, or — if drawing it throws — empty it and take it out of the
-   * rotation (`broken`) until its data changes. Whenever the draw runs (now,
-   * or held until the panel has left), the rotation hears about it.
-   */
-  function drawSafely(id, render) {
-    try {
-      render();
-      delete broken[id];
-    } catch (err) {
-      broken[id] = true;
-      console.error(`[side-panel] ${id} couldn't be drawn — out of the rotation until its data changes`, err);
-      if (id === "last-game") stopReel();
-      try { rotator._el(id)?.replaceChildren(); } catch (_) { /* nothing more to clear */ }
-      setTimeout(() => rotator.buildSlots(), 0);
-    }
-  }
 
   /** Each panel: the slice of the state it draws, how to draw it, and (the crews) how to patch it in place. */
   const FEEDS = [
@@ -1363,23 +999,7 @@
     ["last-game", () => statsView("game"), renderGameCard],
     ["set-recap", () => statsView("set"), renderSetRecap],
   ];
-
-  /** Every panel on its own: one whose data can't be read is out of the rotation, and the rest still update. */
-  function refresh() {
-    for (const [id, slice, render, patch] of FEEDS) {
-      try {
-        const safePatch = patch && (() => { try { return patch(); } catch (_) { return false; } });
-        renderIfChanged(id, slice(), () => drawSafely(id, render), safePatch);
-      } catch (err) {
-        broken[id] = true;
-        delete lastRendered[id]; // drawn again once it can be read
-        console.error(`[side-panel] ${id}: couldn't read its data — out of the rotation`, err);
-      }
-    }
-    // After rendering: buildSlots can restart the rotation, and the panel it
-    // fades in should already hold the new content.
-    rotator.buildSlots();
-  }
+  cards.setFeeds(FEEDS);
 
   function setTournamentName(name) {
     const text = String(name ?? "").trim();
@@ -1445,15 +1065,10 @@
   // ── Wiring ──────────────────────────────────────────────────────────────────
 
   const ov = Overlay.connect({ tag: "side-panel" });
-  ov.select("scoreboard", (s) => { sb = s; refresh(); });
+  cards.connect(ov);
   ov.select("tournament", (t) => setTournamentName(t?.name));
-  ov.on("stats", (snap) => { stats = snap; refresh(); });
-  ov.select("setStats", (d) => { setStats = d; refresh(); });
-  ov.select("statsShot", (s) => { statsShot = s; refresh(); });
   ov.on("clip:saved", showClipToast);
-  ov.ready.then(() => rotator.start());
 
-  // For tests/side-panel.test.js, and for poking at from OBS's devtools.
   root.SidePanel = {
     rotator, historyView, runView, h2hView, completedView, luckyPlayer, projectionView, crewView, slotHasContent, scoreLabels, cascadeOffsets,
     statsView, shows, GAME_LOOKS,

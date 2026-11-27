@@ -13,7 +13,7 @@ The [main README](../README.md) covers what the app does and how to run a stream
 | 🖼️ | [**OVERLAYS.md**](OVERLAYS.md) | **Working on an overlay page**: the side panel's rotation, the bracket's pages and camera, the scoreboard, the highlights frame, the motion helpers and the theme packs. |
 | 🎛️ | [**DOCK.md**](DOCK.md) | **Working on the dock**: the strip's modes, folding, and what each tab does. |
 | 📼 | [**REPLAYS.md**](REPLAYS.md) | **Working on stream-set replays**: Replay Reporter's `context.json` rules, the LuckyStats upload protocol and the Replays tab. |
-| 📺 | [**BAIR.md**](BAIR.md) | **Building the Bair Necessities CRT overlay set**: the agreed plan, each decision and its reason, the build order and what's out of scope. |
+| 📺 | [**BAIR.md**](BAIR.md) | **Working on the Bair Necessities CRT overlay set**: the agreed plan, each decision and its reason, the build order, and each built phase's working notes (the bake, the live parts, the screen card, the OBS script). |
 | 📈 | [**research/melee-stat-accolades.md**](research/melee-stat-accolades.md) | **Adding an accolade or a summary line** to the stats popup: what the Melee community calls things, and what a replay can measure. |
 
 ## Elsewhere in the repo

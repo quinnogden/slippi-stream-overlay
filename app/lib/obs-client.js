@@ -298,6 +298,116 @@ class ObsClient {
     }
   }
 
+  // ── Scene building ──────────────────────────────────────────────────────────
+  //
+  // For a script run by hand to lay out scenes (app/scripts/bair-obs.js), never
+  // the app's own flow. The script decides what goes where; these say it to
+  // OBS. Each answers { ok, error?, … } like everything else here.
+
+  /** Connect once for a script: no retrying, and close() ends it for good. */
+  async connectOnce() {
+    this._closed = false;
+    const r = await this._connect();
+    if (!r.ok) this.close();
+    return r;
+  }
+
+  close() {
+    this._closed = true;
+    this._teardown();
+  }
+
+  async _ask(fn) {
+    if (!this._connected) return { ok: false, error: "Not connected to OBS" };
+    try {
+      return { ok: true, ...(await fn()) };
+    } catch (e) {
+      return { ok: false, error: `OBS request failed: ${e?.message ?? e}` };
+    }
+  }
+
+  /** The scene names, every input's name and kind, and the canvas size. */
+  sceneLayout() {
+    return this._ask(async () => {
+      const { scenes } = await this._obs.call("GetSceneList");
+      const { inputs } = await this._obs.call("GetInputList");
+      const { baseWidth, baseHeight } = await this._obs.call("GetVideoSettings");
+      return {
+        scenes: scenes.map((s) => s.sceneName),
+        inputs: inputs.map((i) => ({ name: i.inputName, kind: i.inputKind })),
+        canvas: { w: baseWidth, h: baseHeight },
+      };
+    });
+  }
+
+  /** A scene by that name, made if it isn't there. */
+  ensureScene(sceneName) {
+    return this._ask(async () => {
+      const { scenes } = await this._obs.call("GetSceneList");
+      if (scenes.some((s) => s.sceneName === sceneName)) return { created: false };
+      await this._obs.call("CreateScene", { sceneName });
+      return { created: true };
+    });
+  }
+
+  /** The scene's item showing `sourceName`, or ok: false when it isn't in it. Changes nothing. */
+  findSceneItem(sceneName, sourceName) {
+    return this._ask(async () => {
+      const { sceneItemId } = await this._obs.call("GetSceneItemId", { sceneName, sourceName });
+      return { sceneItemId };
+    });
+  }
+
+  /** The scene's item showing `sourceName`, added if it isn't in the scene yet. */
+  ensureSceneItem(sceneName, sourceName) {
+    return this._ask(async () => {
+      try {
+        const { sceneItemId } = await this._obs.call("GetSceneItemId", { sceneName, sourceName });
+        return { sceneItemId, created: false };
+      } catch {
+        const { sceneItemId } = await this._obs.call("CreateSceneItem", { sceneName, sourceName });
+        return { sceneItemId, created: true };
+      }
+    });
+  }
+
+  /**
+   * A browser source by that name with these settings (url, width, height),
+   * made in `sceneName` if it doesn't exist; an existing one is updated and
+   * added to the scene if it isn't in it.
+   */
+  ensureBrowserSource(sceneName, inputName, inputSettings) {
+    return this._ask(async () => {
+      const { inputs } = await this._obs.call("GetInputList");
+      if (!inputs.some((i) => i.inputName === inputName)) {
+        const { sceneItemId } = await this._obs.call("CreateInput", { sceneName, inputName, inputKind: "browser_source", inputSettings });
+        return { sceneItemId, created: true };
+      }
+      await this._obs.call("SetInputSettings", { inputName, inputSettings, overlay: true });
+      const item = await this.ensureSceneItem(sceneName, inputName);
+      if (!item.ok) throw new Error(item.error);
+      return { sceneItemId: item.sceneItemId, created: false };
+    });
+  }
+
+  /** An item's transform, its source's own size and crop included. */
+  sceneItemTransform(sceneName, sceneItemId) {
+    return this._ask(async () => {
+      const { sceneItemTransform } = await this._obs.call("GetSceneItemTransform", { sceneName, sceneItemId });
+      return { transform: sceneItemTransform };
+    });
+  }
+
+  /** Put an item where `transform` says, at `index` from the bottom, shown. */
+  placeSceneItem(sceneName, sceneItemId, transform, index) {
+    return this._ask(async () => {
+      await this._obs.call("SetSceneItemTransform", { sceneName, sceneItemId, sceneItemTransform: transform });
+      if (Number.isInteger(index)) await this._obs.call("SetSceneItemIndex", { sceneName, sceneItemId, sceneItemIndex: index });
+      await this._obs.call("SetSceneItemEnabled", { sceneName, sceneItemId, sceneItemEnabled: true });
+      return {};
+    });
+  }
+
   /** Resolves with the saved clip's path, or null if OBS never reports one. */
   _waitForSavedPath() {
     return new Promise((resolve) => {
@@ -373,7 +483,7 @@ class ObsClient {
   }
 
   _scheduleReconnect() {
-    if (this._retryTimer) return;
+    if (this._retryTimer || this._closed) return;
     if (!wanted(this._getSettings())) return;
 
     this._retryTimer = setTimeout(() => {

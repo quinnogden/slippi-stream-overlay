@@ -1,0 +1,176 @@
+/**
+ * bair.test.js
+ *
+ * The Bair Necessities pages (overlays/bair/, docs/BAIR.md). Three failures
+ * that look healthy on stream:
+ *
+ * **A sticker stack that isn't what was played.** The newest character goes
+ * on top, at most three; a character played again goes back on top; a
+ * costume change keeps its sticker. A sticker never slides: it keeps its
+ * spot while it's on, and a new one never lands on a spot that's taken.
+ *
+ * **A tape that prints differently.** Its tilt and jitter are seeded from the
+ * set and the side — never the text — so every source and every reload print
+ * the same tape, and a name corrected mid-set reprints at the same tilt.
+ *
+ * **The screen card emptied by the stats popup.** No Bair scene shows the
+ * popup (decision 22), so the screen card ignores the check that stands the
+ * side panel's stats cards down: pressing Stats must not take Last Game off
+ * the Bair screen.
+ *
+ * Usage: node tests/bair.test.js
+ */
+
+const assert = require("assert");
+const path = require("path");
+
+const P = require("../overlays/bair/parts");
+const { ScoreboardStore } = require("../app/lib/scoreboard/store");
+const { createOverlayChannel } = require("../app/lib/overlay/channel");
+const { loadPayload } = require("../app/lib/event/set-model");
+const { buildBracket } = require("../app/lib/event/bracket-model");
+const { buildSetView } = require("../app/lib/set-stats/set-view");
+const { eventFrom } = require("./helpers/fake-startgg");
+const { loadOverlay, fakeIo, texts, sleep } = require("./helpers/overlay-sandbox");
+
+let failed = 0;
+async function test(name, fn) {
+  try {
+    await fn();
+    console.log(`  ok   ${name}`);
+  } catch (err) {
+    failed++;
+    console.error(`  FAIL ${name}\n       ${err.stack.split("\n").slice(0, 4).join("\n       ")}`);
+  }
+}
+
+const c = (codename, skin = 0) => ({ codename, skin });
+const plain = (v) => JSON.parse(JSON.stringify(v)); // the page's arrays are another realm's
+const tops = (stack) => stack.map((s) => s.codename);
+
+(async () => {
+  console.log("bair");
+
+  // ── Stickers ───────────────────────────────────────────────────────────────
+
+  await test("stickers: the newest on top, three at most, a returning character back on top", () => {
+    assert.deepStrictEqual(tops(P.stickerStack([c("marth"), c("sheik")])), ["marth", "sheik"]);
+    assert.deepStrictEqual(tops(P.stickerStack([c("marth"), c("marth"), c("sheik")])), ["marth", "sheik"]);
+    assert.deepStrictEqual(tops(P.stickerStack([c("marth"), c("sheik"), c("marth")])), ["sheik", "marth"]);
+    assert.deepStrictEqual(tops(P.stickerStack([c("fox"), c("falco"), c("marth"), c("sheik")])), ["falco", "marth", "sheik"]);
+  });
+
+  await test("stickers: a costume change keeps its sticker; a sticker keeps its spot and none share one", () => {
+    const skin = P.stickerStack([c("fox", 0), c("fox", 2)]);
+    assert.strictEqual(skin.length, 1);
+    assert.strictEqual(skin[0].skin, 2);
+    assert.strictEqual(skin[0].n, 0, "a costume change slapped a new sticker");
+
+    const played = [c("fox"), c("falco"), c("marth"), c("falco"), c("sheik"), c("peach")];
+    const spotOf = {};
+    for (let i = 1; i <= played.length; i++) {
+      const stack = P.stickerStack(played.slice(0, i));
+      const spots = stack.map((s) => s.spot);
+      assert.strictEqual(new Set(spots).size, spots.length, `two stickers on one spot after ${i} games`);
+      for (const s of stack) {
+        const key = `${s.codename}#${s.n}`;
+        if (key in spotOf) assert.strictEqual(s.spot, spotOf[key], `${key} slid`);
+        spotOf[key] = s.spot;
+      }
+    }
+  });
+
+  await test("stickers: what a side played is its recorded games', then the live game's; manual games have none", () => {
+    const sb = {
+      games: [
+        { characters: [[{ codename: "marth", skin: 1 }], [{ codename: "fox", skin: 0 }]] },
+        { characters: null, manual: true },
+      ],
+      sides: [{ players: [{ character: { codename: "sheik", skin: 0 } }] }, { players: [{ character: { codename: "fox", skin: 0 } }] }],
+    };
+    assert.deepStrictEqual(P.playedBy(sb, 0, false), [c("marth", 1)]);
+    assert.deepStrictEqual(P.playedBy(sb, 0, true), [c("marth", 1), c("sheik", 0)]);
+  });
+
+  // ── Tapes ──────────────────────────────────────────────────────────────────
+
+  await test("tapes: seeded by the set and the side, so a corrected name keeps its tilt", () => {
+    const sb = { setId: "92837465" };
+    const look = (name, set = sb, side = 0) => P.tapeLook(name, "tag", P.seedFor(set, side, "tag"), 3);
+    assert.deepStrictEqual(look("KODIAK"), look("KODIAK"), "the same tape printed two ways");
+    assert.strictEqual(look("KODIAK").tilt, look("KODIAK2").tilt, "a corrected name tilted anew");
+    assert.notStrictEqual(look("KODIAK").tilt, look("KODIAK", { setId: "11111111" }).tilt, "a new set kept the old tilt");
+    assert.notStrictEqual(look("KODIAK").tilt, look("KODIAK", sb, 1).tilt, "both sides tilt the same");
+    for (const set of ["1", "2", "3", "42", "preview_9_1_1"]) {
+      assert.ok(Math.abs(look("X", { setId: set }).tilt) <= 3, "a tag past ±3°");
+    }
+    assert.strictEqual(P.tapeLook("[L]", "small", 1, 7).chars.map((x) => x.ch).join(""), "(L)", "the font has no square brackets");
+  });
+
+  // ── The OBS script ─────────────────────────────────────────────────────────
+
+  await test("OBS: each source is cropped to its hole's shape, so a camera never spills into the other's hole", () => {
+    const { coverCrop } = require("../app/scripts/bair-obs");
+    const G = require("../overlays/bair/geometry");
+    const aspect = (src, c) => (src.w - c.left - c.right) / (src.h - c.top - c.bottom);
+    const cam = { w: 1920, h: 1080 };
+    for (const hole of G.splitCams(G.gameplay.cams)) {
+      const c = coverCrop(cam, hole);
+      assert.ok(Math.abs(aspect(cam, c) / (hole.w / hole.h) - 1) < 0.005, `a ${hole.w}×${hole.h} hole cropped to ${aspect(cam, c)}`);
+      assert.strictEqual(c.left - c.right <= 1 && c.right - c.left <= 1, true, "the crop isn't from the middle");
+      // An operator's framing at the right shape survives a re-run.
+      const framed = { left: c.left + 40, right: c.right - 40, top: 0, bottom: 0 };
+      assert.deepStrictEqual(coverCrop(cam, hole, framed), framed);
+    }
+    // The game: the capture card's bars borrowed from another scene, then trimmed to Melee's frame.
+    const game = G.gameplay.game;
+    const c = coverCrop(cam, game, { left: 240, right: 240, top: 0, bottom: 0 });
+    assert.ok(c.left >= 240 && c.right >= 240, "the borrowed crop was undone");
+    assert.ok(Math.abs(aspect(cam, c) / (game.w / game.h) - 1) <= 0.02);
+  });
+
+  // ── The page ───────────────────────────────────────────────────────────────
+
+  await test("the gameplay page draws the set, and the stats popup can't empty its screen card", async () => {
+    const singles = eventFrom("hundred-acres-49", "singles");
+    const graph = buildBracket(singles.sets, { phaseGroupId: singles.phaseGroup.id });
+    const gf = loadPayload(graph, Object.values(graph.sets).find((s) => s.name === "Grand Final").id);
+    const store = new ScoreboardStore({ setText: { topN: 8, topLabel: "Bo5", defaultLabel: "Flex" } });
+    store.setTournament({ name: "Bair Necessities #3", eventName: "Melee Singles", eventSlug: "tournament/x/event/y" });
+    store.loadSet(gf);
+    store.clearScore();   // the capture's Grand Final comes finished, with its games
+    const { io, nsps } = fakeIo();
+    createOverlayChannel({ io, store });
+    const page = await loadOverlay({ page: "bair/gameplay", htmlFile: path.join(__dirname, "..", "overlays", "bair", "gameplay.html"), nsps });
+
+    // Two games, with the stats popup's numbers for them, as the app builds them.
+    const reads = new Map();
+    const port = (p, o) => ({ port: p, characterId: 2, costume: 0, kills: 4, damage: 400, opk: 5, dpo: 18, neutral: 20, counter: 5,
+      punish: 70, combo: 6, earliest: 90, avgkill: 110, lcancel: 85, ipm: 400, sd: 0, stocksLeft: 2, maxDeficit: 0, ...o });
+    for (const [file, left] of [["a.slp", "marth"], ["b.slp", "sheik"]]) {
+      reads.set(file, { ok: true, complete: true, stageId: 31, seconds: 200, players: { 0: port(0), 3: port(3, { stocksLeft: 0, kills: 2 }) } });
+      store.recordGame({ winnerSide: 0, characters: [[{ codename: left, name: left, skin: 0 }], [{ codename: "fox", name: "Fox", skin: 0 }]],
+        replay: { file, players: [[{ port: 0 }], [{ port: 3 }]] } });
+    }
+    store.setSetStats(buildSetView(store.scoreboard(), (f) => reads.get(f)));
+    await sleep(15);
+
+    const bair = page.window.BairGameplay;
+    const tags = page.$$(".bair-tape.size-tag, .bair-tape.size-small").map((t) => texts(t).join("").replace(/ /g, " "));
+    const p = gf.sides.map((s) => s.players[0].tag.toUpperCase());
+    assert.ok(tags.includes(p[0]) && tags.includes(p[1]), `the tags printed: ${tags.join(", ")}`);
+    assert.deepStrictEqual(plain(bair.knobs.map((k) => k.value)), [2, 0]);
+    assert.deepStrictEqual(plain(page.$$(".bair-sticker img").map((i) => i.src)),
+      ["/o/bair/stickers/marth_00.png", "/o/bair/stickers/sheik_00.png", "/o/bair/stickers/fox_00.png"]);
+    assert.strictEqual(texts(page.$(".badge-edition")).join(""), "Nº 3");
+
+    const slots = () => bair.screen.cards.rotator._slots;
+    assert.ok(slots().includes("last-game"), `no Last Game in ${slots().join(", ")}`);
+    store.setStatsShot({ shown: true, mode: "game" });
+    await sleep(15);
+    assert.ok(slots().includes("last-game") && slots().includes("set-recap"), "the popup took a stats card off the Bair screen");
+  });
+
+  console.log(failed === 0 ? "bair: all passed" : `bair: ${failed} failed`);
+  process.exit(failed === 0 ? 0 : 1);
+})();

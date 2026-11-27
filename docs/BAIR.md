@@ -1,6 +1,6 @@
 # Bair Necessities: the CRT overlay set
 
-The plan for turning the Bair Necessities mockups into real overlay pages, agreed on 2026-11-26. **Nothing here is built yet.** Each phase's notes become the working reference as that phase lands, the way [OVERLAYS.md](OVERLAYS.md) is for the Hundred Acres pages.
+The plan for turning the Bair Necessities mockups into real overlay pages, agreed on 2026-11-26. **Phase 1 is built** (singles gameplay; see [Phase 1: working notes](#phase-1-working-notes)); the later phases aren't. Each phase's notes become the working reference as that phase lands, the way [OVERLAYS.md](OVERLAYS.md) is for the Hundred Acres pages.
 
 ## What it is
 
@@ -94,6 +94,109 @@ Each phase ends with its pages on the stream PC in OBS.
    - The strip's channel row and the hotkeys.
    - The Den on air with its live TVs.
 6. **After the wall, each from a new mockup:** the stats popup's TV, the commentary TV (casters) and the replay TV (highlights).
+
+## Phase 1: working notes
+
+What phase 1 built, and the rules settled while building it. `/o/bair/gameplay` is the singles gameplay frame.
+
+### Where things live
+
+| Path | What it is |
+|---|---|
+| `overlays/bair/geometry.js` | Every position on the page, in page pixels. The bake, the page and the OBS script all read it. |
+| `overlays/bair/parts.js` | The parts' rules, with no DOM: the tube outline, the seeds, the tape look and sizes, the sticker stack, the knob's angles, the best-of line, the edition. Loaded by the page, the bake and the tests. |
+| `overlays/bair/live.js` | The live parts: `Tapes`, `Stickers`, `Knob`, `Channel`, `Badge`. |
+| `overlays/bair/screen-card.js` | The screen card on the shared engine (`overlays/shared/side-cards.js`). |
+| `overlays/bair/gameplay.html`, `gameplay.js` | The page: the plate, then the screen card, stickers, tapes and controls, in that order. |
+| `overlays/bair/bair.css` | The fonts and the live parts' styles. |
+| `overlays/bair/bake/` | The bake's sources: `kit.js` (each part's static half), `gameplay-singles.html` (the plate), `part.html` (the small layers), `textures.html` (canvas-made images). Never an OBS source. |
+| `overlays/bair/plates/`, `stickers/` | What the bake writes. Committed. |
+| `overlays/bair/fonts/`, `textures/` | The fonts with their licences, and the web-sized textures the bake reads. |
+| `app/scripts/bair-bake.js`, `bair-obs.js` | The bake and the OBS script. |
+
+### The bake
+
+`node scripts/bair-bake.js` (from `app/`; `textures` or `plates` for half) opens each source in headless Edge (or Chrome; `BAIR_BROWSER` picks) from a small server of its own, so the sources use the page's urls. It takes about 5 seconds.
+
+- **Plates** are screenshots on a transparent background. `gameplay-singles.png` is the frame: the bezel with the rim's shade falling onto the game, the walnut panel, the card's and camera screen's plastic, the knob bodies and the channel frame. The game hole and the camera glass are cut out; the screen card's glass shows wood, because the page's glass covers it.
+- **Layers over live parts** are small images drawn at (0, 0): `card-glass-dark.png` and `card-glass-bright.png` (scanlines, vignette, dust and the rim's shade, over the card's text; the bright one is the logo's lit channel) and `knob-top.png` (the light and grain that stay still while a knob turns).
+- **Canvas-made images** come back from `textures.html` as data urls in the page's text (`--dump-dom`):
+  - **A die-cut sticker for every stock icon**, ported from the canvas's sticker maker: 8× nearest-neighbour, a 13px white border from an exact distance transform, a shaded cut edge and a faint gloss.
+  - **The glass dust**, as white whose alpha is the smudge's brightness × 8%. The canvas screen-blended the smudge at 8%, which is exactly this over a camera, and OBS blends it normally.
+  - **The grain tiles** (`grain.png`, `tape-grain.png`) and **the static** (`static.png`).
+- **Re-bake when** a look changes in `bake/` or a position changes in `geometry.js`. Re-bake too when an icon is added: `overlays-static` fails on a character or costume with no sticker.
+
+**Where it differs from the canvas:** the canvas laid its grain on with blend modes (soft-light, overlay) and live SVG turbulence. A live part can't cheaply blend with a baked image, so the tape, badge and knob grain are light and dark specks with alpha, laid on normally. It's the same speckle, close but not identical. The plastic's grain blends exactly as before, inside the plate.
+
+### The live parts
+
+- **Tapes.** Each tag is anchored at its outer edge (P1's left at panel x 70, P2's right at 541), so the two mirror about the panel's centre.
+  - **Size:** a tag wider than 226px steps down from the tag size to the small one, then condenses to 80% at most. Widths are worked out from the font's 0.6em advance, never measured, so every source agrees.
+  - **The small strips go over the tag's corners.** The prefix (teal) sits centred on the outer top corner. [L] (gold) takes the inner top corner, or the outer one when there's no prefix. The pronoun (green, mini) sits at the inner bottom end, running 16px past it.
+  - **Tilts:** ±3° for the tag and ±7° for the strips. Each is seeded from the set id, the side and the piece, never the text.
+  - **Changes:** a new set peels every tape off (staggered, away from the middle), then slaps the new ones on. Within a set a changed name is reprinted where it is, a new strip is slapped on and a gone one peeled.
+- **Stickers.** `stickerStack()` is what the side has played: each recorded game's character, then the live game's.
+  - **The stack:** newest on top, three different characters at most. A character played again goes back on top, and a costume change only changes the picture.
+  - **Spots:** each sticker keeps one of three spots while it's on, so nothing slides, and a new sticker takes a free spot.
+  - **Timing:** the page waits a moment after `game:start` (300ms) and `game:end` (1.5s) before redrawing, because the event can land before the state patch that carries the characters or the recorded game. Drawing in between would peel a sticker and stick it on again.
+  - **No stickers** in doubles or a crew battle.
+- **Knobs** turn the numbers and the grip bar together, with the board's overshoot curve. A number lights as the dial settles on it.
+- **The channel window** prints the round and the best-of line ("Bo5" → "BEST OF 5", none for None). Its font sizes are worked out from the text's length, like the canvas's, and a change is `swap()`'s new `phosphor` motion: the text dims out and blooms back in where it stands.
+- **The badge**'s edition is the last number in the tournament's name; with none it prints "BAIR NECESSITIES" alone.
+- **Until phase 4**, a doubles set keeps the singles panel: each tape shows the team's name (or its players' tags) and there are no stickers.
+
+### The screen card
+
+The screen card shows the side panel's cards, through the same engine and by the same rules: the logo, the sponsor, each player, the head-to-head, Last Game, Set Recap and Just Finished.
+- **No crew cards.** Crew battles aren't Bair's.
+- **The popup check is off** (`respectPopup: false`, decision 22). `tests/bair.test.js` pins that raising the popup leaves Last Game in the rotation.
+- **Channels:** each card has its own, CH 02–09, top left with its title top right. The logo is a lit, near-white screen; the rest are dark glass in teal (left player) and gold (right player).
+- **A card change is a channel flip:** the old picture rolls down and flares out (300ms), the next rolls in at 330ms (460ms), and a burst of static covers the swap (780ms). New data for the card on screen gets a shorter flip.
+- **The luckystats credit** sits on the player and head-to-head cards whenever their numbers show.
+
+### The moves
+
+Durations are the Motion board's, written as its time ÷ 3, so at today's `--motion-tempo` (3) they land on the board's timing and follow the tempo if it changes (`BairLive.at3`). Every wait is a timer.
+
+| Move | Board time | Curve |
+|---|---|---|
+| Tape slap (stagger 0/70/105/140) | 520ms | `cubic-bezier(0.2, 0.8, 0.2, 1)` |
+| Tape or sticker peel | 420ms | `cubic-bezier(0.4, 0, 0.2, 1)` |
+| Sticker stick | 560ms | `cubic-bezier(0.2, 0.8, 0.2, 1)` |
+| Knob turn | 760ms | `cubic-bezier(0.34, 1.4, 0.64, 1)` |
+| Card flip: out / in / static | 300 / 460 / 780ms | out `(0.4, 0, 1, 1)`, in `(0.2, 0.8, 0.2, 1)` |
+
+### The OBS script (v1)
+
+```powershell
+node scripts/bair-obs.js --list
+```
+
+```powershell
+node scripts/bair-obs.js --game "<capture>" --cam-left "<cam>" --cam-right "<cam>" --crop-from "<a Hundred Acres scene>" --dry-run
+```
+
+- **`--list`** shows OBS's scenes and inputs, to find the names. It changes nothing.
+- **The full command** makes or updates "Bair Gameplay": the game, the two cameras, then the page on top as the browser source "Bair · Gameplay page".
+  - **Holes:** each source goes into its hole from `geometry.js`, cropped evenly from the middle to the hole's shape and stretched to it. A camera that overflowed its hole would show in the other camera's.
+  - **Crops:** an item's own crop is kept when it's already the hole's shape. `--crop-from` borrows the game's crop (the capture card's bars) from a scene that has it, read only.
+  - **Names:** it touches only names starting with "Bair". The inputs given are kept in `app/data/bair-obs.json`, so a re-run needs none.
+- **`--dry-run`** prints the plan without changing anything.
+- It refuses a canvas that isn't 1920×1080, and leaves an input with no picture yet (a camera that isn't active) where it is.
+- **Not yet run against a real OBS.**
+
+### The visual check
+
+`.scratch/bair-rig/` (gitignored) is `app/scripts/screenshots/screenshots.js` with a Bair scene: the Grand Final of the scrubbed `hundred-acres-51` capture, its score cleared, three games played (P1 Marth then Sheik, P2 Fox), a fourth live and the stats popup's numbers built from stand-in reads. Run it with `python .scratch/bair-rig/make.py`, then `node .scratch/bair-rig/shots.js [names]`.
+- **Shots:** every screen card held, the rotation, a flip mid-way and a knob turning.
+- **Composition:** `compose.html` puts the mockup's stand-in game grab and camera photos in the page's holes, as OBS does.
+- **Errors:** the page's errors and warnings are printed as they happen.
+
+### Still to check for phase 1
+
+- **The OBS script**, run against the real collection on the stream PC, then a screenshot with the game and cameras in place.
+- **OBS on the stream PC:** render time in OBS's stats, the flip and the knob in motion, and the page's fonts loading.
+- **Chromium 103:** the live page uses `clip-path: path()` (Chrome 88), flex `gap`, `inset` and Web Animations with `offset`, all older than 103. Only the bake uses `path(evenodd, …)`, and it runs in a current Edge.
 
 ## Out of scope
 

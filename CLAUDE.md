@@ -23,6 +23,7 @@ One Node app that runs a Melee tournament stream: it reads live Slippi games, ow
 - **[docs/OVERLAYS.md](docs/OVERLAYS.md)** — each overlay page in detail (the side panel's rotation, the bracket's pages and camera, the scoreboard, the highlights frame), the motion helpers, and the theme packs' tokens and flair.
 - **[docs/DOCK.md](docs/DOCK.md)** — the operator dock tab by tab: the strip's modes, folding, and the Crew, Bracket, Stats, Set, Players and Setup tabs.
 - **[docs/REPLAYS.md](docs/REPLAYS.md)** — stream-set replays: the modules, Replay Reporter's `context.json` rules, the LuckyStats upload protocol, the Replays tab, and what's unverified until the first live use.
+- **[docs/BAIR.md](docs/BAIR.md)** — the Bair Necessities CRT overlay set (`overlays/bair/`): the agreed plan and its decisions, the build order, and each phase's working notes — the plates and the bake, the live parts, the screen card, the OBS script.
 
 ---
 
@@ -74,6 +75,7 @@ data/                      gitignored: live-state.json, crews.json, stream-sets.
 stats-cache/               gitignored, one start.gg set history per player
 public/dock/               the operator dock (index.html, dock.js, dock.css, fonts/)
 scripts/                   preflight.js  capture-startgg.js  spoof-stats.js  screenshots/ (the README images)
+                           bair-bake.js (the Bair plates)  bair-obs.js (the Bair OBS scenes)
 lib/
   scoreboard/              store.js  persist.js  set-text.js
   ports/                   port-map.js
@@ -268,7 +270,7 @@ Gotchas (do not regress): use `totalDamage`, not `totalDamageDealt`; read stocks
 
 Detects notable combos **live, mid-game** and asks OBS to save its replay buffer, so the clip exists by the time the point is over (the buffer only holds the last N seconds, so a scan at game end is too late). `obs-scripts/auto_replays.py` collects the clips into a break-scene playlist.
 
-**Pipeline:** `game-source.js` (tick) → `combo-detector.js` (qualify; pure, no clock) → `clip-recorder.js` (cooldown, per-game cap, save delay, the recent-clips ring) → `obs-client.js` (`SaveReplayBuffer`; the only module that talks to OBS, which it also watches for OBS health below; lazy connect with backoff, never throws upward, `getStatus()` and `health()` synchronous) → `slippi_clip_saved` → the dock and the side panel's toast. Clip errors go to the dock only, never the broadcast.
+**Pipeline:** `game-source.js` (tick) → `combo-detector.js` (qualify; pure, no clock) → `clip-recorder.js` (cooldown, per-game cap, save delay, the recent-clips ring) → `obs-client.js` (`SaveReplayBuffer`; the only module that talks to OBS, which it also watches for OBS health below and lays scenes out through for `scripts/bair-obs.js`; lazy connect with backoff, never throws upward, `getStatus()` and `health()` synchronous) → `slippi_clip_saved` → the dock and the side panel's toast. Clip errors go to the dock only, never the broadcast.
 
 - **`slippi_clip_saved` carries the attacker.** slippi-js's `conversion.playerIndex` is the player who got **hit**; the attacker is `lastHitBy`.
 - **Buffer ≥ 20s.** Conversions run 6–9s and `saveDelayMs` adds ~2.5s.
@@ -316,11 +318,13 @@ All pages load `/o/shared/overlay.css` and `/o/shared/overlay-client.js`; the br
 - **Casters** (`/o/casters[?i=N]`) — mic, prefix, tag, pronouns, styled to the pack. A cleared caster's card leaves through `presence()`; one added after load animates in.
 - **Bracket** (`/o/bracket[?view=]`) — laid out by `bracket/layout.js` (pure, and loaded by the page, the dock and Node alike, so all three agree on the pages). **Nothing pans**: a view that doesn't fit at the legibility floor (`layout.VIEWPORT`, pinned to `bracket.css`) is pruned, then cut into pages. Three modes from `bracketShot` (tour, page, board); **Up Next** is `?view=upnext`; `?view=` pins a source to a view, which then tours its own pages. Paging, the Board camera and the cascade are in [docs/OVERLAYS.md](docs/OVERLAYS.md).
 - **Highlights** (`/o/highlights`) — the replay-scene frame, **decoration only** (nothing knows which clip VLC is playing); reads no state. Its geometry is `:root` variables that must equal the OBS source transforms, settable from the url (`?clip=`, `?cam=`, `?camx=`, `?pad=`); **`?guides=1`** outlines each hole with its *measured* rect, which is the alignment check. How the plates, bleeds and scrim are built, and why, is in [docs/OVERLAYS.md](docs/OVERLAYS.md).
-- **Side panel** (`/o/side-panel[?panel=<id>]`) — 611×1080 beside the cam: the tournament name in the header, and a bottom card that rotates (`PANEL_INTERVAL` 20s, the stats cards 25s) through the logos, each player's card, the head-to-head, Last Game, Set Recap and Just Finished; doubles drops the player cards and head-to-head, and a crew battle rotates the logos and each crew's roster. **Its rotation, the stats cards, the luckystats rows, text fitting, the clip toast and the flair slots are in [docs/OVERLAYS.md](docs/OVERLAYS.md): read it before touching `side-panel.js`** (`tests/side-panel.test.js` pins the rotation). What bites from anywhere:
+- **Side panel** (`/o/side-panel[?panel=<id>]`) — 611×1080 beside the cam: the tournament name in the header, and a bottom card that rotates (20s, the stats cards 25s) through the logos, each player's card, the head-to-head, Last Game, Set Recap and Just Finished; doubles drops the player cards and head-to-head, and a crew battle rotates the logos and each crew's roster. **Its rotation, the stats cards, the luckystats rows, text fitting, the clip toast and the flair slots are in [docs/OVERLAYS.md](docs/OVERLAYS.md): read it before touching `side-panel.js`** (`tests/side-panel.test.js` pins the rotation). What bites from anywhere:
+  - **The cards' rules are shared**: the views, which cards have content, the order, the dwell and the rotation are `overlays/shared/side-cards.js`, which Bair's screen card runs on too. A rule changed there changes both; `side-panel.js` is the panels' markup and motion.
   - **Stats from the app only, oriented by start.gg player id** against the ids in each column *now*, so Switch Sides needs no refetch and a late snapshot for the previous pair fails to match instead of labelling the old record with the new names.
   - **Every card showing luckystats data carries "Powered by LuckyStats.gg"** and the clover: the endpoint was given on that condition.
   - **A card that can't be populated never comes on**, and neither stats card shows while the popup is up (`statsShot.shown && setStats.available`, the players bar's own condition).
   - **`fitText(node, minPx)` is synchronous**: call it after the node is in the document (`rAF` never fires in a source that isn't painting). A list's rows use `fitGroup(nodes, minPx)` once, after the last row is appended.
+- **Bair Necessities** (`/o/bair/gameplay`, more to come) — a page family of its own, not a theme pack: old CRT TVs in a 70s den. Each page is a baked plate (`overlays/bair/plates/`, rendered by `app/scripts/bair-bake.js` from `overlays/bair/bake/`) with holes for the game and the cameras and live DOM on top, every position from `overlays/bair/geometry.js`, which `app/scripts/bair-obs.js` also reads to lay the OBS scene out. **Change a look in the bake sources, then re-bake; change a position in `geometry.js`, then re-bake and re-run the OBS script.** It reads no pack token, so a theme switch changes nothing on it. Everything else is in [docs/BAIR.md](docs/BAIR.md).
 
 ### Theme packs
 

@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- Bake source: the singles gameplay plate (plates/gameplay-singles.png). Holes
+     where the game, the cameras and the card's glass go; app/scripts/bair-bake.js
+     screenshots it. Never an OBS source. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/o/bair/bair.css">
+<style>html, body { margin: 0; background: transparent; } #plate { position: relative; width: 1920px; height: 1080px; overflow: hidden; }</style>
+<script src="/o/bair/geometry.js"></script>
+<script src="/o/bair/parts.js"></script>
+<script src="/o/bair/bake/kit.js"></script>
+</head>
+<body>
+<div id="plate"></div>
+<script>
+  const K = BairKit, geo = BairGeometry.gameplay;
+  document.getElementById("plate").innerHTML = [
+    K.bezel(geo),
+    K.walnut(geo),
+    K.cardBody(geo.card),
+    K.camScreen(geo.cams),
+    ...geo.knobs.map((k) => K.knobBody(k)),
+    K.channelBody(geo.channel),
+  ].join("");
+</script>
+</body>
+</html>

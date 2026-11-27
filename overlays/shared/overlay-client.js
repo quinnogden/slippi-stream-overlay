@@ -313,8 +313,11 @@
   });
 
   // A swap is out → draw → in, in the text motion (`lift`). A number uses reel().
+  // `phosphor` is text on a screen (Bair's CRTs): it dims out and blooms back
+  // in where it stands, with no drift — light, not paper.
   const SWAPS = {
     lift: { out: TEXT.out, in: TEXT.in },
+    phosphor: { out: Object.freeze({ blur: 2 }), in: Object.freeze({ blur: 3, scale: 1.02 }) },
   };
   const SWAP_OUT_MS = TEXT.outMs;
   const SWAP_IN_MS  = TEXT.inMs;
@@ -443,7 +446,7 @@
    * @param {Element} el
    * @param {string} key — identity of the content; same key = no-op
    * @param {(el: Element) => void} render
-   * @param {{ motion?: "lift" }} [opts]
+   * @param {{ motion?: "lift" | "phosphor" }} [opts]
    * @returns {boolean} whether anything changed
    */
   function swap(el, key, render, opts = {}) {

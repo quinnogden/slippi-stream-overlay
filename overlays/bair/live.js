@@ -1,0 +1,426 @@
+/**
+ * live.js — the Bair parts that change on air: the name tapes, the sticker
+ * stacks, the score knobs, the channel window and the maker's badge.
+ *
+ * Each part's static half is on the page's plate (bake/kit.js); these draw
+ * what moves, at the places geometry.js gives, from the rules in parts.js.
+ * The moves are the Motion board's own — a tape slapped on and peeled off, a
+ * sticker stuck, a knob turning past its mark and settling — run through
+ * Overlay.motion.play() and timed for --motion-tempo: each is written as the
+ * board's time / 3, so at today's tempo (3) it lands on the board's timing
+ * and follows the tempo if that ever changes. Every wait is a timer, never an
+ * animation's promise: a source that isn't painting never finishes one.
+ *
+ * Loaded after overlay-client.js, geometry.js and parts.js: window.BairLive.
+ */
+(function (root) {
+  "use strict";
+
+  const { h, swap } = root.Overlay;
+  const { ms, play } = root.Overlay.motion;
+  const P = root.BairParts;
+
+  /** A Motion-board duration (ms at tempo 3), at the overlays' tempo. */
+  const at3 = (n) => ms(n / 3);
+
+  const PEEL_MS = 420, SLAP_MS = 520, STICK_MS = 560, KNOB_MS = 760;
+  const SLAP_STAGGER = [0, 70, 105, 140];   // tag, prefix, [L], pronoun
+  const EASE = {
+    peel: "cubic-bezier(0.4, 0, 0.2, 1)",
+    slap: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+    knob: "cubic-bezier(0.34, 1.4, 0.64, 1)",   // past the mark, and back
+  };
+
+  const still = () => !document.body || document.body.classList.contains("no-animate") || !document.body.animate;
+
+  /**
+   * Run keyframes on el, holding the last one (fill: both) until the motion
+   * ends, then leave el at rest. The rest is the element's own inline style,
+   * so nothing is left filling.
+   */
+  function run(el, frames, { duration, delay = 0, easing }) {
+    if (still() || !el.animate) return;
+    const anim = play(el, frames, { duration, delay, easing, fill: "both" });
+    setTimeout(() => anim.cancel(), delay + duration + 50);
+  }
+
+  // ── Tapes ──────────────────────────────────────────────────────────────────
+  //
+  // The tag on black embosser tape, the prefix on a small teal strip, [L] on
+  // gold and the pronoun on green. Each look (tilt, letter jitter, the cut of
+  // its ends) is seeded from the set and the side, so every source and every
+  // reload print the same tape for the same set, and a name corrected mid-set
+  // reprints at the same tilt.
+
+  const TAG_TILT = 3, STRIP_TILT = 7;
+
+  /** One tape, its box at (x, y), w × S.h. Widths are worked out, never measured: the font is monospaced. */
+  function tapeEl({ text, tone, size, seed, maxTilt, x, y, w, k }) {
+    const S = P.TAPE_SIZES[size], T = P.TAPE_TONES[tone];
+    const look = P.tapeLook(text, size, seed, maxTilt);
+    const el = h("div", `bair-tape tone-${tone} size-${size}`);
+    Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${S.h}px` });
+    const tilt = el.appendChild(h("div", "tape-tilt"));
+    tilt.style.transform = `rotate(${look.tilt}deg)`;
+    const band = tilt.appendChild(h("div", "tape-band"));
+    Object.assign(band.style, {
+      height: `${S.h}px`, padding: `0 ${S.px}px`, background: T.base, color: T.ink, fontSize: `${S.fs}px`,
+      clipPath: `polygon(${look.cutA}px 0, 100% 0, calc(100% - ${look.cutB}px) 100%, 0 100%)`,
+    });
+    band.appendChild(h("i", "tape-grain"));
+    const letters = band.appendChild(h("span", "tape-letters"));
+    if (k < 1) letters.style.transform = `scaleX(${k.toFixed(3)})`;
+    for (const c of look.chars) {
+      const s = letters.appendChild(h("span", null, c.ch === " " ? " " : c.ch));
+      s.style.transform = `translateY(${c.dy}px) rotate(${c.r}deg)`;
+      s.style.opacity = String(c.o);
+    }
+    return el;
+  }
+
+  /** A tape's width at a size, condensed (down to 80%) to fit maxW. */
+  function fitWidth(text, size, maxW) {
+    const S = P.TAPE_SIZES[size];
+    const natural = P.tapeWidth(text, size);
+    if (natural <= maxW) return { w: natural, k: 1 };
+    const k = Math.max(0.8, (maxW - S.px * 2) / (natural - S.px * 2));
+    return { w: Math.min(maxW, Math.round(S.px * 2 + (natural - S.px * 2) * k)), k };
+  }
+
+  /** What a side's tapes should be now: { tag, prefix?, losers?, pronoun? }, each placed; {} with no tag. */
+  function tapePlan(sb, a) {
+    const side = sb?.sides?.[a.side];
+    const p = side?.players?.[0];
+    const name = sb?.isDoubles ? (side?.teamName || (side?.players ?? []).map((x) => x?.tag).filter(Boolean).join(" / ")) : p?.tag;
+    const tag = String(name ?? "").trim().toUpperCase();
+    if (!tag) return {};
+    const out = {};
+    const tagSize = P.tagSize(tag, a.maxW);
+    const tw = fitWidth(tag, tagSize, a.maxW);
+    const left = a.edge === "left" ? a.x : a.x - tw.w;
+    const top = a.y;
+    const H = P.TAPE_SIZES[tagSize].h;
+    const right = left + tw.w;
+    const outer = a.edge === "left" ? left : right;
+    const inner = a.edge === "left" ? right : left;
+    out.tag = { text: tag, tone: "black", size: tagSize, seed: P.seedFor(sb, a.side, "tag"), maxTilt: TAG_TILT, x: left, y: top, ...tw };
+
+    // The small strips are slapped over the tag's corners, on its border, clear of its letters.
+    const strip = (what, text, tone, size, cornerX, y) => {
+      const f = fitWidth(text, size, 150);
+      return { text, tone, size, seed: P.seedFor(sb, a.side, what), maxTilt: STRIP_TILT, x: Math.round(cornerX - f.w / 2), y, ...f };
+    };
+    const prefix = sb?.isDoubles ? "" : String(p?.prefix ?? "").trim().toUpperCase();
+    if (prefix) out.prefix = strip("prefix", prefix, "teal", "small", outer, top - 15);
+    if (side?.losers) out.losers = strip("losers", "[L]", "gold", "small", prefix ? inner : outer, top - 15);
+    const pronoun = sb?.isDoubles ? "" : String(p?.pronoun ?? "").trim().toUpperCase();
+    if (pronoun) {
+      const f = fitWidth(pronoun, "mini", 150);
+      // Bottom, at the inner end, running 16px past it.
+      const x = a.edge === "left" ? right + 16 - f.w : left - 16;
+      out.pronoun = { text: pronoun, tone: "green", size: "mini", seed: P.seedFor(sb, a.side, "pronoun"), maxTilt: STRIP_TILT, x, y: top + H - 5, ...f };
+    }
+    return out;
+  }
+
+  const PIECES = ["tag", "prefix", "losers", "pronoun"];
+  const same = (a, b) => a && b && a.text === b.text && a.size === b.size && a.tone === b.tone && a.w === b.w;
+
+  /**
+   * One side's tapes. A new set peels the old ones off and slaps the new
+   * ones on; within a set a changed name is reprinted where it is, a strip
+   * that's new is slapped on and one that's gone is peeled.
+   */
+  class Tapes {
+    constructor(layer, anchor) {
+      this.layer = layer;
+      this.a = anchor;
+      this.set = undefined;   // the set the tapes are for
+      this.on = {};           // piece → { spec, el }
+      this.timer = null;
+      this.latest = null;
+    }
+
+    update(sb) {
+      this.latest = sb;
+      const set = sb?.setId || `manual:${sb?.round ?? ""}`;
+      if (this.set === undefined) {           // the first draw: the page's entrance shows it
+        this.set = set;
+        this._draw(tapePlan(sb, this.a), false);
+        return;
+      }
+      if (this.timer) return;                 // a new set is going on: it draws the latest when it does
+      if (set !== this.set) {
+        this.set = set;
+        const gone = this._peelAll();
+        this.timer = setTimeout(() => {
+          this.timer = null;
+          this._draw(tapePlan(this.latest, this.a), true);
+        }, gone);
+        return;
+      }
+      this._draw(tapePlan(sb, this.a), true);
+    }
+
+    /** Bring the tapes to `plan`: reprint what changed, slap on what's new, peel what's gone. */
+    _draw(plan, animate) {
+      PIECES.forEach((name, i) => {
+        const want = plan[name], have = this.on[name];
+        if (!want) {
+          if (have) this._peel(have.el, 0);
+          delete this.on[name];
+          return;
+        }
+        if (have && same(have.spec, want)) {
+          Object.assign(have.el.style, { left: `${want.x}px`, top: `${want.y}px` });
+          have.spec = want;
+          return;
+        }
+        const el = tapeEl(want);
+        if (have) have.el.replaceWith(el);    // reprinted in place, at the same tilt
+        else this.layer.appendChild(el);
+        this.on[name] = { spec: want, el };
+        if (!have && animate) this._slap(el, at3(SLAP_STAGGER[i]));
+      });
+      // The strips go on over the tag.
+      for (const name of PIECES) if (this.on[name]) this.layer.appendChild(this.on[name].el);
+    }
+
+    _slap(el, delay) {
+      run(el, [
+        { transform: "translateY(-34px) scale(1.16)", opacity: 0 },
+        { transform: "translateY(2px) scale(0.97)", opacity: 1, offset: 0.45 },
+        { transform: "translateY(0px) scale(1.015)", opacity: 1, offset: 0.7 },
+        { transform: "translateY(0px) scale(1)", opacity: 1 },
+      ], { duration: at3(SLAP_MS), delay, easing: EASE.slap });
+    }
+
+    /** Peel one off (away from the middle) and drop it once it's gone; returns when it has. */
+    _peel(el, delay) {
+      const dir = this.a.edge === "left" ? 1 : -1;
+      const d = at3(PEEL_MS);
+      if (still()) { el.remove(); return 0; }
+      run(el, [
+        { transform: "none", opacity: 1 },
+        { transform: `translate(${4 * dir}px, -8px) rotate(${4 * dir}deg)`, opacity: 1, offset: 0.35 },
+        { transform: `translate(${46 * dir}px, -70px) rotate(${18 * dir}deg)`, opacity: 0 },
+      ], { duration: d, delay, easing: EASE.peel });
+      setTimeout(() => el.remove(), delay + d);
+      return delay + d;
+    }
+
+    _peelAll() {
+      let gone = 0;
+      PIECES.forEach((name, i) => {
+        const have = this.on[name];
+        if (have) gone = Math.max(gone, this._peel(have.el, at3(i * 40)));
+      });
+      this.on = {};
+      return gone;
+    }
+  }
+
+  // ── Stickers ───────────────────────────────────────────────────────────────
+
+  /** Where each spot sits from the side's anchor (the left side's; the right mirrors it), and its size. */
+  const SPOTS = [
+    { dx: 0, dy: 0, size: 66 },
+    { dx: -20, dy: -10, size: 62 },
+    { dx: -8, dy: -24, size: 64 },
+  ];
+
+  /**
+   * One side's sticker stack: what it has played this set, newest on top
+   * (parts.js stickerStack). A switch sticks a new one on, a new set peels
+   * them all, and a sticker never slides: it keeps its spot while it's on.
+   */
+  class Stickers {
+    constructor(layer, anchor) {
+      this.layer = layer;
+      this.a = anchor;
+      this.on = new Map();   // key → { el, skin }
+      this.first = true;
+    }
+
+    update(sb, liveGame) {
+      const set = sb?.setId || `manual:${sb?.round ?? ""}`;
+      const stack = sb?.isDoubles || sb?.crew ? [] : P.stickerStack(P.playedBy(sb, this.a.side, liveGame));
+      const seed = P.seedFor(sb, this.a.side, "sticker");
+      const wanted = new Map(stack.map((s, z) => [`${set}|${s.codename}|${s.n}`, { ...s, z }]));
+      for (const [key, it] of this.on) {
+        if (!wanted.has(key)) { this._peel(it.el); this.on.delete(key); }
+      }
+      for (const [key, s] of wanted) {
+        const have = this.on.get(key);
+        if (have) {
+          if (have.skin !== s.skin) { have.img.src = P.stickerUrl(s.codename, s.skin); have.skin = s.skin; }
+          have.el.style.zIndex = String(10 + s.z);
+          continue;
+        }
+        const el = this._make(s, seed);
+        el.style.zIndex = String(10 + s.z);
+        this.layer.appendChild(el);
+        this.on.set(key, { el, img: el.querySelector("img"), skin: s.skin });
+        if (!this.first) this._stick(el);
+      }
+      this.first = false;
+    }
+
+    _make(s, seed) {
+      const spot = SPOTS[s.spot] || SPOTS[0];
+      const dir = this.a.side === 0 ? 1 : -1;
+      const tilt = ((P.rnd(seed, s.n, 7) * 2 - 1) * 13).toFixed(1);
+      const el = h("div", "bair-sticker");
+      Object.assign(el.style, {
+        left: `${this.a.x + spot.dx * dir}px`, top: `${this.a.y + spot.dy}px`,
+        width: `${spot.size}px`, height: `${spot.size}px`,
+      });
+      const img = el.appendChild(h("img"));
+      img.alt = "";
+      img.src = P.stickerUrl(s.codename, s.skin);
+      img.style.transform = `rotate(${tilt}deg)`;
+      img.addEventListener("error", () => { img.style.visibility = "hidden"; });
+      return el;
+    }
+
+    _stick(el) {
+      const dir = this.a.side === 0 ? 1 : -1;
+      run(el, [
+        { transform: `translate(${-14 * dir}px, -34px) scale(1.35) rotate(${-14 * dir}deg)`, opacity: 0 },
+        { transform: `scale(0.94) rotate(${3 * dir}deg)`, opacity: 1, offset: 0.5 },
+        { transform: `scale(1.03) rotate(${-1 * dir}deg)`, opacity: 1, offset: 0.75 },
+        { transform: "scale(1) rotate(0deg)", opacity: 1 },
+      ], { duration: at3(STICK_MS), easing: EASE.slap });
+    }
+
+    _peel(el) {
+      if (still()) { el.remove(); return; }
+      const dir = this.a.side === 0 ? -1 : 1;   // off towards the panel's edge
+      const d = at3(PEEL_MS);
+      run(el, [
+        { transform: "none", opacity: 1 },
+        { transform: `translate(${4 * dir}px, -8px) rotate(${4 * dir}deg)`, opacity: 1, offset: 0.35 },
+        { transform: `translate(${46 * dir}px, -70px) rotate(${18 * dir}deg)`, opacity: 0 },
+      ], { duration: d, easing: EASE.peel });
+      setTimeout(() => el.remove(), d);
+    }
+  }
+
+  // ── Knob ───────────────────────────────────────────────────────────────────
+  //
+  // Games won on a 0–5 dial. The plate has the body (rim, dial, hub, arrow,
+  // caption); here are the numbers and the grip bar, which turn together, and
+  // the light and grain over them (a baked image), which don't.
+
+  class Knob {
+    constructor(layer, k) {
+      const m = P.knobGeom(k.size);
+      this.m = m;
+      const dial = h("div", "bair-knob");
+      Object.assign(dial.style, { left: `${k.x}px`, top: `${k.y + m.A}px`, width: `${m.D}px`, height: `${m.D}px` });
+      this.ring = dial.appendChild(h("div", "knob-turn"));
+      this.nums = [];
+      for (let i = 0; i <= P.KNOB_MAX; i++) {
+        const n = this.ring.appendChild(h("div", "knob-num", String(i)));
+        Object.assign(n.style, {
+          left: `${m.c - m.nb / 2}px`, top: `${m.c - m.rn - m.nb / 2}px`, width: `${m.nb}px`, height: `${m.nb}px`,
+          fontSize: `${m.fs}px`, transformOrigin: `${m.nb / 2}px ${m.rn + m.nb / 2}px`, transform: `rotate(${i * m.step}deg)`,
+        });
+        this.nums.push(n);
+      }
+      const shade = dial.appendChild(h("div", "knob-bar-shade"));
+      shade.style.filter = `drop-shadow(0 ${Math.max(2, Math.round(m.D * 0.03))}px ${Math.max(2, Math.round(m.D * 0.03))}px rgba(0,0,0,0.7))`;
+      this.barTurn = shade.appendChild(h("div", "knob-turn"));
+      const bar = this.barTurn.appendChild(h("div", "knob-bar"));
+      const end = Math.max(2, Math.round(m.bw * 0.3));
+      Object.assign(bar.style, {
+        left: `${m.c - m.bw / 2}px`, top: `${m.c - m.bl / 2}px`, width: `${m.bw}px`, height: `${m.bl}px`, borderRadius: `${m.bw / 2}px`,
+        boxShadow: `inset 0 0 0 1px rgba(0,0,0,0.45), inset 0 ${end}px ${end}px rgba(255,255,255,0.05), inset 0 -${end}px ${end}px rgba(0,0,0,0.35)`,
+      });
+      const top = dial.appendChild(h("img", "knob-top"));
+      top.alt = "";
+      top.src = "/o/bair/plates/knob-top.png";
+      layer.appendChild(dial);
+      this.value = null;
+    }
+
+    set(score) {
+      const v = P.knobValue(score);
+      if (v === this.value) return;
+      const from = this.value === null ? null : P.knobAngle(this.value);
+      const to = P.knobAngle(v);
+      this.value = v;
+      this.nums.forEach((n, i) => n.classList.toggle("lit", i === v));
+      for (const el of [this.ring, this.barTurn]) {
+        el.style.transform = `rotate(${to}deg)`;
+        if (from !== null) {
+          run(el, [{ transform: `rotate(${from}deg)` }, { transform: `rotate(${to}deg)` }],
+            { duration: at3(KNOB_MS), easing: EASE.knob });
+        }
+      }
+    }
+  }
+
+  // ── Channel window ─────────────────────────────────────────────────────────
+
+  /** The round on line 1, the best-of on line 2 (none when the best-of is None), in gold phosphor. */
+  class Channel {
+    constructor(layer, ch) {
+      this.ch = ch;
+      const el = layer.appendChild(h("div", "bair-channel"));
+      Object.assign(el.style, { left: `${ch.x + 7}px`, top: `${ch.y + 7}px`, width: `${ch.w - 14}px`, height: `${ch.h - 14}px` });
+      this.round = el.appendChild(h("div", "ch-round"));
+      this.best = el.appendChild(h("div", "ch-best"));
+    }
+
+    set(round, bestOfLabel) {
+      const r = String(round ?? "").trim().toUpperCase();
+      const b = P.bestOfLine(bestOfLabel);
+      const fs = P.channelSizes(r, b, this.ch.w, this.ch.h);
+      swap(this.round, `${r}|${fs.round}`, (n) => { n.textContent = r; n.style.fontSize = `${fs.round}px`; }, { motion: "phosphor" });
+      swap(this.best, `${b}|${fs.bestOf}`, (n) => {
+        n.textContent = b;
+        n.style.fontSize = `${fs.bestOf}px`;
+        n.style.display = b ? "" : "none";
+      }, { motion: "phosphor" });
+    }
+  }
+
+  // ── Badge ──────────────────────────────────────────────────────────────────
+
+  /** "BAIR NECESSITIES Nº n", stamped in a brass plate; n from the tournament's name, or none. */
+  class Badge {
+    constructor(layer, b) {
+      const fs = b.fs;
+      const pad = Math.round(fs * 1.05), sd = Math.max(4, Math.round(fs * 0.34));
+      const el = layer.appendChild(h("div", "bair-badge"));
+      Object.assign(el.style, {
+        left: `${b.cx}px`, top: `${b.y}px`, height: `${Math.round(fs * 1.75)}px`, padding: `0 ${pad}px`,
+        gap: `${Math.round(fs * 0.5)}px`, fontSize: `${fs}px`,
+      });
+      el.appendChild(h("i", "badge-brush"));
+      el.appendChild(h("i", "badge-grain"));
+      const screw = (side, turn) => {
+        const s = el.appendChild(h("i", "badge-screw"));
+        Object.assign(s.style, { [side]: `${Math.round((pad - sd) / 2)}px`, width: `${sd}px`, height: `${sd}px`, marginTop: `${-sd / 2}px` });
+        s.appendChild(h("i")).style.transform = `rotate(${turn}deg)`;
+      };
+      screw("left", 35);
+      el.appendChild(h("span", "badge-name", "BAIR NECESSITIES"));
+      this.divider = el.appendChild(h("span", "badge-divider"));
+      this.divider.style.height = `${Math.round(fs * 0.9)}px`;
+      this.edition = el.appendChild(h("span", "badge-edition"));
+      screw("right", -20);
+      this.set("");
+    }
+
+    set(edition) {
+      const n = String(edition ?? "");
+      this.divider.style.display = n ? "" : "none";
+      this.edition.style.display = n ? "" : "none";
+      this.edition.textContent = n ? `Nº ${n}` : "";
+    }
+  }
+
+  root.BairLive = { Tapes, Stickers, Knob, Channel, Badge, tapePlan, at3 };
+})(window);
