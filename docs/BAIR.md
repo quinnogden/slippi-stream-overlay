@@ -119,14 +119,14 @@ What phase 1 built, and the rules settled while building it. `/o/bair/gameplay` 
 `node scripts/bair-bake.js` (from `app/`; `textures` or `plates` for half) opens each source in headless Edge (or Chrome; `BAIR_BROWSER` picks) from a small server of its own, so the sources use the page's urls. It takes about 5 seconds.
 
 - **Plates** are screenshots on a transparent background. `gameplay-singles.png` is the frame: the bezel with the rim's shade falling onto the game, the walnut panel, the card's and camera screen's plastic, the knob bodies and the channel frame. The game hole and the camera glass are cut out; the screen card's glass shows wood, because the page's glass covers it.
-- **Layers over live parts** are small images drawn at (0, 0): `card-glass-dark.png` and `card-glass-bright.png` (scanlines, vignette, dust and the rim's shade, over the card's text; the bright one is the logo's lit channel) and `knob-top.png` (the light and grain that stay still while a knob turns).
+- **Layers over live parts** are small images drawn at (0, 0): `card-glass-dark.png` and `card-glass-bright.png` (scanlines, vignette, dust and the rim's shade, over the card's text; the bright one is the logo's lit channel) and `knob-top.png` (the light that stays still while a knob turns).
 - **Canvas-made images** come back from `textures.html` as data urls in the page's text (`--dump-dom`):
   - **A die-cut sticker for every stock icon**, ported from the canvas's sticker maker: 8× nearest-neighbour, a 13px white border from an exact distance transform, a shaded cut edge and a faint gloss.
   - **The glass dust**, as white whose alpha is the smudge's brightness × 8%. The canvas screen-blended the smudge at 8%, which is exactly this over a camera, and OBS blends it normally.
   - **The grain tiles** (`grain.png`, `tape-grain.png`) and **the static** (`static.png`).
 - **Re-bake when** a look changes in `bake/` or a position changes in `geometry.js`. Re-bake too when an icon is added: `overlays-static` fails on a character or costume with no sticker.
 
-**Where it differs from the canvas:** the canvas laid its grain on with blend modes (soft-light, overlay) and live SVG turbulence. A live part can't cheaply blend with a baked image, so the tape, badge and knob grain are light and dark specks with alpha, laid on normally. It's the same speckle, close but not identical. The plastic's grain blends exactly as before, inside the plate.
+**Where it differs from the canvas:** the canvas laid its grain on with blend modes (soft-light, overlay) and live SVG turbulence. A live part can't cheaply blend with a baked image, so the tape and badge grain are light and dark specks with alpha, laid on normally. It's the same speckle, close but not identical. The plastic's grain blends exactly as before, inside the plate, and so does the knob's: it's baked onto the knob's rim, dial and hub, under the turning numbers and bar. **Never bake a blend-mode layer on its own:** on a transparent image soft-light has nothing to blend with and comes out flat grey. The knob's grain did, and laid a grey film over the whole knob.
 
 ### The live parts
 

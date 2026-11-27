@@ -183,9 +183,11 @@
   // ── The knob ───────────────────────────────────────────────────────────────
   //
   // The knob turns, so it comes in three layers: the body (here, on the
-  // plate: the arrow, the rim, the dial, the hub and the caption), the
-  // turning numbers and grip bar (the page's), and the light and grain over
-  // all of it (knobTop, its own small image).
+  // plate: the arrow, the rim, the dial, the hub, their grain and the
+  // caption), the turning numbers and grip bar (the page's), and the light
+  // over all of it (knobTop, its own small image). The grain is soft-light,
+  // so it's baked onto the metal it blends with: on an image of its own it
+  // blended with nothing and came out a grey film over the whole knob.
 
   const KNOB = {
     rim: "conic-gradient(from 200deg,#bca35a,#7a6424 25%,#a68d42 50%,#6c5720 75%,#bca35a)",
@@ -200,6 +202,7 @@
     const m = knobGeom(k.size);
     const D = m.D;
     const fL = (D - m.fD) / 2, hL = (D - m.hD) / 2;
+    const grain = id("knob-grain");
     return `
 <div style="position:absolute;left:${k.x}px;top:${k.y}px;width:${D}px;height:${m.H}px;font-family:'Oswald',sans-serif;">
   <div style="position:absolute;left:${(D - m.aW) / 2}px;top:0;width:${m.aW}px;height:${m.A}px;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.75));">
@@ -209,6 +212,10 @@
     <div style="position:absolute;inset:0;border-radius:50%;background:${KNOB.rim};box-shadow:inset 0 1px 1px rgba(255,255,255,0.18),inset 0 -1px 2px rgba(0,0,0,0.5);"></div>
     <div style="position:absolute;left:${fL}px;top:${fL}px;width:${m.fD}px;height:${m.fD}px;border-radius:50%;background:${KNOB.face};box-shadow:inset 0 2px 5px rgba(0,0,0,0.75),0 0 0 1px rgba(0,0,0,0.6);"></div>
     <div style="position:absolute;left:${hL}px;top:${hL}px;width:${m.hD}px;height:${m.hD}px;border-radius:50%;background:${KNOB.hub};box-shadow:inset 0 1px 1px rgba(255,255,255,0.14),0 0 0 1px rgba(0,0,0,0.6),0 2px 4px rgba(0,0,0,0.5);"></div>
+    <svg width="${D}" height="${D}" style="position:absolute;left:0;top:0;opacity:0.55;mix-blend-mode:soft-light;">
+      <filter id="${grain}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="2" seed="5"/><feColorMatrix type="saturate" values="0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+      <circle cx="${D / 2}" cy="${D / 2}" r="${D / 2}" fill="#000" filter="url(#${grain})"/>
+    </svg>
   </div>
   <div style="position:absolute;left:${(D - m.pW) / 2}px;top:${m.A + D + m.g}px;width:${m.pW}px;height:${m.C}px;border-radius:2px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:${KNOB.plate};box-shadow:inset 0 1px 0 rgba(255,255,255,0.22),inset 0 -1px 0 rgba(0,0,0,0.3),0 0 0 1px rgba(0,0,0,0.45),0 2px 3px rgba(0,0,0,0.5);font-weight:600;font-size:${m.cfs}px;line-height:1;letter-spacing:0.26em;text-indent:0.26em;color:${KNOB.ink};text-shadow:${KNOB.inkShadow};">
     <div style="position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,0.08) 0 1px,rgba(0,0,0,0.05) 1px 2px,rgba(0,0,0,0) 2px 3px);"></div>
@@ -217,17 +224,11 @@
 </div>`;
   }
 
-  /** The light and grain that stay still while the knob turns, at the dial's size, at (0, 0). */
+  /** The light that stays still while the knob turns, at the dial's size, at (0, 0). */
   function knobTop(D) {
-    const f = id("knob-grain");
-    const c = D / 2;
     return `
 <div style="position:absolute;left:0;top:0;width:${D}px;height:${D}px;border-radius:50%;">
   <div style="position:absolute;inset:0;border-radius:50%;background:radial-gradient(ellipse at 36% 22%,rgba(255,244,220,0.05),rgba(255,255,255,0) 46%),radial-gradient(circle at 50% 50%,rgba(0,0,0,0) 64%,rgba(0,0,0,0.3) 100%);"></div>
-  <svg width="${D}" height="${D}" style="position:absolute;left:0;top:0;opacity:0.55;mix-blend-mode:soft-light;">
-    <filter id="${f}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="2" seed="5"/><feColorMatrix type="saturate" values="0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
-    <circle cx="${c}" cy="${c}" r="${c}" fill="#000" filter="url(#${f})"/>
-  </svg>
 </div>`;
   }
 

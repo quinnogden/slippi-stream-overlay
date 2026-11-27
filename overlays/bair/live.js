@@ -308,9 +308,9 @@
 
   // ── Knob ───────────────────────────────────────────────────────────────────
   //
-  // Games won on a 0–5 dial. The plate has the body (rim, dial, hub, arrow,
-  // caption); here are the numbers and the grip bar, which turn together, and
-  // the light and grain over them (a baked image), which don't.
+  // Games won on a 0–5 dial. The plate has the body (rim, dial, hub, their
+  // grain, arrow, caption); here are the numbers and the grip bar, which turn
+  // together, and the light over them (a baked image), which doesn't.
 
   class Knob {
     constructor(layer, k) {
