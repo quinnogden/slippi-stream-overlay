@@ -6,8 +6,8 @@
  *       the scenes and inputs OBS has, to find the names below (changes nothing)
  *   node scripts/bair-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" [--crop-from "<scene>"]
  *                            [--cam-top "<input>"] [--cam-bottom "<input>"] [--cam-casters "<input>"] [--dry-run]
- *       make or update "Bair Gameplay", "Bair Player TV", "Bair Bracket", the
- *       Den's wall, "Bair Den" and the three camera scenes
+ *       make or update "Bair Gameplay", "Bair Player TV", "Bair Bracket",
+ *       "Bair Commentary", the Den's wall, "Bair Den" and the four camera scenes
  *
  * Every number comes from overlays/bair/geometry.js, the same file the page is
  * drawn from, so the game and the cameras land exactly in the page's holes. A
@@ -36,9 +36,13 @@
  * the whole glass, a 16:9 camera uncropped). The app turns on the one the
  * operator asks for (lib/bair/player-tv-cams.js); the script leaves both on.
  *
+ * "Bair Commentary" (phase 6) is BRUIN, the casters' TV: their camera
+ * (--cam-casters) in the glass's hole, under the page. Without one the glass
+ * stays black.
+ *
  * The Den (phase 5) is one scene, "Bair Den · Wall", bottom to top: a black
- * screen; the feeds under the den page's holes (the bracket scene cropped to
- * its glass in KODIAK, the casters' camera in BRUIN, the replay clips in URSA,
+ * screen; the feeds under the den page's holes (the bracket and commentary
+ * scenes cropped to their glass in KODIAK and BRUIN, the replay clips in URSA,
  * muted, a VLC playlist the app keeps: lib/bair/den-replays.js); the page;
  * and the gameplay and player TV scenes nested whole over their sets' faces.
  * "Bair Den" is the wall at 1:1, and each channel's camera scene is the wall
@@ -54,7 +58,7 @@ const fs = require("fs");
 const path = require("path");
 
 const APP = path.resolve(__dirname, "..");
-const { FRAME, gameplay, gameplayDoubles, den, splitCams, tvViews } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
+const { FRAME, gameplay, gameplayDoubles, casters, den, splitCams, tvViews } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
 const { CHANNELS, GAMEPLAY_CAMS: CAMS, PLAYER_TV_CAMS: TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, DEN_REPLAYS, MOVE } = require(path.join(APP, "lib", "bair", "scenes.js"));
 
 const SAVED = path.join(APP, "data", "bair-obs.json");
@@ -114,22 +118,29 @@ function page(source, url, port) {
   };
 }
 
+/** Channel `id`'s scene nested by its glass alone (geometry.js den.nested): cropped to the glass, scaled into the wall's screen. */
+function glassOf(id, set) {
+  const n = den.nested[id], g = n.inner;
+  return {
+    source: CHANNELS.find((c) => c.id === id).scene,
+    transform: exactTransform(n, n.scale, { left: g.x, top: g.y, right: FRAME.w - g.x - g.w, bottom: FRAME.h - g.y - g.h }),
+    note: `its glass in ${set}, ${n.w}×${n.h} at (${n.x}, ${n.y})`,
+  };
+}
+
 /**
  * The Den's scenes, bottom to top, from geometry.js den: the wall, then
- * "Bair Den" and each camera holding it. `camCasters` may be null (BRUIN
- * stays a black screen); `replays` false leaves the URSA playlist out (no VLC).
+ * "Bair Den" and each camera holding it. `replays` false leaves the URSA
+ * playlist out (no VLC).
  */
-function denScenes({ camCasters, replays, port }) {
+function denScenes({ replays, port }) {
   const S = den.screens, N = den.nested;
   const whole = { x: 0, y: 0, w: FRAME.w, h: FRAME.h };
-  const glass = N.bracket.inner;
   const wall = { name: WALL, plan: [
     { source: DEN_BLACK, make: { kind: "color_source_v3", settings: { color: 0xFF000000, width: FRAME.w, height: FRAME.h } },
       transform: exactTransform(whole), note: "black, behind every screen" },
-    { source: "Bair Bracket", transform: exactTransform(N.bracket, N.bracket.scale, {
-      left: glass.x, top: glass.y, right: FRAME.w - glass.x - glass.w, bottom: FRAME.h - glass.y - glass.h,
-    }), note: `its glass in KODIAK, ${S.kodiak.w}×${S.kodiak.h} at (${S.kodiak.x}, ${S.kodiak.y})` },
-    ...(camCasters ? [{ source: camCasters, hole: S.bruin }] : []),
+    glassOf("bracket", "KODIAK"),
+    glassOf("casters", "BRUIN"),
     ...(replays ? [{ source: DEN_REPLAYS, muted: true,
       make: { kind: "vlc_source", settings: { loop: true, shuffle: false, playback_behavior: "pause_unpause" }, initial: { playlist: [] } },
       transform: coverTransform(S.ursa), note: `the replay clips, muted, in URSA, ${S.ursa.w}×${S.ursa.h} at (${S.ursa.x}, ${S.ursa.y})` }] : []),
@@ -248,7 +259,7 @@ async function main() {
     }
     if (pick.cropFrom && !layout.scenes.includes(pick.cropFrom)) throw new Error(`OBS has no scene "${pick.cropFrom}"`);
     if (pick.camCasters && !names.has(pick.camCasters)) throw new Error(`OBS has no input "${pick.camCasters}" (--list shows them)`);
-    if (!pick.camCasters) console.warn("No casters' camera (--cam-casters): the Den's BRUIN set stays a black screen");
+    if (!pick.camCasters) console.warn("No casters' camera (--cam-casters): BRUIN, the commentary TV, stays a black screen");
     const replays = layout.kinds.includes("vlc_source");
     if (!replays) console.warn("OBS has no VLC source (install VLC, then run this again): the Den's URSA set stays a black screen");
 
@@ -285,8 +296,13 @@ async function main() {
         page("Bair · Player TV page", "/o/bair/player-tv", port),
       ], enabled: { [TV_CAMS.both]: true, [TV_CAMS.left]: false, [TV_CAMS.right]: false } },
       { name: "Bair Bracket", plan: [page("Bair · Bracket page", "/o/bair/bracket", port)] },
-      // The Den last: its wall nests the three above.
-      ...denScenes({ camCasters: pick.camCasters, replays, port }),
+      // BRUIN: the casters' camera in the glass, under the page.
+      { name: "Bair Commentary", plan: [
+        ...(pick.camCasters ? [{ source: pick.camCasters, hole: casters.glass }] : []),
+        page("Bair · Commentary page", "/o/bair/casters", port),
+      ] },
+      // The Den last: its wall nests the four above.
+      ...denScenes({ replays, port }),
     ];
 
     if (opts.dryRun) {

@@ -14,11 +14,17 @@
  */
 "use strict";
 
-/** The channels in the dock's order: the real scene, its camera, the wall's tape number and the hotkey's action. */
+/**
+ * The channels in the dock's order: the real scene, its camera, the wall's
+ * tape number and the hotkey's action. `fadeRest`: the camera shows the
+ * wall's own art round the set's glass, so the rest on the real scene is a
+ * short fade, not a cut (KODIAK and BRUIN, whose glass alone is nested).
+ */
 const CHANNELS = [
   { id: "gameplay", label: "Gameplay",  ch: 3, scene: "Bair Gameplay",  camera: "Bair Den · Gameplay camera",  action: "bairGameplay" },
   { id: "playerTv", label: "Player TV", ch: 4, scene: "Bair Player TV", camera: "Bair Den · Player TV camera", action: "bairPlayerTv" },
-  { id: "bracket",  label: "Bracket",   ch: 5, scene: "Bair Bracket",   camera: "Bair Den · Bracket camera",   action: "bairBracket" },
+  { id: "bracket",  label: "Bracket",   ch: 5, scene: "Bair Bracket",   camera: "Bair Den · Bracket camera",   action: "bairBracket", fadeRest: true },
+  { id: "casters",  label: "Casters",   ch: 6, scene: "Bair Commentary", camera: "Bair Den · Commentary camera", action: "bairCasters", fadeRest: true },
   { id: "den",      label: "Den",       ch: 0, scene: "Bair Den",       camera: "Bair Den",                    action: "bairDen" },
 ];
 

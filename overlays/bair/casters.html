@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Bair Necessities · Commentary TV</title>
+    <link rel="stylesheet" href="/o/shared/overlay.css" />
+    <link rel="stylesheet" href="/o/bair/bair.css" />
+  </head>
+  <!-- 1920 × 1080, the whole frame: BRUIN, the commentary TV. The casters'
+       camera sits under this source in OBS, in the glass's hole
+       (geometry.js casters; the OBS script places it), and the wall shows
+       the same glass in its BRUIN. ?animate=false stills every move. Under
+       the plate, on the glass: the channel's number after it comes on air.
+       On the band: the casters' names in tape, on air only. -->
+  <body>
+    <div class="bair-frame">
+      <div class="tv-glass">
+        <div class="tv-osd off"><span class="tv-osd-ch">CH 06</span><span class="tv-osd-name">COMMENTARY</span></div>
+      </div>
+      <img class="bair-plate" src="/o/bair/plates/casters-tv.png" alt="" />
+      <div class="bair-layer tapes"></div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/o/shared/overlay-client.js"></script>
+    <script src="/o/bair/geometry.js"></script>
+    <script src="/o/bair/parts.js"></script>
+    <script src="/o/bair/live.js"></script>
+    <script src="/o/bair/casters.js"></script>
+  </body>
+</html>

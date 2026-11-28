@@ -133,6 +133,8 @@
   // channel window between the two.
 
   const TV_TAPES = { tag: ["xl", "tag", "small"], squeeze: 0.88, strip: "small", pronoun: "small" };
+  /** BRUIN's band with three or four casters: two names a side, so a size down. */
+  const CASTER_TAPES4 = { tag: ["tag", "small"], squeeze: 0.88, strip: "mini", pronoun: "mini" };
   const playerTv = {
     frame: FRAME,
     /** The bevel's outer box and its width; the glass sits inside it, edge to edge. */
@@ -207,6 +209,51 @@
     label: { x: 190, y: 1032, text: "CH 5 · BRACKET", seed: 35 },
   };
 
+  // ── BRUIN (the casters) ────────────────────────────────────────────────────
+  //
+  // The wall's graphite TV/DVD combo, pushed in: the smoked frame round the
+  // tube, the maker's name under it, and the brushed band with the disc
+  // slot, the channel readout, the speaker and the keys. The casters' camera
+  // goes in the glass's hole; the glass has the shape of BRUIN's screen on
+  // the wall (216×119), so the wall shows this same glass there, as it does
+  // KODIAK's. The casters' names go on the band in tape, on air only.
+
+  const BRUIN_LIP = 10;
+  const casters = {
+    frame: FRAME,
+    /** The smoked frame round the tube. */
+    smoked: { x: 24, y: 8, w: 1872, h: 954, r: 14 },
+    lip: BRUIN_LIP,
+    /** The camera's hole: its corner radius and how far each side bows out (fractions of its size). */
+    glass: { x: 162, y: 28, w: 1597, h: 880, r: 46, bowX: 0.003, bowY: 0.004 },
+    badge: { y: 922, fs: 28 },
+    band: { y: 970 },
+    slot: { x: 640, y: 984, w: 640, h: 10 },
+    model: { x: 1640, y: 983 },
+    readout: { x: 56, y: 1002, w: 244, h: 56 },
+    speaker: { x: 760, y: 1002, w: 400, h: 56 },
+    keys: { x: 1640, y: 1008 },
+    /** The channel's number on the glass after the TV comes on air, in the glass's own pixels. */
+    osd: { x: 64, y: 48 },
+    /**
+     * The names' anchors on the band, either side of the speaker. Up to two
+     * casters, one a side at the player TV's sizes; three or four, two a
+     * side, a size down, the strips at their smallest.
+     */
+    tapes: {
+      two: [
+        { edge: "left",  x: 340,  y: 1004, maxW: 260, limit: 752,  bounds: [304, 756],   sizes: TV_TAPES },
+        { edge: "right", x: 1600, y: 1006, maxW: 260, limit: 1168, bounds: [1164, 1636], sizes: TV_TAPES },
+      ],
+      four: [
+        { edge: "left",  x: 314,  y: 1004, maxW: 200, limit: 528,  bounds: [304, 530],   sizes: CASTER_TAPES4 },
+        { edge: "right", x: 746,  y: 1014, maxW: 200, limit: 532,  bounds: [530, 756],   sizes: CASTER_TAPES4 },
+        { edge: "left",  x: 1174, y: 1006, maxW: 200, limit: 1398, bounds: [1164, 1400], sizes: CASTER_TAPES4 },
+        { edge: "right", x: 1626, y: 1012, maxW: 200, limit: 1402, bounds: [1400, 1636], sizes: CASTER_TAPES4 },
+      ],
+    },
+  };
+
   // ── The Den (the TV wall) ──────────────────────────────────────────────────
   //
   // The wall is one OBS scene ("Bair Den · Wall"): the page's plate, with the
@@ -239,6 +286,7 @@
     gameplay: nest(den.faces.gameplay),
     playerTv: nest(den.faces.playerTv),
     bracket: nest(den.screens.kodiak, { x: bracket.glass.x, y: bracket.glass.y, w: bracket.glass.w, h: bracket.glass.h }),
+    casters: nest(den.screens.bruin, { x: casters.glass.x, y: casters.glass.y, w: casters.glass.w, h: casters.glass.h }),
   };
   /**
    * Each channel's camera: the wall's transform in its scene (scale, then
@@ -270,5 +318,5 @@
     return { both: [l, r], left: [g], right: [g] };
   }
 
-  return { FRAME, gameplay, gameplayDoubles, LAYOUT_SWAP, TV_FLIP, playerTv, bracket, den, splitCams, tvViews };
+  return { FRAME, gameplay, gameplayDoubles, LAYOUT_SWAP, TV_FLIP, playerTv, bracket, casters, den, splitCams, tvViews };
 });

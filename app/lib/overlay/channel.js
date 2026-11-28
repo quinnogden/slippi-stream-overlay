@@ -48,7 +48,7 @@ const RELAY = {
   // The set picker changed (lib/server/api/event.js): Up next fetches it again.
   event_sets:        {                        dock: "sets:changed" },
   // The Bair channel row on the strip (lib/bair/channels.js): what's on air, what's missing.
-  bair_channel:      {                        dock: "bair-channel", sticky: true },
+  bair_channel:      { overlay: "bair-channel", dock: "bair-channel", sticky: true },
   // The player TV's cameras (lib/bair/player-tv-cams.js): the page flips to them, the strip lights its key.
   bair_tv:           { overlay: "bair-tv",    dock: "bair-tv",    sticky: true },
   // Hundred Acres or Bair (lib/series.js): what the dock shows and hides.

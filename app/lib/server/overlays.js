@@ -39,6 +39,7 @@ const PAGES = {
   "/o/bair/gameplay":      "bair/gameplay.html",
   "/o/bair/player-tv":     "bair/player-tv.html",
   "/o/bair/bracket":       "bair/bracket.html",
+  "/o/bair/casters":       "bair/casters.html",
   "/o/bair/den":           "bair/den.html",
 };
 

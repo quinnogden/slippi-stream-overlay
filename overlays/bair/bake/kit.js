@@ -401,6 +401,58 @@
 </div>`;
   }
 
+  // ── BRUIN (the casters) ────────────────────────────────────────────────────
+
+  /** BRUIN's glass, in its own pixels. */
+  function bruinGlassPath(c) {
+    const g = c.glass;
+    return tube(0, 0, g.w, g.h, g.r, g.w * g.bowX, g.h * g.bowY);
+  }
+
+  /**
+   * The graphite combo, from the canvas's CastersTV-Bruin board: the body
+   * and its grain, the brushed band, the smoked frame, the tube's black lip
+   * and the glass, a hole with its scanlines, dust and shade (the casters'
+   * camera shows through it), the maker's name, and the band's slot,
+   * readout, speaker and keys. The names are the page's.
+   */
+  function bruinBody(c) {
+    const F = c.frame, s = c.smoked, g = c.glass, L = c.lip;
+    const frame = tube(0, 0, s.w, s.h, s.r, 0, 0);
+    const edge = tube(0, 0, s.w + 2, s.h + 2, s.r + 1, 0, 0);
+    const lw = g.w + L * 2, lh = g.h + L * 2;
+    const lipPath = tube(0, 0, lw, lh, g.r + 6, lw * g.bowX, lh * g.bowY);
+    const btn = "linear-gradient(180deg,#c6c8ca,#8e9093)";
+    const keys = ["▶", "■", "⏏"].map((k) => `<div style="width:44px;height:44px;border-radius:50%;background:${btn};box-shadow:0 2px 3px rgba(0,0,0,0.5),inset 0 1px 0 rgba(255,255,255,0.35);display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1;color:#1b1c1e;">${k}</div>`).join("");
+    // Everything opaque is clipped to the frame less the glass, which is a hole: the camera shows through it.
+    const hole = `M0 0 H${F.w} V${F.h} H0 Z ${shift(bruinGlassPath(c), g.x, g.y)}`;
+    return `
+<div style="position:absolute;left:0;top:0;width:${F.w}px;height:${F.h}px;overflow:hidden;font-family:'Archivo',sans-serif;">
+ <div style="position:absolute;inset:0;clip-path:path(evenodd,'${hole}');background:linear-gradient(180deg,#4b4d50 0%,#3b3d40 55%,#2d2f31 100%);">
+  <img src="${TEX}plastic-matte.jpg" alt="" style="position:absolute;left:-300px;top:-700px;width:2600px;height:2600px;mix-blend-mode:soft-light;opacity:0.5;">
+  <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,0.22),rgba(0,0,0,0) 6%,rgba(0,0,0,0) 94%,rgba(0,0,0,0.22));"></div>
+  <div style="position:absolute;left:0;top:${c.band.y}px;width:${F.w}px;height:${F.h - c.band.y}px;background:repeating-linear-gradient(0deg,rgba(255,255,255,0.045) 0 1px,rgba(0,0,0,0.04) 1px 2px),linear-gradient(180deg,#b0b2b4 0%,#9b9d9f 60%,#86888b 100%);box-shadow:inset 0 2px 0 rgba(0,0,0,0.45),inset 0 4px 0 rgba(255,255,255,0.18);"></div>
+  <div style="position:absolute;left:${s.x - 1}px;top:${s.y - 1}px;width:${s.w + 2}px;height:${s.h + 2}px;clip-path:path('${edge}');background:linear-gradient(180deg,rgba(0,0,0,0.5),rgba(255,255,255,0.12));"></div>
+  <div style="position:absolute;left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;clip-path:path('${frame}');background:linear-gradient(180deg,#0f1011 0%,#18191b 55%,#222325 100%);"></div>
+  <div style="position:absolute;left:${g.x - L}px;top:${g.y - L}px;width:${lw}px;height:${lh}px;clip-path:path(evenodd,'${lipPath} ${shift(bruinGlassPath(c), L, L)}');background:#0b0a09;"></div>
+ </div>
+  <div style="${box(g)}clip-path:path('${bruinGlassPath(c)}');overflow:hidden;">
+    <div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,0.16) 0px,rgba(0,0,0,0.16) 1px,rgba(0,0,0,0) 1px,rgba(0,0,0,0) 3px);"></div>
+    ${dust()}
+    <div style="position:absolute;inset:0;box-shadow:inset 0 0 90px rgba(0,0,0,0.6);background:radial-gradient(ellipse at 20% 10%,rgba(255,255,255,0.03),rgba(255,255,255,0) 40%);"></div>
+  </div>
+  <div style="position:absolute;left:660px;top:${c.badge.y}px;width:600px;text-align:center;font-weight:800;font-style:italic;font-size:${c.badge.fs}px;line-height:1;letter-spacing:0.2em;text-indent:0.2em;color:#8d8f92;">BRUIN</div>
+  <div style="${box(c.slot)}border-radius:3px;background:linear-gradient(180deg,#0c0c0d,#2a2b2d);box-shadow:0 1px 0 rgba(255,255,255,0.4),inset 0 2px 2px rgba(0,0,0,0.8);"></div>
+  <div style="position:absolute;left:${c.model.x}px;top:${c.model.y}px;font-weight:600;font-size:14px;line-height:1;letter-spacing:0.16em;color:#3d3f41;opacity:0.85;">TV · DVD</div>
+  <div style="${box(c.readout)}border-radius:4px;background:#0d1110;box-shadow:inset 0 2px 4px rgba(0,0,0,0.9),0 1px 0 rgba(255,255,255,0.35);display:flex;align-items:center;justify-content:center;font-family:'VT323',monospace;font-size:48px;line-height:1;letter-spacing:0.08em;color:#66DACB;text-shadow:0 0 5px rgba(91,224,207,0.5);">CH 06</div>
+  <div style="${box(c.speaker)}border-radius:4px;background:repeating-linear-gradient(180deg,rgba(10,10,11,0.85) 0 4px,rgba(0,0,0,0) 4px 8px),#7a7c7f;box-shadow:inset 0 1px 2px rgba(0,0,0,0.5),0 1px 0 rgba(255,255,255,0.3);"></div>
+  <div style="position:absolute;left:${c.keys.x}px;top:${c.keys.y}px;display:flex;align-items:center;gap:10px;">
+    ${keys}
+    <div style="width:10px;height:10px;margin-left:6px;border-radius:50%;background:#66DACB;box-shadow:0 0 6px rgba(91,224,207,0.6);"></div>
+  </div>
+</div>`;
+  }
+
   // ── The badge's grain ──────────────────────────────────────────────────────
 
   /**
@@ -419,6 +471,6 @@
 
   root.BairKit = {
     G, bezel, walnut, cardBody, cardGlassTop, camScreen, knobBody, knobTop, channelBody, badgeGrain,
-    tvBody, powerLed, readoutBody, kodiakBody, kodiakGlassTop, shift,
+    tvBody, powerLed, readoutBody, kodiakBody, kodiakGlassTop, bruinBody, bruinGlassPath, shift,
   };
 })(window);

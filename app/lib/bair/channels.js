@@ -147,12 +147,12 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
     });
   }
 
-  async function step({ scene, how }, isBracketRest) {
+  async function step({ scene, how }, fadeRest) {
     let transition, duration = null, wait;
     if (how === "move") {
       transition = MOVE; duration = moveMs;
       wait = waitFor(({ event }) => event === "SceneTransitionEnded", moveMs + MOVE_SLACK_MS);
-    } else if (how === "rest" && isBracketRest && kindOf("fade_transition")) {
+    } else if (how === "rest" && fadeRest && kindOf("fade_transition")) {
       transition = kindOf("fade_transition"); duration = REST_FADE_MS;
       wait = waitFor(({ event }) => event === "SceneTransitionEnded", REST_FADE_MS + MOVE_SLACK_MS);
     } else {
@@ -173,7 +173,7 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
       for (const s of plan(program, to).filter((x) => x.phase === "out")) await step(s);
       moving.phase = "in";
       publish();
-      for (const s of plan(program, moving.target).filter((x) => x.phase === "in")) await step(s, moving.target === "bracket");
+      for (const s of plan(program, moving.target).filter((x) => x.phase === "in")) await step(s, !!byId[moving.target].fadeRest);
       lastError = null;
       log.log(`[bair] On air: ${byId[moving.target].label}`);
     } catch (err) {

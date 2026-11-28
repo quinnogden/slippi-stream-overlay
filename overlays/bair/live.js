@@ -235,6 +235,15 @@
       return this._peelAll();
     }
 
+    /** Take everything off at once, unseen (BRUIN going off air); forgets the set. */
+    clear() {
+      clearTimeout(this.timer);
+      this.timer = null;
+      this.set = undefined;
+      for (const { el } of Object.values(this.on)) el.remove();
+      this.on = {};
+    }
+
     /** Slap the set's tapes on fresh (the layout has come in). */
     slapOn(sb) {
       this.latest = sb;

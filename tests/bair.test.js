@@ -401,13 +401,47 @@ const tops = (stack) => stack.map((s) => s.codename);
     assert.strictEqual(P.denSign({ tournament: store.tournament(), bracket: null, scoreboard: { games: [] } }).top, "STARTING SOON");
   });
 
+  await test("BRUIN: the casters' names go on once the camera has come to rest on it, and off when it leaves", async () => {
+    const store = new ScoreboardStore({ setText: { topN: 8, topLabel: "Bo5", defaultLabel: "Flex" } });
+    store.setCasters([{ tag: "Rivet", prefix: "HNY", pronoun: "she/her" }, { tag: "Oatmeal", pronoun: "he/him" }]);
+    const { io, nsps } = fakeIo();
+    const relay = createOverlayChannel({ io, store });
+    const page = await loadOverlay({ page: "bair/casters", htmlFile: path.join(__dirname, "..", "overlays", "bair", "casters.html"), nsps });
+    const tags = () => page.$$(".bair-tape.tone-black").map((t) => texts(t).join("").replace(/\s/g, " "));
+    const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await sleep(5); assert.ok(fn(), what); };
+
+    await until(() => tags().length === 2, "no word from OBS: the names just stay on");
+    relay.emit("bair_channel", { show: true, onAir: "bracket", moving: false });
+    await until(() => tags().length === 0, "off air: none");
+    relay.emit("bair_channel", { show: true, onAir: "casters", moving: true });
+    await sleep(20);
+    assert.strictEqual(tags().length, 0, "still pushing in: none yet (the wall's BRUIN has none)");
+    relay.emit("bair_channel", { show: true, onAir: "casters", moving: false });
+    await until(() => tags().length === 2, "come to rest: both names");
+    assert.deepStrictEqual(plain(tags()), ["RIVET", "OATMEAL"]);
+
+    // Four casters, two a side a size down: every tape in its bounds, the strips clear of the other name.
+    store.setCasters(["Rivet", "Oatmeal", "MMMMMMMMMMMMMMMMMMMM", "June"].map((tag) => ({ tag, prefix: "TEAMNAME", pronoun: "they/them" })));
+    await until(() => tags().length === 4, "four names");
+    const { casters } = require("../overlays/bair/geometry");
+    const board = { setId: "x", sides: store.casters().map((c) => ({ players: [c] })) };
+    casters.tapes.four.forEach((a, i) => {
+      for (const [what, t] of Object.entries(page.window.BairLive.tapePlan(board, { ...a, side: i }))) {
+        assert.ok(t.x >= a.bounds[0] && t.x + t.w <= a.bounds[1], `caster ${i} ${what} off its bounds: ${t.x}-${t.x + t.w}`);
+        if (what !== "tag") assert.ok(a.edge === "left" ? t.x + t.w <= a.limit : t.x >= a.limit, `caster ${i} ${what} past the limit`);
+      }
+    });
+    relay.emit("bair_channel", { show: true, onAir: null, moving: true });
+    await until(() => tags().length === 0, "going off air: off at once");
+  });
+
   // ── The Den ────────────────────────────────────────────────────────────────
 
   await test("the Den: each camera puts its set's scene back where it is on air, at 1:1", () => {
     const { den, FRAME } = require("../overlays/bair/geometry");
     const { denScenes } = require("../app/scripts/bair-obs");
     const { CHANNELS, WALL } = require("../app/lib/bair/scenes");
-    const scenes = denScenes({ camCasters: "Cam", replays: true, port: 5001 });
+    const scenes = denScenes({ replays: true, port: 5001 });
     const wall = scenes.find((s) => s.name === WALL).plan;
     // OBS: a cropped item's top-left is its crop's corner; a nested scene's item is the parent's transform composed.
     for (const c of CHANNELS.filter((x) => x.id !== "den")) {
