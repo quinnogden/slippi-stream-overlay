@@ -22,7 +22,8 @@
  * It touches only scenes and inputs whose names start with "Bair", and adds
  * the existing game and camera inputs to them by reference: nothing of the
  * Hundred Acres scenes changes. The names given are kept in
- * app/data/bair-obs.json, so a re-run needs none. Talks to OBS through
+ * app/data/bair-obs.json, so a re-run needs none; a first run takes the game
+ * and cameras the clip feed's script was given. Talks to OBS through
  * lib/obs-client.js, at the Clips tab's OBS address and password.
  *
  * "Bair Gameplay" holds each layout's cameras as a nested scene of its own:
@@ -282,8 +283,11 @@ async function main() {
       throw new Error(`OBS's canvas is ${layout.canvas.w}×${layout.canvas.h}; the Bair pages are ${FRAME.w}×${FRAME.h}`);
     }
 
-    const saved = fs.existsSync(SAVED) ? JSON.parse(fs.readFileSync(SAVED, "utf8")) : {};
-    const pick = { ...saved, ...Object.fromEntries(["game", "camLeft", "camRight", "camTop", "camBottom", "camCasters", "cropFrom"].filter((k) => opts[k]).map((k) => [k, opts[k]])) };
+    const read = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {});
+    const saved = read(SAVED);
+    // A first run takes the game and cameras the clip feed's script was given (it runs first).
+    const feed = read(path.join(APP, "data", "clip-feed-obs.json"));
+    const pick = { ...Object.fromEntries(["game", "camLeft", "camRight", "cropFrom"].filter((k) => feed[k]).map((k) => [k, feed[k]])), ...saved, ...Object.fromEntries(["game", "camLeft", "camRight", "camTop", "camBottom", "camCasters", "cropFrom"].filter((k) => opts[k]).map((k) => [k, opts[k]])) };
     pick.camTop = pick.camTop || pick.camLeft;
     pick.camBottom = pick.camBottom || pick.camRight;
     const names = new Set(layout.inputs.map((i) => i.name));

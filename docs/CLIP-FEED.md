@@ -89,3 +89,10 @@ Read from `source-record.c` (github.com/exeldro/obs-source-record), not tried in
 2. **The HA break playlist:** the app plays it, and `auto_replays.py` is retired.
 3. **The clips' sound:** the game's sound only (the input the Clips tab already names as the game audio).
 4. **Where it's built:** on `bair`, on top of URSA. Hundred Acres gets it when `bair` merges to master.
+5. **The break plays the clips muted** (decided after the build, the same day). One media source, "Clip Feed · Clip", plays both URSA's clips and the break's, and OBS mutes a source everywhere or nowhere, so the break is silent like URSA. The clips keep the game's sound on disk.
+
+## Before relying on it
+
+- **Moving the stream PC to `bair` moves Hundred Acres too.** OBS's replay buffer and `auto_replays.py` are gone there, so the Hundred Acres clipper and break need the clip feed and "Clip Feed · Break" set up first. Going back: `git checkout master`, turn OBS's replay buffer on again and load `obs-scripts/auto_replays.py`.
+- **The clip files are never deleted.** The library forgets clips past its 200, but the files stay in the feed's folder (`Videos\Clip Feed` by default), each a few tens of MB. Empty it now and then.
+- **The buffer is an encode of its own**, always running: see BAIR.md's checklist step 12.

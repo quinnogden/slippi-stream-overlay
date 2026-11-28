@@ -516,7 +516,7 @@ Set a window of **8–10 seconds** (comfortably shorter than your buffer), and o
 
 ### Playing clips back
 
-1. In your break scene, add the scene **Clip Feed · Break** (the feed script made it) under the highlights frame. It's the clip's game and both players' cameras, cut to the frame's holes.
+1. In your break scene, add the scene **Clip Feed · Break** (the feed script made it) under the highlights frame. It's the clip's game and both players' cameras, cut to the frame's holes, with no sound (the clips play muted).
 2. In the Clips tab, set **Break scene** to that scene's name and press **Save settings**.
 
 When the break scene comes on, it plays every clip saved since the last break, oldest first. With none new, it plays the last 20.
