@@ -7,7 +7,8 @@
  *   node scripts/bair-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" [--crop-from "<scene>"]
  *                            [--cam-top "<input>"] [--cam-bottom "<input>"] [--cam-casters "<input>"] [--dry-run]
  *       make or update "Bair Gameplay", "Bair Player TV", "Bair Bracket",
- *       "Bair Commentary", the Den's wall, "Bair Den" and the four camera scenes
+ *       "Bair Commentary", "Bair Replay", the Den's wall, "Bair Den" and the
+ *       channels' camera scenes
  *
  * Every number comes from overlays/bair/geometry.js, the same file the page is
  * drawn from, so the game and the cameras land exactly in the page's holes. A
@@ -40,10 +41,15 @@
  * (--cam-casters) in the glass's hole, under the page. Without one the glass
  * stays black.
  *
+ * "Bair Replay" (phase 6) is URSA, the replay TV: the clip feed's playback
+ * ("Clip Feed · Playback", which app/scripts/clip-feed-obs.js makes, so run
+ * that first; the app plays the clips in it one by one: lib/clips/clip-tv.js)
+ * cropped three ways, each a scene of its own (the game, the left and right
+ * cameras: lib/clips/feed.js cropsInto URSA's holes); then the page.
+ *
  * The Den (phase 5) is one scene, "Bair Den · Wall", bottom to top: a black
- * screen; the feeds under the den page's holes (the bracket and commentary
- * scenes cropped to their glass in KODIAK and BRUIN, the replay clips in URSA,
- * muted, a VLC playlist the app keeps: lib/bair/den-replays.js); the page;
+ * screen; the feeds under the den page's holes (the bracket, commentary and
+ * replay scenes cropped to their glass in KODIAK, BRUIN and URSA); the page;
  * and the gameplay and player TV scenes nested whole over their sets' faces.
  * "Bair Den" is the wall at 1:1, and each channel's camera scene is the wall
  * scaled until that set fills the frame (geometry.js den.cameras), with no
@@ -58,8 +64,9 @@ const fs = require("fs");
 const path = require("path");
 
 const APP = path.resolve(__dirname, "..");
-const { FRAME, gameplay, gameplayDoubles, casters, den, splitCams, tvViews } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
-const { CHANNELS, GAMEPLAY_CAMS: CAMS, PLAYER_TV_CAMS: TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, DEN_REPLAYS, MOVE } = require(path.join(APP, "lib", "bair", "scenes.js"));
+const { FRAME, gameplay, gameplayDoubles, casters, replay, den, splitCams, tvViews } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
+const { CHANNELS, GAMEPLAY_CAMS: CAMS, PLAYER_TV_CAMS: TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, MOVE } = require(path.join(APP, "lib", "bair", "scenes.js"));
+const { NAMES: FEED_NAMES, cropsInto } = require(path.join(APP, "lib", "clips", "feed.js"));
 
 const SAVED = path.join(APP, "data", "bair-obs.json");
 const ALIGN_TOP_LEFT = 5;   // OBS_ALIGN_LEFT | OBS_ALIGN_TOP
@@ -101,13 +108,43 @@ function exactTransform(at, scale = 1, crop = {}) {
   };
 }
 
-/** Covering a hole whatever the picture's size (a playlist has none until it plays): the overflow is under the page. */
-function coverTransform(hole) {
-  return {
-    positionX: hole.x, positionY: hole.y, rotation: 0, alignment: ALIGN_TOP_LEFT,
-    boundsType: "OBS_BOUNDS_SCALE_OUTER", boundsWidth: hole.w, boundsHeight: hole.h, boundsAlignment: 0,
-    cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0,
-  };
+/**
+ * One crop of the clip feed's playback as a scene of its own: the playback
+ * scene cropped to `from` (a rect of the feed) and stretched into `to`, which
+ * `from` already has the shape of (feed.js cropsInto). clip-feed-obs.js makes
+ * the break's the same way.
+ */
+function cropScene(name, { from, to }, what) {
+  const crop = { left: from.x, top: from.y, right: FRAME.w - from.x - from.w, bottom: FRAME.h - from.y - from.h };
+  return { name, plan: [{
+    source: FEED_NAMES.playback, transform: holeTransform(to, crop),
+    note: `${what} (${from.w}×${from.h} at (${from.x}, ${from.y}) of the feed) → ${to.w}×${to.h} at (${to.x}, ${to.y})`,
+  }] };
+}
+
+/** URSA's holes on its page: the game and the two cameras, glass pixels moved onto the frame. */
+function replayHoles() {
+  const g = replay.glass;
+  const onPage = (r) => ({ x: g.x + r.x, y: g.y + r.y, w: r.w, h: r.h });
+  return { game: onPage(replay.game), cams: replay.cams.map(onPage) };
+}
+
+/**
+ * URSA's scenes, bottom up: the feed's playback cropped three ways into the
+ * page's holes, then "Bair Replay" holding them under the page.
+ */
+function replayScenes({ port }) {
+  const whole = { x: 0, y: 0, w: FRAME.w, h: FRAME.h };
+  const crops = cropsInto(replayHoles());
+  return [
+    cropScene(REPLAY_CROPS.game, crops.game, "the game"),
+    cropScene(REPLAY_CROPS.left, crops.cams[0], "the left camera"),
+    cropScene(REPLAY_CROPS.right, crops.cams[1], "the right camera"),
+    { name: CHANNELS.find((c) => c.id === "replay").scene, plan: [
+      ...Object.values(REPLAY_CROPS).map((source) => ({ source, transform: exactTransform(whole), note: "whole" })),
+      page("Bair · Replay page", "/o/bair/replay", port),
+    ] },
+  ];
 }
 
 /** A page of this app as a plan entry: a browser source the size of the frame, at its top-left. */
@@ -130,20 +167,17 @@ function glassOf(id, set) {
 
 /**
  * The Den's scenes, bottom to top, from geometry.js den: the wall, then
- * "Bair Den" and each camera holding it. `replays` false leaves the URSA
- * playlist out (no VLC).
+ * "Bair Den" and each camera holding it.
  */
-function denScenes({ replays, port }) {
-  const S = den.screens, N = den.nested;
+function denScenes({ port }) {
+  const N = den.nested;
   const whole = { x: 0, y: 0, w: FRAME.w, h: FRAME.h };
   const wall = { name: WALL, plan: [
     { source: DEN_BLACK, make: { kind: "color_source_v3", settings: { color: 0xFF000000, width: FRAME.w, height: FRAME.h } },
       transform: exactTransform(whole), note: "black, behind every screen" },
     glassOf("bracket", "KODIAK"),
     glassOf("casters", "BRUIN"),
-    ...(replays ? [{ source: DEN_REPLAYS, muted: true,
-      make: { kind: "vlc_source", settings: { loop: true, shuffle: false, playback_behavior: "pause_unpause" }, initial: { playlist: [] } },
-      transform: coverTransform(S.ursa), note: `the replay clips, muted, in URSA, ${S.ursa.w}×${S.ursa.h} at (${S.ursa.x}, ${S.ursa.y})` }] : []),
+    glassOf("replay", "URSA"),
     page(DEN_PAGE, "/o/bair/den", port),
     ...["gameplay", "playerTv"].map((id) => ({
       source: CHANNELS.find((c) => c.id === id).scene, transform: exactTransform(N[id], N[id].scale),
@@ -258,10 +292,9 @@ async function main() {
       if (!names.has(pick[k])) throw new Error(`OBS has no input "${pick[k]}" (--list shows them)`);
     }
     if (pick.cropFrom && !layout.scenes.includes(pick.cropFrom)) throw new Error(`OBS has no scene "${pick.cropFrom}"`);
+    if (!layout.scenes.includes(FEED_NAMES.playback)) throw new Error(`OBS has no scene "${FEED_NAMES.playback}": run app/scripts/clip-feed-obs.js first (URSA plays the clip feed)`);
     if (pick.camCasters && !names.has(pick.camCasters)) throw new Error(`OBS has no input "${pick.camCasters}" (--list shows them)`);
     if (!pick.camCasters) console.warn("No casters' camera (--cam-casters): BRUIN, the commentary TV, stays a black screen");
-    const replays = layout.kinds.includes("vlc_source");
-    if (!replays) console.warn("OBS has no VLC source (install VLC, then run this again): the Den's URSA set stays a black screen");
 
     const port = Number(opts.port) || config.BRIDGE_PORT || 5001;
     const [camL, camR] = splitCams(gameplay.cams);
@@ -301,8 +334,10 @@ async function main() {
         ...(pick.camCasters ? [{ source: pick.camCasters, hole: casters.glass }] : []),
         page("Bair · Commentary page", "/o/bair/casters", port),
       ] },
-      // The Den last: its wall nests the four above.
-      ...denScenes({ replays, port }),
+      // URSA: the feed's playback cropped three ways, and the scene holding them.
+      ...replayScenes({ port }),
+      // The Den last: its wall nests the five above.
+      ...denScenes({ port }),
     ];
 
     if (opts.dryRun) {
@@ -333,4 +368,4 @@ if (require.main === module) {
   main().then(() => process.exit(0), (err) => { console.error(`[bair-obs] ${err.message}`); process.exit(1); });
 }
 
-module.exports = { coverCrop, holeTransform, exactTransform, denScenes };
+module.exports = { coverCrop, holeTransform, exactTransform, cropScene, buildScene, denScenes, replayScenes, replayHoles };

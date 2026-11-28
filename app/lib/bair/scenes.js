@@ -2,7 +2,7 @@
  * scenes.js — the Bair OBS scenes' and sources' names, in one place.
  *
  * The OBS script (app/scripts/bair-obs.js) makes them; the app finds them by
- * these names (gameplay-cams.js, player-tv-cams.js, channels.js, den-replays.js). Everything
+ * these names (gameplay-cams.js, player-tv-cams.js, channels.js). Everything
  * starts with "Bair", the only names the script touches.
  *
  * A channel rests on its real scene. Its camera is a scene of the wall
@@ -18,13 +18,14 @@
  * The channels in the dock's order: the real scene, its camera, the wall's
  * tape number and the hotkey's action. `fadeRest`: the camera shows the
  * wall's own art round the set's glass, so the rest on the real scene is a
- * short fade, not a cut (KODIAK and BRUIN, whose glass alone is nested).
+ * short fade, not a cut (KODIAK, BRUIN and URSA, whose glass alone is nested).
  */
 const CHANNELS = [
   { id: "gameplay", label: "Gameplay",  ch: 3, scene: "Bair Gameplay",  camera: "Bair Den · Gameplay camera",  action: "bairGameplay" },
   { id: "playerTv", label: "Player TV", ch: 4, scene: "Bair Player TV", camera: "Bair Den · Player TV camera", action: "bairPlayerTv" },
   { id: "bracket",  label: "Bracket",   ch: 5, scene: "Bair Bracket",   camera: "Bair Den · Bracket camera",   action: "bairBracket", fadeRest: true },
   { id: "casters",  label: "Casters",   ch: 6, scene: "Bair Commentary", camera: "Bair Den · Commentary camera", action: "bairCasters", fadeRest: true },
+  { id: "replay",   label: "Replay",    ch: 1, scene: "Bair Replay",    camera: "Bair Den · Replay camera",    action: "bairReplay", fadeRest: true },
   { id: "den",      label: "Den",       ch: 0, scene: "Bair Den",       camera: "Bair Den",                    action: "bairDen" },
 ];
 
@@ -36,11 +37,17 @@ const WALL = "Bair Den · Wall";
 /** The wall's own sources. */
 const DEN_PAGE = "Bair · Den page";
 const DEN_BLACK = "Bair Den · Screen black";
-const DEN_REPLAYS = "Bair Den · Replays";
+/**
+ * URSA's three crops of the clip feed's playback ("Clip Feed · Playback":
+ * lib/clips/feed.js, the clips the app plays in it: lib/clips/clip-tv.js),
+ * each a scene of its own ("Bair Replay" nests them whole): one source can't
+ * be told apart in a scene three times.
+ */
+const REPLAY_CROPS = { game: "Bair Replay · Game", left: "Bair Replay · Left cam", right: "Bair Replay · Right cam" };
 /** The transition the operator adds in OBS (obs-websocket can't make one): Exeldro's Move. */
 const MOVE = "Bair Move";
 
 /** Why a Bair key does nothing while Hundred Acres is on (lib/series.js). */
 const OFF = "Bair is off: pick Bair Necessities in Setup → Theme";
 
-module.exports = { OFF, CHANNELS, GAMEPLAY_CAMS, PLAYER_TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, DEN_REPLAYS, MOVE };
+module.exports = { OFF, CHANNELS, GAMEPLAY_CAMS, PLAYER_TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, MOVE };

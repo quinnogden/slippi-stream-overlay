@@ -1,5 +1,7 @@
 /**
- * Combo clipper glue: highlight → OBS replay buffer → panel + overlay.
+ * Combo clipper glue: highlight → the clip feed (Source Record's buffer in
+ * OBS) → the clip library → panel + overlay. Saving by hand (the hotkey, the
+ * Clips tab's Save clip) goes the same way, with no combo.
  *
  * combo-detector.js decides whether a combo qualifies; everything time-based
  * lives here so the detector stays pure and testable against a saved .slp.
@@ -14,7 +16,7 @@ const RECENT_CLIPS_MAX = 10;
  * @param {object} ctx
  * @param {() => Promise<any>} refreshControlStatus — push the new clip list to the panel
  */
-function createClipRecorder(ctx, refreshControlStatus) {
+function createClipRecorder(ctx, refreshControlStatus, library = null) {
   const { obs, clipperSettings, store, portMap, io, state } = ctx;
 
   /**
@@ -58,7 +60,7 @@ function createClipRecorder(ctx, refreshControlStatus) {
     }
 
     // One exchange can produce several qualifying conversions back to back; the
-    // replay buffer would save near-identical clips of the same moment.
+    // buffer would save near-identical clips of the same moment.
     const sinceLast = Date.now() - state.lastClipAtMs;
     if (state.lastClipAtMs && sinceLast < s.cooldownSec * 1000) {
       console.log(`[clipper] Skipped — ${Math.round(sinceLast / 1000)}s since the last clip (cooldown ${s.cooldownSec}s)`);
@@ -71,13 +73,13 @@ function createClipRecorder(ctx, refreshControlStatus) {
     // is about the OTHER end: saving the instant the kill registers cuts off the
     // death animation and the reaction.
     setTimeout(() => {
-      obs.saveReplayBuffer()
+      obs.saveClip()
         .then((r) => recordClip(h, { name, teamNum }, r))
         .catch((e) => console.warn(`[clipper] Save failed: ${e.message}`));
     }, s.saveDelayMs);
   }
 
-  /** Log the outcome of a save, push it to the panel and the overlay. */
+  /** Log the outcome of a save, add it to the library, push it to the panel and the overlay. */
   function recordClip(h, attacker, result) {
     const clip = {
       ts: Date.now(),
@@ -96,7 +98,9 @@ function createClipRecorder(ctx, refreshControlStatus) {
 
     if (result.ok) {
       console.log(`[clipper] Saved clip${clip.file ? `: ${clip.file}` : " (OBS reported no path)"}`);
-      if (clipperSettings.get().notifySidePanel) io.emit("slippi_clip_saved", clip);
+      // The broadcast's toast is a combo's: a clip saved by hand has no one to name.
+      if (h && clipperSettings.get().notifySidePanel) io.emit("slippi_clip_saved", clip);
+      if (clip.path && library) library.add({ path: clip.path, by: h ? "clipper" : "hand", combo: h && attacker.teamNum ? attacker.teamNum - 1 : null });
     } else {
       // Never silent: an operator who thinks clips are being banked and finds an
       // empty folder at the break is the worst outcome here. This goes to the
@@ -109,7 +113,13 @@ function createClipRecorder(ctx, refreshControlStatus) {
     return clip;
   }
 
-  return { onHighlight, recordClip };
+  /** Save a clip now, by hand (the hotkey, the Clips tab): the last 30s of the feed, whatever happened. */
+  async function saveNow() {
+    const r = await obs.saveClip();
+    return recordClip(null, { name: "Saved by hand", teamNum: null }, r);
+  }
+
+  return { onHighlight, recordClip, saveNow };
 }
 
 module.exports = { createClipRecorder };

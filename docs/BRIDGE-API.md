@@ -24,6 +24,7 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `bracket-ops` | app → dock | The `bracket_ops` payload: the Bracket tab's "Run the bracket" card and the strip's stream chip. Sticky |
 | `bair-channel` | app → page, dock | The `bair_channel` payload: the strip's Bair channel row; BRUIN's page puts the casters' names on when it's on air. Sticky |
 | `bair-tv` | app → page, dock | The `bair_tv` payload: the player TV's cameras. Sticky |
+| `bair-replay` | app → page, dock | The `bair_replay` payload: URSA's clip; the strip counts the bank. Sticky |
 | `series` | app → dock | `{ series: "hundred-acres" \| "bair" }` (from `series_changed`, `lib/series.js`): the dock hides the other series' controls (`body.series-bair`, `.ha-only` / `.bair-only`). Sticky |
 | `sets:changed` | app → dock | `event_sets` `{ at }`: the set picker changed (a report's next set, a read that caught up). The dock fetches `/api/sets` again. Not sticky — a dock that connects fetches anyway |
 | `theme` | app → both | `{ pack }` (from `theme_changed`), after `POST /api/theme` changed the pack. **An overlay fades out and reloads** — `connect()` and `followTheme()` both listen; the dock only updates its select. Not sticky: a page that loads later reads the new `theme.css` anyway |
@@ -296,14 +297,14 @@ Dock only (`bracket-ops`), sticky; sent on every event change, press and set loa
 
 ### `bair_channel`
 
-The dock and the pages (`bair-channel`; `/o/bair/casters` reads `onAir` and `moving`), sticky; sent when any of it changes (`lib/bair/channels.js` `snapshot()`): on connect to OBS, a program scene change, a scene or transition added, removed or renamed, and each step of a change.
+The dock and the pages (`bair-channel`; `/o/bair/casters` and `/o/bair/replay` read `onAir` and `moving`), sticky; sent when any of it changes (`lib/bair/channels.js` `snapshot()`): on connect to OBS, a program scene change, a scene or transition added, removed or renamed, and each step of a change.
 
 ```js
 {
   show: true,              // connected to OBS, and it has a scene named "Bair…": the row shows
   ready: true,             // every channel's scene and camera, "Bair Move" and a Cut transition are there
   problem: null | "…",     // why not ready ("OBS has no the scene …"), or the last change's failure
-  onAir: "gameplay" | "playerTv" | "bracket" | "casters" | "den" | null,   // the program scene, when it's a channel's real scene
+  onAir: "gameplay" | "playerTv" | "bracket" | "casters" | "replay" | "den" | null,   // the program scene, when it's a channel's real scene
   target: null | "bracket",// the channel the camera is heading for
   moving: false,
   channels: [{ id, label, ch, action }],   // the row's keys in order: ch is the wall's tape number, action the hotkey's
@@ -324,9 +325,32 @@ Overlay and dock (`bair-tv`), sticky; sent on each change and at the start (`lib
 - **A page that hears it first draws the view at once**; a later one with a new `seq` is a change, the channel flip. The cameras switch in OBS `TV_FLIP.switchAtMs` after it (`overlays/bair/geometry.js`).
 - **Left and right are the cameras**, the scoreboard's columns: no player id.
 
+### `bair_replay`
+
+Overlay and dock (`bair-replay`), sticky; sent on each change (`lib/clips/clip-tv.js` `snapshot()`): a clip banked, the next clip given to OBS, the bank dumped. Nothing while Hundred Acres is on (the same engine plays its break scene, which reads no state).
+
+```js
+{
+  playing: "recent" | "bank" | null,   // which list the clip playing is from; null: nothing to play
+  index: 2, count: 5,                  // which clip of how many in that list; index 0: a dumped clip finishing
+  clip: null | {
+    id, savedAt,                       // savedAt: ms
+    combo: 0 | 1 | null,               // the side whose combo it was (the clipper's saves; a hand save has none)
+    sides: [{ tag, prefix, pronoun,    // as they were at the save, not the scoreboard's now (the clip library's:
+                                       // lib/clips/library.js; a doubles side is its team, no character)
+              character: { codename, name, skin } | null,
+              portraits: { [packId]: { url, w, h, eye, k, faces } } | null }],   // set-stats portraits.js, as setStats' sides
+  },
+  banked: 3,                           // clips in the bank: what URSA plays when it's next on air
+}
+```
+
+- **The names are the clip's**, kept at the save: a clip from an earlier set names that set's players. Every clip is banked, whatever was on air: it's the clip feed's picture, not the program's.
+- **`portraits` are looked up when it's sent**, so a pack installed later draws in.
+
 ### `slippi_clip_saved` / `slippi_clip_error`
 
-Same payload, split by outcome. **Only `slippi_clip_saved` reaches the broadcast overlay** — clip failures go to the operator's dock, never on stream. `slippi_clip_saved` is additionally suppressed when `notifySidePanel` is off.
+Same payload, split by outcome. **Only `slippi_clip_saved` reaches the broadcast overlay** — clip failures go to the operator's dock, never on stream. `slippi_clip_saved` is sent for the clipper's saves only (a hand save has no one to name), and not at all when `notifySidePanel` is off.
 
 ```js
 {
@@ -336,7 +360,7 @@ Same payload, split by outcome. **Only `slippi_clip_saved` reaches the broadcast
   moveCount: 7,
   damage: 84.3,
   didKill: true,
-  path: "C:/…/Replay 2026-07-29 14-02-11.mkv",  // null if OBS reported none
+  path: "C:/…/Clip Feed 2026-07-29 14-02-11.mp4",  // null if Source Record reported none
   file: "Replay 2026-07-29 14-02-11.mkv",       // basename, or null
   ok: true,
   error: null,              // set instead of path/file when ok is false
@@ -345,7 +369,7 @@ Same payload, split by outcome. **Only `slippi_clip_saved` reaches the broadcast
 
 > `playerName` is the attacker. slippi-js's `conversion.playerIndex` is the player who got **hit** — the attacker is `lastHitBy`. Getting this backwards credits the victim on the broadcast.
 
-`ok: true` with `path: null` is a real case: OBS accepted the save but never emitted `ReplayBufferSaved` within the timeout. The clip is almost certainly on disk; only the path is unknown.
+`ok: true` with `path: null` is a real case: Source Record accepted the save but never sent its `replay_buffer_saved` vendor event within the timeout. The clip is almost certainly on disk; only the path is unknown, so it isn't in the clip library and never plays back.
 
 ### `player_stats`
 
@@ -435,7 +459,8 @@ The dock's status snapshot. Identical shape to `GET /api/status`. Rebuilt every 
   startggEnabled: true,            // a token is configured
   clipper: {
     settings: { /* full clipper settings — see clipper-settings.js */ },
-    obs: { enabled, connected, url, bufferActive, lastError },
+    obs: { enabled, connected, url, bufferActive, feedProblem, lastError },   // bufferActive: the clip feed's (Source Record's);
+                                                                              // feedProblem: what's wrong with it, or null
     recentClips: [ /* newest first, max 10, same shape as slippi_clip_saved */ ],
     clipsThisGame: 0,
   },
@@ -541,8 +566,8 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/api/clipper` | `{ settings, obs, recentClips, clipsThisGame }` |
 | `POST` | `/api/clipper/settings` | Validate, clamp, persist to `clipper-settings.json`, apply live. Partial: only the keys sent change. Also OBS's: `obsUrl`, `obsPassword`, `obsMonitor`, `obsExpectRecording`, `obsGameAudio` |
 | `POST` | `/api/clipper/toggle` | `{ enabled }` — master switch, applied immediately |
-| `POST` | `/api/clipper/test` | Save the replay buffer now; proves the OBS chain |
-| `POST` | `/api/bair/channel` | `{ channel: "gameplay" \| "playerTv" \| "bracket" \| "casters" \| "den" }` — change the Bair channel (the pull back to the wall and the push in). Answers at once: `{ ok }`, `{ ok, retargeted }` (pressed while the camera pulls back: it goes here instead), `{ ok, already }`, or `{ ok: false, error }` (not connected, a scene or the transition missing, or already pushing into another set). The change itself is followed on `bair_channel` |
+| `POST` | `/api/clipper/save` | Save a clip of the clip feed's last 30s now (the Clips tab's Save clip); also proves the OBS chain |
+| `POST` | `/api/bair/channel` | `{ channel: "gameplay" \| "playerTv" \| "bracket" \| "casters" \| "replay" \| "den" }` — change the Bair channel (the pull back to the wall and the push in). Answers at once: `{ ok }`, `{ ok, retargeted }` (pressed while the camera pulls back: it goes here instead), `{ ok, already }`, or `{ ok: false, error }` (not connected, a scene or the transition missing, or already pushing into another set). The change itself is followed on `bair_channel` |
 | `POST` | `/api/bair/tv` | `{ view: "both" \| "left" \| "right" }` — the player TV's cameras: both split, or one on the whole glass. `{ ok, view }`, `{ ok, already }`, or `{ ok: false, error }` for an unknown view. The switch is followed on `bair_tv` |
 | `POST` | `/api/obs/refresh-source` | `{ inputName }` — press that browser source's "Refresh cache of current page" in OBS (an overlay that failed to load never retries) |
 | `GET` | `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters[?i=N]` | OBS browser sources. `?animate=false` skips the entrances. `/o/scoreboard/players` draws the stats popup too; `?stats=0` leaves it out |

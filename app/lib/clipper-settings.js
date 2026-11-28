@@ -26,7 +26,7 @@ const DEFAULTS = {
   enabled: false,                // master toggle — off costs nothing per poll tick
   obsUrl: "ws://127.0.0.1:4455", // obs-websocket v5 address
   obsPassword: "",               // "" when OBS's auth is off
-  autoStartBuffer: true,         // start OBS's replay buffer if it isn't running
+  autoStartBuffer: true,         // start the clip feed's buffer (Source Record) if it isn't running
   minMoves: 4,                   // moves that must land (within comboWindowSec, if set)
   minDamage: 30,                 // percent they must deal (within comboWindowSec, if set)
   requireKill: true,             // only clip conversions that took a stock
@@ -35,7 +35,7 @@ const DEFAULTS = {
   cooldownSec: 8,                // minimum gap between saves
   saveDelayMs: 2500,             // wait after detection so the kill lands in the buffer
   maxClipsPerGame: 0,            // 0 = unlimited
-  clipFolder: "",                // OBS replay output folder (display + OBS script)
+  breakScene: "",                // Hundred Acres: the OBS scene that shows the clips (lib/clips/clip-tv.js)
   notifySidePanel: true,         // show the "clip saved" toast on the overlay
   // OBS health (lib/obs-health.js) — the same socket, open while either is on.
   obsMonitor: true,              // watch the stream, recording, audio and overlays
@@ -61,7 +61,7 @@ const FIELDS = {
   cooldownSec:         { type: "number", min: 0,  max: 600 },
   saveDelayMs:         { type: "int",    min: 0,  max: 60000 },
   maxClipsPerGame:     { type: "int",    min: 0,  max: 100 },
-  clipFolder:          { type: "string", max: 400 },
+  breakScene:          { type: "string", max: 200 },
   notifySidePanel:     { type: "bool" },
   obsMonitor:          { type: "bool" },
   obsExpectRecording:  { type: "bool" },

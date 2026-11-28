@@ -133,7 +133,9 @@
     const lap = Math.min(5, Math.round(H * 0.15));
     const above = top - P.TAPE_SIZES[sizes.strip].h + lap;
     if (prefix) out.prefix = strip("prefix", prefix, "teal", sizes.strip, outer, above);
-    if (side?.losers) out.losers = strip("losers", "[L]", "gold", sizes.strip, prefix ? inner : outer, above);
+    // The gold strip: the [L], or a page's own mark in its place (URSA's COMBO).
+    const mark = side?.mark || (side?.losers ? "[L]" : "");
+    if (mark) out.losers = strip("losers", mark, "gold", sizes.strip, prefix ? inner : outer, above);
     const pronoun = sb?.isDoubles ? "" : String(p?.pronoun ?? "").trim().toUpperCase();
     if (pronoun) {
       const f = fitWidth(pronoun, sizes.pronoun, 150);

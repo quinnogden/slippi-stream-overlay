@@ -139,6 +139,11 @@ function ctxFor() {
     assert.ok(ids(loaded).includes("warn not-streaming") && loaded.lights.live === "warn");
     const live = evaluate(f, { setLoaded: true, gameLive: true, gameSince: T0 }, T0 + 1000);
     assert.ok(ids(live).includes("error not-streaming") && live.lights.live === "down");
+    // The clipper on and its feed not recording: every combo would be lost.
+    const clipper = obsAt({ enabled: true });
+    clipper._bufferActive = false;
+    clipper._feed.problem = "its replay buffer is off";
+    assert.ok(ids(evaluate(clipper.health(T0 + 1000), {}, T0 + 1000)).includes("error clip-feed"));
   });
 
   await test("the game's sound: silent through a game is an error once its grace is out; muted, at once", async () => {

@@ -1,8 +1,11 @@
 /**
  * ObsClient — the only module that talks to OBS (obs-websocket v5).
  *
- * Two jobs on one socket: saving the replay buffer for the combo clipper, and
- * watching OBS's health for the dock's lights (lib/obs-health.js judges it).
+ * Two jobs on one socket: saving clips from the clip feed (Source Record's
+ * replay buffer on the "Clip Feed" scene: lib/clips/feed.js, docs/CLIP-FEED.md)
+ * for the combo clipper and the hand-save key, and watching OBS's health for
+ * the dock's lights (lib/obs-health.js judges it). OBS's own replay buffer
+ * isn't used.
  *
  * Returns typed { ok, error?, ... } results rather than throwing: every caller
  * is a fire-and-forget combo hit or an Express handler, and neither may take the
@@ -21,13 +24,17 @@
  */
 
 const { OBSWebSocket, EventSubscription } = require("obs-websocket-js");
+const { NAMES, SOURCE_RECORD, MIN_SECONDS } = require("./clips/feed");
 
 const RECONNECT_MIN_MS = 5000;
 const RECONNECT_MAX_MS = 30000;
-// SaveReplayBuffer returns as soon as OBS accepts the request; the file appears
-// later and its path only arrives on the ReplayBufferSaved event. Long enough
-// for OBS to flush a 30s buffer to disk on a slow drive.
+// Source Record's save answers as soon as it's asked; the file appears later
+// and its path only arrives on the plugin's replay_buffer_saved event. Long
+// enough to flush a 30s buffer to disk on a slow drive.
 const SAVED_EVENT_TIMEOUT_MS = 15000;
+// Source Record's replay_duration when its settings don't say (the plugin's default).
+const PLUGIN_DEFAULT_SECONDS = 5;
+const FEED = { sourceName: NAMES.feed, filterName: NAMES.filter };
 
 // While connected: the stream, the recording and the stats, this often.
 const POLL_MS = 3000;
@@ -87,7 +94,9 @@ class ObsClient {
     this._obs = new OBSWebSocket();
     this._connected = false;
     this._connecting = false;
-    this._bufferActive = null;   // null = not yet known
+    this._bufferActive = null;   // the clip feed's buffer running; null = not yet known
+    this._feed = { missing: null, seconds: null, problem: null };
+    this._feedReading = null;
     this._lastError = null;
     this._retryMs = RECONNECT_MIN_MS;
     this._retryTimer = null;
@@ -107,6 +116,7 @@ class ObsClient {
       const wasConnected = this._connected;
       this._connected = false;
       this._bufferActive = null;
+      this._feed = { missing: null, seconds: null, problem: null };
       this._stopWatching();
       if (wasConnected) {
         this._downSince = Date.now();
@@ -115,18 +125,19 @@ class ObsClient {
       this._scheduleReconnect();
     });
 
-    // The authoritative source for where a clip landed. Polling
-    // GetLastReplayBufferReplay right after SaveReplayBuffer races the write and
-    // can hand back the *previous* clip's path.
-    this._obs.on("ReplayBufferSaved", ({ savedReplayPath }) => {
+    // Where a clip landed: Source Record's own event, the only word of the path.
+    this._obs.on("VendorEvent", ({ vendorName, eventType, eventData }) => {
+      if (vendorName !== SOURCE_RECORD.vendor || eventType !== "replay_buffer_saved") return;
+      if (eventData?.source && eventData.source !== NAMES.feed) return;
       const waiters = this._savedWaiters;
       this._savedWaiters = [];
-      for (const resolve of waiters) resolve(savedReplayPath ?? null);
+      for (const resolve of waiters) resolve(eventData?.path || null);
     });
 
-    this._obs.on("ReplayBufferStateChanged", ({ outputActive }) => {
-      this._bufferActive = Boolean(outputActive);
-    });
+    // The feed's filter turned off or on, retuned, added or removed.
+    for (const ev of ["SourceFilterEnableStateChanged", "SourceFilterSettingsChanged", "SourceFilterCreated", "SourceFilterRemoved", "SourceFilterNameChanged", "InputRemoved", "SceneRemoved", "SceneNameChanged"]) {
+      this._obs.on(ev, () => { this._readFeed().catch(() => {}); });
+    }
 
     // The stream and the recording change at once, not on the next poll.
     this._obs.on("StreamStateChanged", ({ outputActive, outputState }) => {
@@ -181,8 +192,14 @@ class ObsClient {
       connected: this._connected,
       url: s?.obsUrl ?? "",
       bufferActive: this._bufferActive,
+      feedProblem: this._feed.problem,
       lastError: this._lastError,
     };
+  }
+
+  /** The clip feed as last read: { active, seconds, problem } (problem: what's wrong, or null). Synchronous. */
+  clipFeedStatus() {
+    return { active: this._bufferActive, seconds: this._feed.seconds, problem: this._feed.problem };
   }
 
   /**
@@ -217,6 +234,7 @@ class ObsClient {
       downSince: this._connected ? null : this._downSince,
       lastError: this._lastError,
       bufferActive: this._bufferActive,
+      feedProblem: this._feed.problem,
       stream: h.stream,
       record: h.record,
       stats: h.stats,
@@ -246,33 +264,35 @@ class ObsClient {
   }
 
   /**
-   * Save the replay buffer now.
+   * Save a clip from the clip feed now: Source Record's replay_buffer_save,
+   * then the path from its replay_buffer_saved event.
    * @returns {Promise<{ ok: boolean, path?: string|null, error?: string }>}
    */
-  async saveReplayBuffer() {
-    const s = this._getSettings();
-
+  async saveClip() {
     const conn = await this._connect();
     if (!conn.ok) return conn;
 
     try {
-      const { outputActive } = await this._obs.call("GetReplayBufferStatus");
-      this._bufferActive = Boolean(outputActive);
-
-      if (!outputActive) {
-        if (!s.autoStartBuffer) {
-          return { ok: false, error: "OBS replay buffer isn't running (enable it in OBS, or turn on Auto-start buffer)" };
+      await this._readFeed();
+      if (this._bufferActive !== true) {
+        if (this._feed.missing || !this._getSettings().autoStartBuffer) {
+          return { ok: false, error: `Can't save a clip: ${this._feed.problem}` };
         }
-        await this._obs.call("StartReplayBuffer");
-        this._bufferActive = true;
-        console.log("[clipper] Started OBS replay buffer");
+        await this._startFeed();
         // A buffer started this instant holds nothing worth saving. Say so
         // rather than writing a clip of the last half-second.
-        return { ok: false, error: "Replay buffer was off — started it now. This combo wasn't captured; the next one will be." };
+        return { ok: false, error: "The clip feed's buffer was off — started it now. This combo wasn't captured; the next one will be." };
       }
 
       const saved = this._waitForSavedPath();
-      await this._obs.call("SaveReplayBuffer");
+      const { responseData: r = {} } = await this._obs.call("CallVendorRequest", {
+        vendorName: SOURCE_RECORD.vendor, requestType: "replay_buffer_save",
+        requestData: { source: NAMES.feed, filter: NAMES.filter },
+      });
+      if (r.success === false) {
+        saved.cancel();
+        return { ok: false, error: `Source Record didn't save: ${r.error || "no reason given"}` };
+      }
       const savedPath = await saved;
 
       this._lastError = null;
@@ -280,8 +300,50 @@ class ObsClient {
     } catch (e) {
       const msg = e?.message ?? String(e);
       this._lastError = msg;
+      if (/vendor/i.test(msg)) return { ok: false, error: "Source Record isn't in OBS (install it: docs/CLIP-FEED.md)" };
       return { ok: false, error: `OBS request failed: ${msg}` };
     }
+  }
+
+  /**
+   * Read the feed's filter: there, on, its buffer on and how long. Settings
+   * OBS hands back are only what differs from the plugin's defaults, so a
+   * missing `replay_buffer` is off and a missing length is the plugin's 5s.
+   */
+  _readFeed() {
+    if (!this._connected) return Promise.resolve();
+    if (this._feedReading) return this._feedReading;
+    this._feedReading = (async () => {
+      let f;
+      try {
+        const { filterEnabled, filterSettings: st = {} } = await this._obs.call("GetSourceFilter", FEED);
+        const seconds = Number(st.replay_duration ?? PLUGIN_DEFAULT_SECONDS);
+        const on = Boolean(filterEnabled) && st.replay_buffer === true;
+        const problem = !filterEnabled ? `"${NAMES.filter}" is turned off in OBS`
+          : st.replay_buffer !== true ? `"${NAMES.filter}" has its replay buffer off`
+          : seconds < MIN_SECONDS ? `the clip feed keeps only ${seconds}s (it needs ${MIN_SECONDS}s or more)`
+          : null;
+        f = { missing: false, seconds, problem, active: on };
+      } catch {
+        f = { missing: true, seconds: null, active: false,
+          problem: `OBS has no "${NAMES.filter}" on "${NAMES.feed}" (run app/scripts/clip-feed-obs.js)` };
+      }
+      const was = this._bufferActive;
+      this._feed = { missing: f.missing, seconds: f.seconds, problem: f.problem };
+      this._bufferActive = f.active;
+      if (was !== f.active && f.active === false && this._getSettings()?.enabled) {
+        console.warn(`[clipper] The clip feed isn't recording: ${f.problem} — clips can't be saved until it is`);
+      }
+    })().finally(() => { this._feedReading = null; });
+    return this._feedReading;
+  }
+
+  /** Turn the feed's filter and its buffer on. */
+  async _startFeed() {
+    await this._obs.call("SetSourceFilterSettings", { ...FEED, filterSettings: { replay_buffer: true }, overlay: true });
+    await this._obs.call("SetSourceFilterEnabled", { ...FEED, filterEnabled: true });
+    console.log("[clipper] Started the clip feed's buffer");
+    await this._readFeed();
   }
 
   /**
@@ -321,13 +383,13 @@ class ObsClient {
   // ── Switching scenes (the Bair channels) ────────────────────────────────────
   //
   // lib/bair/channels.js changes the program scene in steps, each with its own
-  // transition, and waits for OBS to say each one ended; lib/bair/den-replays.js
-  // keeps a media source's playlist. These say it to OBS.
+  // transition, and waits for OBS to say each one ended; lib/bair/replay-tv.js
+  // plays URSA's clips one by one in a media source. These say it to OBS.
 
   /**
    * Hear one of OBS's own events, for the life of the client (the socket is
    * the same object across reconnects): CurrentProgramSceneChanged,
-   * SceneTransitionEnded, SceneListChanged, ReplayBufferSaved…
+   * SceneTransitionEnded, SceneListChanged, MediaInputPlaybackEnded…
    */
   onObsEvent(name, fn) {
     this._obs.on(name, (data) => {
@@ -390,6 +452,14 @@ class ObsClient {
   setInputSettings(inputName, settings) {
     return this._ask(async () => {
       await this._obs.call("SetInputSettings", { inputName, inputSettings: settings, overlay: true });
+      return {};
+    });
+  }
+
+  /** Play a media source from its start again (the same file set again doesn't). */
+  restartMedia(inputName) {
+    return this._ask(async () => {
+      await this._obs.call("TriggerMediaInputAction", { inputName, mediaAction: "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART" });
       return {};
     });
   }
@@ -489,6 +559,27 @@ class ObsClient {
     });
   }
 
+  /** The filter kinds OBS has (a plugin's filter is there only once it's installed). */
+  filterKinds() {
+    return this._ask(async () => {
+      const { sourceFilterKinds } = await this._obs.call("GetSourceFilterKindList");
+      return { kinds: sourceFilterKinds };
+    });
+  }
+
+  /** A filter of `filterKind` by that name on a source, made if it isn't there, else retuned; on either way. */
+  ensureSourceFilter(sourceName, filterName, filterKind, filterSettings) {
+    return this._ask(async () => {
+      const { filters } = await this._obs.call("GetSourceFilterList", { sourceName });
+      const had = filters.find((f) => f.filterName === filterName);
+      if (had && had.filterKind !== filterKind) throw new Error(`"${filterName}" on "${sourceName}" is a ${had.filterKind}, not a ${filterKind}`);
+      if (!had) await this._obs.call("CreateSourceFilter", { sourceName, filterName, filterKind, filterSettings });
+      else await this._obs.call("SetSourceFilterSettings", { sourceName, filterName, filterSettings, overlay: true });
+      await this._obs.call("SetSourceFilterEnabled", { sourceName, filterName, filterEnabled: true });
+      return { created: !had };
+    });
+  }
+
   /** A browser source (url, width, height): ensureInput's commonest kind. */
   ensureBrowserSource(sceneName, inputName, inputSettings) {
     return this.ensureInput(sceneName, inputName, "browser_source", inputSettings);
@@ -520,19 +611,22 @@ class ObsClient {
     });
   }
 
-  /** Resolves with the saved clip's path, or null if OBS never reports one. */
+  /** Resolves with the saved clip's path, or null if the plugin never reports one; `cancel()` stops waiting. */
   _waitForSavedPath() {
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
+    let wrapped, timer;
+    const promise = new Promise((resolve) => {
+      timer = setTimeout(() => {
         this._savedWaiters = this._savedWaiters.filter((w) => w !== wrapped);
         // The clip is very likely on disk regardless — a missing event is not
         // proof of a failed save, so this resolves rather than rejects.
         resolve(null);
       }, SAVED_EVENT_TIMEOUT_MS);
 
-      const wrapped = (path) => { clearTimeout(timer); resolve(path); };
+      wrapped = (path) => { clearTimeout(timer); resolve(path); };
       this._savedWaiters.push(wrapped);
     });
+    promise.cancel = () => { clearTimeout(timer); this._savedWaiters = this._savedWaiters.filter((w) => w !== wrapped); };
+    return promise;
   }
 
   /** Connect if not already connected. Never throws. */
@@ -566,13 +660,11 @@ class ObsClient {
           try { fn(); } catch (err) { console.error("[obs] a connect handler threw:", err); }
         }
 
-        try {
-          const { outputActive } = await this._obs.call("GetReplayBufferStatus");
-          this._bufferActive = Boolean(outputActive);
-          if (!outputActive && s.enabled) {
-            console.warn("[clipper] OBS replay buffer is not running — clips can't be saved until it is");
-          }
-        } catch { /* status is cosmetic; a failure here must not fail the connect */ }
+        // The feed's state, and with the clipper on, its buffer started now
+        // rather than at the first combo (which it would then miss).
+        this._readFeed()
+          .then(() => (s.enabled && s.autoStartBuffer && this._bufferActive === false && !this._feed.missing ? this._startFeed() : null))
+          .catch(() => { /* cosmetic here; a save reads it again */ });
       } catch (e) {
         this._connected = false;
         this._lastError = this._describeConnectError(e, url);
@@ -623,6 +715,7 @@ class ObsClient {
       this._downSince = Date.now();
     }
     this._bufferActive = null;
+    this._feed = { missing: null, seconds: null, problem: null };
   }
 
   // ── Health ──────────────────────────────────────────────────────────────────

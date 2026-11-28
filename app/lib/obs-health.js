@@ -91,7 +91,13 @@ function evaluate(f, app = {}, now = Date.now()) {
     return done();
   }
   lights.obs = "up";
-  // The clipper alone holds the socket: no checks, just whether it's up.
+  // The clipper on and its feed not recording: every combo is lost (lib/clips/feed.js).
+  if (f.clipper && f.bufferActive === false) {
+    add("obs", "error", "clip-feed", `The clip feed isn't recording: ${f.feedProblem || "its buffer is off"}`);
+  } else if (f.clipper && f.feedProblem) {
+    add("obs", "warn", "clip-feed", `The clip feed: ${f.feedProblem}`);
+  }
+  // The clipper alone holds the socket: no other checks.
   if (!f.monitor) return done();
 
   const gameLive = Boolean(app.gameLive);

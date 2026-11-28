@@ -29,7 +29,7 @@ serves every OBS overlay, and gives the stream operator one panel to drive it al
 - 📊 **Player stats on stream.** The side panel shows each player's recent results, their run through today's bracket and their head-to-head. Add a [luckystats.gg](https://luckystats.gg) key for rankings and a win projection.
 - ⚔️ **Crew battles built in.** Stocks carry from game to game and are scored from Slippi, just like a normal set.
 - 🚦 **OBS problems show before chat sees them.** Lights and a problems bar in the dock flag a set loaded while you're not live, game audio that's muted or silent mid-game, dropped frames, a missed recording and an overlay that didn't load (with a button to refresh it).
-- 🎬 **Combos clip themselves.** When a big combo lands, OBS saves its replay buffer, and the clips play back on your break scene.
+- 🎬 **Combos clip themselves.** When a big combo lands, the app saves a clip of the game and both players' cameras, and the clips play back on your break scene.
 - 🧠 **It learns your players.** Pronouns and mains are kept in a player database, and mains are learned from what people actually play.
 
 It replaced [Tournament Stream Helper (TSH)](https://github.com/joaorb64/TournamentStreamHelper), which this repo used to feed. Now there's only one thing to run.
@@ -56,7 +56,7 @@ It replaced [Tournament Stream Helper (TSH)](https://github.com/joaorb64/Tournam
 | [**Node.js 18+**](https://nodejs.org) | Runs the app. |
 | **Slippi Desktop App** | Set to spectate/mirror mode, so it writes live `.slp` files to a folder. |
 | **OBS 28+** | Version 28 has obs-websocket v5 built in, which the OBS health lights and the [combo clipper](#combo-clipper) use. |
-| *Optional:* **64-bit VLC** and a Python that OBS will load | Only for the break-scene clip playlist ([details](#playing-clips-back)). |
+| *Optional:* the **Source Record** OBS plugin | Only for combo clips and the break scene's clips ([details](#combo-clipper)). |
 
 ---
 
@@ -197,7 +197,7 @@ The strip folds to one line (names, score, ⇆ ⇄, Report and Stats), and so do
 | **Stats** | The [stats popup](#set-stats): its layout (or **Auto**), the game's or the set's numbers, the look, how long it waits and holds, and **Auto** to put it up after each game. The **Layouts** table picks which layouts Auto uses. |
 | **Casters** | Up to four casters. Edits are a draft until you press **Put on stream**. |
 | **Players** | This event's entrants by seed, each with the main their sets open on (tap to set it), then the whole player database: fix a prefix or pronoun, or set a main. |
-| **Clips** | **OBS**: the connection, what OBS is doing, every problem it has, a level bar per audio input, and which input is the game's sound. Then the combo clipper: on/off, thresholds, recent clips, and **Test clip**. |
+| **Clips** | **OBS**: the connection, what OBS is doing, every problem it has, a level bar per audio input, and which input is the game's sound. Then the combo clipper: on/off, thresholds, the break scene, recent clips, and **Save clip**. |
 | **Replays** | Each stream set's replay files, archived and uploaded to LuckyStats.gg after Report. Fix a game's winner or character, attach a missing file, re-upload. |
 | **Crew** | Build two crews and run a [crew battle](#crew-battles). |
 | **Setup** | Every OBS URL, the phone URLs, the hotkeys, the [theme](#theme-packs), the stats popup's **art packs** (one-click download), the **tab bar** (which tabs show and in what order; the rest go under **More**, and a window 700px wide shows them all), and where the files are. |
@@ -475,20 +475,21 @@ overlays/themes/hundred-acres/
 
 ## Combo clipper
 
-The app spots notable combos **while the game is being played** and tells OBS to save its replay buffer, so the clip exists by the time the stock is over. `obs-scripts/auto_replays.py` then plays those clips back on your break scene.
+The app spots notable combos **while the game is being played** and saves the last 30 seconds of the **clip feed**, so the clip exists by the time the stock is over. The clip feed is an OBS scene of the game and both players' cameras with the [Source Record](https://obsproject.com/forum/resources/source-record.1285/) plugin's buffer on it, so a clip is the same clean picture whatever was on air. The app then plays the clips back on your break scene, each with its own cameras. OBS's own replay buffer isn't used. [docs/CLIP-FEED.md](docs/CLIP-FEED.md) has the details.
 
 > [!NOTE]
 > **Clips are singles only.** Slippi's stats library only computes combos for 2-player games. That's upstream and can't be worked around, and the dock tells you so.
 
 ### Setup
 
-1. **OBS → Settings → Output → Replay Buffer**: turn it on and set it to **20 seconds or more**. Combos often run 6–9 seconds, and the app waits a couple more so the kill makes it into the clip.
+1. Install the **Source Record** plugin and restart OBS. Turn OBS's own replay buffer off (**Settings → Output**).
 2. **OBS → Tools → WebSocket Server Settings**: turn it on, and note the port (4455) and password.
-3. In the dock's **Clips** tab, enter the WebSocket address, the password and your replay folder, then press **Save settings**.
-4. Turn the clipper **on** and press **Test clip**. A clip should appear in the folder and in the recent list.
+3. In the dock's **Clips** tab, enter the WebSocket address and the password, then press **Save connection**.
+4. Build the clip feed: `cd app && node scripts/clip-feed-obs.js --list` to see your inputs' names, then `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>"`. It keeps 30 seconds, with the game's sound only.
+5. Turn the clipper **on** and press **Save clip** (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>). A clip should appear in the recent list with its file name.
 
 > [!TIP]
-> Press **Test clip** before every bracket. It checks the whole chain in one press.
+> Press **Save clip** before every bracket. It checks the whole chain in one press. The same key saves a moment by hand anytime.
 
 <details>
 <summary><b>Tuning the thresholds</b></summary>
@@ -507,7 +508,7 @@ Every setting can be changed live from the Clips tab, without a restart. Your ch
 | **Save delay** | How long to wait after a combo is spotted, so the kill animation is in the clip. |
 | **Notify side panel** | Shows the "clip saved" pill on stream. |
 
-**The combo window is the setting worth understanding.** Slippi treats a combo as one long event until the victim gets back to neutral or dies, so an offstage chase can count as a single 30-second combo that's mostly empty air. Judged as a whole, it qualifies on an opening burst that has already left the replay buffer by the time the clip is saved.
+**The combo window is the setting worth understanding.** Slippi treats a combo as one long event until the victim gets back to neutral or dies, so an offstage chase can count as a single 30-second combo that's mostly empty air. Judged as a whole, it qualifies on an opening burst that has already left the buffer by the time the clip is saved.
 
 Set a window of **8–10 seconds** (comfortably shorter than your buffer), and only the final seconds are measured. The footage that qualifies is then the footage that gets saved.
 
@@ -515,13 +516,10 @@ Set a window of **8–10 seconds** (comfortably shorter than your buffer), and o
 
 ### Playing clips back
 
-1. Add a **VLC Video Source** (needs 64-bit VLC) or a **Media Source** to your break scene.
-2. Load `obs-scripts/auto_replays.py` from **OBS → Tools → Scripts**, then point it at your replay folder and that source.
+1. In your break scene, add the scene **Clip Feed · Break** (the feed script made it) under the highlights frame. It's the clip's game and both players' cameras, cut to the frame's holes.
+2. In the Clips tab, set **Break scene** to that scene's name and press **Save settings**.
 
-Whenever you switch to the scene, it builds a playlist from the newest clips.
-
-> [!WARNING]
-> Check the **Python Settings** tab in the Scripts window first. OBS only loads certain Python versions, and the newest one you have installed may not be one of them.
+When the break scene comes on, it plays every clip saved since the last break, oldest first. With none new, it plays the last 20.
 
 ---
 
@@ -540,8 +538,8 @@ Whenever you switch to the scene, it builds a playlist from the newest clips.
 | **An overlay has no styling or is missing a logo** | `overlays/theme.css` names a theme pack that isn't there. Preflight tells you which. |
 | **Report or Start is greyed out or missing** | The dock shows why. See [Why is Report greyed out, or missing?](#reporting-to-startgg) |
 | **The side panel has no player cards** | They need `STARTGG_TOKEN`. A player's first set can take a minute while their history downloads. Lucky Rank and the win projection also need `LUCKYSTATS_KEY`. |
-| **No clips are saved** | Most likely causes, in order: it's a doubles set, the replay buffer isn't running, or the thresholds are too high. **Test clip** tells an OBS problem apart from a threshold problem. |
-| **Clips start partway through the combo** | The replay buffer is shorter than 20 seconds. |
+| **No clips are saved** | Most likely causes, in order: it's a doubles set, the clip feed isn't recording (the Clips tab says why), or the thresholds are too high. **Save clip** tells an OBS problem apart from a threshold problem. |
+| **Clips start partway through the combo** | The clip feed's buffer is shorter than 20 seconds. |
 | **The highlights frame doesn't line up** | Add `?guides=1` and compare the labels with OBS's Edit Transform values. |
 | **A warm-up game was scored** | Take it back with **−** (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd>/<kbd>2</kbd>). The warm-up cutoff is at the top of `app/lib/handwarmer.js`. |
 
@@ -558,7 +556,7 @@ Slippi Desktop App ──► live .slp files in SLP_FOLDER
           ┌────────────────── app/ ──────────────────┐     start.bat
           │  game reading · scoreboard · player DB   │
           │  start.gg (event, sets, report, stats)   │◄──► start.gg
-          │  OBS (replay buffer saves)               │◄──► OBS
+          │  OBS (clip feed saves, playback)         │◄──► OBS
           └──────────────┬──────────────┬────────────┘
                          ▼              ▼
               /o/…  OBS overlays    /dock  operator panel
@@ -572,7 +570,6 @@ Everything is served from one port (**5001** by default).
 |---|---|
 | [`app/`](app/) | The app: game reading, the scoreboard, start.gg, the player DB, OBS, and the dock (`public/dock/`). |
 | [`overlays/`](overlays/) | Every OBS page, the theme packs, and the character icons. Served at `/o/`. |
-| [`obs-scripts/`](obs-scripts/) | Python scripts that run *inside* OBS: the break-scene clip playlist. Optional. |
 | [`tests/`](tests/) | `node tests/run.js`. No framework, nothing to install. See [tests/README.md](tests/README.md). |
 | [`docs/`](docs/) | The longer guides below. |
 | `start.bat` | Starts the app, and installs dependencies on the first run. |

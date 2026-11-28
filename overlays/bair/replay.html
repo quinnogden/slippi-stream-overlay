@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Bair Necessities · Replay TV</title>
+    <link rel="stylesheet" href="/o/shared/overlay.css" />
+    <link rel="stylesheet" href="/o/bair/bair.css" />
+  </head>
+  <!-- 1920 × 1080, the whole frame: URSA, the replay TV. The clip sits under
+       this source in OBS three times, cropped: the game in the middle of the
+       glass and each player's camera in its band (geometry.js replayCrops;
+       the OBS script places them), and the wall shows the same glass in its
+       URSA. ?animate=false stills every move. Under the plate, on the glass:
+       the bands round the game and the cameras, each side's character under
+       its camera, the channel's number on arrival and PLAY at each clip. On
+       the chin: which clip of how many, and the players' names in tape, on
+       air only. -->
+  <body>
+    <div class="bair-frame">
+      <div class="tv-glass ursa-glass">
+        <svg class="tv-defs" width="0" height="0" aria-hidden="true">
+          <!-- The portraits' phosphor: each pixel's brightness, in the screen's teal (the stats channel's). -->
+          <filter id="tv-teal" color-interpolation-filters="sRGB">
+            <feColorMatrix type="matrix" values="0.085 0.286 0.029 0 0  0.182 0.611 0.062 0 0  0.169 0.569 0.057 0 0  0 0 0 1 0" />
+            <feComponentTransfer><feFuncR type="gamma" exponent="1.2" amplitude="1.25" /><feFuncG type="gamma" exponent="1.2" amplitude="1.25" /><feFuncB type="gamma" exponent="1.2" amplitude="1.25" /></feComponentTransfer>
+          </filter>
+        </svg>
+        <div class="ursa-bands"></div>
+        <div class="ursa-por l"></div>
+        <div class="ursa-por r"></div>
+        <div class="ursa-cam l"></div>
+        <div class="ursa-cam r"></div>
+        <div class="tv-osd off"><span class="tv-osd-ch">CH 01</span><span class="tv-osd-name">REPLAY</span></div>
+        <div class="ursa-play off">▶ PLAY</div>
+      </div>
+      <img class="bair-plate" src="/o/bair/plates/replay-tv.png" alt="" />
+      <div class="ursa-counter"><span class="ursa-n">–</span><span class="ursa-of">OF</span><span class="ursa-n">–</span></div>
+      <div class="bair-layer tapes"></div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/o/shared/overlay-client.js"></script>
+    <script src="/o/bair/geometry.js"></script>
+    <script src="/o/bair/parts.js"></script>
+    <script src="/o/bair/live.js"></script>
+    <script src="/o/bair/replay.js"></script>
+  </body>
+</html>

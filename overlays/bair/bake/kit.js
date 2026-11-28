@@ -453,6 +453,60 @@
 </div>`;
   }
 
+  // ── URSA (the replays) ─────────────────────────────────────────────────────
+
+  /** URSA's glass, in its own pixels. */
+  function ursaGlassPath(c) {
+    const g = c.glass;
+    return tube(0, 0, g.w, g.h, g.r, g.w * g.bowX, g.h * g.bowY);
+  }
+
+  /**
+   * The pearl set with speaker strips, from the canvas's ReplayTV-Ursa
+   * board: the body and its grain, the speaker strips, the sloped bevel, the
+   * tube's black lip and the glass, a hole with its scanlines, dust and shade
+   * (the clip shows through it, and the page's bands under them), the
+   * chin's maker's name, the counter's window and caption, power and its
+   * lamp, the keys and the model line. The counter's digits and the names
+   * are the page's.
+   */
+  function ursaBody(c) {
+    const F = c.frame, g = c.glass, L = c.lip, S = c.surround;
+    const sc = { x: g.x - L, y: g.y - L, w: g.w + L * 2, h: g.h + L * 2 };
+    const bow = (w, h, r) => tube(0, 0, w, h, r, w * g.bowX, h * g.bowY);
+    const grille = "radial-gradient(circle,rgba(70,66,60,0.78) 0 1.9px,rgba(0,0,0,0) 2.6px) 0 0 / 9px 9px,linear-gradient(180deg,#c9c5bc,#bdb9b0)";
+    const btn = "linear-gradient(180deg,#f3f1eb,#cdc9c0)";
+    const hole = `M0 0 H${F.w} V${F.h} H0 Z ${shift(ursaGlassPath(c), g.x, g.y)}`;
+    const key = `<div style="width:36px;height:22px;border-radius:4px;background:${btn};box-shadow:0 2px 2px rgba(0,0,0,0.35),inset 0 0 0 1px rgba(0,0,0,0.1);"></div>`;
+    const caption = "font-weight:600;font-size:12px;line-height:1;color:#8f8a7f;text-align:center;";
+    return `
+<div style="position:absolute;left:0;top:0;width:${F.w}px;height:${F.h}px;overflow:hidden;font-family:'Archivo',sans-serif;">
+ <div style="position:absolute;inset:0;clip-path:path(evenodd,'${hole}');background:linear-gradient(180deg,#ece9e2 0%,#e0ddd4 55%,#cdc9bf 100%);">
+  <img src="${TEX}plastic-matte.jpg" alt="" style="position:absolute;left:-500px;top:-300px;width:2600px;height:2600px;mix-blend-mode:soft-light;opacity:0.45;">
+  <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,0.12),rgba(0,0,0,0) 6%,rgba(0,0,0,0) 94%,rgba(0,0,0,0.12));"></div>
+  ${c.speakers.map((s) => `<div style="${box(s)}border-radius:10px;background:${grille};box-shadow:inset 0 2px 4px rgba(0,0,0,0.35),0 1px 0 rgba(255,255,255,0.5);"></div>`).join("")}
+  <div style="position:absolute;left:${S.x - 1}px;top:${S.y - 1}px;width:${S.w + 2}px;height:${S.h + 2}px;clip-path:path('${bow(S.w + 2, S.h + 2, 75)}');background:linear-gradient(180deg,rgba(0,0,0,0.32),rgba(255,255,255,0.4));"></div>
+  <div style="${box(S)}clip-path:path('${bow(S.w, S.h, 74)}');background:linear-gradient(180deg,#a19d93 0%,#c4c0b7 30%,#e4e1da 100%);"></div>
+  <div style="${box(sc)}clip-path:path('${bow(sc.w, sc.h, 48)}');background:#0b0a09;"></div>
+  <div style="position:absolute;left:0;top:${c.chin.y}px;width:${F.w}px;height:1px;background:rgba(0,0,0,0.12);box-shadow:0 1px 0 rgba(255,255,255,0.45);"></div>
+ </div>
+  <div style="${box(g)}clip-path:path('${ursaGlassPath(c)}');overflow:hidden;">
+    <div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,0.16) 0px,rgba(0,0,0,0.16) 1px,rgba(0,0,0,0) 1px,rgba(0,0,0,0) 3px);"></div>
+    ${dust()}
+    <div style="position:absolute;inset:0;box-shadow:inset 0 0 90px rgba(0,0,0,0.6);background:radial-gradient(ellipse at 20% 10%,rgba(255,255,255,0.03),rgba(255,255,255,0) 40%);"></div>
+  </div>
+  <div style="position:absolute;left:660px;top:${c.badge.y}px;width:600px;text-align:center;font-weight:800;font-style:italic;font-size:${c.badge.fs}px;line-height:1;letter-spacing:0.2em;text-indent:0.2em;color:#7a756b;">URSA</div>
+  <div style="${box(c.counter)}border-radius:6px;background:#0d1110;box-shadow:inset 0 2px 5px rgba(0,0,0,0.9),0 1px 0 rgba(255,255,255,0.6);"></div>
+  <div style="position:absolute;left:${c.counter.x}px;top:${c.caption.y}px;width:${c.counter.w}px;${caption}letter-spacing:0.24em;">CLIP</div>
+  <div style="position:absolute;left:${c.power.x}px;top:${c.power.y}px;display:flex;align-items:center;gap:12px;">
+    <div style="width:40px;height:40px;border-radius:50%;background:${btn};box-shadow:0 2px 3px rgba(0,0,0,0.4),inset 0 0 0 1px rgba(0,0,0,0.12);"></div>
+    <div style="width:9px;height:9px;border-radius:50%;background:#e0563c;box-shadow:0 0 6px rgba(224,86,60,0.55);"></div>
+  </div>
+  <div style="position:absolute;left:${c.keys.x}px;top:${c.keys.y}px;display:flex;gap:8px;">${key}${key}${key}</div>
+  <div style="position:absolute;left:${c.model.x}px;top:${c.model.y}px;width:${c.model.w}px;${caption}letter-spacing:0.18em;">WIDE · FLAT</div>
+</div>`;
+  }
+
   // ── The badge's grain ──────────────────────────────────────────────────────
 
   /**
@@ -471,6 +525,6 @@
 
   root.BairKit = {
     G, bezel, walnut, cardBody, cardGlassTop, camScreen, knobBody, knobTop, channelBody, badgeGrain,
-    tvBody, powerLed, readoutBody, kodiakBody, kodiakGlassTop, bruinBody, bruinGlassPath, shift,
+    tvBody, powerLed, readoutBody, kodiakBody, kodiakGlassTop, bruinBody, bruinGlassPath, ursaBody, ursaGlassPath, shift,
   };
 })(window);

@@ -1072,6 +1072,7 @@
   }
   let bair = null;    // the bair_channel snapshot
   let bairTv = null;  // the bair_tv snapshot: { view, seq }
+  let bairReplay = null;  // the bair_replay snapshot: URSA's clip, and how many are banked
   async function changeChannel(c) {
     const r = await act("/api/bair/channel", { channel: c.id }, null, `Channel ${c.ch}`);
     if (r.ok && r.already) toast(`${c.label} is already on air`, true);
@@ -1094,10 +1095,15 @@
       b.classList.toggle("lit", s.onAir === c.id && !s.moving);
       b.classList.toggle("heading", s.moving && s.target === c.id);
       b.disabled = !s.ready;
+      // URSA's key counts its bank in its corner: the clips it will play when it's next on air.
+      const banked = c.id === "replay" && bairReplay ? bairReplay.banked : 0;
+      let badge = b.querySelector(".kc");
+      if (banked && !badge) badge = b.appendChild(h("span", "kc"));
+      if (badge) { badge.textContent = banked ? String(banked) : ""; badge.classList.toggle("gone", !banked); }
       const chord = chords[c.action] ? ` (${chords[c.action]})` : "";
       b.title = !s.ready ? (s.problem || "OBS isn't ready")
         : s.moving && s.target === c.id ? `The camera is on its way to ${c.label}`
-        : `Put ${c.label} on air: the camera pulls back to the wall and pushes in${chord}`;
+        : `Put ${c.label} on air: the camera pulls back to the wall and pushes in${chord}${c.id === "replay" ? (banked ? `. ${banked} clip${banked === 1 ? "" : "s"} banked since it was last shown` : ". No clips banked: it plays the last 20") : ""}`;
     });
     $("bair-row").title = s.ready && s.problem ? s.problem : "";
     renderBairTv();
@@ -2880,11 +2886,11 @@
     { key: "maxComboDurationSec", label: "Max combo (s, 0 = off)",    type: "number", min: 0, max: 480 },
     { key: "maxClipsPerGame",     label: "Max clips a game (0 = ∞)",  type: "number", min: 0, max: 100 },
     { key: "requireKill",         label: "Only combos that kill",     type: "check" },
-    { key: "autoStartBuffer",     label: "Start OBS's buffer",        type: "check" },
+    { key: "autoStartBuffer",     label: "Start the feed's buffer",   type: "check" },
     { key: "notifySidePanel",     label: "Toast on the side panel",   type: "check", full: true },
     { key: "obsUrl",              label: "OBS WebSocket URL",         type: "text", full: true, placeholder: "ws://127.0.0.1:4455", card: "obs" },
     { key: "obsPassword",         label: "OBS WebSocket password",    type: "password", full: true, placeholder: "(blank if auth is off)", card: "obs" },
-    { key: "clipFolder",          label: "Replay folder (for the OBS playlist script)", type: "text", full: true, placeholder: "C:\\Users\\…\\Videos" },
+    { key: "breakScene",          label: "Break scene (Hundred Acres: plays the clips)", type: "text", full: true, placeholder: "the OBS scene holding \"Clip Feed · Break\"" },
   ];
   const clipInput = {};
   // Per card: typed into and not saved yet, so a push doesn't overwrite it.
@@ -2918,8 +2924,9 @@
     // than leave the operator waiting for clips that can't come.
     if (!c.settings || !c.settings.enabled) return "Off. Turn it on to save an OBS clip when a combo lands. Singles only — doubles has no combo data.";
     if (!c.obs || !c.obs.connected) return (c.obs && c.obs.lastError) || "Connecting to OBS…";
-    if (c.obs.bufferActive === false) return "OBS connected, but its replay buffer isn't running.";
-    return "OBS connected, replay buffer running." + (c.clipsThisGame ? ` ${c.clipsThisGame} clip(s) this game.` : "");
+    if (c.obs.bufferActive === false) return `OBS connected, but the clip feed isn't recording: ${c.obs.feedProblem || "its buffer is off"}.`;
+    if (c.obs.feedProblem) return `The clip feed is recording, but ${c.obs.feedProblem}.`;
+    return "OBS connected, the clip feed recording." + (c.clipsThisGame ? ` ${c.clipsThisGame} clip(s) this game.` : "");
   }
 
   const renderClipper = guard("clipper", (c) => {
@@ -2935,8 +2942,8 @@
     $("clip-status").textContent = clipperStatusText(c);
     setSum("sum-clipper", !s.enabled ? "Off"
       : !c.obs || !c.obs.connected ? "OBS not connected"
-      : c.obs.bufferActive === false ? "Replay buffer not running"
-      : "Buffer running" + (c.clipsThisGame ? ` · ${c.clipsThisGame} this game` : ""));
+      : c.obs.bufferActive === false ? "Clip feed not recording"
+      : "Feed recording" + (c.clipsThisGame ? ` · ${c.clipsThisGame} this game` : ""));
 
     const clips = c.recentClips || [];
     const last = clips[0];
@@ -2985,12 +2992,12 @@
   });
 
   $("btn-clip-test").addEventListener("click", async () => {
-    $("clip-hint").textContent = "Asking OBS to save the buffer…";
-    const r = await api("/api/clipper/test", {});
+    $("clip-hint").textContent = "Asking OBS to save the last 30s…";
+    const r = await api("/api/clipper/save", {});
     $("clip-hint").textContent = r.ok
-      ? "Saved" + (r.clip && r.clip.file ? `: ${r.clip.file}` : " (OBS reported no path)")
-      : (r.error || "Test failed");
-    toast(r.ok ? "Test clip saved" : `Test clip failed: ${r.error}`, r.ok);
+      ? "Saved" + (r.clip && r.clip.file ? `: ${r.clip.file}` : " (Source Record reported no path)")
+      : (r.error || "Save failed");
+    toast(r.ok ? "Clip saved" : `Clip not saved: ${r.error}`, r.ok);
   });
 
   // ── Clips tab: OBS ──────────────────────────────────────────────────────────
@@ -4174,6 +4181,7 @@
   ov.on("replays", (r) => { replays = r; renderReplays(); });
   ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); });
   ov.on("bair-channel", (b) => { bair = b; renderBair(); });
+  ov.on("bair-replay", (r) => { bairReplay = r; renderBair(); });
   ov.on("series", (s) => {
     setSeries(s && s.series);
     if (setup) renderThemes();

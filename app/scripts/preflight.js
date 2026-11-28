@@ -447,15 +447,9 @@ function checkClipper(config) {
     info("Thresholds", `${settings.minMoves}+ moves, ${settings.minDamage}%+, requireKill=${settings.requireKill}, cooldown ${settings.cooldownSec}s, delay ${settings.saveDelayMs}ms`);
     // Report set/not-set only. The password is a secret even in a local report.
     info("OBS target", `${settings.obsUrl} (password ${settings.obsPassword ? "set" : "not set"})`);
-
-    if (!settings.clipFolder) {
-      warn("Clip folder", "not set — the Clips tab shows nothing and the OBS playlist script has no folder to watch");
-    } else if (!exists(settings.clipFolder)) {
-      warn("Clip folder", `does not exist: ${settings.clipFolder}`);
-    } else {
-      pass("Clip folder", `${countEntries(settings.clipFolder)} file(s) in ${settings.clipFolder}`);
-    }
   }
+  if (settings.breakScene) info("Break scene", `${settings.breakScene} plays the clips (Hundred Acres)`);
+  else info("Break scene", "not set (Clips tab) — Hundred Acres' break plays no clips; Bair's URSA doesn't need it");
 
   return settings;
 }
@@ -609,9 +603,10 @@ async function probeLuckystatsUploads(config) {
 }
 
 /**
- * Direct OBS probe — independent of whether the app is up, and the only way to
- * check the replay buffer's *length*, which is the setting that quietly
- * truncates clips (conversions run 6-9s and the clipper waits saveDelayMs on top).
+ * Direct OBS probe — independent of whether the app is up: the clip feed
+ * (Source Record's filter on "Clip Feed", lib/clips/feed.js) and its buffer's
+ * *length*, the setting that quietly truncates clips (conversions run 6-9s and
+ * the clipper waits saveDelayMs on top).
  */
 async function probeObs(settings) {
   at("OBS (live)");
@@ -644,24 +639,37 @@ async function probeObs(settings) {
   }
 
   try {
-    const { outputActive } = await obs.call("GetReplayBufferStatus");
-    outputActive ? pass("Replay buffer", "running")
-                 : warn("Replay buffer", "not running", "Start it in OBS, or leave 'Auto-start OBS buffer' on in the Clips tab (the first combo is still lost)");
-
-    // Best-effort: the buffer length lives in the profile config, and which key
-    // holds it depends on Simple vs Advanced output mode. Reported raw so a
-    // wrong guess about the key is visible rather than silently reassuring.
+    const { NAMES, SOURCE_RECORD, MIN_SECONDS } = require(path.join(APP_DIR, "lib", "clips", "feed.js"));
+    const { sourceFilterKinds } = await obs.call("GetSourceFilterKindList");
+    if (!sourceFilterKinds.includes(SOURCE_RECORD.kind)) {
+      warn("Source Record", "not installed — no clips can be saved", "Install Exeldro's Source Record (0.5 or newer), restart OBS, run app/scripts/clip-feed-obs.js");
+    } else {
+      pass("Source Record", "installed");
+      let f = null;
+      try { f = await obs.call("GetSourceFilter", { sourceName: NAMES.feed, filterName: NAMES.filter }); } catch { /* none */ }
+      if (!f) {
+        warn("Clip feed", `no "${NAMES.filter}" on "${NAMES.feed}"`, "node app/scripts/clip-feed-obs.js");
+      } else {
+        const st = f.filterSettings || {};
+        // Settings come back only where they differ from the plugin's defaults (5s, buffer off).
+        const secs = Number(st.replay_duration ?? 5);
+        if (!f.filterEnabled) warn("Clip feed", "the filter is turned off", "Turn it on in OBS, or leave 'Start the feed's buffer' on in the Clips tab");
+        else if (st.replay_buffer !== true) warn("Clip feed", "its replay buffer is off", "Tick Replay buffer in the filter, or leave 'Start the feed's buffer' on");
+        else pass("Clip feed", `recording${st.path ? ` into ${st.path}` : ""}`);
+        if (secs >= MIN_SECONDS) pass("Buffer length", `${secs}s`);
+        else warn("Buffer length", `${secs}s — too short; combos run 6-9s and the clipper waits ~${settings.saveDelayMs}ms after detection`, `The filter's replay duration: at least ${MIN_SECONDS}s (clip-feed-obs.js sets 30)`);
+        if (st.different_audio !== true) warn("Clip sound", "the whole scene's sound, cameras' mics included", "node app/scripts/clip-feed-obs.js (the game's sound only)");
+        else info("Clip sound", st.audio_source || "(no input picked)");
+      }
+    }
+    // OBS's own buffer isn't used any more: running, it only costs memory and an encoder.
     try {
-      const mode = (await obs.call("GetProfileParameter", { parameterCategory: "Output", parameterName: "Mode" })).parameterValue;
-      const category = mode === "Advanced" ? "AdvOut" : "SimpleOutput";
-      const raw = (await obs.call("GetProfileParameter", { parameterCategory: category, parameterName: "RecRBTime" }));
-      const secs = Number(raw.parameterValue ?? raw.defaultParameterValue);
-      if (!Number.isFinite(secs)) info("Buffer length", `could not read (${category}/RecRBTime empty; ${mode} mode)`);
-      else if (secs >= 20) pass("Buffer length", `${secs}s (${mode} mode)`);
-      else warn("Buffer length", `${secs}s — too short; combos run 6-9s and the clipper waits ~${settings.saveDelayMs}ms after detection`,
-                "OBS → Settings → Output → Replay Buffer → at least 20s");
-    } catch (e) {
-      info("Buffer length", `not readable via obs-websocket (${e?.message ?? e})`);
+      const { outputActive } = await obs.call("GetReplayBufferStatus");
+      if (outputActive) warn("OBS replay buffer", "running, and nothing uses it", "Stop it, and untick it in Settings → Output (the clip feed replaces it)");
+    } catch { /* turned off in OBS's settings: what's wanted */ }
+    if (settings.breakScene) {
+      const { scenes } = await obs.call("GetSceneList");
+      if (!scenes.some((x) => x.sceneName === settings.breakScene)) warn("Break scene", `OBS has no scene "${settings.breakScene}"`, "Clips tab → Break scene");
     }
   } finally {
     await obs.disconnect().catch(() => {});

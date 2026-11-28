@@ -254,6 +254,86 @@
     },
   };
 
+  // ── URSA (the replays) ─────────────────────────────────────────────────────
+  //
+  // The wall's pearl set with speaker strips, pushed in: a perforated strip
+  // each side of the tube, a sloped bevel round it, a slim chin. The glass
+  // has the shape of URSA's screen on the wall (222×122), so the wall shows
+  // this same glass there, as it does KODIAK's and BRUIN's.
+  //
+  // Each clip is "Bair Gameplay" as it was on air, so OBS shows it three
+  // times, cropped (`crops`): the game in the middle of the glass at its full
+  // height, and each player's camera in a side band, with the character that
+  // side played under it. The names go on the chin in tape, on air only.
+
+  const URSA_GLASS = { x: 210, y: 52, w: 1500, h: 826 };
+  const URSA_LIP = 10, URSA_BEVEL = 26;
+  const URSA_FRAME = {
+    x: URSA_GLASS.x - URSA_LIP - URSA_BEVEL, y: URSA_GLASS.y - URSA_LIP - URSA_BEVEL,
+    w: URSA_GLASS.w + (URSA_LIP + URSA_BEVEL) * 2, h: URSA_GLASS.h + (URSA_LIP + URSA_BEVEL) * 2,
+  };
+  const URSA_SPEAKER = { margin: 24, gap: 14 };
+  const ursaSpeakerW = URSA_FRAME.x - URSA_SPEAKER.gap - URSA_SPEAKER.margin;
+  /** The game at the glass's full height, Melee's 73:60, in the middle; a band each side. */
+  const ursaGameW = Math.round(URSA_GLASS.h * 73 / 60);
+  const ursaBand = (URSA_GLASS.w - ursaGameW) / 2;
+  /** Each camera in its band: inset 8, at the recorded camera's shape. */
+  const ursaCamW = Math.floor(ursaBand) - 16;
+  const ursaCamH = Math.round(ursaCamW * 322 / 273);
+  const replay = {
+    frame: FRAME,
+    /** The glass: its corner radius and how far each side bows out (fractions of its size). */
+    glass: { ...URSA_GLASS, r: 40, bowX: 0.004, bowY: 0.0064 },
+    lip: URSA_LIP,
+    /** The sloped bevel round the lip, and its outer box. */
+    bevel: URSA_BEVEL,
+    surround: URSA_FRAME,
+    speakers: [
+      { x: URSA_SPEAKER.margin, y: URSA_FRAME.y, w: ursaSpeakerW, h: URSA_FRAME.h },
+      { x: FRAME.w - URSA_SPEAKER.margin - ursaSpeakerW, y: URSA_FRAME.y, w: ursaSpeakerW, h: URSA_FRAME.h },
+    ],
+    chin: { y: URSA_FRAME.y + URSA_FRAME.h },
+    badge: { y: 930, fs: 28 },
+    /** Which clip of how many: the seven-segment window between the names, its caption under it. */
+    counter: { x: 850, y: 974, w: 220, h: 70 },
+    caption: { y: 1050 },
+    power: { x: URSA_SPEAKER.margin + ursaSpeakerW / 2 - 30, y: 978 },
+    keys: { x: FRAME.w - URSA_SPEAKER.margin - ursaSpeakerW / 2 - 60, y: 984 },
+    model: { x: FRAME.w - URSA_SPEAKER.margin - ursaSpeakerW, y: 1026, w: ursaSpeakerW },
+
+    // In the glass's own pixels:
+    /** The game, and each player's camera [left, right]. */
+    game: { x: Math.floor(ursaBand), y: 0, w: ursaGameW, h: URSA_GLASS.h },
+    cams: [
+      { x: 8, y: 150, w: ursaCamW, h: ursaCamH },
+      { x: URSA_GLASS.w - 8 - ursaCamW, y: 150, w: ursaCamW, h: ursaCamH },
+    ],
+    /** The bands either side of the game: [left, right], each the camera's and its character's. */
+    bands: [
+      { x: 0, w: Math.floor(ursaBand) },
+      { x: Math.floor(ursaBand) + ursaGameW, w: URSA_GLASS.w - Math.floor(ursaBand) - ursaGameW },
+    ],
+    /**
+     * Each side's character under its camera, as the stats channel draws them
+     * (the phosphor duotone, fading up toward the camera): from `top` down,
+     * the face under the camera's middle at `faceY`, the render `zoom` × its
+     * pack's own size.
+     */
+    portraits: { top: 150 + ursaCamH + 14, faceY: 600, zoom: 0.66 },
+    /** The channel's number on arrival (top left), and PLAY at each new clip (top right). */
+    osd: { x: 40, y: 40 },
+    play: { right: 40, y: 40 },
+    /**
+     * The names' anchors on the chin, either side of the counter: each
+     * player's under their camera, at the player TV's sizes. The combo's
+     * player gets a gold COMBO strip over the tag's inner corner.
+     */
+    tapes: [
+      { side: 0, edge: "left",  x: 248,  y: 968, maxW: 380, limit: 830,  bounds: [172, 840],  sizes: TV_TAPES },
+      { side: 1, edge: "right", x: 1672, y: 972, maxW: 380, limit: 1090, bounds: [1080, 1750], sizes: TV_TAPES },
+    ],
+  };
+
   // ── The Den (the TV wall) ──────────────────────────────────────────────────
   //
   // The wall is one OBS scene ("Bair Den · Wall"): the page's plate, with the
@@ -287,6 +367,7 @@
     playerTv: nest(den.faces.playerTv),
     bracket: nest(den.screens.kodiak, { x: bracket.glass.x, y: bracket.glass.y, w: bracket.glass.w, h: bracket.glass.h }),
     casters: nest(den.screens.bruin, { x: casters.glass.x, y: casters.glass.y, w: casters.glass.w, h: casters.glass.h }),
+    replay: nest(den.screens.ursa, { x: replay.glass.x, y: replay.glass.y, w: replay.glass.w, h: replay.glass.h }),
   };
   /**
    * Each channel's camera: the wall's transform in its scene (scale, then
@@ -318,5 +399,5 @@
     return { both: [l, r], left: [g], right: [g] };
   }
 
-  return { FRAME, gameplay, gameplayDoubles, LAYOUT_SWAP, TV_FLIP, playerTv, bracket, casters, den, splitCams, tvViews };
+  return { FRAME, gameplay, gameplayDoubles, LAYOUT_SWAP, TV_FLIP, playerTv, bracket, casters, replay, den, splitCams, tvViews };
 });

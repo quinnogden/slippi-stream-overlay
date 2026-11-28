@@ -3,14 +3,15 @@
  * and pushes into the next set (docs/BAIR.md, phase 5).
  *
  * A channel rests on its real scene ("Bair Gameplay", "Bair Player TV",
- * "Bair Bracket", or "Bair Den", the wall itself). One change is up to four
+ * "Bair Bracket", "Bair Commentary", "Bair Replay", or "Bair Den", the wall
+ * itself). One change is up to four
  * program switches, each waited out before the next:
  *
  *   1. cut   the real scene → its camera (the same picture: the set fills the frame)
  *   2. move  → "Bair Den", the wall at 1:1 (OBS's Move transition, "Bair Move")
  *   3. move  → the next set's camera
  *   4. rest  → its real scene: a cut, or a short fade for the bracket, whose
- *            surround on the wall is the wall's own art
+ *            surround on the wall is the wall's own art (and BRUIN's and URSA's)
  *
  * Move alone would pan straight across the wall at full zoom; through the
  * wide shot it reads as a pull back and a push in. A move is over when OBS
@@ -26,7 +27,8 @@
  *
  * Talks to OBS through obs-client.js, which needs the connection open (Watch
  * OBS or the clipper on). Tells the dock what's on air and what's missing
- * as `bair_channel`.
+ * as `bair_channel`, and anything in the app that asks (`onChange`: URSA's
+ * clips change list when the camera comes to rest on it).
  */
 "use strict";
 
@@ -106,12 +108,16 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
     };
   }
   let sent = null;
+  const listeners = [];
   function publish() {
     const s = snapshot();
     const json = JSON.stringify(s);
     if (json === sent) return;
     sent = json;
     io.emit("bair_channel", s);
+    for (const fn of listeners) {
+      try { fn(s); } catch (err) { log.error("[bair] a channel listener threw:", err); }
+    }
   }
 
   async function refresh() {
@@ -224,6 +230,8 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
     snapshot,
     refresh,
     publish,
+    /** Hear every new snapshot (what's on air, and whether the camera is moving). */
+    onChange(fn) { listeners.push(fn); },
   };
 }
 

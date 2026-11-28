@@ -208,7 +208,7 @@ async function rig() {
     series: createSeries({ file: path.join(TMP, `series-${dbNo}.json`) }),
     emit: channel.emit,
     clipperSettings: { save: () => ({ ok: true }), get: () => ({}) },
-    obs: { applySettings() {}, saveReplayBuffer: async () => ({ ok: false, error: "no OBS here" }) },
+    obs: { applySettings() {} },
     refreshControlStatus: async () => ({}),
     clipperSnapshot: () => ({}),
     reportCurrentSet: async () => { calls.report++; return { ok: true, winnerName: "Player2", score: "2-0" }; },
@@ -218,7 +218,7 @@ async function rig() {
     switchSides: () => store.switchSides(),
     reresolvePorts: () => ({ ok: false, error: "No game in progress" }),
     gameLive: () => calls.gameLive,
-    recordClip: () => null,
+    saveClip: async () => ({ ok: false, error: "no OBS here" }),
     playerStatsSnapshot: () => ({}),
   });
   const server = await new Promise((r) => { const s = app.listen(0, "127.0.0.1", () => r(s)); });

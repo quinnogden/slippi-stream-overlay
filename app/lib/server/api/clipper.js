@@ -5,9 +5,9 @@
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { clipperSettings, obs, refreshControlStatus, clipperSnapshot, recordClip }
+ * @param {object} deps — { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv }
  */
-function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnapshot, recordClip, bairChannels, playerTvCams }) {
+function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv, bairChannels, playerTvCams }) {
   app.get("/api/clipper", (req, res) => {
     res.json({ ok: true, ...clipperSnapshot() });
   });
@@ -17,6 +17,7 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
     // Apply either way: save() returns ok:false when only the disk write failed,
     // and the operator's change should still take effect for this session.
     obs.applySettings();
+    clipTv?.sync();   // the break scene may have changed
     refreshControlStatus();
     res.json(result);
   });
@@ -33,7 +34,7 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
   });
 
   // An overlay in OBS that failed to load never retries: press its Refresh.
-  // The Bair channel row and its hotkeys (lib/bair/channels.js): { channel: "gameplay" | "playerTv" | "bracket" | "den" }.
+  // The Bair channel row and its hotkeys (lib/bair/channels.js): { channel: "gameplay" | "playerTv" | "bracket" | "casters" | "replay" | "den" }.
   app.post("/api/bair/channel", (req, res) => {
     res.json(bairChannels ? bairChannels.change(String(req.body?.channel ?? "")) : { ok: false, error: "No Bair channels" });
   });
@@ -52,12 +53,11 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
     res.json(result);
   });
 
-  // Proves the whole OBS chain (websocket → buffer → file) without waiting for a
-  // combo. The one thing an operator can run at a venue before the bracket starts.
-  app.post("/api/clipper/test", async (req, res) => {
-    const result = await obs.saveReplayBuffer();
-    const clip = recordClip(null, { name: "Test clip", teamNum: null }, result);
-    res.json({ ok: result.ok, error: result.error ?? null, clip });
+  // A clip of the last 30s, by hand: also what proves the whole OBS chain
+  // (websocket → the feed's buffer → file) at a venue before the bracket starts.
+  app.post("/api/clipper/save", async (req, res) => {
+    const clip = await saveClip();
+    res.json({ ok: clip.ok, error: clip.error ?? null, clip });
   });
 }
 

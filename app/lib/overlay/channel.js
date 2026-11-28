@@ -51,6 +51,8 @@ const RELAY = {
   bair_channel:      { overlay: "bair-channel", dock: "bair-channel", sticky: true },
   // The player TV's cameras (lib/bair/player-tv-cams.js): the page flips to them, the strip lights its key.
   bair_tv:           { overlay: "bair-tv",    dock: "bair-tv",    sticky: true },
+  // URSA's clip (lib/bair/replay-tv.js): the page draws its names and characters, the strip counts the bank.
+  bair_replay:       { overlay: "bair-replay", dock: "bair-replay", sticky: true },
   // Hundred Acres or Bair (lib/series.js): what the dock shows and hides.
   series_changed:    {                        dock: "series",     sticky: true },
 };

@@ -218,7 +218,7 @@ Run these after touching `game-source.js`, `lib/modes/`, `lib/ports/port-map.js`
 | | |
 |---|---|
 | **Combo clips in doubles** | Structurally impossible. slippi-js computes conversions only for 2-player games, so `stats.conversions` is permanently empty in doubles. Not a bug to chase. |
-| **The OBS save chain** | Needs OBS with the replay buffer running. `POST /api/clipper/test` (the Clips tab's Test button) is the smoke test; do it before a bracket, not during. |
-| **Buffer length adequacy** | `preflight.js` reads it via obs-websocket, but whether 20s is *enough* only shows up in a real clip. |
+| **The OBS save chain** | Needs OBS with Source Record and the clip feed (`app/scripts/clip-feed-obs.js`). `POST /api/clipper/save` (the Clips tab's Save clip) is the smoke test; do it before a bracket, not during. `tests/bair.test.js` runs the chain against a faked socket only. |
+| **Buffer length adequacy** | `preflight.js` reads the feed filter's length via obs-websocket, but whether 30s is *enough* only shows up in a real clip. |
 | **`uiohook-napi` hotkeys** | Native module; behaves differently per machine. Press them by hand; the Setup tab and the startup log say whether they bound globally or fell back to the app's own window. |
 | **start.gg Start / Report** | Write to a real bracket. Test on a throwaway tournament, never a live one. |

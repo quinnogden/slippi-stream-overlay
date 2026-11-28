@@ -40,7 +40,8 @@ const { createSeries }       = require("./lib/series");
 const { createGameplayCams } = require("./lib/bair/gameplay-cams");
 const { createPlayerTvCams } = require("./lib/bair/player-tv-cams");
 const { createChannels }     = require("./lib/bair/channels");
-const { createDenReplays }   = require("./lib/bair/den-replays");
+const { createClipLibrary }  = require("./lib/clips/library");
+const { createClipTv }       = require("./lib/clips/clip-tv");
 const { installHotkeys }     = require("./lib/hotkey");
 const { CHANNELS }           = require("./lib/bair/scenes");
 const { lanDockUrls }        = require("./lib/lan-urls");
@@ -120,20 +121,22 @@ const mainsLearning = createMainsLearning({ store, playerDb: ctx.playerDb });
 // and control-status shows its port map.
 const modes         = createModes(ctx);
 const controlStatus = createControlStatus(ctx, modes.portInfo);
-const clipRecorder  = createClipRecorder(ctx, controlStatus.refresh);
+// Every clip saved from the clip feed (Source Record's buffer in OBS), with the scoreboard at the save.
+const clipLibrary   = createClipLibrary({ store, file: path.join(__dirname, "data", "clips.json") });
+const clipRecorder  = createClipRecorder(ctx, controlStatus.refresh, clipLibrary);
 // Which layout's cameras OBS's "Bair Gameplay" draws (singles or doubles), when that scene exists.
 const gameplayCams  = createGameplayCams(ctx);
 // Which cameras OBS's "Bair Player TV" shows: both, or one player's on the whole glass.
 const playerTvCams  = createPlayerTvCams(ctx);
-// The Bair channel change (the pull back to the wall and the push into the next set), and the Den's replay TV.
+// The Bair channel change (the pull back to the wall and the push into the next set).
 const bairChannels  = createChannels({ obs: ctx.obs, io: ctx.io, config, series });
-const denReplays    = createDenReplays({ obs: ctx.obs, series });
 // A series switch: the dock shows or hides Bair's rows, and switching to Bair
 // tells OBS the cameras the set needs at once.
 const sayBairState = () => {
   ctx.io.emit("series_changed", { series: series.get() });
   bairChannels.publish();
   if (series.isBair()) { gameplayCams.sync(); playerTvCams.sync(); bairChannels.refresh().catch(() => {}); }
+  clipTv.sync();
 };
 series.onChange(sayBairState);
 const playerStats   = createPlayerStats(ctx);
@@ -141,6 +144,13 @@ const playerStats   = createPlayerStats(ctx);
 const replays       = createReplays(ctx);
 // The stats popup: each game's replay read into the set's stats, and when it's up.
 const setStats      = createSetStats(ctx);
+// The clips on air, one by one: URSA (Bair) or the break scene (Hundred Acres), banked until they're shown.
+const clipTv        = createClipTv({
+  obs: ctx.obs, io: ctx.io, library: clipLibrary, channels: bairChannels, series,
+  breakScene: () => ctx.clipperSettings.get().breakScene,
+  file: path.join(__dirname, "data", "clip-tv.json"),
+  portraitsOf: (c) => { try { return setStats.portraits.portraitsOf(c); } catch { return null; } },
+});
 const reportSet     = createReportSet(ctx, controlStatus.refresh);
 const startSet      = createStartSet(ctx, controlStatus.refresh);
 // The bracket card's presses (call, start, stream, report, reset) on any set,
@@ -223,6 +233,10 @@ const hotkeys = installHotkeys(config.HOTKEYS, {
     if (!r.ok) return console.log(`[hotkey] Stats popup — ${r.error}`);
     console.log(`[hotkey] Stats popup ${store.statsShot().shown ? `up (${d.counted} of ${d.total} games)` : "down"}`);
   },
+  saveClip: () => {
+    console.log("[hotkey] Save clip");
+    clipRecorder.saveNow().catch((e) => console.warn(`[hotkey] Save clip — ${e.message}`));
+  },
   ...Object.fromEntries(CHANNELS.map((c) => [c.action, () => {
     const r = bairChannels.change(c.id);
     const how = !r.ok ? ` — ${r.error}` : r.already ? " (already on air)" : r.retargeted ? " (changed where the camera goes)" : "";
@@ -262,7 +276,8 @@ registerRoutes(app, {
   switchSides: () => store.switchSides(),
   reresolvePorts: modes.reresolvePorts,
   gameLive: () => !!ctx.state.currentGameState,
-  recordClip: clipRecorder.recordClip,
+  saveClip: clipRecorder.saveNow,
+  clipTv,
   playerStatsSnapshot: playerStats.snapshot,
   overlaysDir,
   emit: channel.emit,
@@ -341,7 +356,7 @@ ctx.io.emit("series_changed", { series: series.get() });
 gameplayCams.start();
 playerTvCams.start();
 bairChannels.start();
-denReplays.start();
+clipTv.start();
 ctx.obs.applySettings();
 
 ctx.event.start();

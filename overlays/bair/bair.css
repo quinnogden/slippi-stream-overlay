@@ -547,3 +547,20 @@ body.no-animate .kd-head { transition: none; }
   font-size: 12px; box-sizing: border-box; width: 100%; padding: 0 10px; overflow: hidden; text-overflow: ellipsis;
   letter-spacing: 0.2em; color: #66DACB; text-shadow: 0 0 3px rgba(91,224,207,0.35);
 }
+
+/* URSA, the replay TV: the canvas's ReplayTV-Ursa board, at its numbers (geometry.js replay). */
+.ursa-bands { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, #13221e 0%, #0a1311 60%, #050908 100%); }
+.ursa-por { position: absolute; overflow: hidden; opacity: 0.62; mask-image: linear-gradient(180deg, rgba(0,0,0,0) 0%, #000 34%); -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,0) 0%, #000 34%); }
+.ursa-por img { position: absolute; filter: url(#tv-teal); }
+.ursa-cam { position: absolute; box-shadow: 0 0 0 2px rgba(234,251,246,0.38), 0 0 10px rgba(0,0,0,0.6); }
+.ursa-play {
+  position: absolute; font-size: 44px; letter-spacing: 0.08em; color: #eafbf6;
+  text-shadow: 0 0 2px rgba(0,0,0,0.9), 0 1px 3px rgba(0,0,0,0.8), 0 0 6px rgba(91,224,207,0.45);
+}
+.ursa-play.off { display: none; }
+.ursa-counter {
+  position: absolute; display: flex; align-items: center; justify-content: center; gap: 14px;
+  font-family: "VT323", monospace; line-height: 1; color: #66DACB; text-shadow: 0 0 6px rgba(91,224,207,0.55);
+}
+.ursa-n { font-size: 64px; }
+.ursa-of { font-size: 26px; letter-spacing: 0.12em; color: #3f8f86; }

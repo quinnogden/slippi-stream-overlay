@@ -16,7 +16,7 @@ const API = ["status", "scoreboard", "crew", "event", "players", "casters", "cli
  * @param {object} deps — {
  *   publicDir, iconsDir, store, event, playerDb, savedCrews, clipperSettings, obs,
  *   refreshControlStatus, clipperSnapshot, reportCurrentSet, startCurrentSet, replays, setStats,
- *   swapPorts, switchSides, reresolvePorts, gameLive, recordClip, playerStatsSnapshot,
+ *   swapPorts, switchSides, reresolvePorts, gameLive, saveClip, clipTv, playerStatsSnapshot,
  *   setupInfo, overlaysDir, emit
  * }
  */

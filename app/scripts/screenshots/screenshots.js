@@ -325,7 +325,7 @@ function bootApp() {
     refreshControlStatus: controlStatus.refresh, clipperSnapshot: controlStatus.clipperSnapshot,
     reportCurrentSet: reportSet.reportCurrentSet, startCurrentSet,
     swapPorts: modes.swapPorts, switchSides: () => store.switchSides(), reresolvePorts: modes.reresolvePorts,
-    gameLive: () => !!ctx.state.currentGameState, recordClip: clipRecorder.recordClip,
+    gameLive: () => !!ctx.state.currentGameState, saveClip: clipRecorder.saveNow,
     playerStatsSnapshot: playerStats.snapshot, overlaysDir, emit: channel.emit,
     setupInfo: () => ({
       base: `http://localhost:${PORT}`, lan: [], hotkeys: { mode: "global", bindings: [], errors: [] },

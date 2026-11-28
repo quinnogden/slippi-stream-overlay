@@ -10,7 +10,7 @@ Say to Claude Code:
 
 Claude does every step marked **[claude]** — file checks, config audits, probes — and reports a pass/fail line per item. Steps marked **[you]** are GUI or credential work nobody else can do; Claude will stop and ask for them at the right point rather than guessing.
 
-Work the phases in order. The player file (Phase 2) and the replay buffer (Phase 5) are the two things that look like "it's broken" much later if skipped.
+Work the phases in order. The player file (Phase 2) and the clip feed (Phase 5) are the two things that look like "it's broken" much later if skipped.
 
 ### The script that does the mechanical half
 
@@ -21,7 +21,7 @@ node scripts/preflight.js --offline    # files and config only — no network
 node scripts/preflight.js --json       # machine-readable
 ```
 
-[preflight.js](../app/scripts/preflight.js) automates Phases 2 and 7: dependencies, config, the hotkeys, the player file, the icons, the overlay pages, the theme pack, the stats popup's art, the clipper settings, then live probes of the app, the start.gg token, this week's short link and both bracket buttons, the luckystats.gg keys, and OBS (including the replay buffer's length). It exits non-zero if anything fails.
+[preflight.js](../app/scripts/preflight.js) automates Phases 2 and 7: dependencies, config, the hotkeys, the player file, the icons, the overlay pages, the theme pack, the stats popup's art, the clipper settings, then live probes of the app, the start.gg token, this week's short link and both bracket buttons, the luckystats.gg keys, and OBS (including the clip feed's buffer and its length). It exits non-zero if anything fails.
 
 It is **read-only** — it prints the exact command or menu path to fix each finding rather than changing anything itself. It also runs before `npm install`, so it can diagnose a missing `node_modules`.
 
@@ -44,7 +44,7 @@ Not a fresh install — just these, in order:
 | `app/` — the app, `config.js`, `config.local.example.js` | `app/node_modules/` → `npm install` (`start.bat` does it on first run) |
 | `overlays/` — every OBS page, the theme packs, the character icons | `app/config.local.js` → copy from `config.local.example.js` |
 | `start.bat` | `app/data/local_players.json` — this machine's player DB (Phase 2; optional when starting fresh) |
-| `obs-scripts/auto_replays.py` | `app/clipper-settings.json` → written by the dock's Clips tab on first save (optional) |
+| | `app/clipper-settings.json` → written by the dock's Clips tab on first save (optional) |
 | `app/data/local_players.example.json`, `app/clipper-settings.example.json` — samples of the two data files above | |
 
 `app/data/` (the player file, the saved live scoreboard, the saved crews and the stream-set history), `stats-cache/` and `clipper-settings.json` are per machine and gitignored; only the `*.example.*` samples are tracked. [Starting from scratch](#starting-from-scratch) says what each one is for.
@@ -56,7 +56,7 @@ Not a fresh install — just these, in order:
 - [ ] **Node.js 18+** — `node -v`
 - [ ] **Slippi Desktop App** installed
 - [ ] **OBS 28+** (obs-websocket v5 is built in from 28 onward)
-- [ ] **VLC, 64-bit** — only if you want the break-scene clip playlist. 32-bit VLC will not give OBS a `vlc_source`.
+- [ ] **Source Record** (Exeldro's OBS plugin, 0.5 or newer) — only for combo clips and the break scene's clips (Phase 5). VLC and Python aren't needed.
 - [ ] **Python** for OBS scripting — see Phase 6; the version has to be one *your* OBS build accepts, which is not necessarily the newest you have installed.
 
 TSH is **not** needed.
@@ -165,35 +165,32 @@ The dock's **Setup** tab lists every url with a copy button. All are on the app'
 - [ ] Docks → Custom Browser Docks → name it, URL `http://localhost:5001/dock`
 - [ ] Phone or tablet: the startup log and the Setup tab list `http://<ip>:5001/dock` per network — the Tailscale address first, since it survives venue Wi-Fi with client isolation
 
-### Replay buffer — required for the combo clipper
-- [ ] Settings → Output → Replay Buffer → **enabled**
-- [ ] Buffer length **≥ 20 seconds**. Not optional: conversions run 6–9s and the clipper waits `saveDelayMs` (~2.5s) after detection, so a 10s buffer loses the start of the combo.
-- [ ] Note the replay output path — you'll paste it into the dock and the OBS script
-- [ ] **Start the replay buffer** (or leave the Clips tab's *Auto-start OBS buffer* on, which starts it on the first combo — that first combo is not captured, and the app says so)
+### The clip feed — required for the combo clipper and the break's clips
+Clips come from Source Record's buffer on a scene of the game and the two cameras, not OBS's own replay buffer ([CLIP-FEED.md](CLIP-FEED.md)). Do this after obs-websocket (below), since the script talks to OBS through it.
+- [ ] **[you]** Install **Source Record** (Exeldro's plugin, 0.5 or newer, from the OBS forum) and restart OBS. Tools → Scripts isn't involved
+- [ ] **[you]** Settings → Output → Replay Buffer → **off**: nothing uses OBS's own any more (preflight warns while it runs)
+- [ ] **[claude]** `cd app && node scripts/clip-feed-obs.js --list`, then `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>"` (add `--crop-from "<scene>"` to borrow the capture card's crop, `--audio "<input>"` if the game's sound isn't the game input's or the Clips tab's game audio, `--folder "<path>"` for where clips go: default `Videos\Clip Feed`). It makes "Clip Feed" with the **"Clip Feed · Buffer"** filter (30s, the game's sound only), "Clip Feed · Playback" and the break's crops
+- [ ] **[you]** In the filter's properties: the **encoder** is the stream's (e.g. NVENC), and "Different audio" names the game's sound
 
 ### obs-websocket
 - [ ] Tools → WebSocket Server Settings → **Enable WebSocket server**, port **4455**
 - [ ] Show Connect Info → copy the password
 - [ ] In the dock's **Clips** tab, OBS card: the URL (`ws://127.0.0.1:4455`) and the password → **Save connection**. The app watches OBS's health from then on (the header's Live · Rec · Audio lights), clipper on or not
 - [ ] On the OBS card, check **Game audio** names the capture card's input (it guesses by name), and turn on **Expect a recording** if this setup records locally
-- [ ] On the clipper card: the replay folder → **Save settings**
-- [ ] Turn the clipper **on**, then press **Test clip** — a clip should hit the folder and appear in the recent list. Do this *before* a bracket starts; it proves the whole chain.
+- [ ] On the clipper card: the **Break scene** (Hundred Acres: the scene that plays the clips, Phase 6) → **Save settings**
+- [ ] Turn the clipper **on**, then press **Save clip** (or `Ctrl+Shift+C`) — a clip should hit the feed's folder and appear in the recent list with its file name (a name proves the plugin's event came back). Do this *before* a bracket starts; it proves the whole chain.
 
 > Clips are **singles only**. slippi-js computes conversions only for 2-player games, so doubles produces no clips at all — that's upstream and unfixable here.
 
 ---
 
-## Phase 6 — OBS playlist script **[you]** + **[claude]**
+## Phase 6 — The break scene's clips **[you]** + **[claude]**
 
-Only needed if you want saved clips auto-collected into a break-scene playlist.
+The app plays the clips (`lib/clips/clip-tv.js`); there's no OBS script any more. The clip feed script made **"Clip Feed · Break"**: the clip's game and both players' cameras, cropped from the feed into the highlights frame's holes.
 
-1. **[you]** Tools → Scripts → **Python Settings** tab → point at a Python install. **Check which versions this OBS build accepts before assuming** — OBS loads Python as a DLL and is picky. If the tab won't accept your only install, that's the blocker to solve first.
-2. **[you]** Add a **VLC Video Source** (or Media Source) to the break scene.
-3. **[you]** Scripts tab → `+` → [obs-scripts/auto_replays.py](../obs-scripts/auto_replays.py)
-4. **[you]** Fill in: clip folder, the playlist source, the break scene, max clips (default 8), newest-first, keep-across-scenes.
-5. **[claude]** Verify: save two test clips, switch to the break scene → both play in order; switch away and back → playlist resets (unless keep-across-scenes is on).
-
-The script is event-driven off OBS's own `REPLAY_BUFFER_SAVED`, so it picks up clips the instant they exist. Folder polling is an opt-in fallback for clips arriving from somewhere other than OBS.
+1. **[you]** In the break scene, replace the old playlist source (and any live cameras in the frame's holes) with **"Clip Feed · Break"**, nested whole, under the highlights browser source. If the highlights page's url moves its holes (`?clip=` `?cam=` `?camx=`), re-run the feed script with the same numbers (`--clip x,y,w,h --cam y,w,h --camx left,right`).
+2. **[you]** The Clips tab's **Break scene** names that scene.
+3. **[claude]** Verify: save two clips, switch to the break scene → they play in order, oldest first, with each clip's own cameras; switch away and back → only what wasn't shown plays, and with nothing banked the last 20 go on.
 
 ---
 
@@ -203,12 +200,12 @@ The script is event-driven off OBS's own `REPLAY_BUFFER_SAVED`, so it picks up c
 cd app && node scripts/preflight.js
 ```
 
-With the app and OBS up, every live section should pass: the app identifies itself, an event is loaded, the Slippi folder is watched, the hotkeys bound **globally**, the token (and any luckystats.gg key) is accepted, the short link resolves to this week's tournament and both bracket buttons find exactly one event, and OBS's replay buffer is running and long enough. Then by eye:
+With the app and OBS up, every live section should pass: the app identifies itself, an event is loaded, the Slippi folder is watched, the hotkeys bound **globally**, the token (and any luckystats.gg key) is accepted, the short link resolves to this week's tournament and both bracket buttons find exactly one event, and the clip feed is recording and long enough. Then by eye:
 
 - [ ] The dock's three health lights are green, and it keeps updating (lights dim after ~12s without a status)
 - [ ] Typing a caster name survives a few seconds of pushes without being overwritten
 - [ ] The scoreboard source shows the loaded set's names; the side panel shows the tournament name and rotates
-- [ ] **Test clip** → the toast slides in over the side panel's bottom card and back out, leaving nothing stuck on screen
+- [ ] A combo with the clipper on (or a handwarmer combo with the thresholds lowered) → the toast slides in over the side panel's bottom card and back out, leaving nothing stuck on screen
 - [ ] The dock opens from a phone at the logged address
 
 ---
@@ -248,8 +245,9 @@ Secrets and per-machine files: see [CLAUDE.md → Known Gotchas](../CLAUDE.md#kn
 | Unstyled overlay / missing logo | The theme pack (`overlays/theme.css`) — preflight checks it |
 | Brackets load but Start/Report are off | No start.gg token, or it expired — preflight's live check says which |
 | Hotkeys do nothing | uiohook-napi didn't load (the Setup tab says "Console only"), or another app took the chord |
-| Clipper never fires | Doubles (structurally impossible), buffer off, or thresholds too high |
-| Clips exist but start mid-combo | Replay buffer shorter than 20s (Phase 5) |
+| Clipper never fires | Doubles (structurally impossible), the clip feed not recording (the Clips tab says why), or thresholds too high |
+| Clips exist but start mid-combo | The feed's buffer shorter than 20s (Phase 5) |
+| Clips save but never play on the break | The Clips tab's Break scene isn't the scene on air, or a save came back with no path (the plugin's event missing) |
 | Port 5001 in use | Handled automatically for a stale copy of the app; anything else on 5001 and it refuses to start and says so |
 
 ---

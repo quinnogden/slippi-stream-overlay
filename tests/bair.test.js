@@ -37,6 +37,13 @@
  * press while it pulls back changes where it goes, one while it pushes in is
  * refused, and the operator's transition is put back after.
  *
+ * **A replay that isn't the clip, or a bank that never empties.** URSA
+ * plays the clips saved on the gameplay channel, banked until it's shown:
+ * the bank once the camera has come to rest on it, oldest first, and on
+ * leaving only the clips that started playing are dumped. Each clip is
+ * cropped three ways from the recorded frame, and the page names the clip's
+ * players, not the scoreboard's.
+ *
  * **A player TV that shows the wrong thing.** The stats channel covers the
  * cameras while the popup is up and gives them back when it goes; a camera
  * view asked for under it is the one that comes back; the cameras switch in
@@ -435,13 +442,157 @@ const tops = (stack) => stack.map((s) => s.codename);
     await until(() => tags().length === 0, "going off air: off at once");
   });
 
+  await test("The clip feed: Source Record's path joins the library; shown, the bank plays oldest first, and only what started is dumped (URSA, then the break)", async () => {
+    const { ObsClient } = require("../app/lib/obs-client");
+    const { createClipRecorder } = require("../app/lib/clip-recorder");
+    const { createClipLibrary } = require("../app/lib/clips/library");
+    const { createClipTv } = require("../app/lib/clips/clip-tv");
+    const { createSeries } = require("../app/lib/series");
+    const { NAMES } = require("../app/lib/clips/feed");
+    // The real OBS client, its socket faked at obs-websocket's call() and events.
+    const filter = { filterEnabled: true, filterSettings: { replay_buffer: true, replay_duration: 30 } };
+    let program = "Gameplay", nextPath = null;
+    const asked = [];
+    const mkObs = () => {
+      const o = new ObsClient(() => ({ enabled: true, autoStartBuffer: true }));
+      o._connected = true;
+      o._obs.call = (req, d) => call(o, req, d);
+      return o;
+    };
+    const call = async (obs, req, d) => {
+      switch (req) {
+        case "GetSourceFilter": return { ...filter };
+        case "CallVendorRequest":
+          assert.deepStrictEqual([d.vendorName, d.requestType, d.requestData], ["source-record", "replay_buffer_save", { source: NAMES.feed, filter: NAMES.filter }]);
+          setImmediate(() => obs._obs.emit("VendorEvent", { vendorName: "source-record", eventType: "replay_buffer_saved", eventData: { path: nextPath, source: NAMES.feed } }));
+          return { responseData: { success: true } };
+        case "GetInputSettings": return { inputSettings: {} };
+        case "SetInputSettings": asked.push(path.basename(d.inputSettings.local_file)); return {};
+        case "TriggerMediaInputAction": asked.push("restart"); return {};
+        case "GetSceneList": return { scenes: [], currentProgramSceneName: program };
+        case "SetSourceFilterSettings": Object.assign(filter.filterSettings, d.filterSettings); return {};
+        case "SetSourceFilterEnabled": filter.filterEnabled = d.filterEnabled; return {};
+        default: throw new Error(`unexpected ${req}`);
+      }
+    };
+    let obs = mkObs();
+    const event = (ev, d) => obs._obs.emit(ev, d);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "clips-"));
+    const store = new ScoreboardStore({ setText: { topN: 8, topLabel: "Bo5", defaultLabel: "Flex" } });
+    store.setPlayer(0, 0, { tag: "Rivet", prefix: "HNY" });
+    store.setPlayer(1, 0, { tag: "Splice" });
+    store.setCharacter(0, 0, { codename: "fox", name: "Fox", skin: 0 });
+    const gone = new Set();
+    const quiet = { log() {}, warn() {}, error() {} };
+    let t = 1000, onAir = "playerTv", hear = null;
+    const channels = { snapshot: () => ({ onAir, moving: false }), onChange: (fn) => { hear = fn; } };
+    const series = createSeries({ file: path.join(dir, "series.json"), log: quiet });
+    series.set("bair");
+    const make = () => {
+      const library = createClipLibrary({ store, file: path.join(dir, "clips.json"), exists: (f) => !gone.has(path.basename(f)), now: () => t, log: quiet });
+      const tv = createClipTv({ obs, io: { emit() {} }, library, channels, series, breakScene: () => "Break", file: path.join(dir, "clip-tv.json"), now: () => t, log: quiet });
+      tv.start();
+      return { library, tv };
+    };
+    let { library, tv } = make();
+    const ctx = { obs, clipperSettings: { get: () => ({ notifySidePanel: false }) }, store, portMap: {}, io: { emit() {} }, state: { recentClips: [] } };
+    const recorder = createClipRecorder(ctx, () => {}, library);
+    const save = async (name, combo = null) => {
+      nextPath = `C:/clips/${name}`;
+      const r = await obs.saveClip();
+      assert.deepStrictEqual(r, { ok: true, path: nextPath }, "the path from the plugin's event");
+      recorder.recordClip(combo == null ? null : { moveCount: 5, damage: 60 }, { name: "", teamNum: combo == null ? null : combo + 1 }, r);
+      await sleep(5);
+    };
+    const end = async () => { t += 1000; event("MediaInputPlaybackStarted", { inputName: NAMES.clip }); event("MediaInputPlaybackEnded", { inputName: NAMES.clip }); await sleep(5); };
+    await sleep(5);
+
+    // Any channel on air: every clip is the feed's, so every clip is banked.
+    await save("c1.mp4");
+    await save("c2.mp4", 1);
+    await save("c3.mp4");
+    assert.deepStrictEqual(asked, ["c1.mp4"], "the wall's loop starts with the first clip");
+    assert.deepStrictEqual(plain(library.list().map((c) => [c.by, c.combo])), [["hand", null], ["clipper", 1], ["hand", null]]);
+    await end();
+    assert.deepStrictEqual(asked.slice(-1), ["c2.mp4"], "the wall plays on through the last 20");
+
+    onAir = "replay";
+    hear({ onAir: "replay", moving: true });
+    await sleep(5);
+    assert.strictEqual(asked.length, 2, "still pushing in: the wall's clip plays on");
+    hear({ onAir: "replay", moving: false });
+    await sleep(5);
+    let s = tv.snapshot();
+    assert.deepStrictEqual([asked.at(-1), s.playing, s.index, s.count], ["c1.mp4", "bank", 1, 3], "at rest: the bank, oldest first");
+    assert.deepStrictEqual(plain(s.clip.sides.map((x) => [x.tag, x.character?.codename ?? null])), [["Rivet", "fox"], ["Splice", null]], "the names and characters at the save");
+    await end();
+    s = tv.snapshot();
+    assert.deepStrictEqual([asked.at(-1), s.index, s.clip.combo], ["c2.mp4", 2, 1], "the next, with the combo's side");
+    event("MediaInputPlaybackStarted", { inputName: NAMES.clip });
+
+    hear({ onAir: "replay", moving: true });   // leaving
+    await sleep(5);
+    assert.strictEqual(tv.snapshot().banked, 1, "the two that started playing are dumped; c3 stays banked");
+    assert.strictEqual(asked.at(-1), "c2.mp4", "the clip playing finishes");
+    await end();
+    assert.strictEqual(asked.at(-1), "c3.mp4", "then the wall's loop goes on from where it was");
+
+    // Hundred Acres: the bank shows when the program scene is the Clips tab's break scene. A restart
+    // reads the bank back; a file gone from disk is dropped.
+    series.set("hundred-acres");
+    await save("c4.mp4");
+    gone.add("c3.mp4");
+    obs = mkObs();
+    ({ library, tv } = make());
+    await sleep(5);
+    assert.strictEqual(tv.snapshot().banked, 1, "c4 banked, c3 gone");
+    program = "Break";
+    event("CurrentProgramSceneChanged", { sceneName: "Break" });
+    await sleep(5);
+    s = tv.snapshot();
+    assert.deepStrictEqual([asked.at(-1), s.playing, s.count], ["c4.mp4", "bank", 1], "the break: the bank");
+
+    // The feed's buffer off: nothing saved, the buffer started, and the operator told the combo was lost.
+    filter.filterSettings = { replay_duration: 30 };
+    const r = await obs.saveClip();
+    assert.ok(r.ok === false && /started it now/.test(r.error), `buffer off: ${JSON.stringify(r)}`);
+    assert.strictEqual(filter.filterSettings.replay_buffer, true, "the buffer turned on");
+  });
+
+  await test("URSA: the page names the clip's players under their cameras, the combo's marked, on air only", async () => {
+    const store = new ScoreboardStore({ setText: { topN: 8, topLabel: "Bo5", defaultLabel: "Flex" } });
+    const { io, nsps } = fakeIo();
+    const relay = createOverlayChannel({ io, store });
+    const page = await loadOverlay({ page: "bair/replay", htmlFile: path.join(__dirname, "..", "overlays", "bair", "replay.html"), nsps });
+    const tags = () => page.$$(".bair-tape").map((t) => texts(t).join("").replace(/\s/g, " "));
+    const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await sleep(5); assert.ok(fn(), what); };
+    const por = { full: { url: "/assets/packs/full/fox_0.png", w: 1000, h: 1000, eye: [500, 300], k: 0.94, faces: "right" } };
+    const clip = (id, combo) => ({ id, combo, sides: [
+      { tag: "Rivet", prefix: "HNY", pronoun: "she/her", character: { codename: "fox", skin: 0 }, portraits: por },
+      { tag: "Splice", prefix: "", pronoun: "", character: null, portraits: null }] });
+
+    relay.emit("bair_channel", { show: true, onAir: "den", moving: false });
+    relay.emit("bair_replay", { playing: "recent", index: 2, count: 5, clip: clip("a", 0), banked: 0 });
+    await until(() => page.$$(".ursa-por.l img").length === 1, "the character, off air too (the wall's URSA)");
+    assert.strictEqual(page.$$(".ursa-por.r img").length, 0, "no character: none");
+    assert.deepStrictEqual(plain(page.$$(".ursa-n").map((n) => n.textContent)), ["2", "5"]);
+    assert.strictEqual(tags().length, 0, "off air: no names");
+
+    relay.emit("bair_channel", { show: true, onAir: "replay", moving: false });
+    await until(() => tags().join(" ").includes("SPLICE"), "come to rest: the names");
+    const all = tags().join(" ");
+    for (const want of ["RIVET", "HNY", "SHE/HER", "COMBO", "SPLICE"]) assert.ok(all.includes(want), `${want} missing: ${all}`);
+    relay.emit("bair_channel", { show: true, onAir: "replay", moving: true });
+    await until(() => tags().length === 0, "leaving: off at once");
+  });
+
   // ── The Den ────────────────────────────────────────────────────────────────
 
   await test("the Den: each camera puts its set's scene back where it is on air, at 1:1", () => {
     const { den, FRAME } = require("../overlays/bair/geometry");
     const { denScenes } = require("../app/scripts/bair-obs");
     const { CHANNELS, WALL } = require("../app/lib/bair/scenes");
-    const scenes = denScenes({ replays: true, port: 5001 });
+    const scenes = denScenes({ port: 5001 });
     const wall = scenes.find((s) => s.name === WALL).plan;
     // OBS: a cropped item's top-left is its crop's corner; a nested scene's item is the parent's transform composed.
     for (const c of CHANNELS.filter((x) => x.id !== "den")) {
@@ -459,11 +610,25 @@ const tops = (stack) => stack.map((s) => s.codename);
     assert.ok(den1.source === WALL && den1.transform.scaleX === 1 && den1.transform.positionX === 0);
     assert.deepStrictEqual(wall.map((p) => p.source).slice(-3), ["Bair · Den page", "Bair Gameplay", "Bair Player TV"], "the page over the feeds, the nested sets over the page");
 
-    const { nextPlaylist, MAX } = require("../app/lib/bair/den-replays");
-    const on = (n) => ({ value: `c${n}.mp4` });
-    const list = nextPlaylist(Array.from({ length: MAX }, (_, i) => on(i)), "c1.mp4", (f) => f !== "c3.mp4");
-    assert.deepStrictEqual(list.map((e) => e.value), [0, 2, ...Array.from({ length: MAX - 4 }, (_, i) => i + 4), 1].map((n) => `c${n}.mp4`),
-      "a clip saved again moves to the end, a deleted one drops, the newest MAX");
+
+    // The clip feed's crops (URSA's and the Hundred Acres break's): each shows only its part of the
+    // feed — the game, or that player's camera — in its hole, unstretched.
+    const { replayScenes, replayHoles } = require("../app/scripts/bair-obs");
+    const { feedScenes } = require("../app/scripts/clip-feed-obs");
+    const { FEED, NAMES, highlightsHoles } = require("../app/lib/clips/feed");
+    const inside = (r, o) => r.x >= o.x && r.y >= o.y && r.x + r.w <= o.x + o.w && r.y + r.h <= o.y + o.h;
+    for (const [what, scenes, holes] of [["URSA", replayScenes({ port: 5001 }).slice(0, 3), replayHoles()],
+      ["the break", feedScenes({ game: "g", camLeft: "l", camRight: "r" }).slice(2, 5), highlightsHoles()]]) {
+      for (const [i, part] of [FEED.game, ...FEED.cams].entries()) {
+        const { source, transform: t } = scenes[i].plan[0];
+        const hole = [holes.game, ...holes.cams][i];
+        const from = { x: t.cropLeft, y: t.cropTop, w: FRAME.w - t.cropLeft - t.cropRight, h: FRAME.h - t.cropTop - t.cropBottom };
+        assert.strictEqual(source, NAMES.playback);
+        assert.ok(inside(from, part), `${what} crop ${i} reaches past its part of the feed: ${JSON.stringify(from)}`);
+        assert.deepStrictEqual([t.positionX, t.positionY, t.boundsWidth, t.boundsHeight], [hole.x, hole.y, hole.w, hole.h]);
+        assert.ok(Math.abs(from.w / from.h / (hole.w / hole.h) - 1) < 0.005, `${what} crop ${i} stretched`);
+      }
+    }
   });
 
   await test("channels: pull back to the wall, push into the set, rest on its scene; a late press retargets or is refused", async () => {

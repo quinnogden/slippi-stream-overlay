@@ -729,6 +729,10 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .bair-keys { display: flex; flex: 1 1 auto; gap: 5px; min-width: 0; }
 .bair-keys .key { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bair-keys .key.heading { animation: bair-heading 0.9s ease-in-out infinite alternate; }
+/* URSA's bank, counted in its key's corner. */
+.bair-keys .key { position: relative; }
+.bair-keys .kc { position: absolute; top: 1px; right: 2px; min-width: 13px; padding: 0 3px; border-radius: 7px; font-size: 9px; line-height: 13px; text-align: center; background: var(--d-accent); color: var(--d-bg); font-family: var(--d-mono); }
+.bair-keys .kc.gone { display: none; }
 @keyframes bair-heading { to { border-color: var(--d-amber); color: var(--d-amber); } }
 .strip.narrow .bair-keys .kl { display: inline; }
 .strip.tight .bair-keys .kl { display: none; }

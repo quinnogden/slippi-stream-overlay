@@ -31,11 +31,14 @@ const DEFAULTS = {
   rightMinus:  "Ctrl+Shift+Alt+2",
   clearScore:  "Ctrl+Shift+0",
   toggleStats: "Ctrl+Shift+G",
+  // A clip of the last 30s of the clip feed, now (lib/clip-recorder.js saveNow).
+  saveClip:    "Ctrl+Shift+C",
   // The Bair channels (lib/bair/channels.js): the number on the wall's tape.
   bairGameplay: "Ctrl+Alt+3",
   bairPlayerTv: "Ctrl+Alt+4",
   bairBracket:  "Ctrl+Alt+5",
   bairCasters:  "Ctrl+Alt+6",
+  bairReplay:   "Ctrl+Alt+1",
   bairDen:      "Ctrl+Alt+0",
   // The player TV's cameras (lib/bair/player-tv-cams.js): both, the left player's, the right player's.
   bairTvBoth:   "Ctrl+Alt+7",
@@ -52,10 +55,12 @@ const LABELS = {
   rightMinus:  "Right −1",
   clearScore:  "Clear score",
   toggleStats: "Stats popup",
+  saveClip:    "Save clip",
   bairGameplay: "Bair: Gameplay",
   bairPlayerTv: "Bair: Player TV",
   bairBracket:  "Bair: Bracket",
   bairCasters:  "Bair: Casters",
+  bairReplay:   "Bair: Replay",
   bairDen:      "Bair: Den",
   bairTvBoth:   "Bair TV: both cams",
   bairTvLeft:   "Bair TV: left cam",
@@ -64,14 +69,14 @@ const LABELS = {
 
 // The fallback when the global listener can't load: keys typed into the app's
 // own terminal window. 1/2 add a game, q/w (under them) take one away, 0
-// clears the score; 3/4/5/6 and d change the Bair channel, 7/8/9 the player TV's cameras.
+// clears the score, c saves a clip; 3/4/5/6, r and d change the Bair channel, 7/8/9 the player TV's cameras.
 const TERMINAL_KEYS = {
   s: "swapPorts", x: "switchSides",
   1: "leftPlus", 2: "rightPlus",
   q: "leftMinus", w: "rightMinus",
   0: "clearScore",
-  g: "toggleStats",
-  3: "bairGameplay", 4: "bairPlayerTv", 5: "bairBracket", 6: "bairCasters", d: "bairDen",
+  g: "toggleStats", c: "saveClip",
+  3: "bairGameplay", 4: "bairPlayerTv", 5: "bairBracket", 6: "bairCasters", r: "bairReplay", d: "bairDen",
   7: "bairTvBoth", 8: "bairTvLeft", 9: "bairTvRight",
 };
 
