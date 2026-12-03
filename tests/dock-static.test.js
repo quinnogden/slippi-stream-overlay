@@ -90,7 +90,7 @@ test("the page loads nothing from off the app, and every file it loads is there"
     assert.ok(file && fs.existsSync(file), `${u} doesn't resolve to a file`);
   }
   const fonts = [...css.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]);
-  assert.strictEqual(fonts.length, 6, "six font faces");
+  assert.strictEqual(fonts.length, 3, "three font faces: Sign, Text, Mono");
   for (const f of fonts) {
     assert.ok(f.startsWith("./fonts/"), `${f} isn't self-hosted`);
     assert.ok(fs.existsSync(path.join(DOCK, f)), `${f} is missing`);

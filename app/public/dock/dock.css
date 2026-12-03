@@ -21,12 +21,19 @@
    landscape, a rail of what's live beside the desk.
    ============================================================ */
 
-@font-face { font-family: "Dock Sign"; font-weight: 600; src: url("./fonts/saira-extra-condensed-latin-600-normal.woff2") format("woff2"); }
-@font-face { font-family: "Dock Sign"; font-weight: 700; src: url("./fonts/saira-extra-condensed-latin-700-normal.woff2") format("woff2"); }
-@font-face { font-family: "Dock Text"; font-weight: 400; src: url("./fonts/saira-semi-condensed-latin-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "Dock Text"; font-weight: 600; src: url("./fonts/saira-semi-condensed-latin-600-normal.woff2") format("woff2"); }
-@font-face { font-family: "Dock Mono"; font-weight: 500; src: url("./fonts/martian-mono-latin-500-normal.woff2") format("woff2"); }
-@font-face { font-family: "Dock Mono"; font-weight: 700; src: url("./fonts/martian-mono-latin-700-normal.woff2") format("woff2"); }
+/* One variable file per font (Fontsource's latin wdth + wght cut). Each
+   family pins its width in its face: the `font:` shorthand every rule uses
+   resets font-stretch, so a width set on an element wouldn't survive, but the
+   face's own range always does. 61.5% and 88% are where this Saira's letters
+   measure the same as the static Extra and Semi Condensed cuts the dock used
+   to ship (its figures run ~1.5% wider). Each weight range is the old cuts',
+   so a weight outside it lands where it always did; one inside it is drawn
+   true. To narrow one element further (a long name), set
+   font-variation-settings: "wdth" N on it — Saira 50–125, Martian Mono
+   75–112.5 — which wins over the face's width. */
+@font-face { font-family: "Dock Sign"; font-weight: 600 700; font-stretch: 61.5%; src: url("./fonts/saira-latin-wdth-normal.woff2") format("woff2"); }
+@font-face { font-family: "Dock Text"; font-weight: 400 600; font-stretch: 88%; src: url("./fonts/saira-latin-wdth-normal.woff2") format("woff2"); }
+@font-face { font-family: "Dock Mono"; font-weight: 500 700; font-stretch: 100%; src: url("./fonts/martian-mono-latin-wdth-normal.woff2") format("woff2"); }
 
 :root {
   --d-bg:        #07080a;
@@ -90,6 +97,19 @@ input, textarea { caret-color: var(--d-accent); }
 /* A key reached by keyboard says so; a field lights its border instead. */
 :focus-visible { outline: 2px solid rgba(var(--d-accent-rgb), .9); outline-offset: 2px; }
 input:focus-visible, select:not(.tab):focus-visible { outline: none; }
+
+/* A name that fits by narrowing (fitNames() in dock.js sets its width on the
+   element): what's inside it, a seed, keeps its own width. A field still too
+   long at the narrowest ends in an ellipsis, not a letter cut in half, until
+   it's clicked into. */
+.fit > * { font-variation-settings: normal; }
+input.fit { text-overflow: ellipsis; }
+/* Only for the moment fitNames() measures, never painted: a box with no width
+   or padding, so its scrollWidth is its text's. */
+.fit.fit-measure {
+  flex: none !important; width: 0 !important; min-width: 0 !important; max-width: 0 !important;
+  padding-left: 0 !important; padding-right: 0 !important;
+}
 
 body {
   margin: 0;
