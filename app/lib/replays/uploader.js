@@ -78,6 +78,7 @@ class LuckyStatsUploads {
    *   key?: string, sets: import("./stream-sets").StreamSets,
    *   bundleFor: (record: object) => object,   — bundle.js buildBundle, with the meta loaded
    *   onChange?: () => void, baseUrl?: string, fetch?: Function, put?: Function, now?: () => number,
+   *   belongs?: (record: object) => boolean,  — the loaded tournament's records (currentCollection)
    * }} opts
    */
   constructor(opts) {
@@ -89,6 +90,7 @@ class LuckyStatsUploads {
     this._fetch = opts.fetch ?? globalThis.fetch;
     this._put = opts.put ?? putFile;
     this._now = opts.now ?? Date.now;
+    this._belongs = opts.belongs ?? (() => true);
     this._running = null;
     this._timer = null;
     this._lastPoll = 0;
@@ -356,9 +358,12 @@ class LuckyStatsUploads {
     }
   }
 
-  /** The tournament collection the most recent upload went to, or null. */
+  /**
+   * The tournament collection the loaded tournament's most recent upload went
+   * to, or null — never last week's once this week's event is loaded.
+   */
   currentCollection() {
-    const r = this._sets.list().find((x) => x.upload?.tournamentUploadId);
+    const r = this._sets.list().find((x) => x.upload?.tournamentUploadId && this._belongs(x));
     return r ? String(r.upload.tournamentUploadId) : null;
   }
 

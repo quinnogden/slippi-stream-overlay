@@ -541,6 +541,35 @@ function playSet(store, { winners, files }) {
     assert.deepStrictEqual(here.queued, ["108404138"], "queued once, by the report");
   });
 
+  await test("the list is the loaded tournament's, and Finish clears it without letting the set back in", async () => {
+    const store = loadedStore();
+    store.setTournament({ name: "Hundred Acres #51", slug: "tournament/hundred-acres-51" });
+    const queued = [];
+    const uploads = {
+      enabled: true, start() {}, currentCollection: () => "t1",
+      enqueue: (id) => { queued.push(id); return { ok: true }; },
+      collectionAction: async () => ({ ok: true }),
+    };
+    const startgg = { getSetContext: async () => ({ ok: false, error: "offline" }), getSetResult: async () => ({ ok: false, error: "offline" }) };
+    const replays = createReplays({ config: {}, store, startgg, io: quiet }, { file: path.join(TMP, "scope.json"), uploads });
+    playSet(store, { winners: [2, 2], files: ["a.slp", "b.slp"] });
+    replays.onSetReported();
+    const listed = () => replays.snapshot().sets.map((x) => x.setId);
+    assert.deepStrictEqual(listed(), ["108404138"]);
+
+    store.setTournament({ name: "Hundred Acres #52", slug: "tournament/hundred-acres-52" });
+    assert.deepStrictEqual(listed(), [], "next week's event has its own list");
+    store.setTournament({ name: "Hundred Acres #51", slug: "tournament/hundred-acres-51" });
+
+    assert.ok((await replays.collection("complete")).ok);
+    assert.deepStrictEqual(listed(), []);
+    assert.strictEqual(replays.snapshot().cleared, 1);
+    store.clearSet(); // the reported set closes after the Finish: unchanged, so it stays off
+    await settle();
+    assert.deepStrictEqual(listed(), []);
+    assert.deepStrictEqual(queued, ["108404138"], "uploaded once, by the report");
+  });
+
   fs.rmSync(TMP, { recursive: true, force: true });
   say(failed ? `\n${failed} failed` : "\nall passed");
   process.exit(failed ? 1 : 0);

@@ -3412,7 +3412,9 @@
 
     const list = $("replays-list");
     if (!r.sets.length) {
-      list.replaceChildren(h("div", "empty-note", "No stream sets yet. A start.gg set lands here when it's reported, or when the next set is loaded."));
+      list.replaceChildren(h("div", "empty-note", r.cleared
+        ? `Tournament finished — its ${r.cleared} set${r.cleared === 1 ? " is" : "s are"} off the list. A late set still lands here.`
+        : "No stream sets for this tournament yet. A start.gg set lands here when it's reported, or when the next set is loaded."));
       return;
     }
     list.replaceChildren(...r.sets.map((set) => replayCard(set, up)));
@@ -3426,7 +3428,7 @@
     const pending = replays ? replays.sets.filter((s) => s.upload && ["queued", "uploading", "retry"].includes(s.upload.state)).length : 0;
     confirmIn($("replays-confirm"), {
       html: rich("Finish the tournament on LuckyStats? It imports the latest upload of ",
-        { b: "every set from every uploader" }, ". Reopen takes late sets afterwards.",
+        { b: "every set from every uploader" }, ", and this tournament's sets leave the list here. Reopen takes late sets afterwards.",
         pending ? ` ${pending} set(s) here are still uploading — LuckyStats will refuse until they're done.` : ""),
       yes: "Finish it",
       onYes: () => act("/api/replays/collection", { action: "complete" }, "Tournament finished — LuckyStats is importing", "Couldn't finish it"),

@@ -17,6 +17,13 @@
  * Only real start.gg sets are kept: no manual set, preview set or crew battle
  * has a set id LuckyStats could file it under.
  *
+ * A finished tournament's records are `cleared` (`clearWhere`), not deleted:
+ * the Replays tab stops listing them, but the journal still knows they were
+ * reported and uploaded, so the set on the scoreboard closing after the
+ * Finish can't come back as a new set and upload into a finished collection.
+ * A capture that changes a cleared record lists it again. Records from other
+ * tournaments are dropped after a month (`prune`).
+ *
  * Writes are atomic (temp + rename), debounced; flush() on exit. An
  * unreadable file is moved to `stream-sets.json.bad`, not overwritten.
  */
@@ -118,6 +125,7 @@ class StreamSets extends EventEmitter {
     };
     const changed = !old || JSON.stringify({ ...old, updatedAt: 0 }) !== JSON.stringify({ ...next, updatedAt: 0 });
     if (!changed) return { ok: true, record: clone(old), changed: false };
+    next.cleared = false; // changed since its tournament was finished: worth a look
     this._sets.set(id, next);
     this._changed();
     return { ok: true, record: clone(next), changed: true };
@@ -198,6 +206,30 @@ class StreamSets extends EventEmitter {
     const had = this._sets.delete(String(setId));
     if (had) this._changed();
     return had;
+  }
+
+  /**
+   * Take records off the Replays tab's list (a finished tournament), keeping
+   * them in the journal. @returns {number} how many
+   */
+  clearWhere(pred, now = Date.now()) {
+    let n = 0;
+    for (const r of this._sets.values()) {
+      if (r.cleared || !pred(clone(r))) continue;
+      r.cleared = true;
+      r.clearedAt = now;
+      n++;
+    }
+    if (n) this._changed();
+    return n;
+  }
+
+  /** Drop records for good. @returns {number} how many */
+  prune(pred) {
+    let n = 0;
+    for (const [id, r] of this._sets) if (pred(clone(r))) { this._sets.delete(id); n++; }
+    if (n) this._changed();
+    return n;
   }
 
   /** Keep one LuckyStats tournament collection's last status. */
