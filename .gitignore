@@ -43,3 +43,6 @@ overlays/assets/packs/full/.installed.json
 
 # Local scratch: render comparisons and other throwaway artefacts.
 .scratch/
+
+# Texture photos for the overlay mockups (ambientCG CC0 and your own downloads); kept out of git.
+overlays/assets/textures/
