@@ -282,7 +282,7 @@
           if (r.entrants) row.appendChild(h("span", "dim", `of ${r.entrants}`));
         }
       }
-      if (lucky) body.appendChild(credit());
+      if (lucky && (lucky.rank || lucky.className || lucky.region)) body.appendChild(credit());   // its rating line isn't drawn here
       fitText(tag, 34);
       fitText(charName, 18);
       for (const v of values) {

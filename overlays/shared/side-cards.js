@@ -137,6 +137,7 @@
       if (!ids.includes(p1) || !ids.includes(p2)) return null;
       return {
         wins: [h2h.wins?.[p1] ?? 0, h2h.wins?.[p2] ?? 0],
+        rivalry: rivalryLine(h2h, p1, p2),
         sets: (h2h.recent ?? []).map((s) => ({
           tournament: s.tournament,
           round: s.round,
@@ -145,6 +146,27 @@
           winner: String(s.winner) === p1 ? 0 : 1,
         })),
       };
+    }
+
+    /**
+     * One line of the pair's history under the tally, oriented to the columns:
+     * { side, n, all } for a run of 3 or more still going (all: every set they've
+     * played), else { total, events, since (the year they first met, before this
+     * one) } once they've met at more than one event, else null.
+     */
+    function rivalryLine(h2h, p1, p2) {
+      const r = h2h.rivalry;
+      if (!r) return null;
+      const run = r.streak;
+      if (run && run.n >= 3 && [p1, p2].includes(String(run.player))) {
+        return { side: String(run.player) === p1 ? 0 : 1, n: run.n, all: run.n === h2h.total };
+      }
+      if (r.events > 1) {
+        // "Since 2026" in 2026 says nothing.
+        const first = r.firstAt ? new Date(r.firstAt * 1000).getFullYear() : null;
+        return { total: h2h.total, events: r.events, since: first < new Date().getFullYear() ? first : null };
+      }
+      return null;
     }
 
     /** Just finished in this event: [{ names: [a, b], scores: [a, b], winner: 0|1, round }]. */
@@ -168,11 +190,13 @@
     /** What the player card shows from luckystats; null when there's nothing. */
     function luckyLine(i) {
       const r = luckyPlayer(i);
-      if (!r || !(r.rank || r.className || r.region)) return null;
+      const skill = skillLine(r?.plus);
+      if (!r || !(r.rank || r.className || r.region || skill)) return null;
       return {
         rank: r.rank ?? null,
         className: r.className ?? null, badge: r.badge ?? null,
         region: r.region ?? null, regionIcon: r.regionIcon ?? null, regionRank: r.regionRank ?? null,
+        skill,
       };
     }
 
@@ -506,5 +530,29 @@
     };
   }
 
-  root.SideCards = { create, ORDER, INTERVAL, HOLD, FALLBACK_KEYS, keysFor, scoreLabels };
+  /** A rating worth a sentence: this far above average (100). */
+  const SKILL_STANDOUT = 115;
+
+  /**
+   * luckystats' advanced ratings (100 = the average player) as one sentence
+   * anyone can read, about the player's best of neutral, punish and defence,
+   * else their overall: [before, number, after], or null when none stands
+   * out. Never a below-average one: the card isn't the place to run anyone down.
+   */
+  function skillLine(plus) {
+    if (!plus) return null;
+    const k = ["neu", "opk", "def"].sort((a, b) => plus[b] - plus[a])[0];
+    const p = plus[k] - 100;
+    if (plus[k] >= SKILL_STANDOUT) {
+      if (k === "neu") return ["Wins neutral ", `${p}%`, " more often than the average player"];
+      if (k === "opk") return ["Gets ", `${p}%`, " more kills per opening than the average player"];
+      return ["", `${p}%`, " harder to kill than the average player"];
+    }
+    if (plus.ovr >= SKILL_STANDOUT) {
+      return ["Takes ", `${(plus.ovr / 100).toFixed(1)}×`, " as many stocks per stock lost as the average player"];
+    }
+    return null;
+  }
+
+  root.SideCards = { create, ORDER, INTERVAL, HOLD, FALLBACK_KEYS, keysFor, scoreLabels, skillLine };
 })(window);

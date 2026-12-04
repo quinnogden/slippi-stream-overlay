@@ -143,7 +143,7 @@ const playerStats   = createPlayerStats(ctx);
 // Each stream set's replays + context.json: archived, and uploaded to LuckyStats.
 const replays       = createReplays(ctx);
 // The stats popup: each game's replay read into the set's stats, and when it's up.
-const setStats      = createSetStats(ctx);
+const setStats      = createSetStats(ctx, { playerStats });
 // The clips on air, one by one: URSA (Bair) or the break scene (Hundred Acres), banked until they're shown.
 const clipTv        = createClipTv({
   obs: ctx.obs, io: ctx.io, library: clipLibrary, channels: bairChannels, series,

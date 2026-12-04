@@ -398,6 +398,12 @@ The side panel's player cards, head-to-head and Just Finished, from start.gg and
         winner: "1097",            // player id
         scores: { "1097": 3, "1069": 1 } },  // null/null for a set reported as a bare winner
     ],
+    rivalry: {                     // from the same sets as wins (normalize.rivalry), so it can't disagree
+      streak: { player: "1097", n: 4 } | null,   // the run still going: the newest sets' winner
+      longest: { "1097": 9, "1069": 3 },         // each one's longest run
+      events: 27,                  // events they've met at (distinct entrant ids)
+      firstAt, lastAt,             // seconds; the oldest and newest set
+    },
   },
   lucky: {                         // luckystats.gg; null with no LUCKYSTATS_KEY, or no singles pair
     players: ["1097", "1069"],     // which pair this is FOR — check it, as for h2h
@@ -409,7 +415,11 @@ The side panel's player cards, head-to-head and Just Finished, from start.gg and
                 region: "MD/VA Melee",               // their public Region, else their calculated primaryRegion — never a crew
                 regionIcon: "/assets/luckystats/region-306be3064a1e1bdd.jpg" | null,  // the Region's artwork (app's copy)
                 regionRank: 2 | null,                // their place in the shown Region's crew ranking (regions[].ranking.rank); null for a calculated region
-                elo: 2514 | null },                  // luckystats' Elo (its Glicko μ), rounded
+                elo: 2514 | null,                    // luckystats' Elo (its Glicko μ), rounded
+                plus: { neu: 125, opk: 140, def: 152, ovr: 265, games: 84 } | null },
+                  // advancedStats (luckystats.gg/opk), 100 = the average player, rounded: NEU+ share of
+                  // openings won, OPK+ kills per opening, DEF+ openings an opponent needs per stock, OVR+
+                  // stocks taken per stock lost. null under 60 analysed games (luckystats hides them too)
     },
     matchup: {                     // null unless both players were found
       winProbability: { "1097": 0.958, "1069": 0.042 },   // glickoOnly — never blended
@@ -434,6 +444,7 @@ Consumer rules — each is a way to put a healthy-looking wrong number on stream
 - **Credit luckystats.** Any card drawing from `lucky` says "Powered by LuckyStats.gg" (with the clover); that was the condition of the endpoint.
 - **Any `ratings` field can be null** (unranked, no class, no region, an image that couldn't be saved): show nothing for it and leave no room for it.
 - **Images are the app's.** `badge` and `regionIcon` are paths the app serves; luckystats' own urls never reach a source (venue Wi-Fi).
+- **Never show a rating's name.** `plus` is told in plain words ("52% harder to kill than the average player"), and only above average.
 - **Where both sources answer, show start.gg's** — the head-to-head is start.gg's (luckystats' undercounts); `lucky` carries only what start.gg has no answer for.
 
 ### `control_status`

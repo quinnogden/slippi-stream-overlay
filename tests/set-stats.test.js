@@ -103,9 +103,10 @@ const flush = () => new Promise((r) => setImmediate(r));
  * A store with a Bo5 between Juniper (left) and Kestrel (right), the real
  * set-stats module on it, and replays "read" from `reads` (file → result).
  */
-function rig({ bestOf = "Bo5", reads = {}, setId = "9" } = {}) {
+function rig({ bestOf = "Bo5", reads = {}, setId = "9", playerStats, ids = [] } = {}) {
   const store = new ScoreboardStore();
-  store.loadSet({ setId, roundName: "Winners Final", sides: [{ players: [{ tag: "Juniper" }] }, { players: [{ tag: "Kestrel" }] }] });
+  store.loadSet({ setId, roundName: "Winners Final", sides: [
+    { players: [{ tag: "Juniper", playerId: ids[0] ?? null }] }, { players: [{ tag: "Kestrel", playerId: ids[1] ?? null }] }] });
   store.setOverrides({ bestOf });
   const clock = fakeClock();
   const held = new Map();
@@ -122,7 +123,7 @@ function rig({ bestOf = "Bo5", reads = {}, setId = "9" } = {}) {
       packs: () => [], stagePacks: () => [], reload() {},
     },
     artPacks: {},
-    timers: clock.timers, now: clock.now, sizeOf: () => 1,
+    timers: clock.timers, now: clock.now, sizeOf: () => 1, playerStats,
   });
   ss.start();
   /** A Slippi game end: Fox's port on `foxSide`. */
@@ -182,6 +183,56 @@ function rig({ bestOf = "Bo5", reads = {}, setId = "9" } = {}) {
     const budget = { tags: 20, short: 34, note: 14, long: 140 };
     for (const w of allWordings()) for (const [k, max] of Object.entries(budget)) for (const t of w[k]) {
       assert.ok(fill(t, v).length <= max, `${w.id} ${k} "${fill(t, v)}" is over ${max} characters`);
+    }
+  });
+
+  await test("the rivalry and luckystats' ratings: start.gg's record without this set, the ratings in plain words", async () => {
+    // Kestrel (22) won their last three sets; set 9, the one on the scoreboard,
+    // is already in start.gg's record (reported) and must not count.
+    const sets = [["9", "11"], ["3", "22"], ["2", "22"], ["1", "22"]]
+      .map(([id, winner]) => ({ id, when: 1000 + Number(id), winner, entrants: { 11: `e${id}a`, 22: `e${id}b` } }));
+    let changed = null;
+    const playerStats = {
+      pairHistory: () => ({ players: ["11", "22"], sets }),
+      snapshot: () => ({ lucky: { state: "done", players: ["11", "22"],
+        ratings: { 11: { plus: { neu: 146, opk: 104, def: 98, ovr: 150, games: 80 } }, 22: { plus: null } } } }),
+      onChange: (fn) => { changed = fn; return () => { changed = null; }; },
+    };
+    const r = rig({ bestOf: "Bo3", reads: { a: read(), b: read() }, playerStats, ids: ["11", "22"] });
+    assert.ok(changed, "the popup doesn't hear the stats change");
+    r.game("a", 0);
+    await flush();
+    let d = r.store.setStats();
+    const brink = d.insights.game.find((x) => x.id === "riv-brink-0");
+    assert.ok(brink && brink.who === "Juniper" && brink.big === "3", "Juniper, a game from ending Kestrel's 3-set run, isn't told");
+    const said = (list) => list.map((st) => st.map((x) => (x.em != null ? x.em : x.t)).join(""));
+    const plain = said(d.stories.game).find((t) => t.includes("LuckyStats.gg"));
+    assert.ok(plain && /Juniper/.test(plain) && plain.includes("46% more often than the average player"),
+      `Juniper's neutral rating isn't told in plain words: ${plain}`);
+    assert.ok(said(d.stories.game).every((t) => !/(NEU|OPK|DEF|OVR)\+/.test(t)), "a rating's name reached the screen");
+
+    r.game("b", 0);
+    await flush();
+    d = r.store.setStats();
+    // Juniper had never beaten Kestrel: with set 9 counted they'd have one win already.
+    const first = d.insights.set.find((x) => x.id === "riv-first-0");
+    assert.ok(first && first.big === "4", "the set being played was counted in the record it's told against");
+    assert.ok(!d.insights.set.some((x) => x.id === "riv-snap-0"), "two rivalry callouts for one player");
+    r.ss.stop();
+    assert.strictEqual(changed, null, "stop() left the popup listening to the stats");
+
+    // Within each slot's budget, on long names.
+    const { allHistoryWordings } = require("../app/lib/set-stats/history");
+    const { fill } = require("../app/lib/set-stats/accolades");
+    const v = { who: "Kestrel Long", opp: "Juniper Long", n: "12", nth: "13th", o: "12", X: "Kestrel Long", Y: "Juniper Long", p: "65" };
+    const { rival, skill } = allHistoryWordings();
+    const budget = { tags: 20, short: 34, long: 140 };
+    for (const w of rival) for (const [k, max] of Object.entries(budget)) for (const t of w[k]) {
+      assert.ok(fill(t, v).length <= max, `rivalry ${w.id} ${k} "${fill(t, v)}" is over ${max} characters`);
+    }
+    for (const w of skill) for (const t of w.long) {
+      const said = fill(t.replace(/\{\*/g, "{"), v);
+      assert.ok(said.length <= 150, `rating ${w.id} "${said}" is over 150 characters`);
     }
   });
 

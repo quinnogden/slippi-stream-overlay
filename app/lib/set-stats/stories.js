@@ -14,12 +14,13 @@
  * Templates: {key} plain, {*key} lit; the keys in NAME_KEYS are players' names.
  * A value can be segments already (a clause with a name in it).
  *
- * ctx: { games, last, names, score, seed } — set-view.js's counted games
+ * ctx: { games, last, names, score, seed, history } — set-view.js's counted games
  * (per side: game-stats numbers with `fun`), the newest, the two names, the
  * score on the scoreboard.
  */
 
 const { pick } = require("./accolades");
+const { historyStories } = require("./history");
 
 const plural = (n, one, many = `${one}s`) => (Number(n) === 1 ? one : many);
 const clock = (secs) => (secs == null ? "" : `${Math.floor(secs / 60)}:${String(Math.round(secs) % 60).padStart(2, "0")}`);
@@ -239,6 +240,7 @@ function gameStories(ctx) {
       "Damage said {L} ({*dl}% to {*dw}%); the stocks said {W}.",
     ], { W: names[W], L: names[L], dl: dmg[L], dw: dmg[W] }));
   }
+  out.push(...told(ctx, "game"));
   return finish(out, ctx.seed, last.n);
 }
 
@@ -368,7 +370,18 @@ function setStories(ctx) {
       "{*k} of {n} games on {st}.",
     ], { st: top[0], k: top[1], n }));
   }
+  out.push(...told(ctx, "set"));
   return finish(out, ctx.seed, 0, ":set");
+}
+
+/** The rivalry's and the ratings' sentences: one that trips costs those, not the set's own. */
+function told(ctx, mode) {
+  try {
+    return historyStories(ctx, mode);
+  } catch (err) {
+    console.warn(`[set-stats] history stories skipped: ${err?.message ?? err}`);
+    return [];
+  }
 }
 
 /** Best first, each in its picked wording. */

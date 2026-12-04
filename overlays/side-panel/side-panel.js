@@ -345,7 +345,7 @@
     rotator, drawSafely, playerOf, crewView, historyView, runView, h2hView, completedView,
     luckyPlayer, luckyLine, projectionView, h2hCardView, statsView, slotHasContent,
   } = cards;
-  const { scoreLabels, keysFor } = SideCards;
+  const { scoreLabels, keysFor, skillLine } = SideCards;
 
   // ── Rendering ───────────────────────────────────────────────────────────────
 
@@ -421,6 +421,16 @@
     for (const v of values) fitText(v, 11);
     fitText(tagEl, 20);
     fitText(charEl, 12);
+
+    // Their standout rating, in words: the number in the trim, the rest plain.
+    const skillEl = panel.querySelector(".player-skill");
+    skillEl.replaceChildren();
+    skillEl.style.display = lucky?.skill ? "" : "none";
+    if (lucky?.skill) {
+      const [before, num, after] = lucky.skill;
+      skillEl.append(before, h("span", "skill-num", num), after);
+      fitText(skillEl, 13);
+    }
 
     // Rows are fitted together once the card is complete — see fitGroup.
     const fit = { opp: [], round: [], hist: [] };
@@ -504,6 +514,17 @@
     return row;
   }
 
+  /** The rivalry line in words, or null. */
+  function rivalryText(h2h) {
+    const r = h2h.rivalry;
+    if (!r) return null;
+    if (r.n) {
+      const tag = playerOf(r.side)?.tag || (r.side ? "P2" : "P1");
+      return r.all ? `${tag} has won all ${r.n}` : `${tag} has won the last ${r.n}`;
+    }
+    return `${r.total} sets at ${r.events} events` + (r.since ? ` since ${r.since}` : "");
+  }
+
   function renderRecentSets() {
     const panel = document.getElementById("panel-recent-sets");
     const list = panel?.querySelector(".sets-list");
@@ -523,6 +544,8 @@
     mid.append(h("div", "h2h-subtitle", "Head to Head"), h("span", "h2h-score", `${h2h.wins[0]} – ${h2h.wins[1]}`));
     row.append(left, mid, right);
     head.appendChild(row);
+    const note = rivalryText(h2h);
+    if (note) head.appendChild(h("div", "h2h-note", note));
     if (v.prob) head.appendChild(projectionRow(v.prob, v.elo));
     list.appendChild(head);
 
@@ -1070,7 +1093,7 @@
   ov.on("clip:saved", showClipToast);
 
   root.SidePanel = {
-    rotator, historyView, runView, h2hView, completedView, luckyPlayer, projectionView, crewView, slotHasContent, scoreLabels, cascadeOffsets,
+    rotator, historyView, runView, h2hView, completedView, luckyPlayer, luckyLine, skillLine, rivalryText, projectionView, crewView, slotHasContent, scoreLabels, cascadeOffsets,
     statsView, shows, GAME_LOOKS,
   };
 })(window);
