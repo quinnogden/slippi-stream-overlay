@@ -869,6 +869,20 @@ const tops = (stack) => stack.map((s) => s.codename);
     assert.match(String(late.error), /Already moving into Gameplay/, `pushing in: refused (${JSON.stringify(late)})`);
     for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
     assert.deepStrictEqual(switches, [`${MOVE}→Bair Den · Gameplay camera`, "Cut→Bair Gameplay"]);
+
+    // No Move transition (the plugin broken on a new OBS): a fade straight there, cameras not needed.
+    const real = CHANNELS.map((c) => c.scene);
+    obs.scenes = async () => ({ ok: true, scenes: real, program: program.scene });
+    obs.transitions = async () => ({ ok: true, current, transitions: [{ name: "Cut", kind: "cut_transition" }, { name: "Fade", kind: "fade_transition" }] });
+    await ch.refresh();
+    const s = ch.snapshot();
+    assert.ok(s.ready && !s.moves, "ready without Move or the cameras");
+    assert.match(s.problem, /fade, without the wall's zoom/);
+    switches.length = 0;
+    assert.ok(ch.change("bracket").ok);
+    for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
+    assert.deepStrictEqual(switches, ["Fade→Bair Bracket"]);
+    assert.strictEqual(ch.snapshot().onAir, "bracket");
   });
 
   console.log(failed === 0 ? "bair: all passed" : `bair: ${failed} failed`);

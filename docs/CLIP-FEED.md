@@ -70,7 +70,7 @@ Read from `source-record.c` (github.com/exeldro/obs-source-record), not tried in
   - CLAUDE.md's combo clipper section.
   - BRIDGE-API (`clip-saved` and the library's shape).
   - OVERLAYS (highlights).
-  - BAIR.md (URSA, checklist step 16).
+  - BAIR.md (URSA, checklist step 24).
 - **Tests**, extending what's there:
   - the vendor save and its path (`combo-detector.test.js` holds the clipper's);
   - the library and the shared bank rules (`bair.test.js`'s URSA test, moved where the shared engine lives);
@@ -95,4 +95,4 @@ Read from `source-record.c` (github.com/exeldro/obs-source-record), not tried in
 
 - **Moving the stream PC to `bair` moves Hundred Acres too.** OBS's replay buffer and `auto_replays.py` are gone there, so the Hundred Acres clipper and break need the clip feed and "Clip Feed · Break" set up first. Going back: `git checkout master`, turn OBS's replay buffer on again and load `obs-scripts/auto_replays.py`.
 - **The clip files are never deleted.** The library forgets clips past its 200, but the files stay in the feed's folder (`Videos\Clip Feed` by default), each a few tens of MB. Empty it now and then.
-- **The buffer is an encode of its own**, always running: see BAIR.md's checklist step 12.
+- **The buffer is an encode of its own**, always running: see BAIR.md's checklist step 20.

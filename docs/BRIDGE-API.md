@@ -304,7 +304,8 @@ The dock and the pages (`bair-channel`; `/o/bair/casters`, `/o/bair/replay` and 
 ```js
 {
   show: true,              // connected to OBS, and it has a scene named "Bair…": the row shows
-  ready: true,             // every channel's scene and camera, "Bair Move" and a Cut transition are there
+  ready: true,             // every channel's scene and a Cut transition are there, and each camera when "Bair Move" is
+  moves: true,             // "Bair Move" is there: false = each change is one fade straight to the scene
   problem: null | "…",     // why not ready ("OBS has no the scene …"), or the last change's failure
   onAir: "gameplay" | "playerTv" | "bracket" | "casters" | "replay" | "soon" | "den" | null,   // the program scene, when it's a channel's real scene
   target: null | "bracket",// the channel the camera is heading for
@@ -314,7 +315,7 @@ The dock and the pages (`bair-channel`; `/o/bair/casters`, `/o/bair/replay` and 
 ```
 
 - **A camera scene on air isn't `onAir`**: it's only ever on air mid-change (or by hand in OBS).
-- **`problem` with `ready: true`** is the last change's failure; the next change that succeeds clears it.
+- **`problem` with `ready: true`** is the last change's failure (the next change that succeeds clears it), else, with `moves: false`, that the wall's zoom is off.
 
 ### `bair_tv`
 

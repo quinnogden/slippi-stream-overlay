@@ -1,6 +1,6 @@
 # Bair Necessities: the CRT overlay set
 
-The plan for turning the Bair Necessities mockups into real overlay pages, agreed on 2026-11-26. **Phases 1 to 5 are built** (singles gameplay, the player TV, the KODIAK bracket, the doubles gameplay and the wall; see each phase's working notes below), and **phase 6 is built**: the player TV's channels, the stats channel among them, BRUIN, the casters' TV, and URSA, the replay TV ([Phase 6](#phase-6-working-notes)). None of it has been tried in a real OBS yet. Each phase's notes become the working reference as that phase lands, the way [OVERLAYS.md](OVERLAYS.md) is for the Hundred Acres pages.
+The plan for turning the Bair Necessities mockups into real overlay pages, agreed on 2026-11-26. **Phases 1 to 5 are built** (singles gameplay, the player TV, the KODIAK bracket, the doubles gameplay and the wall; see each phase's working notes below), **phase 6 is built**: the player TV's channels, the stats channel among them, BRUIN, the casters' TV, and URSA, the replay TV ([Phase 6](#phase-6-working-notes)), and **phase 7 is built**: the den remade and SUNBEAR ([Phase 7](#phase-7-working-notes)). None of it has been tried in a real OBS yet: the build is [Setting up OBS on the stream PC](#setting-up-obs-on-the-stream-pc). Each phase's notes become the working reference as that phase lands, the way [OVERLAYS.md](OVERLAYS.md) is for the Hundred Acres pages.
 
 ## What it is
 
@@ -359,6 +359,7 @@ One scene, **"Bair Den · Wall"**, bottom to top:
 - **A press while the camera pulls back** changes where it goes. **One while it pushes in is refused**, so a burst of presses is never a queue of moves.
 - **The operator's transition and its duration are put back** when the change ends. From a scene that isn't Bair's, the change is one cut.
 - Each move is 1200ms (`config.BAIR_MOVE_MS` overrides). The move's easing is the transition's own setting in OBS.
+- **Without "Bair Move"** (the plugin missing, or broken by an OBS update) a press is one 300ms fade straight to the target's real scene (a cut if OBS has no Fade), and the cameras aren't needed. The keys stay on; the row's tip says the zoom is off. Added 2026-12-04 so a plugin can't take the channels off air.
 - **The dock's row** shows only when OBS has scenes named "Bair…". The key on air is lit and the target pulses while the camera travels. With a scene, a camera or the transition missing, the keys are off and their tip says what's missing. The app tells the dock as the sticky `bair_channel` event ([BRIDGE-API.md](BRIDGE-API.md)).
 
 ### The OBS script (v5)
@@ -552,28 +553,78 @@ One camera on the room (the crowd, the venue), a channel of its own on three TVs
 
 ## Setting up OBS on the stream PC
 
-The dev PC isn't the stream PC: everything Bair needs in OBS is listed here, in order, to work through there. Every step that changes OBS is yours or the script's; the app only switches scenes and plays URSA's clips.
+The dev PC isn't the stream PC: everything Bair needs in OBS is listed here, in order, to work through there. Every step that changes OBS is yours or a script's; the app only switches scenes and items and plays the clips. **Locked 2026-12-04** with the owner:
 
-1. **Update OBS** to the latest (33.0 or newer). **Check the plugins first** (step 2): Source Record 0.5 lists OBS 33 changes, but nothing confirmed Move on 33 when this was written (the newest version reported working was 32). If the Move transition isn't in the list on the new OBS, stay on the version it works on: the wall's channel moves need it.
-2. **Install Exeldro's Move and Source Record plugins** (obsproject.com forums → Resources; Source Record 0.5 or newer), and restart OBS. Check **Move** is in Scene Transitions → +, and **Source Record** in a scene's Filters → +.
-3. **Add the transition:** Scene Transitions → + → **Move**, named exactly **`Bair Move`**. In its properties pick an easing (a cubic in-out reads as a camera); the duration doesn't matter, the app sets it. Keep the stock **Cut** transition: the change's other steps are cuts.
-4. **VLC isn't needed** (phase 6, and the clip feed): URSA and the Hundred Acres break play their clips in OBS's own Media Source, "Clip Feed · Clip", **muted** (one source for both, and URSA is silent, so the break's clips are too: the owner's choice, 2026-11-28).
-5. **Start the app first, then OBS**, with **Watch OBS** on (the Clips tab's OBS card). The app needs the OBS connection to change channels and play URSA's clips. Then, in the dock, **Setup → Theme → Bair Necessities**: with Hundred Acres on, the app leaves the Bair scenes alone and the Bair keys and hotkeys do nothing. It's remembered on this machine.
-6. **The clip feed**, from `app/` (the Bair script stops without it): `node scripts/clip-feed-obs.js --list` for the capture's and the cameras' input names, then `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" --dry-run` (add `--crop-from "<scene>"` to borrow the capture's crop, `--audio "<input>"` if the game's sound is another input), read the plan, and the same without `--dry-run`. In the "Clip Feed · Buffer" filter's properties, pick the stream's encoder. Turn **OBS's own replay buffer off**: nothing uses it. Press **Save clip** on the Clips tab: the recent list should show the clip's file name. [CLIP-FEED.md](CLIP-FEED.md) has the rest.
-7. **Run the Bair script**, from `app/`:
-   - The full command with `--dry-run` (above), and read the plan. The game and the two cameras default to the ones the clip feed was given; name the rest (`--cam-top`/`--cam-bottom` for doubles, `--cam-casters`, `--cam-room`).
-   - The same without `--dry-run`. The names are kept, so a later re-run is `node scripts/bair-obs.js`.
-   - **Re-run it after updating the app** to a version with a new phase: phase 6 adds the player TV's three camera scenes, "Bair Commentary" with its camera, and "Bair Replay" with its crops of the clip feed and its camera. Then delete "Bair Den · Replays" (the old VLC playlist) from OBS, and "Bair Replay · Frame" with "Bair Replay · Clip" if an earlier phase 6 build made them. Phase 7 adds "Bair Starting Soon" and its camera and nests every channel's whole scene in the wall: then delete the old cropped "Bair Bracket", "Bair Commentary" and "Bair Replay" items from "Bair Den · Wall" if a second copy of each is left. A re-run keeps every operator's crop that's already the hole's shape.
-8. **Check what the script printed:** no "no picture size" warnings (start any camera that wasn't active, then run it again), and "Bair Move: there."
-9. **Browser sources:** leave **Shutdown source when not visible** off on every "Bair ·" page, or the pages reload on every channel change.
-10. **Hotkeys:** press Ctrl+Alt+3, 4, 5, 6, 1, 2 and 0 by hand with each scene on air, and Ctrl+Alt+7, 8 and 9 with the player TV on air, Ctrl+Alt+R with the player TV, BRUIN and SUNBEAR each on air (twice: the room, then back), and check nothing in OBS or the focused window also takes them.
-11. **Look at each Bair scene:** the game and the cameras in their holes; the Den with every set live; each camera at the end of a push the same picture as its real scene.
-12. **Render time and encoding:** OBS's Stats dock with the Den on air, then during a move. Note it here. The clip feed's buffer is an encode of its own, running all the time beside the stream and the recording: if the Stats dock shows frames skipped by encoding lag, lower the "Clip Feed · Buffer" filter's output size (URSA and the break stretch the clip to the frame, so the crops still line up).
-13. **The tempo:** the app's gameplay camera timing assumes the pages' `--motion-tempo` 3. Watch a doubles set load with "Bair Gameplay" on air.
-14. **The player TV's channels:** with "Bair Player TV" on air, press each Glass key (Room too) and watch for the old camera showing after the black lifts (see phase 6's notes). Then put the stats up from the Stats tab and take them down.
-15. **BRUIN:** fill in the Casters tab, then press 6 on the strip's channel row from another channel. The wall's BRUIN shows the casters' camera with their names. Press Room on the Glass row: the names peel off and the room comes up with "CH 06 · ROOM"; press Casters to go back. Frame the casters' camera and the room camera for the glass.
-16. **URSA:** save two or three clips (the clipper, Ctrl+Shift+C, or the Clips tab's Save clip), any channel on air. The strip's Replay key counts them, and the wall's URSA plays them with the characters under the cameras. Press 1: once the camera comes to rest the bank plays from its first clip with the names on the chin. Leave and come back: what was shown is gone, and with nothing banked URSA goes on with the last 20. Check the crops (see phase 6's notes).
-17. **SUNBEAR:** in "Bair Starting Soon", open "Bair Starting Soon · Video"'s properties and pick the break video's file (leave Loop on). Press 2 on the strip's channel row: the title card and the pictures take turns, the chin runs the venue and start time with the clock. Pick **Video** under On the glass on the Casters tab's Starting Soon TV card: the video plays on the glass, on the wall too; **Room** puts the room camera there instead, **Cards** the screen again. Then pick each mode on the card and watch the glass change. See phase 7's notes for what to look for.
+- **Build day comes before any event of either series.** Bair is merged into master that morning, so Hundred Acres moves onto the clip feed the same day, and both series leave the day working.
+- **The stream PC runs master**, with Bair in it.
+- **The build ends in a live rehearsal set and a go/no-go** (part F). A no-go means the next event runs on the Hundred Acres scenes.
+- **Without the Move plugin, Bair still runs**: each channel change is a fade, without the wall's zoom ([The channel change](#the-channel-change)).
+
+Each step ends with what to check. Don't start a part until the one before it checks out.
+
+### A. Before build day (dev PC)
+
+1. **[claude]** Merge master into `bair` and resolve the conflicts there, so build day's merge is a fast-forward. On 2026-12-04 five files conflicted: `overlays/side-panel/side-panel.js` (master's LuckyStats rivalry and ratings, against bair's move onto `overlays/shared/side-cards.js`: port them onto the engine), `app/index.js`, `app/lib/server/routes.js`, `app/public/dock/dock.js` and `docs/OVERLAYS.md`. Check: `node tests/run.js` passes, and the side panel's rotation and LuckyStats rows look as on master.
+2. **[claude]** Push `bair`. Nothing goes on master yet.
+
+### B. The morning of build day
+
+3. **[you or claude, dev PC]** Tag master before the merge, so there's a way back: `git tag pre-bair master`, then merge `bair` into master (a fast-forward after step 1) and push both, with the tag (`git push origin master pre-bair`).
+4. **[you]** On the stream PC, **back up OBS first**: Scene Collection → Export, and Profile → Export, into a dated folder. Note OBS's version (Help → About). Importing these two undoes everything below in OBS.
+
+### C. OBS and its plugins
+
+5. **Update OBS to 33.0.2 or newer.** 33.0 moved the browser to Chromium 150 (from 127 in 31 and 32); 33.0.2 fixed a browser-source crash on Windows at startup. Check: Help → About.
+6. **Install the plugins** (obsproject.com forums → Resources):
+   - **Move 3.2.2 or newer**, from its installer. 3.2.2 (2026-11-14) is the first built for OBS 33's plugin folders.
+   - **Source Record 0.5.0 or newer**: a zip. Merge its folders into OBS's as its page says, and install the VC++ 2019 redistributable if OBS says a DLL is missing.
+   - Restart OBS. Check: **Move** is in Scene Transitions → +, and **Source Record** in a scene's Filters → +. OBS 33 marks a plugin in an old folder as Legacy: that still loads until OBS 34, so it's fine for now.
+   - **If Move won't load**, carry on: the channels change by a fade and the dock's channel row says the zoom is off. Skip step 10.
+7. **Settings → Advanced → Sources:** *Enable Browser Source Hardware Acceleration* on (it usually is). Restart OBS if it changed.
+8. **Tools → Scripts:** remove `auto_replays.py` (the file is gone from the repo). **Settings → Output → Replay Buffer: off**, since nothing uses OBS's own buffer now.
+
+### D. The app
+
+9. **Get the code:** `git pull` on master, then `start.bat` (it installs what's new). With OBS still closed, `node app/scripts/preflight.js`: everything but the live probes should pass.
+10. **Add the transition:** Scene Transitions → + → **Move**, named exactly **`Bair Move`**. In its properties pick an easing (a cubic in-out reads as a camera); the duration doesn't matter, the app sets it. Keep the stock **Cut** and **Fade** transitions: the change's other steps are cuts, and the no-Move fallback is a fade.
+11. **Start the app first, then OBS**, with **Watch OBS** on (the Clips tab's OBS card). Then **Setup → Theme → Bair Necessities**: with Hundred Acres on, the app leaves the Bair scenes alone and the Bair keys and hotkeys do nothing. It's remembered on this machine.
+
+### E. The clip feed and the scenes
+
+12. **The clip feed** (both series; the Bair script stops without it), from `app/`:
+    - `node scripts/clip-feed-obs.js --list` for the capture's and the cameras' input names.
+    - `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" --dry-run` (add `--crop-from "<scene>"` to borrow the capture's crop, `--audio "<input>"` if the game's sound is another input). Read the plan, then the same without `--dry-run`.
+    - In the "Clip Feed · Buffer" filter's properties, pick the stream's encoder.
+    - Check: press **Save clip** on the Clips tab, and the recent list shows the clip's file name. [CLIP-FEED.md](CLIP-FEED.md) has the rest.
+13. **Hundred Acres' break** ([FRESH-INSTALL.md](FRESH-INSTALL.md) Phase 6): in the break scene, replace the old playlist source (and any live cameras in the frame's holes) with **"Clip Feed · Break"**, nested whole, under the highlights page; the Clips tab's **Break scene** names that scene. Check: put the break scene on air, and the clip from step 12 plays with its own cameras.
+14. **Run the Bair script**, from `app/`:
+    - `node scripts/bair-obs.js --list`, then the full command with `--dry-run`, and read the plan. The game and the two cameras default to the ones the clip feed was given; name the rest: `--cam-top`/`--cam-bottom` for doubles, `--cam-casters`, `--cam-room`.
+    - The same without `--dry-run`. The names are kept, so a later re-run is `node scripts/bair-obs.js`.
+    - Check what it printed: no "no picture size" warnings (start any camera that wasn't active, then run it again), and "Bair Move: there." (or its warning, with the fade fallback).
+    - **A re-run after an app update** adds what a new phase needs and never removes anything: delete whatever its output says is left over.
+15. **Browser sources:** leave **Shutdown source when not visible** off on every "Bair ·" page, or the pages reload on every channel change.
+16. **SUNBEAR's video:** in "Bair Starting Soon", open "Bair Starting Soon · Video"'s properties and pick the break video's file (leave Loop on).
+17. **Preflight again**, with the app and OBS up: `node app/scripts/preflight.js`. Every live section passes, the clip feed's included.
+
+### F. Check each TV, then rehearse
+
+18. **Hotkeys:** press Ctrl+Alt+3, 4, 5, 6, 1, 2 and 0 by hand with each scene on air, Ctrl+Alt+7, 8 and 9 with the player TV on air, and Ctrl+Alt+R with the player TV, BRUIN and SUNBEAR each on air (twice: the room, then back). Check nothing in OBS or the focused window also takes them.
+19. **Look at each Bair scene:** the game and the cameras in their holes; the Den with every set live; each camera at the end of a push the same picture as its real scene (a jump at the rest means a front or a camera is off).
+20. **Render time and encoding:** OBS's Stats dock with the Den on air, then during a move. Note it here. The clip feed's buffer is an encode of its own, running all the time beside the stream and the recording: if the Stats dock shows frames skipped by encoding lag, lower the "Clip Feed · Buffer" filter's output size (URSA and the break stretch the clip to the frame, so the crops still line up).
+21. **The tempo:** the gameplay cameras' timing assumes the pages' `--motion-tempo` 3. Watch a doubles set load with "Bair Gameplay" on air.
+22. **The player TV's channels:** with "Bair Player TV" on air, press each Glass key (Room too) and watch for the old camera showing after the black lifts (phase 6's notes). Then put the stats up from the Stats tab and take them down.
+23. **BRUIN:** fill in the Casters tab, then press 6 on the strip's channel row from another channel. The wall's BRUIN shows the casters' camera with their names. Press Room on the Glass row: the names peel off and the room comes up with "CH 06 · ROOM"; press Casters to go back. Frame the casters' camera and the room camera for the glass.
+24. **URSA:** save two or three clips (the clipper, Ctrl+Shift+C, or the Clips tab's Save clip), any channel on air. The strip's Replay key counts them, and the wall's URSA plays them with the characters under the cameras. Press 1: once the camera comes to rest the bank plays from its first clip with the names on the chin. Leave and come back: what was shown is gone, and with nothing banked URSA goes on with the last 20. Check the crops (phase 6's notes).
+25. **SUNBEAR:** press 2. The title card and the pictures take turns, and the chin runs the venue and start time with the clock. Pick **Video** under On the glass on the Casters tab's Starting Soon TV card: the video plays on the glass, on the wall too; **Room** puts the room camera there instead, **Cards** the screen again. Then pick each mode on the card and watch the glass change (phase 7's notes).
+26. **The live rehearsal:** two people play a Bo3 on the real setup, **recording, not streaming**. Load the set from start.gg (a test tournament you own, so Report can go through; on a real bracket, stop at Report's confirm). Over the set: Bair Gameplay with the game and both cameras; after game 1, the stats channel on the player TV; a clip saved and played on URSA; every channel at least once; the set reported. Then **Setup → Theme → Hundred Acres**: its scenes still draw, and the break plays a clip. Switch back to Bair.
+27. **Go/no-go.** Bair is ready when all of these hold through the rehearsal:
+    - no frames skipped or lagged in the Stats dock with the Den on air or a move running;
+    - every rest is a clean cut, with no jump;
+    - the clips save, and play on URSA and on the Hundred Acres break;
+    - the score, names and stickers followed the set, and the report went through;
+    - the dock's lights are green, and its problems bar shows nothing but not streaming.
+
+    **No-go:** the next event runs on the Hundred Acres scenes (Setup → Theme → Hundred Acres). If the clip feed itself is what fails, the way back for both series is `git checkout pre-bair`, OBS's replay buffer on, `auto_replays.py` loaded again, and the step 4 backup imported.
 
 ## Out of scope
 
@@ -583,7 +634,7 @@ The dev PC isn't the stream PC: everything Bair needs in OBS is listed here, in 
 
 ## Verify before relying on it
 
-- **The Move plugin on the stream PC.** It isn't installed on the dev machine, which has only StreamUP ([Setting up OBS](#setting-up-obs-on-the-stream-pc), steps 2 and 3).
+- **The Move plugin on the stream PC.** It isn't installed on the dev machine, which has only StreamUP. Move 3.2.2's release notes say it's built for OBS 33; without it the channels fall back to a fade ([Setting up OBS](#setting-up-obs-on-the-stream-pc), steps 6 and 10).
 - **GPU with the Den on air.** Every nested scene renders whole, even when small. Measure render time in OBS before the Den goes live.
 - **Crisp nested scenes.** A set should be pixel-exact at full zoom. `tests/bair.test.js` checks the script's transforms compose to 1:1; check a screenshot too.
 - **The second hop's timing** is built and tested against a stand-in OBS (`tests/bair.test.js`), not yet against the real one.

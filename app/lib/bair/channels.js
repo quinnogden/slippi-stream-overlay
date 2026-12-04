@@ -25,6 +25,11 @@
  * cut. OBS's own scene buttons still work: the cameras pan between each
  * other directly.
  *
+ * Without the Move transition (the plugin missing or broken on a new OBS)
+ * a change is one fade straight to the real scene, a cut if OBS has no
+ * Fade: the wall's zoom is lost, the channels aren't. The cameras aren't
+ * needed then, and the dock says why the zoom is off.
+ *
  * Talks to OBS through obs-client.js, which needs the connection open (Watch
  * OBS or the clipper on). Tells the dock what's on air and what's missing
  * as `bair_channel`, and anything in the app that asks (`onChange`: URSA's
@@ -37,6 +42,7 @@ const { CHANNELS, MOVE, OFF } = require("./scenes");
 const MOVE_MS = 1200;          // each hop; config.BAIR_MOVE_MS overrides
 const CUT_SETTLE_MS = 600;     // a cut that OBS never confirms is taken as done after this
 const MOVE_SLACK_MS = 4000;    // …and a move, after its own length plus this
+const FADE_MS = 300;           // the change with no Move transition
 
 const byId = Object.fromEntries(CHANNELS.map((c) => [c.id, c]));
 
@@ -47,11 +53,13 @@ function channelOf(sceneName) {
 
 /**
  * The switches from `program` to channel `to`, as [{ scene, how, phase }]:
- * how is "cut" | "move" | "rest", phase "out" (pulling back) or "in".
+ * how is "cut" | "move" | "rest" | "fade", phase "out" (pulling back) or "in".
+ * `moves` false: no Move transition, so one fade straight there.
  * Pure, so the rules are testable without OBS.
  */
-function plan(program, to) {
+function plan(program, to, moves = true) {
   const target = byId[to];
+  if (!moves) return program === target.scene ? [] : [{ scene: target.scene, how: "fade", phase: "in" }];
   const from = channelOf(program);
   if (!from) return [{ scene: target.scene, how: "cut", phase: "in" }];
   if (from === to) return program === target.scene ? [] : [{ scene: target.scene, how: "cut", phase: "in" }];
@@ -82,14 +90,16 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
   const bairScenes = () => [...scenes].filter((s) => s.startsWith("Bair"));
   const kindOf = (kind) => transitions.find((t) => t.kind === kind)?.name ?? null;
 
+  const moves = () => transitions.some((t) => t.name === MOVE);
+  const NO_MOVE = `OBS has no Move transition named "${MOVE}": channels change by a fade, without the wall's zoom`;
+
   /** What's missing for a change, in the dock's words; [] when nothing is. */
   function missing() {
     const out = [];
     for (const c of CHANNELS) {
       if (!scenes.has(c.scene)) out.push(`the scene "${c.scene}"`);
-      if (!scenes.has(c.camera)) out.push(`the scene "${c.camera}"`);
+      if (moves() && !scenes.has(c.camera)) out.push(`the scene "${c.camera}"`);
     }
-    if (!transitions.some((t) => t.name === MOVE)) out.push(`a Move transition named "${MOVE}"`);
     if (!kindOf("cut_transition")) out.push("a Cut transition");
     return [...new Set(out)];
   }
@@ -99,7 +109,8 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
     return {
       show: on() && connected && bairScenes().length > 0,
       ready: connected && gaps.length === 0,
-      problem: !connected ? "Not connected to OBS" : gaps.length ? `OBS has no ${gaps.join(", no ")} (scripts/bair-obs.js)` : lastError,
+      moves: connected && moves(),
+      problem: !connected ? "Not connected to OBS" : gaps.length ? `OBS has no ${gaps.join(", no ")} (scripts/bair-obs.js)` : lastError || (moves() ? null : NO_MOVE),
       onAir: (() => { const c = CHANNELS.find((x) => x.scene === program); return c ? c.id : null; })(),
       target: moving?.target ?? null,
       moving: !!moving,
@@ -157,6 +168,9 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
     if (how === "move") {
       transition = MOVE; duration = moveMs;
       wait = waitFor(({ event }) => event === "SceneTransitionEnded", moveMs + MOVE_SLACK_MS);
+    } else if (how === "fade" && kindOf("fade_transition")) {
+      transition = kindOf("fade_transition"); duration = FADE_MS;
+      wait = waitFor(({ event }) => event === "SceneTransitionEnded", FADE_MS + MOVE_SLACK_MS);
     } else {
       transition = kindOf("cut_transition");
       wait = waitFor(({ event, data }) => event === "CurrentProgramSceneChanged" && data.sceneName === scene, CUT_SETTLE_MS);
@@ -164,7 +178,7 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
     const r = await obs.switchScene(scene, transition, duration);
     if (!r.ok) throw new Error(r.error);
     program = scene;   // as OBS will say: the next step plans from here even if its event is late
-    if (!(await wait) && how === "move") log.warn(`[bair] OBS never said the move to "${scene}" ended; going on`);
+    if (!(await wait) && how !== "cut" && how !== "rest") log.warn(`[bair] OBS never said the ${how} to "${scene}" ended; going on`);
   }
 
   async function run(to) {
@@ -172,10 +186,10 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
     const operator = before.ok ? before.current : null;
     try {
       // Pull back. The target can change until the push in starts.
-      for (const s of plan(program, to).filter((x) => x.phase === "out")) await step(s);
+      for (const s of plan(program, to, moves()).filter((x) => x.phase === "out")) await step(s);
       moving.phase = "in";
       publish();
-      for (const s of plan(program, moving.target).filter((x) => x.phase === "in")) await step(s);
+      for (const s of plan(program, moving.target, moves()).filter((x) => x.phase === "in")) await step(s);
       lastError = null;
       log.log(`[bair] On air: ${byId[moving.target].label}`);
     } catch (err) {
@@ -204,7 +218,7 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
       }
       return { ok: false, error: `Already moving into ${byId[moving.target].label}` };
     }
-    if (!plan(program, id).length) return { ok: true, already: true };
+    if (!plan(program, id, moves()).length) return { ok: true, already: true };
     moving = { target: id, phase: "out" };
     publish();
     run(id).catch((e) => log.error("[bair] channel change:", e));
