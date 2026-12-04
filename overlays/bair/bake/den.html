@@ -881,49 +881,33 @@
       </div>
     </div>
   </div>
-  <!-- The GameCube on the rug, out in front of the console's right side, its two pads tossed in front of it (photographs, cut apart), cords to the ports. -->
+  <!-- The GameCube on the rug, out in front of the console's right side, its two pads tossed in front of it (photographs, cut apart; the indigo one is the black one's photo recoloured, smaller and turned), cords to the ports. -->
   <svg width="1920" height="1080" aria-hidden="true" style="position: absolute; left: 0; top: 0; pointer-events: none;">
     <!-- Cast shadows to the right of each thing, then the tight contact shadow right under it. -->
     <g filter="url(#fl-wide)" opacity="0.55" fill="#100803">
       <path transform="translate(1282 944) scale(1.068) translate(-1238 -930)" d="M1250 1022 L1300 1046 L1372 1012 L1330 990 Z"></path>
-      <path d="M1172 1020 L1202 1068 L1230 1076 L1256 1050 L1248 1028 L1208 1012 Z"></path>
+      <path transform="translate(1130 990) rotate(-16) scale(0.368)" d="M21 144 L106 173 L130 220 L196 206 L182 144 L64 121 Z"></path>
       <path d="M994 1036 L1030 1048 L1040 1068 L1068 1062 L1062 1036 L1012 1026 Z"></path>
     </g>
     <g filter="url(#fl-soft)" opacity="0.85" fill="#0c0602" transform="translate(1282 944) scale(1.068) translate(-1238 -930)">
       <path d="M1245 1019 L1298 1045 L1358 1011 L1356 1015 L1298 1049 L1243 1022 Z"></path>
     </g>
     <g filter="url(#fl-tight)" opacity="0.85" fill="#0a0502">
-      <ellipse cx="1155" cy="1012" rx="7" ry="2.4"></ellipse><ellipse cx="1196" cy="1069" rx="9" ry="2.8"></ellipse><ellipse cx="1236" cy="1043" rx="8" ry="2.6"></ellipse><ellipse cx="1200" cy="1046" rx="22" ry="3.2" opacity="0.6"></ellipse>
+      <g transform="translate(1130 990) rotate(-16) scale(0.368)"><ellipse cx="14" cy="135" rx="19" ry="5.7"></ellipse><ellipse cx="125" cy="215" rx="21" ry="6.2"></ellipse><ellipse cx="106" cy="168" rx="38" ry="6.6"></ellipse></g>
       <ellipse cx="991" cy="1032" rx="8" ry="2.4"></ellipse><ellipse cx="1038" cy="1066" rx="9" ry="2.6"></ellipse><ellipse cx="1030" cy="1046" rx="16" ry="2.8"></ellipse>
     </g>
     <!-- Cords: a blurred shadow, the cord, a faint sheen on top. Port 1 to the indigo pad, port 2 to the black one. -->
     <g fill="none" stroke-linecap="round">
       <g filter="url(#fl-tight)" stroke="#0a0502" stroke-width="2.6" opacity="0.6" transform="translate(2 1.5)">
-        <path id="cord-1" d="M1284 1022 C 1276 1032, 1264 1038, 1254 1032 S 1240 1008, 1232 1004"></path>
+        <path id="cord-1" d="M1284 1022 C 1272 1034, 1252 1040, 1234 1030 S 1212 1010, 1203 1012"></path>
         <path id="cord-2" d="M1288 1031 C 1282 1048, 1270 1064, 1250 1074 S 1176 1080, 1136 1062 S 1080 1030, 1058 1022"></path>
       </g>
       <g stroke="#151311" stroke-width="2.4"><use href="#cord-1"></use><use href="#cord-2"></use></g>
       <g stroke="rgba(255,236,200,0.16)" stroke-width="0.8" transform="translate(-0.5 -0.7)"><use href="#cord-1"></use><use href="#cord-2"></use></g>
     </g>
-    <!-- A grey memory card dropped by the cube: a fine matte grain, a sticker label with faint print, a moulded ridge, a lit top edge. -->
-    <defs><clipPath id="mc-top"><path d="M1250 1062 L1274 1058 L1280 1065 L1256 1069 Z"></path></clipPath>
-      <filter id="mc-grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="2.2" numOctaves="1" seed="3"></feTurbulence>
-        <feColorMatrix values="0 0 0 0 0.2  0 0 0 0 0.2  0 0 0 0 0.2  0 0 0 -1.3 1"></feColorMatrix></filter></defs>
-    <g filter="url(#fl-tight)" opacity="0.6"><path d="M1254 1065 L1278 1061 L1284 1068 L1260 1072 Z" fill="#0a0502"></path></g>
-    <path d="M1250 1062 L1274 1058 L1280 1065 L1256 1069 Z" fill="#8c8b88"></path>
-    <path d="M1256 1069 L1280 1065 L1280 1067.4 L1256 1071.4 Z" fill="#5f5e5b"></path>
-    <path d="M1250 1062 L1256 1069 L1256 1071.4 L1250 1064.4 Z" fill="#74736f"></path>
-    <g clip-path="url(#mc-top)">
-      <rect x="1248" y="1056" width="34" height="16" filter="url(#mc-grain)" opacity="0.55"></rect>
-      <path d="M1250 1062 L1274 1058 L1280 1065 L1256 1069 Z" fill="none" stroke="rgba(30,30,28,0.35)" stroke-width="0.7"></path>
-    </g>
-    <path d="M1255 1062.4 L1266 1060.6 L1269 1064 L1258 1065.8 Z" fill="#d8d2c2"></path>
-    <path d="M1257 1063.1 L1265 1061.8 M1258 1064.2 L1264 1063.2" stroke="rgba(60,60,80,0.45)" stroke-width="0.5"></path>
-    <path d="M1271 1060.2 L1276.4 1066.4" stroke="rgba(40,40,38,0.5)" stroke-width="0.6"></path>
-    <path d="M1250 1062 L1274 1058" stroke="rgba(255,248,230,0.35)" stroke-width="0.5"></path>
   </svg>
   <img src="/o/bair/textures/gc-pad-black.png" alt="A black GameCube controller" style="position: absolute; left: 985px; top: 975px; width: 110.3px; height: 95.9px; filter: blur(0.25px) sepia(0.12) brightness(0.94);">
-  <img src="/o/bair/textures/gc-pad-indigo.png" alt="An indigo and clear GameCube controller" style="position: absolute; left: 1150px; top: 976px; width: 94px; height: 94px; filter: blur(0.4px) sepia(0.2) saturate(0.74) brightness(0.7) contrast(0.95);">
+  <img src="/o/bair/textures/gc-pad-indigo.png" alt="An indigo GameCube controller" style="position: absolute; left: 0; top: 0; width: 261px; height: 227px; transform-origin: 0 0; transform: translate(1130px, 990px) rotate(-16deg) scale(0.368); filter: blur(0.68px) sepia(0.12) brightness(0.94);">
   <img src="/o/bair/textures/gc-cube.png" alt="An indigo GameCube" style="position: absolute; left: 1282px; top: 944px; width: 134px; height: 125.5px; filter: blur(0.25px) sepia(0.12) brightness(0.94);">
   <!-- The lamp's light, off-frame at the upper left: a warm pool on the panelling that falls off to the right and down. -->
   <div style="position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 1250px 980px at -140px 60px, rgba(255,186,104,0.46), rgba(255,186,104,0.14) 45%, rgba(255,186,104,0) 72%); mix-blend-mode: soft-light;"></div>

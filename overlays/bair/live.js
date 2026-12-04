@@ -144,7 +144,11 @@
     copy.style.transform = "none";
     const rear = half.appendChild(h("div", "flap-face back"));
     Object.assign(rear.style, back);
-    const crease = half.appendChild(h("i", "flap-crease"));
+    // The bend's shade, cut to the piece's own shape like its back: left whole it's a long strip
+    // across the fold's half-plane, and it (and the flap's shadow of it) shows far outside the piece.
+    const shade = half.appendChild(h("div", "flap-shade"));
+    for (const k of ["clipPath", "webkitMaskImage", "webkitMaskSize", "webkitMaskRepeat"]) if (back[k]) shade.style[k] = back[k];
+    const crease = shade.appendChild(h("i", "flap-crease"));
     crease.style.height = `${F.L}px`;
     const fr = { surface: [], flip: [], half: [], crease: [], face: [], rear: [], el: [] };
     for (let i = 0; i < SAMPLES; i++) {
@@ -494,9 +498,12 @@
       const stack = sb?.isDoubles || sb?.crew ? [] : P.stickerStack(P.playedBy(sb, this.a.side, liveGame));
       const seed = P.seedFor(sb, this.a.side, "sticker");
       const wanted = new Map(stack.map((s, z) => [`${set}|${s.codename}|${s.n}`, { ...s, z }]));
-      let gone = 0;
-      for (const [key, it] of this.on) {
-        if (!wanted.has(key)) { this._peel(it.el, at3(STICKER_STAGGER * gone++)); this.on.delete(key); }
+      // The top one comes off first: one under another can't lift until it's clear.
+      let gone = 0, clear = 0;
+      const going = [...this.on].filter(([key]) => !wanted.has(key)).sort((a, b) => +b[1].el.style.zIndex - +a[1].el.style.zIndex);
+      for (const [key, it] of going) {
+        clear = Math.max(clear, this._peel(it.el, at3(STICKER_STAGGER * gone++)));
+        this.on.delete(key);
       }
       for (const [key, s] of wanted) {
         const have = this.on.get(key);
@@ -509,7 +516,7 @@
         el.style.zIndex = String(10 + s.z);
         this.layer.appendChild(el);
         this.on.set(key, { el, img: el.querySelector("img"), skin: s.skin });
-        if (!this.first) this._stick(el);
+        if (!this.first) this._stick(el, clear);   // on once what's coming off is off
       }
       this.first = false;
     }
@@ -547,11 +554,14 @@
       });
     }
 
-    _stick(el) { this._curl(el, false); }
+    _stick(el, delay = 0) { this._curl(el, false, delay); }
 
+    /** Peel one off and drop it once it's gone; returns when it has. */
     _peel(el, delay = 0) {
-      if (still()) { el.remove(); return; }
-      setTimeout(() => el.remove(), this._curl(el, true, delay));
+      if (still()) { el.remove(); return 0; }
+      const gone = this._curl(el, true, delay);
+      setTimeout(() => el.remove(), gone);
+      return gone;
     }
   }
 
