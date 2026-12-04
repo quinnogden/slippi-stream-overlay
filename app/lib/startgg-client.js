@@ -170,6 +170,11 @@ class StartggClient {
     this._pageSizes = new Map();
   }
 
+  /** A token saved on the Setup tab: used from the next request. */
+  setToken(token) {
+    this._token = String(token ?? "").trim();
+  }
+
   /** True when a token is configured; the report feature keys off this. */
   get enabled() {
     return this._token.length > 0;

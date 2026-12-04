@@ -9,10 +9,12 @@
  *             round, stream), read once by set id (context.js metaFromStartgg)
  *   archive   REPLAY_ARCHIVE_FOLDER set: the bundle copied there, re-copied
  *             when a correction changes it (archive.js)
- *   upload    LUCKYSTATS_UPLOAD_KEY set: a set reported here is queued at once;
+ *   upload    logged in to LuckyStats (Setup tab), or LUCKYSTATS_UPLOAD_KEY
+ *             set: a set reported here is queued at once;
  *             one reported on start.gg instead (a TO's own report) is queued
  *             once start.gg shows it completed with the same score as its
- *             replays (checkCompletion); any other from the Replays tab
+ *             replays (checkCompletion); any other from the Replays tab.
+ *             Paused on the Replays tab, sets still queue and wait.
  *
  * A set's files are finished by Slippi a moment after GAME!, and start.gg's
  * details arrive in the background, so archiving waits and tries again
@@ -20,6 +22,12 @@
  *
  * The dock gets the whole picture as `replays` (sticky, /dock only) on every
  * change. Nothing here ever reaches the broadcast.
+ *
+ * The list is the loaded tournament's (by its start.gg slug), so loading next
+ * week's event leaves last week's behind; an upload still moving stays on it
+ * until it's done. Finish tournament clears the tournament's sets off it
+ * (`cleared`, kept in the journal — stream-sets.js). Another tournament's
+ * records are dropped a month after they were played.
  */
 
 const path = require("path");
@@ -27,7 +35,7 @@ const { StreamSets } = require("./stream-sets");
 const { metaFromStartgg, contextProblem } = require("./context");
 const { buildBundle } = require("./bundle");
 const { archiveBundle } = require("./archive");
-const { LuckyStatsUploads } = require("./uploader");
+const { LuckyStatsUploads, APP_ID, LOGIN_APP_ID } = require("./uploader");
 const { readReplay, recentFiles, isFinished } = require("./slp-file");
 const { CHAR_MAP } = require("../char_map");
 
@@ -38,16 +46,24 @@ const COMPLETION_WATCH_MS = 12 * 3600 * 1000; // and stop after this long
 const SETTLE_RETRY_MS = 15000;
 const SETTLE_TRIES = 40;          // ~10 minutes of a file still being written
 const EMIT_DEBOUNCE_MS = 150;
+const KEEP_OTHER_MS = 30 * 24 * 3600 * 1000; // another tournament's records, this long
+const MOVING = ["queued", "uploading", "retry"];
 
 /**
- * @param {{ config: object, store: object, startgg: object, io: { emit: Function } }} ctx
+ * @param {{ config: object, store: object, startgg: object, io: { emit: Function }, settings?: object }} ctx
  * @param {{ file?: string, uploads?: object }} [opts] — for tests: the data file, a stand-in uploader
  */
 function createReplays(ctx, opts = {}) {
   const { config, store, startgg, io } = ctx;
   const sets = new StreamSets(opts.file ?? path.join(__dirname, "..", "..", "data", "stream-sets.json"));
-  const archiveRoot = config.REPLAY_ARCHIVE_FOLDER || null;
-  const slpFolder = config.SLP_FOLDER;
+  // Read when used: both can change on the Setup tab while the app runs.
+  const archiveRoot = () => config.REPLAY_ARCHIVE_FOLDER || null;
+  const slpFolder = () => config.SLP_FOLDER;
+
+  /** Whether a record is the loaded tournament's (both sides of the compare come from the store). */
+  const ofLoaded = (r) => String(r.tournament?.slug ?? "") === String(store.tournament()?.slug ?? "");
+  const moving = (r) => MOVING.includes(r.upload?.state);
+  const inFolder = (dir, root) => !dir || !root || path.resolve(dir).toLowerCase().startsWith(path.resolve(root).toLowerCase() + path.sep);
 
   const metaLoading = new Map(); // setId → in-flight getSetContext
   const settling = new Map();    // setId → retry timer
@@ -85,11 +101,21 @@ function createReplays(ctx, opts = {}) {
     return buildBundle(record, { requireMeta: true });
   }
 
+  // The login's key when logged in, else the configured upload key — read on
+  // every request, so a login or a key saved on the Setup tab applies at once.
+  function credentials() {
+    const account = ctx.settings?.account?.();
+    if (account?.key) return { key: account.key, appId: LOGIN_APP_ID };
+    return { key: String(config.LUCKYSTATS_UPLOAD_KEY ?? "").trim(), appId: APP_ID };
+  }
+
   const uploads = opts.uploads ?? new LuckyStatsUploads({
-    key: config.LUCKYSTATS_UPLOAD_KEY,
+    credentials,
+    paused: () => !!ctx.settings?.snapshot?.().uploadsPaused,
     sets,
     bundleFor,
     onChange: () => emitSoon(),
+    belongs: ofLoaded,
   });
 
   // ── Archive ─────────────────────────────────────────────────────────────────
@@ -102,7 +128,7 @@ function createReplays(ctx, opts = {}) {
     clearTimeout(settling.get(setId));
     settling.delete(setId);
     const r = sets.get(setId);
-    if (!r || !archiveRoot) return;
+    if (!r || !archiveRoot()) return;
     if (contextProblem(r)) return; // shown in the dock; a fix calls settle again
     await ensureMeta(setId);
     const rec = sets.get(setId);
@@ -122,8 +148,9 @@ function createReplays(ctx, opts = {}) {
       settling.set(setId, t);
       return;
     }
-    if (rec.archive?.digest === bundle.digest) return;
-    const res = archiveBundle(bundle, archiveRoot, rec.meta?.tournament?.slug || rec.tournament.slug);
+    // Already copied, unless the folder has moved since (the Setup tab).
+    if (rec.archive?.digest === bundle.digest && inFolder(rec.archive.dir, archiveRoot())) return;
+    const res = archiveBundle(bundle, archiveRoot(), rec.meta?.tournament?.slug || rec.tournament.slug);
     sets.update(setId, { archive: res.ok
       ? { digest: bundle.digest, dir: res.dir, at: Date.now(), error: null }
       : { ...(rec.archive ?? {}), error: res.error } });
@@ -173,7 +200,7 @@ function createReplays(ctx, opts = {}) {
   /** Queue the upload of a set start.gg shows completed with its games, if nothing has yet. */
   function maybeAutoUpload(setId) {
     const r = sets.get(setId);
-    if (!r || !uploads.enabled || r.reported || r.upload) return false;
+    if (!r || !uploads.enabled || r.reported || r.upload || r.cleared) return false;
     if (r.startgg?.verdict !== "match" || contextProblem(r)) return false;
     console.log(`[replays] Set ${setId} was reported on start.gg — uploading its replays`);
     uploads.enqueue(setId);
@@ -215,7 +242,7 @@ function createReplays(ctx, opts = {}) {
     if (!uploads.enabled) return;
     const now = Date.now();
     for (const r of sets.list()) {
-      if (r.reported || r.upload || now - (r.capturedAt ?? 0) > COMPLETION_WATCH_MS) continue;
+      if (r.reported || r.upload || r.cleared || now - (r.capturedAt ?? 0) > COMPLETION_WATCH_MS) continue;
       if (r.startgg && r.startgg.nextCheckAt == null) continue; // settled: match, mismatch or DQ
       if ((r.startgg?.nextCheckAt ?? 0) <= now) checkCompletion(r.setId);
     }
@@ -261,8 +288,8 @@ function createReplays(ctx, opts = {}) {
    * games had them — else the lower port on the left.
    */
   function attachFile(setId, index, file) {
-    if (!slpFolder) return { ok: false, error: "No SLP_FOLDER" };
-    const full = path.resolve(slpFolder, path.basename(String(file ?? "")));
+    if (!slpFolder()) return { ok: false, error: "No SLP_FOLDER" };
+    const full = path.resolve(slpFolder(), path.basename(String(file ?? "")));
     if (!isFinished(full)) return { ok: false, error: "That replay isn't finished (or isn't there)" };
     const info = readReplay(full);
     if (!info.ok) return info;
@@ -306,10 +333,25 @@ function createReplays(ctx, opts = {}) {
     for (const r of sets.list()) {
       r.games.forEach((g, i) => { if (g.replay?.file) used.set(path.resolve(g.replay.file), `${r.roundName || r.setId} game ${i + 1}`); });
     }
-    return recentFiles(slpFolder ?? "").map((f) => ({
+    return recentFiles(slpFolder() ?? "").map((f) => ({
       name: f.name, mtimeMs: f.mtimeMs, size: f.size,
       usedBy: used.get(path.resolve(f.file)) ?? null,
     }));
+  }
+
+  /**
+   * Finish (or reopen) the loaded tournament's LuckyStats collection. A
+   * finish takes the tournament's sets off the list — what's still uploading
+   * stays until it's done.
+   */
+  async function collection(action) {
+    const id = uploads.currentCollection();
+    const res = await uploads.collectionAction(action, id ?? undefined);
+    if (res.ok && action === "complete") {
+      const n = sets.clearWhere((r) => !moving(r) && (ofLoaded(r) || String(r.upload?.tournamentUploadId ?? "") === String(id)));
+      if (n) console.log(`[replays] Tournament finished — ${n} set${n === 1 ? "" : "s"} cleared from the Replays tab`);
+    }
+    return res;
   }
 
   function forget(setId) {
@@ -350,7 +392,7 @@ function createReplays(ctx, opts = {}) {
       upload: r.upload ? {
         state: r.upload.state, error: r.upload.error ?? null, revision: r.upload.revision ?? null,
         stagedAt: r.upload.stagedAt ?? null, sentBytes: r.upload.sentBytes ?? 0, totalBytes: r.upload.totalBytes ?? 0,
-        nextTryAt: r.upload.nextTryAt ?? null, remote: r.upload.remote ?? null,
+        nextTryAt: r.upload.nextTryAt ?? null, remote: r.upload.remote ?? null, code: r.upload.code ?? null,
       } : null,
     };
   }
@@ -358,10 +400,14 @@ function createReplays(ctx, opts = {}) {
   function snapshot() {
     const current = uploads.currentCollection?.() ?? null;
     return {
-      archive: archiveRoot,
-      upload: { enabled: uploads.enabled, connection: uploads.connection ?? null },
+      archive: archiveRoot(),
+      upload: {
+        enabled: uploads.enabled, via: uploads.via ?? null, paused: !!uploads.paused,
+        connection: uploads.connection ?? null,
+      },
       collection: current ? { id: current, ...(sets.collections[current] ?? {}) } : null,
-      sets: sets.list().slice(0, 60).map(view),
+      sets: sets.list().filter((r) => moving(r) || (ofLoaded(r) && !r.cleared)).slice(0, 60).map(view),
+      cleared: sets.list().filter((r) => r.cleared && ofLoaded(r)).length,
     };
   }
 
@@ -377,11 +423,16 @@ function createReplays(ctx, opts = {}) {
   sets.on("change", emitSoon);
   // The scoreboard moving changes which set is "on the scoreboard".
   store.on("set-loaded", emitSoon);
+  // Another tournament loaded: another list.
+  store.on("change", ({ keys }) => { if (keys?.includes("tournament")) emitSoon(); });
 
   function start() {
+    const now = Date.now();
+    const old = sets.prune((r) => !ofLoaded(r) && !moving(r) && now - (r.capturedAt ?? 0) > KEEP_OTHER_MS);
+    if (old) console.log(`[replays] Dropped ${old} stream set${old === 1 ? "" : "s"} from past tournaments`);
     uploads.start?.();
     // Anything a restart interrupted: archive copies and queued uploads resume.
-    for (const r of sets.list()) if (archiveRoot && !r.archive?.digest) settle(r.setId);
+    for (const r of sets.list()) if (archiveRoot() && (!r.archive?.digest || !inFolder(r.archive.dir, archiveRoot()))) settle(r.setId);
     watchCompletion();
     const t = setInterval(watchCompletion, 30000);
     t.unref?.();
@@ -389,9 +440,16 @@ function createReplays(ctx, opts = {}) {
   }
 
   return {
-    sets, uploads, snapshot, start, onSetReported, editGame, attachFile, files, forget,
+    sets, uploads, snapshot, start, onSetReported, editGame, attachFile, files, forget, collection,
     watchCompletion,
     upload: (setId) => uploads.enqueue(setId),
+    /** The archive folder changed on the Setup tab: copy every set not yet in it. */
+    archiveChanged() {
+      if (!archiveRoot()) return;
+      for (const r of sets.list()) if ((!r.cleared || moving(r)) && (!r.archive?.digest || !inFolder(r.archive.dir, archiveRoot()))) settle(r.setId);
+    },
+    /** Whether a set is queued, uploading or retrying — a key switch waits for it. */
+    uploadBusy: () => sets.list().some(moving),
     flush: () => sets.flush(),
   };
 }

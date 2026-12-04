@@ -9,7 +9,7 @@
 const path    = require("path");
 const express = require("express");
 
-const API = ["status", "scoreboard", "crew", "event", "players", "casters", "clipper", "replays", "set-stats", "setup", "bair-soon"].map((name) => require(`./api/${name}`));
+const API = ["status", "scoreboard", "crew", "event", "players", "casters", "clipper", "replays", "set-stats", "setup", "bair-soon", "settings"].map((name) => require(`./api/${name}`));
 
 /**
  * @param {import("express").Express} app
@@ -17,7 +17,7 @@ const API = ["status", "scoreboard", "crew", "event", "players", "casters", "cli
  *   publicDir, iconsDir, store, event, playerDb, savedCrews, clipperSettings, obs,
  *   refreshControlStatus, clipperSnapshot, reportCurrentSet, startCurrentSet, replays, setStats,
  *   swapPorts, switchSides, reresolvePorts, gameLive, saveClip, clipTv, playerStatsSnapshot,
- *   setupInfo, overlaysDir, emit
+ *   setupInfo, overlaysDir, emit, settings, settingsView
  * }
  */
 function registerRoutes(app, deps) {

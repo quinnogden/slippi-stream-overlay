@@ -45,6 +45,9 @@ const RELAY = {
   replays_state:     {                        dock: "replays",    sticky: true },
   // The Bracket tab's "Run the bracket" card (lib/event/bracket-ops.js).
   bracket_ops:       {                        dock: "bracket-ops", sticky: true },
+  // The Setup tab's Accounts & folders card (lib/server/api/settings.js):
+  // never a secret, only whether each is set.
+  settings_state:    {                        dock: "settings",   sticky: true },
   // The set picker changed (lib/server/api/event.js): Up next fetches it again.
   event_sets:        {                        dock: "sets:changed" },
   // The Bair channel row on the strip (lib/bair/channels.js): what's on air, what's missing.

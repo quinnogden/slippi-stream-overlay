@@ -125,17 +125,26 @@ function listSlp(folder) {
 function createFolderSource(config, detector) {
   const emitter = new SafeEmitter("bridge");
 
-  console.log(`[bridge] Folder mode — watching: ${config.SLP_FOLDER}`);
-
-  if (!fs.existsSync(config.SLP_FOLDER)) {
-    console.error(`[bridge] SLP_FOLDER does not exist: ${config.SLP_FOLDER}`);
-    console.error("         Update SLP_FOLDER in config.js and restart.");
-    process.exit(1);
+  // Files already in a folder when it's first watched are old games, never a
+  // new one. The folder is read from config on every tick, so one changed on
+  // the Setup tab is followed at once; a game still being played finishes from
+  // the folder it started in. A missing folder is waited for (the dock flags
+  // it), not fatal: the Setup tab is where it gets fixed.
+  const knownFiles = new Set();
+  let watching = null;
+  function follow() {
+    if (watching === config.SLP_FOLDER) return true;
+    if (!config.SLP_FOLDER || !fs.existsSync(config.SLP_FOLDER)) return false;
+    const before = knownFiles.size;
+    for (const f of listSlp(config.SLP_FOLDER)) knownFiles.add(f);
+    watching = config.SLP_FOLDER;
+    console.log(`[bridge] Watching ${watching} — ignoring ${knownFiles.size - before} pre-existing .slp file(s)`);
+    return true;
   }
-
-  // Snapshot pre-existing files so we ignore them on startup
-  const knownFiles = new Set(listSlp(config.SLP_FOLDER));
-  console.log(`[bridge] Ignoring ${knownFiles.size} pre-existing .slp file(s)`);
+  if (!follow()) {
+    console.error(`[bridge] SLP_FOLDER does not exist: ${config.SLP_FOLDER}`);
+    console.error("         Set it on the dock's Setup tab (Accounts & folders); games are watched for once it exists.");
+  }
 
   let currentFile = null;
   let lastSize    = 0;
@@ -154,7 +163,8 @@ function createFolderSource(config, detector) {
     try {
       // If no active game file, scan the folder for a new one
       if (!currentFile) {
-        const newFile = listSlp(config.SLP_FOLDER).find((f) => !knownFiles.has(f));
+        if (!follow()) return;
+        const newFile = listSlp(watching).find((f) => !knownFiles.has(f));
 
         if (newFile) {
           currentFile = newFile;

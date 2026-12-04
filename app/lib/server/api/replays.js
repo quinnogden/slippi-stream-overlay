@@ -63,7 +63,7 @@ function register(app, { replays }) {
     const { action } = req.body ?? {};
     if (action === "status") return res.json(await replays.uploads.tournamentStatus());
     if (action !== "complete" && action !== "reopen") return bad(res, "action must be status, complete or reopen");
-    res.json(await replays.uploads.collectionAction(action));
+    res.json(await replays.collection(action));
   });
 
   app.post("/api/replays/connection", async (req, res) => {

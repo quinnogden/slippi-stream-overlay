@@ -1335,6 +1335,12 @@ body:not(.series-bair) .bair-only { display: none !important; }
 }
 .u-url:focus { border-color: rgba(var(--d-accent-rgb), .9); }
 .u-note { margin-top: 5px; font-size: 12px; color: var(--d-ink-dim); }
+.u-meta.warn, .hint.warn { color: var(--d-amber); }
+.u-meta.ok { color: var(--d-green); }
+.setting-row .u-line { grid-template-columns: minmax(0, 1fr) auto auto; }
+.setting-row .u-line .key.gone { display: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chips .key { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Setup → Art packs: a pack not downloaded yet is dimmed; the bar fills over the whole download. */
 .art-row:not(.have) .u-name { color: var(--d-ink-dim); }
 .art-progress { height: 4px; margin: 4px 0 10px; border-radius: 2px; background: var(--d-line); overflow: hidden; }

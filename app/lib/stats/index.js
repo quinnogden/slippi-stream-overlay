@@ -64,7 +64,8 @@ function createPlayerStats(ctx, opts = {}) {
     : opts.cacheDir;
   const store = new SetHistoryStore(startgg, cacheDir, { log });
   const client = opts.lucky === undefined ? new LuckyStatsClient({ apiKey: ctx.config?.LUCKYSTATS_KEY }) : opts.lucky;
-  const lucky = client?.enabled ? client : null;
+  // Read per pair: a key saved on the Setup tab applies from the next one.
+  const luckyNow = () => (client?.enabled ? client : null);
 
   let snap = {
     enabled: startgg.enabled,
@@ -150,7 +151,7 @@ function createPlayerStats(ctx, opts = {}) {
         playerId: p.playerId, name: p.name, state: "loading", history: [], run: [],
       }]));
       snap.h2h = pids.length === 2 ? { players: pids, state: "loading", wins: {}, total: 0, recent: [] } : null;
-      snap.lucky = lucky && pids.length > 0 ? { players: pids, state: "loading", ratings: {}, matchup: null } : null;
+      snap.lucky = luckyNow() && pids.length > 0 ? { players: pids, state: "loading", ratings: {}, matchup: null } : null;
       emit();
     }
 
@@ -285,6 +286,7 @@ function createPlayerStats(ctx, opts = {}) {
 
   async function readLucky(my, t) {
     const pids = t.players.map((p) => p.playerId);
+    const lucky = luckyNow();
     if (!lucky || pids.length === 0) return;
     const asked = pids.filter((pid) => userIds.get(pid));
     const userToPlayer = Object.fromEntries(asked.map((pid) => [userIds.get(pid), pid]));
@@ -402,17 +404,38 @@ function createPlayerStats(ctx, opts = {}) {
     if (keys.includes("scoreboard") || keys.includes("tournament")) evaluate();
   };
 
+  let following = false;
+  function follow() {
+    if (following || !startgg.enabled) return; // the snapshot already says enabled: false
+    following = true;
+    scoreboard.on("change", onStoreChange);
+  }
+
   return {
     start() {
       eventService?.on("change", onEvent);
       onEvent();
-      if (!startgg.enabled) return; // the snapshot already says enabled: false
-      scoreboard.on("change", onStoreChange);
-      evaluate();
+      follow();
+      if (following) evaluate();
+    },
+
+    /**
+     * A start.gg token or LuckyStats key saved on the Setup tab (or a login):
+     * the pair on the scoreboard is read again with it.
+     * @param {{ luckyKey?: string }} [change] — the ratings key, when it changed
+     */
+    credentialsChanged(change = {}) {
+      if (change.luckyKey !== undefined) client?.setKey?.(change.luckyKey);
+      snap = { ...snap, enabled: startgg.enabled };
+      follow();
+      loadedKey = null;
+      if (following) evaluate();
+      else emit();
     },
 
     stop() {
       scoreboard.off("change", onStoreChange);
+      following = false;
       eventService?.off("change", onEvent);
       clearTimeout(retryTimer);
     },

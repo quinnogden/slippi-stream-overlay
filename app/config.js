@@ -67,4 +67,8 @@ try {
   if (e.code !== "MODULE_NOT_FOUND" || !e.message.includes("config.local.js")) throw e;
 }
 
+// The keys and folders saved from the dock (Setup → Accounts & folders) win
+// over both: data/settings.json, gitignored (lib/settings.js).
+require("./lib/settings").applySaved(config, require("path").join(__dirname, "data", "settings.json"));
+
 module.exports = config;

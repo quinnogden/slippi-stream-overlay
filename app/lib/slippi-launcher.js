@@ -1,0 +1,88 @@
+/**
+ * slippi-launcher.js — where Slippi Launcher writes replays on this PC, read
+ * from its own settings file, for the Setup tab's SLP_FOLDER and preflight.
+ *
+ * Only the folder fields are read; the file also holds the Launcher's account,
+ * which never leaves this function.
+ *
+ * The stream watches a console mirror's folder. With "nickname folders" on,
+ * each console writes into a subfolder named after its nickname, which the
+ * Launcher doesn't store, so every subfolder is offered, the one with the
+ * newest replay first. Netplay's own folder (rootSlpPath, by default
+ * Documents\Slippi) comes last.
+ */
+
+const fs   = require("fs");
+const path = require("path");
+const os   = require("os");
+
+const MAX_FILE_BYTES = 1024 * 1024;
+
+/**
+ * @param {{ appData?: string, documents?: string }} [where] — for tests
+ * @returns {{ ok: boolean, error?: string, folders: Array<{ path: string, label: string, newestMs: number|null }> }}
+ */
+function launcherFolders(where = {}) {
+  const appData = where.appData ?? process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming");
+  const documents = where.documents ?? path.join(os.homedir(), "Documents");
+  const file = path.join(appData, "Slippi Launcher", "Settings");
+  let config;
+  try {
+    if (fs.statSync(file).size > MAX_FILE_BYTES) return { ok: false, error: "Slippi Launcher's settings file is unexpectedly large", folders: [] };
+    config = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (err) {
+    return { ok: false, error: err.code === "ENOENT" ? "Slippi Launcher isn't set up on this PC" : `Couldn't read Slippi Launcher's settings: ${err.message}`, folders: [] };
+  }
+
+  const found = [];
+  const add = (p, label) => {
+    if (typeof p !== "string" || !path.isAbsolute(p) || !isDirectory(p)) return;
+    if (found.some((f) => samePath(f.path, p))) return;
+    found.push({ path: p, label, newestMs: newestSlp(p) });
+  };
+
+  const connections = Array.isArray(config.connections) ? config.connections.slice(0, 32) : [];
+  for (const [i, c] of connections.entries()) {
+    const base = c?.folderPath;
+    if (typeof base !== "string" || !isDirectory(base)) continue;
+    const name = typeof c.consoleNick === "string" && c.consoleNick.trim() ? c.consoleNick.trim() : `Console ${i + 1}`;
+    if (c.useNicknameFolders) {
+      const subs = subfolders(base).map((p) => ({ p, t: newestSlp(p) })).sort((a, b) => (b.t ?? 0) - (a.t ?? 0));
+      for (const { p } of subs) add(p, `${name}'s mirror (${path.basename(p)})`);
+    }
+    add(base, `${name}'s mirror`);
+  }
+  add(config.settings?.rootSlpPath || path.join(documents, "Slippi"), "Netplay replays");
+  return { ok: true, folders: found };
+}
+
+function isDirectory(p) {
+  try { return fs.statSync(p).isDirectory(); } catch { return false; }
+}
+
+function samePath(a, b) {
+  return path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+}
+
+function subfolders(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(dir, d.name));
+  } catch {
+    return [];
+  }
+}
+
+/** The newest .slp's time directly in dir, or null. */
+function newestSlp(dir) {
+  let newest = null;
+  try {
+    for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!d.isFile() || !d.name.toLowerCase().endsWith(".slp")) continue;
+      const t = fs.statSync(path.join(dir, d.name)).mtimeMs;
+      if (newest == null || t > newest) newest = t;
+    }
+  } catch { /* unreadable: no replays to show */ }
+  return newest;
+}
+
+module.exports = { launcherFolders };

@@ -611,6 +611,15 @@
       <!-- ── Setup ── -->
       <div class="panel" id="panel-setup">
         <div class="col">
+        <div class="card" data-fold="setup.accounts">
+          <div class="card-head">
+            <span class="label">Accounts &amp; folders</span>
+            <span class="fold-sum" id="sum-accounts"></span>
+          </div>
+          <div id="settings-account"></div>
+          <div id="settings-fields"></div>
+          <div class="hint" id="settings-hint">Saved in app/data/settings.json, which git ignores, and used at once — no restart. A key is never shown again once saved; Clear goes back to config.local.js's.</div>
+        </div>
         <div class="card" data-fold="setup.tabbar">
           <div class="card-head">
             <span class="label">Tab bar</span>
