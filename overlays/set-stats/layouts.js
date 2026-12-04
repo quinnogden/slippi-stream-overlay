@@ -74,7 +74,7 @@
   };
 
   const FADE = (solid, gone) => `linear-gradient(90deg, #000 0%, #000 ${solid}%, transparent ${gone}%)`;
-  const PAGE_WASH = "linear-gradient(0deg, rgb(var(--page-rgb)) 0%, rgba(var(--page-rgb), 0) 24%)";
+  const PAGE_WASH = "linear-gradient(0deg, var(--page) 0%, rgb(from var(--page) r g b / 0) 24%)";
 
   // ── Reading the view ────────────────────────────────────────────────────────
 
@@ -213,7 +213,7 @@
     });
     const style = `opacity:${op};--mask:${P.mask || "linear-gradient(90deg, #000 0%, rgba(0,0,0,0.7) 35%, rgba(0,0,0,0.25) 70%, transparent 96%)"};`
       + `${P.wash ? `--wash:${P.wash};` : ""}${P.w ? `width:${P.w}px;` : ""}${P.blend ? `mix-blend-mode:${P.blend};` : ""}`;
-    return html`<div class="por ${pos} ${role}" data-base="${pos === "r" ? "scaleX(-1)" : ""}" ${P.still ? "" : new Raw("data-por")} style="${style}">
+    return html`<div class="por ${pos} ${role}" ${P.still ? "" : new Raw("data-por")} style="${style}">
       <div class="por-in" style="transform:${P.tilt || "none"};${shadow ? `filter:${shadow};` : ""}${cut}">${join(pieces)}</div></div>`;
   }
 

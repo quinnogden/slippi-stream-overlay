@@ -53,7 +53,7 @@ body {
   top: 0; left: 0; right: 0;
   height:   var(--cam-top);
   background:
-    radial-gradient(ellipse 55% 80% at 50% 0%, rgba(var(--bg-color-light-rgb),0.55) 0%, transparent 65%),
+    radial-gradient(ellipse 55% 80% at 50% 0%, rgb(from var(--bg-color-light) r g b / 0.55) 0%, transparent 65%),
     var(--bg-color);
   z-index: 0;
 }
@@ -73,7 +73,7 @@ body {
   top: var(--cam-bottom);
   left: 0; right: 0; bottom: 0;
   background:
-    radial-gradient(ellipse 55% 60% at 50% 100%, rgba(var(--bg-color-light-rgb),0.45) 0%, transparent 65%),
+    radial-gradient(ellipse 55% 60% at 50% 100%, rgb(from var(--bg-color-light) r g b / 0.45) 0%, transparent 65%),
     var(--bg-color);
   z-index: 0;
 }
@@ -157,7 +157,7 @@ body {
   /* Raised card depth: outer drop shadow + inner edge lighting (main.css) */
   box-shadow: var(--shadow-raised);
 
-  border: 1px solid rgba(var(--text-color-rgb),0.12);
+  border: 1px solid rgb(from var(--text-color) r g b / 0.12);
 }
 
 /* Thin graduated gold accent line along the top inner edge */
@@ -184,7 +184,7 @@ body {
   top: -25px; left: 50%;
   transform: translateX(-50%);
   width: 240px; height: 75px;
-  background: radial-gradient(ellipse, rgba(var(--text-color-rgb),0.055) 0%, transparent 70%);
+  background: radial-gradient(ellipse, rgb(from var(--text-color) r g b / 0.055) 0%, transparent 70%);
   pointer-events: none;
 }
 
@@ -225,7 +225,7 @@ body {
 
   box-shadow: var(--shadow-raised);
 
-  border: 1px solid rgba(var(--text-color-rgb),0.12);
+  border: 1px solid rgb(from var(--text-color) r g b / 0.12);
 }
 
 /* ── Atmospheric depth layers inside the bottom card ── */
@@ -236,7 +236,7 @@ body {
   inset:      0;
   background: radial-gradient(
     ellipse 75% 42% at 50% -8%,
-    rgba(var(--bg-color-rgb),0.5) 0%,
+    rgb(from var(--bg-color) r g b / 0.5) 0%,
     transparent 70%
   );
   pointer-events: none;
@@ -251,8 +251,8 @@ body {
     180deg,
     transparent           0px,
     transparent                      9px,
-    rgba(var(--bg-color-rgb),0.038) 9px,
-    rgba(var(--bg-color-rgb),0.038) 10px
+    rgb(from var(--bg-color) r g b / 0.038) 9px,
+    rgb(from var(--bg-color) r g b / 0.038) 10px
   );
   pointer-events: none;
   z-index:    0;
@@ -315,7 +315,7 @@ body {
      without either logo losing the shared shadow treatment. */
   filter:
     var(--brand-filter, none)
-    drop-shadow(0 0 12px rgba(var(--text-color-rgb),0.12))
+    drop-shadow(0 0 12px rgb(from var(--text-color) r g b / 0.12))
     drop-shadow(0 6px 18px rgba(0,0,0,0.70))
     brightness(1.06)
     saturate(1.08);
@@ -347,7 +347,7 @@ body {
   position:       absolute;
   inset:          0;
   opacity:        0;
-  background:     rgba(var(--score-bg-color-rgb), 0.65);
+  background:     rgb(from var(--score-bg-color) r g b / 0.65);
   border-radius:  var(--border-radius);
   pointer-events: none;
 }
@@ -415,8 +415,8 @@ body {
   background: linear-gradient(
     to right,
     transparent,
-    rgba(var(--trim-rgb, var(--text-color-rgb)), 0.35) 40%,
-    rgba(var(--trim-rgb, var(--text-color-rgb)), 0.35) 60%,
+    rgb(from var(--trim-color, var(--text-color)) r g b / 0.35) 40%,
+    rgb(from var(--trim-color, var(--text-color)) r g b / 0.35) 60%,
     transparent
   );
 }
@@ -424,8 +424,8 @@ body {
   background: linear-gradient(
     to left,
     transparent,
-    rgba(var(--trim-rgb, var(--text-color-rgb)), 0.35) 40%,
-    rgba(var(--trim-rgb, var(--text-color-rgb)), 0.35) 60%,
+    rgb(from var(--trim-color, var(--text-color)) r g b / 0.35) 40%,
+    rgb(from var(--trim-color, var(--text-color)) r g b / 0.35) 60%,
     transparent
   );
 }
@@ -462,7 +462,7 @@ body {
   box-shadow:
     0 2px 8px  rgba(0,0,0,0.40),
     inset 0 1px 0 rgba(255,255,255,0.08);
-  border: 1px solid rgba(var(--text-color-rgb), 0.10);
+  border: 1px solid rgb(from var(--text-color) r g b / 0.10);
 }
 
 .h2h-name {
@@ -653,7 +653,7 @@ body {
   padding:        2px 18px 2px 12px;
   border-radius:  12px;
   background:     var(--pill-bg, rgba(255,255,255,0.06));   /* a pack may soften it */
-  border:         1px solid rgba(var(--text-color-rgb), 0.10);
+  border:         1px solid rgb(from var(--text-color) r g b / 0.10);
   box-shadow:
     0 2px 8px  rgba(0,0,0,0.40),
     inset 0 1px 0 rgba(255,255,255,0.08);
@@ -670,8 +670,8 @@ body {
 .lucky-row + .lucky-row {
   background: linear-gradient(to right,
       transparent,
-      rgba(var(--trim-rgb, var(--text-color-rgb)), 0.35) 30%,
-      rgba(var(--trim-rgb, var(--text-color-rgb)), 0.35) 70%,
+      rgb(from var(--trim-color, var(--text-color)) r g b / 0.35) 30%,
+      rgb(from var(--trim-color, var(--text-color)) r g b / 0.35) 70%,
       transparent)
     top / 100% 1px no-repeat;
 }
@@ -698,7 +698,7 @@ body {
   border-radius: 50%;
   object-fit:    cover;
   box-shadow:
-    0 0 0 2px rgba(var(--trim-rgb, var(--text-color-rgb)), 0.6),
+    0 0 0 2px rgb(from var(--trim-color, var(--text-color)) r g b / 0.6),
     0 2px 6px rgba(0,0,0,0.6);
 }
 /* No artwork (a calculated region, or art that's missing): a pin. */
@@ -786,7 +786,7 @@ body {
   content:    "";
   width:      28px;
   height:     1px;
-  background: rgba(var(--trim-rgb, var(--text-color-rgb)), 0.4);
+  background: rgb(from var(--trim-color, var(--text-color)) r g b / 0.4);
 }
 /* luckystats' clover, after the name, as on the Lucky Rank. */
 .lucky-credit-clover {
@@ -1115,7 +1115,7 @@ body {
   background:    var(--text-color);
   box-shadow:
     0 0 0 1px rgba(0,0,0,0.45),
-    0 0 10px rgba(var(--text-color-rgb), 0.7);
+    0 0 10px rgb(from var(--text-color) r g b / 0.7);
 }
 
 
@@ -1160,7 +1160,7 @@ body {
   padding:        6px 16px;
   border-radius:  12px;
   background:     var(--pill-bg, rgba(255,255,255,0.06));   /* a pack may soften it */
-  border:         1px solid rgba(var(--text-color-rgb), 0.10);
+  border:         1px solid rgb(from var(--text-color) r g b / 0.10);
   box-shadow:
     0 2px 8px  rgba(0,0,0,0.40),
     inset 0 1px 0 rgba(255,255,255,0.08);
@@ -1246,10 +1246,10 @@ body {
 /* Playing now: lit in the trim. */
 .crew-member.active {
   border-left-color: var(--trim-color, var(--text-color));
-  background:        rgba(var(--trim-rgb, var(--text-color-rgb)), 0.14);
+  background:        rgb(from var(--trim-color, var(--text-color)) r g b / 0.14);
   box-shadow:
-    0 0 0 1px rgba(var(--trim-rgb, var(--text-color-rgb)), 0.55),
-    0 0 18px  rgba(var(--trim-rgb, var(--text-color-rgb)), 0.35),
+    0 0 0 1px rgb(from var(--trim-color, var(--text-color)) r g b / 0.55),
+    0 0 18px  rgb(from var(--trim-color, var(--text-color)) r g b / 0.35),
     0 2px 8px rgba(0,0,0,0.40);
 }
 .crew-member.active .crew-stocks { color: var(--trim-color, var(--text-color)); }
@@ -1284,8 +1284,8 @@ body {
   white-space: nowrap;
   pointer-events: none;
 
-  background: rgba(var(--bg-color-rgb), 0.94);
-  border:     1px solid rgba(var(--text-color-rgb), 0.18);
+  background: rgb(from var(--bg-color) r g b / 0.94);
+  border:     1px solid rgb(from var(--text-color) r g b / 0.18);
   box-shadow:
     0 6px 20px rgba(0,0,0,0.55),
     0 2px 6px  rgba(0,0,0,0.4),
@@ -1339,7 +1339,6 @@ body {
   --st-label:    var(--label-font, var(--font));
   --st-num:      var(--score-font, var(--font));
   --st-trim:     var(--trim-color, var(--text-color));
-  --st-trim-rgb: var(--trim-rgb, var(--text-color-rgb));
   gap:           calc(7px * var(--k));
 }
 
@@ -1396,7 +1395,7 @@ body {
   font-weight: 600;
   font-size:   calc(17.5px * var(--k));
   line-height: 1.22;
-  color:       rgba(var(--text-color-rgb), 0.94);
+  color:       rgb(from var(--text-color) r g b / 0.94);
   max-height:  calc(43px * var(--k));   /* two lines; a longer one steps down to fit */
   overflow:    hidden;
 }
@@ -1408,7 +1407,7 @@ body {
   line-height:    1.2;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color:          rgba(var(--text-color-rgb), 0.62);
+  color:          rgb(from var(--text-color) r g b / 0.62);
   margin-top:     calc(3px * var(--k));
   padding-right:  0.15em;               /* the slant's overhang, inside the box */
   white-space:    nowrap;
@@ -1440,7 +1439,7 @@ body {
   text-shadow:          0 2px 6px rgba(0,0,0,0.7);
 }
 .st-unit { font-size: 0.55em; margin-left: 0.05em; opacity: 0.75; }
-.stats-panel .trail { color: rgba(var(--text-color-rgb), 0.42); }
+.stats-panel .trail { color: rgb(from var(--text-color) r g b / 0.42); }
 .st-lab {
   font-family:    var(--font);
   font-size:      calc(21px * var(--k));
@@ -1459,16 +1458,16 @@ body {
   padding:       calc(9px * var(--k)) calc(18px * var(--k)) calc(11px * var(--k));
   border-radius: 10px;
   background:
-    radial-gradient(ellipse 70% 120% at 50% 0%, rgba(var(--st-trim-rgb), 0.12), transparent 70%),
+    radial-gradient(ellipse 70% 120% at 50% 0%, rgb(from var(--st-trim) r g b / 0.12), transparent 70%),
     var(--pill-bg, rgba(255,255,255,0.06));
-  box-shadow: inset 0 0 0 1px rgba(var(--st-trim-rgb), 0.28), 0 2px 8px rgba(0,0,0,0.4);
+  box-shadow: inset 0 0 0 1px rgb(from var(--st-trim) r g b / 0.28), 0 2px 8px rgba(0,0,0,0.4);
 }
 .st-say {
   margin-top:  calc(4px * var(--k));
   font-family: var(--font);
   font-size:   calc(24px * var(--k));
   line-height: 1.25;
-  color:       rgba(var(--text-color-rgb), 0.94);
+  color:       rgb(from var(--text-color) r g b / 0.94);
   max-height:  calc(90px * var(--k));   /* three lines; a longer one steps down to fit */
   overflow:    hidden;
 }
@@ -1556,7 +1555,7 @@ body {
   height:        calc(50px * var(--k));
   border-radius: 7px;
   background:    center / cover no-repeat;
-  box-shadow:    0 0 0 1px rgba(var(--text-color-rgb), 0.16), 0 3px 8px rgba(0,0,0,0.5);
+  box-shadow:    0 0 0 1px rgb(from var(--text-color) r g b / 0.16), 0 3px 8px rgba(0,0,0,0.5);
 }
 .st-fact      { flex: 1; min-width: 0; }
 .st-fact.long { flex: 1.8; }   /* a stage name: the room the short ones don't need */
@@ -1601,7 +1600,7 @@ body {
   font-size:      calc(12.5px * var(--k));
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color:          rgba(var(--text-color-rgb), 0.5);
+  color:          rgb(from var(--text-color) r g b / 0.5);
   margin-top:     calc(2px * var(--k));
   white-space:    nowrap;
 }
@@ -1623,8 +1622,8 @@ body {
 }
 .st-bar {
   --p:           50%;
-  --bar-l:       rgba(var(--text-color-rgb), 0.2);
-  --bar-r:       rgba(var(--text-color-rgb), 0.2);
+  --bar-l:       rgb(from var(--text-color) r g b / 0.2);
+  --bar-r:       rgb(from var(--text-color) r g b / 0.2);
   height:        calc(9px * var(--k));
   border-radius: 5px;
   background: linear-gradient(90deg,
@@ -1644,9 +1643,9 @@ body {
   padding:        calc(12px * var(--k)) calc(20px * var(--k)) calc(10px * var(--k));
   border-radius:  12px;
   background:
-    radial-gradient(ellipse 60% 100% at 50% 0%, rgba(var(--st-trim-rgb), 0.16), transparent 70%),
+    radial-gradient(ellipse 60% 100% at 50% 0%, rgb(from var(--st-trim) r g b / 0.16), transparent 70%),
     var(--pill-bg, rgba(255,255,255,0.06));
-  box-shadow: inset 0 0 0 1px rgba(var(--st-trim-rgb), 0.3), 0 2px 8px rgba(0,0,0,0.4);
+  box-shadow: inset 0 0 0 1px rgb(from var(--st-trim) r g b / 0.3), 0 2px 8px rgba(0,0,0,0.4);
 }
 .st-reel-item {
   flex:                  1;
@@ -1666,7 +1665,7 @@ body {
   width:         22px;
   height:        3px;
   border-radius: 2px;
-  background:    rgba(var(--text-color-rgb), 0.18);
+  background:    rgb(from var(--text-color) r g b / 0.18);
   transition:    background-color 300ms;
 }
 .st-dots i.on { background: var(--st-trim); }
@@ -1685,7 +1684,7 @@ body {
   display:               grid;
   grid-template-columns: calc(96px * var(--k)) calc(84px * var(--k)) minmax(0, 1fr) calc(84px * var(--k)) calc(96px * var(--k));
   align-items:           center;
-  border-top:            1px solid rgba(var(--text-color-rgb), 0.08);
+  border-top:            1px solid rgb(from var(--text-color) r g b / 0.08);
 }
 .st-ledger.game .st-row { grid-template-columns: calc(132px * var(--k)) minmax(0, 1fr) calc(132px * var(--k)); }
 .st-row.st-cap  { flex: none; min-height: 0; height: calc(20px * var(--k)); border-top: 0; }
@@ -1706,13 +1705,13 @@ body {
 .st-small {
   font-family: var(--st-num);
   font-size:   calc(19px * var(--k));
-  color:       rgba(var(--text-color-rgb), 0.45);
+  color:       rgb(from var(--text-color) r g b / 0.45);
   text-align:  center;
   white-space: nowrap;
 }
 .st-spark          { display: inline-block; vertical-align: middle; overflow: visible; width: calc(78px * var(--k)); height: calc(26px * var(--k)); }
-.st-spark polyline { fill: none; stroke: rgba(var(--text-color-rgb), 0.45); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-.st-spark circle   { fill: rgba(var(--text-color-rgb), 0.55); }
+.st-spark polyline { fill: none; stroke: rgb(from var(--text-color) r g b / 0.45); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.st-spark circle   { fill: rgb(from var(--text-color) r g b / 0.55); }
 .st-spark circle.hi { fill: var(--st-trim); }
 .st-ledger.recap .st-row        { min-height: calc(40px * var(--k)); max-height: calc(56px * var(--k)); }
 .st-ledger.recap .st-row .st-v  { font-size: calc(36px * var(--k)); }
@@ -1724,7 +1723,7 @@ body {
   font-size:   calc(20px * var(--k));
   line-height: 1.25;
   text-align:  center;
-  color:       rgba(var(--text-color-rgb), 0.9);
+  color:       rgb(from var(--text-color) r g b / 0.9);
   max-height:  calc(50px * var(--k));
   overflow:    hidden;
   padding:     0 6px;

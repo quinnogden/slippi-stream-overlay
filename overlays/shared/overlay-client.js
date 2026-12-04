@@ -197,16 +197,16 @@
   // first, so a hide answers at once. Theme-agnostic on purpose — a pack
   // changes colours and type, never how things move.
   //
-  // Every keyframe is built on the element's RESTING transform and filter, by
-  // the same conventions as overlay.css's entrances: --base-transform if the
-  // stylesheet sets one (it keeps a translate(-50%)'s percentages live while
-  // the content changes width), else the inline transform (squeeze()'s
-  // scaleX); and the computed filter, with the blur appended so the two lists
-  // still interpolate. Both ends of a keyframe pair carry the same functions.
+  // Every keyframe moves `transform` alone. Nothing rests on it: a centring
+  // or a mirror is the individual `translate` / `scale` property, and so is
+  // squeeze()'s narrowing, which the browser applies before `transform` (the
+  // same convention as overlay.css's entrances). The computed filter is kept,
+  // with the blur appended so the two lists still interpolate. Both ends of a
+  // keyframe pair carry the same functions.
 
   const EASE_FALLBACK = {
     out:    "cubic-bezier(0.16, 1, 0.3, 1)",
-    spring: "cubic-bezier(0.34, 1.4, 0.64, 1)",
+    spring: "linear(0, 0.0021 0.8%, 0.0083 1.5%, 0.0315 3%, 0.0738 4.8%, 0.1292 6.5%, 0.1844 8%, 0.2551 9.8%, 0.5267 16%, 0.6404 18.8%, 0.7524 21.8%, 0.8413 24.5%, 0.9158 27.3%, 0.9758 30%, 1.0219 32.8%, 1.0551 35.5%, 1.074 37.8%, 1.0872 40.3%, 1.0939 43%, 1.0942 45.8%, 1.0833 50.7%, 1.0259 65.5%, 1.0027 74.3%, 0.9952 79.5%, 0.9916 85%, 1)",
   };
 
   // The tokens are read once, when the stylesheet is there to answer: they
@@ -247,12 +247,15 @@
   const still = () => !document.body || document.body.classList.contains("no-animate");
   const canAnimate = (el) => Boolean(el && el.animate) && !still();
 
-  /** The transform and filter `el` rests at. Read it with nothing animating on it. */
+  /**
+   * The transform and filter `el` rests at. Read it with nothing animating on
+   * it. The transform is an inline one a page set itself, if any (the rest
+   * use the individual properties, which a pose never touches).
+   */
   function restOf(el) {
     const cs = getComputedStyle(el);
-    const base = cs.getPropertyValue ? String(cs.getPropertyValue("--base-transform") || "").trim() : "";
     const filter = cs.filter && cs.filter !== "none" ? cs.filter : "";
-    return { transform: base || el.style.transform || "", filter };
+    return { transform: el.style.transform || "", filter };
   }
 
   /**
@@ -337,30 +340,33 @@
   // measured around, and whatever it moved slides back from where it was
   // drawn, in the text motion's entrance time and curve.
   //
-  // The slide is `left`/`top` on a relatively positioned box, not a transform:
-  // a transform slide would be replaced by any swap or presence animating the
-  // same box after it. An offset composes with both, and with squeeze()'s scaleX.
+  // The slide is the `translate` property, added to whatever the box rests
+  // at (composite "add": a centring's -50% stays): it runs on the compositor
+  // and moves no layout, and a swap or presence animating `transform` on the
+  // same box composes with it rather than replacing it.
 
   const glided = new Set();
 
   /** Let these boxes slide when the runtime moves them. */
   function glide(...nodes) {
-    for (const el of nodes.flat()) {
-      if (!el || glided.has(el)) continue;
-      glided.add(el);
-      try {
-        if (getComputedStyle(el).position === "static") el.style.position = "relative";
-      } catch (_) { /* not in a document yet */ }
-    }
+    for (const el of nodes.flat()) if (el) glided.add(el);
   }
 
-  /** Where `el` is drawn (x, y) and where layout puts it without a slide (lx, ly). */
+  /** How far a running slide still holds `el` from its place: [dx, dy]. */
+  function slideLeft(el) {
+    const g = el.__ovGlide;
+    if (!g) return [0, 0];
+    let p = 1;
+    try { p = g.anim.effect.getComputedTiming().progress; } catch (_) { /* no timing: done */ }
+    const k = p == null ? 0 : 1 - p;
+    return [g.dx * k, g.dy * k];
+  }
+
+  /** Where `el` is drawn (x, y) and where layout puts it (lx, ly). */
   function placeOf(el) {
-    const cs = getComputedStyle(el);
-    const sx = parseFloat(cs.left) || 0;
-    const sy = parseFloat(cs.top) || 0;
-    const x = el.offsetLeft, y = el.offsetTop;
-    return { parent: el.offsetParent, x, y, lx: x - sx, ly: y - sy };
+    const lx = el.offsetLeft, ly = el.offsetTop;
+    const [dx, dy] = slideLeft(el);
+    return { parent: el.offsetParent, x: lx + dx, y: ly + dy, lx, ly };
   }
 
   /** Measure the boxes that can slide, before the runtime changes layout. */
@@ -382,11 +388,13 @@
       const now = placeOf(el);
       // Not moved by this change: a slide already running carries on.
       if (Math.abs(now.lx - b.lx) < 1 && Math.abs(now.ly - b.ly) < 1) continue;
-      if (el.__ovGlide) el.__ovGlide.cancel();
-      const anim = el.__ovGlide = el.animate(
-        [{ left: `${b.x - now.lx}px`, top: `${b.y - now.ly}px` }, { left: "0px", top: "0px" }],
-        { duration: ms(TEXT.inMs), easing: ease("out") });
-      anim.finished.then(() => { if (el.__ovGlide === anim) el.__ovGlide = null; }, () => {});
+      if (el.__ovGlide) el.__ovGlide.anim.cancel();
+      const dx = b.x - now.lx, dy = b.y - now.ly;
+      const anim = el.animate(
+        [{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }],
+        { duration: ms(TEXT.inMs), easing: ease("out"), composite: "add" });
+      const g = el.__ovGlide = { anim, dx, dy };
+      anim.finished.then(() => { if (el.__ovGlide === g) el.__ovGlide = null; }, () => {});
     }
   }
 
@@ -738,7 +746,7 @@
 
   function fitSqueeze(el) {
     if (!el.parentElement) return;
-    el.style.transform = "";
+    el.style.scale = "";
     el.style.fontSize = "";
     el.style.fontVariationSettings = "";
     const ps = getComputedStyle(el.parentElement);
@@ -759,7 +767,7 @@
         need = el.scrollWidth;
       }
     }
-    if (need > avail) el.style.transform = `scaleX(${avail / need})`;
+    if (need > avail) el.style.scale = `${avail / need} 1`;
   }
 
   /**

@@ -11,8 +11,10 @@
    Fonts are self-hosted (fonts/, OFL): venue wifi must not be able
    to change what the console looks like mid-set.
 
-   What depends on a box's own width is a class fitLayout() in
-   dock.js sets (.strip.narrow, .strip.split, .desk.cols).
+   What depends on a box's own width is a container query: the strip
+   and the desk are containers (strip, desk), so the strip's symbols,
+   its split and the desk's columns follow the box, not the window.
+   The widths are content-box (the strip's 10px padding is outside).
 
    Two shapes (── Layout ──): portrait, one column, the strip
    pinned at the top and the tab bar fixed along the bottom; and
@@ -48,7 +50,10 @@
   /* The pack's gold (or whatever the event wears), with a fallback for a
      pack that doesn't define it. */
   --d-accent:     var(--text-color, #f2c66d);
-  --d-accent-rgb: var(--text-color-rgb, 242, 198, 109);
+  /* The same as "r, g, b", for the washes: dock.js works it out from
+     --text-color at load (a pack sets each colour once, and the dock can't
+     use rgb(from …): it must work in an older phone browser). */
+  --d-accent-rgb: 242, 198, 109;
 
   --d-red:    #ff3b30;
   --d-green:  #34e07a;
@@ -114,9 +119,14 @@ input.fit { text-overflow: ellipsis; }
   padding-left: 0 !important; padding-right: 0 !important; white-space: nowrap !important;
 }
 
+/* Help text and notes never end on a word alone. dvh, after vh for a
+   browser without it: on a phone, the height between its toolbars as they
+   come and go, not the height behind them. */
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
+  text-wrap-style: pretty;
   color: var(--d-ink);
   font: 400 14px/1.4 var(--d-text);
   background:
@@ -264,7 +274,7 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
   padding: var(--pad) max(var(--pad), env(safe-area-inset-right)) calc(var(--nav-h) + var(--pad) + var(--safe-b)) max(var(--pad), env(safe-area-inset-left));
 }
 .rail { display: contents; }
-.desk { min-width: 0; }
+.desk { min-width: 0; container: desk / inline-size; }
 
 @media (min-height: 560px) {
   .strip { position: sticky; top: 0; z-index: 5; }
@@ -390,6 +400,7 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
 /* minmax(0, …): the folded line's names give way to its keys, rather than
    the strip growing past the window. */
 .strip {
+  container: strip / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
@@ -464,7 +475,9 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
 /* A narrow strip (an OBS dock, a phone, the landscape rail): ⇆ ⇄ ↻ go to
    their symbols, folded or open, so the names and Start · Report · Stats
    keep the room. Each key's title and aria-label still name it. */
-.strip.narrow .kl { display: none; }
+@container strip (width < 440px) {
+  .strip .kl { display: none; }
+}
 
 .strip-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .strip.folded .strip-body { display: none; }
@@ -690,17 +703,21 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
 
 .strip-actions { display: flex; gap: 5px; }
 .strip-actions .key { flex: 1 1 0; min-width: 0; min-height: 36px; padding: 0 4px; font-size: 13px; white-space: nowrap; }
-.strip.narrow .strip-actions .key.sym { flex: 0 0 42px; font-size: 17px; }
-/* A dock squeezed to a phone's narrowest (.tight, under ~340px): smaller
+@container strip (width < 440px) {
+  .strip .strip-actions .key.sym { flex: 0 0 42px; font-size: 17px; }
+}
+/* A dock squeezed to a phone's narrowest (under ~340px): smaller
    chips and score keys, so the tags keep a few letters more. */
-.strip.tight .side:not(.crew) { grid-template-columns: 26px minmax(0, 1fr) auto; }
-.strip.tight .side { gap: 6px; padding-left: 10px; }
-.strip.tight .l-chip { width: 26px; height: 26px; }
-.strip.tight .side:not(.doubles) .player { grid-template-columns: 34px minmax(0, 1fr); gap: 5px; }
-.strip.tight .char { width: 34px; height: 34px; }
-.strip.tight .char img { width: 26px; height: 26px; }
-.strip.tight .score-box { grid-template-columns: 28px 40px 28px; gap: 3px; }
-.strip.tight .strip-actions .key.sym { flex-basis: 36px; }
+@container strip (width < 320px) {
+  .strip .side:not(.crew) { grid-template-columns: 26px minmax(0, 1fr) auto; }
+  .strip .side { gap: 6px; padding-left: 10px; }
+  .strip .l-chip { width: 26px; height: 26px; }
+  .strip .side:not(.doubles) .player { grid-template-columns: 34px minmax(0, 1fr); gap: 5px; }
+  .strip .char { width: 34px; height: 34px; }
+  .strip .char img { width: 26px; height: 26px; }
+  .strip .score-box { grid-template-columns: 28px 40px 28px; gap: 3px; }
+  .strip .strip-actions .key.sym { flex-basis: 36px; }
+}
 
 .strip-tools { display: flex; gap: 5px; }
 .strip-tools .key { flex: 1 1 0; }
@@ -731,20 +748,22 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
 /* A wide strip (a tablet held upright, a dock pulled wide): the two sides side
    by side, the right one mirrored, so the scores meet in the middle as they
    do on stream. */
-.strip.split .strip-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 8px; }
-.strip.split .strip-meta, .strip.split .strip-actions, .strip.split .strip-tools, .strip.split .strip-hint { grid-column: 1 / -1; }
-.strip.split .side.s1 { grid-template-columns: auto minmax(0, 1fr) 30px; padding: 6px 12px 6px 8px; }
-.strip.split .side.s1.crew { grid-template-columns: auto minmax(0, 1fr); }
-.strip.split .side.s1 > .score-box { order: -1; }
-.strip.split .side.s1 > .l-chip { order: 1; }
-.strip.split .side.s1::before { left: auto; right: -1px; border-radius: 3px 0 0 3px; }
-.strip.split .side.s1 .player { grid-template-columns: minmax(0, 1fr) 40px; }
-.strip.split .side.s1.doubles .player { grid-template-columns: minmax(0, 1fr) 26px; }
-.strip.split .side.s1 .char-wrap { order: 1; }
-.strip.split .side.s1 .port { right: auto; left: -6px; }
-.strip.split .side.s1 .player input, .strip.split .side.s1 .crew-names { text-align: right; }
-.strip.split .side.s1 .pre-row, .strip.split .side.s1 .sub-row { flex-direction: row-reverse; }
-.strip.split .side.s1 .sub-row { padding: 0 4px 0 0; }
+@container strip (width >= 680px) {
+  .strip .strip-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 8px; }
+  .strip .strip-meta, .strip .strip-actions, .strip .strip-tools, .strip .strip-hint { grid-column: 1 / -1; }
+  .strip .side.s1 { grid-template-columns: auto minmax(0, 1fr) 30px; padding: 6px 12px 6px 8px; }
+  .strip .side.s1.crew { grid-template-columns: auto minmax(0, 1fr); }
+  .strip .side.s1 > .score-box { order: -1; }
+  .strip .side.s1 > .l-chip { order: 1; }
+  .strip .side.s1::before { left: auto; right: -1px; border-radius: 3px 0 0 3px; }
+  .strip .side.s1 .player { grid-template-columns: minmax(0, 1fr) 40px; }
+  .strip .side.s1.doubles .player { grid-template-columns: minmax(0, 1fr) 26px; }
+  .strip .side.s1 .char-wrap { order: 1; }
+  .strip .side.s1 .port { right: auto; left: -6px; }
+  .strip .side.s1 .player input, .strip .side.s1 .crew-names { text-align: right; }
+  .strip .side.s1 .pre-row, .strip .side.s1 .sub-row { flex-direction: row-reverse; }
+  .strip .side.s1 .sub-row { padding: 0 4px 0 0; }
+}
 
 /* The Bair channels: a key per set on the wall, numbered as its tape was. */
 /* Hundred Acres or Bair (Setup → Theme, lib/series.js): each hides the other's controls. */
@@ -761,9 +780,15 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .bair-keys .kc { position: absolute; top: 1px; right: 2px; min-width: 13px; padding: 0 3px; border-radius: 7px; font-size: 9px; line-height: 13px; text-align: center; background: var(--d-accent); color: var(--d-bg); font-family: var(--d-mono); }
 .bair-keys .kc.gone { display: none; }
 @keyframes bair-heading { to { border-color: var(--d-amber); color: var(--d-amber); } }
-.strip.narrow .bair-keys .kl { display: inline; }
-.strip.tight .bair-keys .kl { display: none; }
-.strip.split .bair-row { grid-column: 1 / -1; }
+@container strip (width < 440px) {
+  .strip .bair-keys .kl { display: inline; }
+}
+@container strip (width < 320px) {
+  .strip .bair-keys .kl { display: none; }
+}
+@container strip (width >= 680px) {
+  .strip .bair-row { grid-column: 1 / -1; }
+}
 
 .strip-hint { font-size: 12px; color: var(--d-ink-dim); min-height: 1em; }
 .strip-hint:empty { display: none; }
@@ -844,26 +869,28 @@ body:not(.series-bair) .bair-only { display: none !important; }
 
 .panel { display: none; }
 .panel.on { display: block; }
-/* A desk 760px wide (.desk.cols): each panel's .col groups side by side, and
+/* A desk 760px wide: each panel's .col groups side by side, and
    a group with the width for two cards (a panel with one group) puts them
    side by side too. Columns, not a masonry: a card never hops between them
    when a list above it grows. */
-.desk.cols .panel.on {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  column-gap: var(--pad);
-  align-items: start;
+@container desk (width >= 760px) {
+  .desk .panel.on {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    column-gap: var(--pad);
+    align-items: start;
+  }
+  .desk .col {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+    column-gap: var(--pad);
+    align-items: start;
+    min-width: 0;
+  }
+  .desk .caster-list { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); }
+  .desk #casters-card { max-width: 980px; }
 }
-.desk.cols .col {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
-  column-gap: var(--pad);
-  align-items: start;
-  min-width: 0;
-}
-.desk.cols .caster-list { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); }
-.desk.cols #casters-card { max-width: 980px; }
 
 .card {
   margin-bottom: 10px;
@@ -1404,6 +1431,7 @@ kbd {
   width: 100%;
   max-width: 560px;
   max-height: calc(100vh - 20px);
+  max-height: calc(100dvh - 20px);
   overflow-y: auto;
   padding: 12px;
   background: linear-gradient(180deg, #1a1f27, #11151b);
@@ -1653,6 +1681,7 @@ kbd {
     flex-direction: column;
     gap: var(--pad);
     height: calc(100vh - 2 * var(--pad));
+    height: calc(100dvh - 2 * var(--pad));
     /* Room for the strip's shadow inside the scroller. */
     margin: 0 -6px;
     padding: 0 6px 4px;

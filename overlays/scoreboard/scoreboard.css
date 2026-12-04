@@ -42,7 +42,7 @@ body.meleePlayer { filter: none; }
   position: absolute;
   overflow: hidden;
   left: 50%;
-  transform: translateX(-50%);
+  translate: -50% 0;
   width: 1920px;
   height: 1080px;
 }
@@ -259,9 +259,7 @@ body.meleePlayer { filter: none; }
 .logo {
   position: absolute;
   left: 50%;
-  /* Repeated for the entrance animation — see overlay.css. */
-  --base-transform: translateX(-50%);
-  transform: var(--base-transform) translateY(var(--logo-y));
+  translate: -50% var(--logo-y);
   /* Behind the round card (.stage comes later and paints over a z-index 0),
      so the card's own edge and shadow are the cut it rises through. The
      mask, held on the card's line by the same --logo-y as the travel,
@@ -342,9 +340,7 @@ body.meleePlayer { filter: none; }
 }
 
 .info.container.top {
-  /* Repeated for the entrance animation — see overlay.css. */
-  --base-transform: translateX(-50%);
-  transform: var(--base-transform);
+  translate: -50% 0;
   justify-content: center;
   flex-direction: column;
   height: 36px;
@@ -381,8 +377,7 @@ body.meleePlayer { filter: none; }
 }
 
 .melee .info.container.bottom {
-  --base-transform: translateX(-50%);
-  transform: var(--base-transform);
+  translate: -50% 0;
   bottom: -5px;
   /* The extra 5px at the bottom is the part hanging off the canvas. */
   padding: 11px 28px 16px;
@@ -424,9 +419,7 @@ body.meleePlayer { filter: none; }
   position: absolute;
   left: 960px;
   top: 74px;
-  /* Repeated for the entrance animation — see overlay.css. */
-  --base-transform: translate(-50%, -50%);
-  transform: var(--base-transform);
+  translate: -50% -50%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -469,7 +462,7 @@ body.meleePlayer { filter: none; }
   top: -16px; left: 50%;
   transform: translateX(-50%);
   width: 120px; height: 40px;
-  background: radial-gradient(ellipse, rgba(var(--text-color-rgb), 0.055) 0%, transparent 70%);
+  background: radial-gradient(ellipse, rgb(from var(--text-color) r g b / 0.055) 0%, transparent 70%);
   pointer-events: none;
 }
 
@@ -572,7 +565,7 @@ body.meleePlayer { filter: none; }
   height: calc(100% - 2 * var(--score-inset));
   box-sizing: border-box;
   border-radius: calc(var(--border-radius) - var(--score-inset));
-  border: 1px solid rgba(var(--text-color-rgb), 0.08);
+  border: 1px solid rgb(from var(--text-color) r g b / 0.08);
   /* --score-scale: a pack whose face runs large shrinks the digits here
      (and in .thin below) without touching the box. */
   font-size: calc(50px * var(--score-scale, 1));

@@ -259,14 +259,15 @@
     return { scale: v[0], x: v[4], y: v[5] };
   }
 
-  /** The Board's round headers stay on screen while their side does. */
+  /** The Board's round headers stay on screen while their side does: each is
+   *  pushed down from its own top by `translate`, which slides (bracket.css). */
   function pinHeaders(layer, t) {
     const topEdge = -t.y / t.scale;
     const overview = layer.el.classList.contains("overview");
     for (const head of layer.board.querySelectorAll(".round-head")) {
       const top = Number(head.dataset.top), bottom = Number(head.dataset.bottom);
       const pinned = overview ? top : Math.min(Math.max(top, topEdge), bottom - METRICS.headerH);
-      head.style.top = `${Math.max(top, pinned)}px`;
+      head.style.translate = `0 ${Math.max(top, pinned) - top}px`;   // a slide the compositor runs, not a relayout
     }
   }
 

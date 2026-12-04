@@ -27,11 +27,11 @@ A pinned **live strip** that folds to one line (names, score, and ⇆ Sides · �
 - **Layout: two shapes, by the window** (dock.css's `── Layout ──` and the landscape block at its end; `index.html`'s `.rail` and `.desk`):
   - **Portrait** (an OBS dock, a phone, a tablet held upright): one column. The rail is `display: contents`, so its parts sit in the page. The strip is pinned from 560px of height, and the header with its lights is pinned over it from 820px (`--head-h`). The tab bar is fixed along the bottom (`--nav-h`, plus the phone's home-bar inset), so a tab is never a scroll away.
   - **Landscape** (`(min-width: 1200px), (min-width: 800px) and (orientation: landscape)`): the rail is a sticky column of its own beside the desk, scrolling by itself. It holds the header, the problems bar, the strip and every tab, five and four. With 640px of height, the Set tab's **Up next** (`#col-upnext`) moves into it and fills what's left, so the next set is beside every tab. It moves back below that.
-  - **What depends on a box's own width** is a class `fitLayout()` sets. It runs off a `ResizeObserver` a frame later, so a class change can't loop it:
-    - `.strip.narrow` (under 460px): ⇆ ⇄ ↻ go to their symbols, open or folded. Each keeps its `aria-label` and title.
-    - `.strip.tight` (under 340px): smaller chips and score keys.
-    - `.strip.split` (700px and up): the sides side by side, the right one mirrored so the scores meet in the middle.
-    - `.desk.cols` (760px and up): each panel's `.col` groups side by side. A lone group with room for two puts its cards side by side. These are columns, not a masonry, so a card never hops when a list grows.
+  - **What depends on a box's own width** is a container query on it (`.strip` is `container: strip`, `.desk` is `container: desk`; widths are the content box, inside the strip's 10px padding). Supported by every browser the dock is opened in (Chrome 105, Safari 16):
+    - `@container strip (width < 440px)`: ⇆ ⇄ ↻ go to their symbols, open or folded. Each keeps its `aria-label` and title.
+    - `@container strip (width < 320px)`: smaller chips and score keys.
+    - `@container strip (width >= 680px)`: the sides side by side, the right one mirrored so the scores meet in the middle.
+    - `@container desk (width >= 760px)`: each panel's `.col` groups side by side. A lone group with room for two puts its cards side by side. These are columns, not a masonry, so a card never hops when a list grows.
   - **Each panel's cards are grouped in `.col`s in `index.html`**: a new card goes in the group it belongs beside.
   - The folded strip shows tags alone, with the full names in its tooltip. Its keys wrap under the names when fewer than ~110px would be left for them.
   - **Touch** (`pointer: coarse`, not width: the OBS dock is as narrow as a phone but has a mouse) gets fingertip-sized keys and 16px fields, so a phone doesn't zoom into each one.

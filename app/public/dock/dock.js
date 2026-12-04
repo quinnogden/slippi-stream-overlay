@@ -1762,17 +1762,13 @@
 
   // dock.css picks the shape from the window: portrait is one column (the
   // strip pinned at the top, the tab bar fixed along the bottom), landscape a
-  // rail of what's live beside the desk. What depends on a box's own width is
-  // decided here:
-  //   .strip.narrow  ⇆ ⇄ ↻ down to their symbols (the dock, a phone, the rail)
-  //   .strip.tight   smaller chips and score keys, for a dock squeezed narrowest
-  //   .strip.split   the two sides side by side, mirrored as on stream
-  //   .desk.cols     each panel's .col groups side by side
+  // rail of what's live beside the desk, and container queries the strip's
+  // symbols, its split and the desk's columns from each box's own width.
   // In landscape with the height for it, Up next moves into the rail, under
   // the tabs, so the next set is a tap away from any tab; it moves back to
   // the Set tab otherwise. --head-h is the pinned header's height, which the
-  // pinned strip sits under. Classes are set a frame after a resize, never
-  // inside the observer's callback, so a change of height they cause can't
+  // pinned strip sits under. Measured a frame after a resize, never inside
+  // the observer's callback, so a change of height they cause can't
   // loop it.
   const RAIL_UPNEXT = window.matchMedia
     ? window.matchMedia("(min-width: 1200px) and (min-height: 640px), (min-width: 800px) and (orientation: landscape) and (min-height: 640px)")
@@ -1794,12 +1790,6 @@
       }
     }
     const strip = $("strip");
-    const desk = $("desk");
-    const sw = strip.clientWidth;
-    strip.classList.toggle("narrow", sw > 0 && sw < 460);
-    strip.classList.toggle("tight", sw > 0 && sw < 340);
-    strip.classList.toggle("split", sw >= 700);
-    desk.classList.toggle("cols", desk.clientWidth >= 760);
     fitNames(); // every box may have a new width
     fitSeeds();
     const head = $("head");
@@ -1821,6 +1811,17 @@
     requestAnimationFrame(() => { fitQueued = false; fitLayout(); });
   }
   fitLayout();
+  // The pack's accent as "r, g, b" for dock.css's washes (--d-accent-rgb).
+  // Once is enough: a theme switch doesn't reload the dock's stylesheets.
+  guard("accent", () => {
+    const accent = window.getComputedStyle(document.documentElement).getPropertyValue("--text-color").trim();
+    if (!accent) return;
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.color = accent;
+    const rgb = (window.getComputedStyle(probe).color.match(/[\d.]+/g) || []).slice(0, 3);
+    probe.remove();
+    if (rgb.length === 3) document.documentElement.style.setProperty("--d-accent-rgb", rgb.join(", "));
+  })();
   if (typeof ResizeObserver === "function") {
     const ro = new ResizeObserver(queueFit);
     for (const id of ["strip", "desk", "head"]) ro.observe($(id));

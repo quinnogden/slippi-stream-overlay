@@ -71,13 +71,13 @@
   --text-color:     #f5dba2;   /* the "HUNDRED ACRES" lettering */
   --darkened-text:  #b39867;   /* weathered cream, for secondary text */
   --score-bg-color: #0c1d24;   /* the badge's slate border */
+  --bg-color-light: #3a5640;   /* lighter pine, for gradient highlights */
   --score-color:    #f5dba2;
   --sponsor-color:  #b39867;
 
   /* Fox orange, for small trim only (hairlines, header dividers, the live
      set's border) — see --trim-color in shared/overlay.css. */
   --trim-color:     #e08a3c;
-  --trim-rgb:       224, 138, 60;
 
   /* Win / loss */
   --win-color:       #3fae54;               /* meadow green — a signal, kept bright */
@@ -96,10 +96,4 @@
      fireflies a few warm points blinking in the dark */
   --flair-contours:  none;
   --flair-fireflies: block;
-
-  /* RGB triplets for use inside rgba() — keep in sync with the hexes above */
-  --bg-color-rgb:       38, 57, 42;    /* #26392a */
-  --bg-color-light-rgb: 58, 86, 64;    /* lighter pine for gradient highlights */
-  --text-color-rgb:     245, 219, 162; /* #f5dba2 */
-  --score-bg-color-rgb: 12, 29, 36;    /* #0c1d24 */
 }

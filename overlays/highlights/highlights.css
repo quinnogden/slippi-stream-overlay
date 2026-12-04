@@ -12,7 +12,7 @@
    Design tokens all come from the active theme pack via
    /o/shared/overlay.css → /o/theme.css → themes/<pack>/theme.css:
      --bg-color, --score-bg-color, --text-color, --darkened-text,
-     --border-radius, --font, and the *-rgb triplets.
+     --border-radius and --font.
    Nothing here hardcodes a pack colour, so switching packs
    re-skins the scene with no edit.
    ============================================================ */
@@ -203,7 +203,7 @@ body {
      by default, so each would keep drawing the edge that isn't there —
      the hairlines as a line, the depth as a soft vertical smudge. */
   --edge-inner: inset 0 0 0 1px rgba(0, 0, 0, 0.45);
-  --edge-outer: 0 0 0 1px rgba(var(--text-color-rgb), 0.14);
+  --edge-outer: 0 0 0 1px rgb(from var(--text-color) r g b / 0.14);
   /* Raised-card depth, same recipe as the header card in side-panel.css */
   --depth:
     0 8px 32px rgba(0, 0, 0, 0.60),
@@ -298,9 +298,9 @@ body {
     inset  0  1px 0 rgba(0, 0, 0, 0.45),
     inset  0 -1px 0 rgba(0, 0, 0, 0.45);
   --edge-outer:
-    -1px 0 0 rgba(var(--text-color-rgb), 0.14),
-     0 -1px 0 rgba(var(--text-color-rgb), 0.14),
-     0  1px 0 rgba(var(--text-color-rgb), 0.14);
+    -1px 0 0 rgb(from var(--text-color) r g b / 0.14),
+     0 -1px 0 rgb(from var(--text-color) r g b / 0.14),
+     0  1px 0 rgb(from var(--text-color) r g b / 0.14);
   --depth:
       0 -10px 24px -12px rgba(0, 0, 0, 0.45),
       0  10px 24px -12px rgba(0, 0, 0, 0.55),
@@ -319,9 +319,9 @@ body {
     inset  0  1px 0 rgba(0, 0, 0, 0.45),
     inset  0 -1px 0 rgba(0, 0, 0, 0.45);
   --edge-outer:
-    1px 0 0 rgba(var(--text-color-rgb), 0.14),
-    0 -1px 0 rgba(var(--text-color-rgb), 0.14),
-    0  1px 0 rgba(var(--text-color-rgb), 0.14);
+    1px 0 0 rgb(from var(--text-color) r g b / 0.14),
+    0 -1px 0 rgb(from var(--text-color) r g b / 0.14),
+    0  1px 0 rgb(from var(--text-color) r g b / 0.14);
   --depth:
      0 -10px 24px -12px rgba(0, 0, 0, 0.45),
      0  10px 24px -12px rgba(0, 0, 0, 0.55),
@@ -361,9 +361,7 @@ body {
   position:  absolute;
   top:       var(--title-y);
   left:      50%;
-  /* Repeated for the entrance animation — see overlay.css. */
-  --base-transform: translateX(-50%);
-  transform: var(--base-transform);
+  translate: -50% 0;
   height:    var(--title-h);
   width:     fit-content;
   min-width: 470px;
@@ -376,7 +374,7 @@ body {
   gap:             26px;
 
   background:    var(--score-bg-color);
-  border:        1px solid rgba(var(--text-color-rgb), 0.14);
+  border:        1px solid rgb(from var(--text-color) r g b / 0.14);
   border-radius: var(--border-radius);
   overflow:      hidden;
   pointer-events: none;
@@ -411,7 +409,7 @@ body {
   top: -32px; left: 50%;
   transform: translateX(-50%);
   width: 340px; height: 96px;
-  background: radial-gradient(ellipse, rgba(var(--text-color-rgb), 0.075) 0%, transparent 70%);
+  background: radial-gradient(ellipse, rgb(from var(--text-color) r g b / 0.075) 0%, transparent 70%);
   z-index: 1;
   pointer-events: none;
 }
@@ -428,8 +426,8 @@ body {
   position: relative;
   z-index: 2;
 }
-.title-rule-l { background: linear-gradient(90deg, transparent, rgba(var(--text-color-rgb), 0.55)); }
-.title-rule-r { background: linear-gradient(90deg, rgba(var(--text-color-rgb), 0.55), transparent); }
+.title-rule-l { background: linear-gradient(90deg, transparent, rgb(from var(--text-color) r g b / 0.55)); }
+.title-rule-r { background: linear-gradient(90deg, rgb(from var(--text-color) r g b / 0.55), transparent); }
 
 /* ── The word ──
    Weight 800 on the pack's variable face — a fight-night marquee wants
@@ -466,15 +464,14 @@ body {
    glyphs that shadow is drawn over the word, dulling it to a smudged
    tan for the whole break. ?animate=false hides this copy, so a
    frozen screenshot never shows that. */
-@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+@supports (background-clip: text) {
   .title-word::after {
     content:  attr(data-word);
     position: absolute;
     inset:    0;
     color:    transparent;
     text-shadow: none;
-    -webkit-background-clip: text;
-            background-clip: text;
+    background-clip: text;
     background-image: linear-gradient(
       105deg,
       transparent 38%,

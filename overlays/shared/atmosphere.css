@@ -24,7 +24,7 @@
 .title-light {
   background: radial-gradient(
     ellipse 65% 200% at 50% -30%,
-    rgba(var(--bg-color-rgb), 0.50) 0%,
+    rgb(from var(--bg-color) r g b / 0.50) 0%,
     transparent 65%
   );
 }
@@ -34,8 +34,8 @@
     180deg,
     transparent                       0px,
     transparent                       9px,
-    rgba(var(--bg-color-rgb), 0.045) 9px,
-    rgba(var(--bg-color-rgb), 0.045) 10px
+    rgb(from var(--bg-color) r g b / 0.045) 9px,
+    rgb(from var(--bg-color) r g b / 0.045) 10px
   );
 }
 

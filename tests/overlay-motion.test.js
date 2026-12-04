@@ -247,13 +247,13 @@ const turns = (page, before) => JSON.parse(JSON.stringify(page.animations.slice(
     store.setCharacter(0, 0, { codename: "fox", name: "Fox", skin: 0 });
     await settle();
     await sleep(SWAP_DONE / 4); // the icon's exit has drawn
-    assert.deepStrictEqual(tagMoves(before), [[{ left: "24px", top: "0px" }, { left: "0px", top: "0px" }]],
+    assert.deepStrictEqual(tagMoves(before), [[{ translate: "24px 0px" }, { translate: "0px 0px" }]],
       "the tag slides left from where it was");
 
     before = page.animations.length;
     store.setPlayer(0, 0, { prefix: "SPON" });
     await settle();
-    assert.deepStrictEqual(tagMoves(before), [[{ left: "-30px", top: "0px" }, { left: "0px", top: "0px" }]],
+    assert.deepStrictEqual(tagMoves(before), [[{ translate: "-30px 0px" }, { translate: "0px 0px" }]],
       "the tag slides right for the sponsor, and isn't redrawn");
     assert.ok(!sponsor.classList.contains("empty"), "the sponsor came in");
   });

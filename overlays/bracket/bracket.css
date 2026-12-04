@@ -26,15 +26,14 @@ body {
   position: absolute;
   top: 24px;
   left: 50%;
-  --base-transform: translateX(-50%);
-  transform: var(--base-transform);
+  translate: -50% 0;
   min-width: 620px;
   max-width: 1500px;
   height: 92px;
   padding: 0 56px;
   background: var(--score-bg-color);
   border-radius: var(--border-radius);
-  border: 1px solid rgba(var(--text-color-rgb), 0.12);
+  border: 1px solid rgb(from var(--text-color) r g b / 0.12);
   box-shadow: var(--shadow-raised);
   overflow: hidden;
   display: flex;
@@ -98,8 +97,7 @@ body {
   position: absolute;
   top: 124px;
   left: 50%;
-  --base-transform: translateX(-50%);
-  transform: var(--base-transform);
+  translate: -50% 0;
   display: flex;
   gap: 10px;
   --enter-order: 1;
@@ -111,10 +109,10 @@ body {
   height: 6px;
   border-radius: 999px;
   overflow: hidden;
-  background: rgba(var(--text-color-rgb), 0.18);
+  background: rgb(from var(--text-color) r g b / 0.18);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
-.page-dots i.on { width: 44px; background: rgba(var(--text-color-rgb), 0.28); }
+.page-dots i.on { width: 44px; background: rgb(from var(--text-color) r g b / 0.28); }
 .page-dots b {
   position: absolute;
   inset: 0;
@@ -162,8 +160,8 @@ body.no-animate .page-dots b.fill { animation: none; }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.links .dim  { stroke: rgba(var(--text-color-rgb), 0.22); stroke-width: 3; }
-.links .glow { stroke: rgba(var(--text-color-rgb), 0.16); stroke-width: 10; }
+.links .dim  { stroke: rgb(from var(--text-color) r g b / 0.22); stroke-width: 3; }
+.links .glow { stroke: rgb(from var(--text-color) r g b / 0.16); stroke-width: 10; }
 .links .lit  { stroke: var(--text-color); stroke-width: 3; }
 
 /* ── Round headers ───────────────────────────────────────────── */
@@ -192,7 +190,7 @@ body.no-animate .page-dots b.fill { animation: none; }
   color: var(--darkened-text);
   white-space: nowrap;
   background: var(--score-bg-color);
-  border: 1px solid rgba(var(--text-color-rgb), 0.10);
+  border: 1px solid rgb(from var(--text-color) r g b / 0.10);
   border-radius: 999px;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
 }
@@ -216,7 +214,7 @@ body.no-animate .page-dots b.fill { animation: none; }
   display: flex;
   flex-direction: column;
   background: var(--score-bg-color);
-  border: 1px solid rgba(var(--text-color-rgb), 0.14);
+  border: 1px solid rgb(from var(--text-color) r g b / 0.14);
   border-radius: min(var(--border-radius), 12px);
   box-shadow: var(--shadow-raised);
   overflow: hidden;
@@ -227,13 +225,13 @@ body.no-animate .page-dots b.fill { animation: none; }
 .card.live {
   border-color: var(--trim-color, var(--text-color));
   box-shadow: var(--shadow-raised),
-              0 0 0 2px rgba(var(--trim-rgb, var(--text-color-rgb)), 0.6),
-              0 0 24px 4px rgba(var(--trim-rgb, var(--text-color-rgb)), 0.3);
+              0 0 0 2px rgb(from var(--trim-color, var(--text-color)) r g b / 0.6),
+              0 0 24px 4px rgb(from var(--trim-color, var(--text-color)) r g b / 0.3);
 }
 /* The reset only happens if the losers-side player takes GF 1: a dashed,
    flat card. Not faded — a translucent card lets the stage art through and
    takes its "TBD" below legible. */
-.card.maybe { border-style: dashed; border-color: rgba(var(--text-color-rgb), 0.32); box-shadow: none; }
+.card.maybe { border-style: dashed; border-color: rgb(from var(--text-color) r g b / 0.32); box-shadow: none; }
 
 .row {
   position: relative;
@@ -246,7 +244,7 @@ body.no-animate .page-dots b.fill { animation: none; }
   font-size: var(--name-size);
   line-height: 1;
 }
-.row + .row { border-top: 1px solid rgba(var(--text-color-rgb), 0.10); }
+.row + .row { border-top: 1px solid rgb(from var(--text-color) r g b / 0.10); }
 /* The result wash (see .row.win / .row.lose). Children are positioned so they
    paint over it rather than under it. */
 .row::before {
@@ -268,7 +266,7 @@ body.no-animate .page-dots b.fill { animation: none; }
   justify-content: center;
   font-size: 0.74em;
   color: var(--text-color);
-  background: rgba(var(--text-color-rgb), 0.12);
+  background: rgb(from var(--text-color) r g b / 0.12);
   border-radius: 6px;
 }
 .seed:empty { visibility: hidden; }
@@ -311,7 +309,7 @@ body.no-animate .page-dots b.fill { animation: none; }
   font-size: 0.46em;
   letter-spacing: 0.08em;
   color: var(--darkened-text);
-  border: 1px solid rgba(var(--text-color-rgb), 0.28);
+  border: 1px solid rgb(from var(--text-color) r g b / 0.28);
   border-radius: 999px;
   padding: 0.25em 0.7em;
 }
@@ -331,7 +329,7 @@ body.no-animate .page-dots b.fill { animation: none; }
   font-family: var(--score-font, var(--font));
   color: var(--score-color, var(--text-color));
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(var(--text-color-rgb), 0.08);
+  border: 1px solid rgb(from var(--text-color) r g b / 0.08);
   border-radius: max(3px, calc(min(var(--border-radius), 12px) - var(--score-inset)));
   box-shadow:
     inset 0 3px 6px rgba(0, 0, 0, 0.55),
@@ -357,15 +355,15 @@ body.no-animate .page-dots b.fill { animation: none; }
     0 1px 0 rgba(255, 255, 255, 0.05);
 }
 .row.lose .score {
-  color: rgba(var(--text-color-rgb), 0.55);
-  background: rgba(var(--text-color-rgb), 0.10);
+  color: rgb(from var(--text-color) r g b / 0.55);
+  background: rgb(from var(--text-color) r g b / 0.10);
 }
 .row.empty .name {
   font-size: 0.62em;
   letter-spacing: 0.08em;
   /* Dimmer than a name, still readable: 0.62 is about 4.5:1 on both packs'
      cards (Hundred Acres 5.6:1, Salty Suite 4.5:1). */
-  color: rgba(var(--text-color-rgb), 0.62);
+  color: rgb(from var(--text-color) r g b / 0.62);
   text-shadow: none;
 }
 
@@ -373,15 +371,15 @@ body.no-animate .page-dots b.fill { animation: none; }
 
 /* Round headers pinned to the top edge slide with the camera, over the
    cards they've been pinned above (they're drawn first, so they'd be under). */
-.layer:not(.list) .round-head { z-index: 2; transition: top calc(1s * var(--motion-tempo)) var(--ease-out); }
+.layer:not(.list) .round-head { z-index: 2; transition: translate calc(1s * var(--motion-tempo)) var(--ease-out); }
 body.no-animate .round-head { transition: none; }
 
 /* Overview: the whole board, names too small to read — the set being
    played glows so viewers can see where the action is. */
 .layer.overview .card.live {
   border-color: var(--trim-color, var(--text-color));
-  box-shadow: 0 0 0 4px rgba(var(--trim-rgb, var(--text-color-rgb)), 0.55),
-              0 0 48px 12px rgba(var(--trim-rgb, var(--text-color-rgb)), 0.45);
+  box-shadow: 0 0 0 4px rgb(from var(--trim-color, var(--text-color)) r g b / 0.55),
+              0 0 48px 12px rgb(from var(--trim-color, var(--text-color)) r g b / 0.45);
 }
 
 /* ── Up Next ─────────────────────────────────────────────────── */
@@ -412,7 +410,7 @@ body.no-animate .round-head { transition: none; }
   padding: 3px 10px;
   border-radius: 999px;
   font-size: 13px;
-  border: 1px solid rgba(var(--text-color-rgb), 0.28);
+  border: 1px solid rgb(from var(--text-color) r g b / 0.28);
   background: var(--score-bg-color);
 }
 .ucard.onstream .chip {
@@ -421,7 +419,7 @@ body.no-animate .round-head { transition: none; }
   border-color: transparent;
 }
 .ucard.onstream .card { border-color: var(--trim-color, var(--text-color)); }
-.ucard.live .chip { color: var(--text-color); border-color: rgba(var(--trim-rgb, var(--text-color-rgb)), 0.6); }
+.ucard.live .chip { color: var(--text-color); border-color: rgb(from var(--trim-color, var(--text-color)) r g b / 0.6); }
 
 /* ── Nothing loaded ──────────────────────────────────────────── */
 
@@ -434,5 +432,5 @@ body.no-animate .round-head { transition: none; }
   font-size: 26px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: rgba(var(--text-color-rgb), 0.4);
+  color: rgb(from var(--text-color) r g b / 0.4);
 }

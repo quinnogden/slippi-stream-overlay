@@ -285,13 +285,14 @@
     }
   }
 
-  /** The Board's round headers stay on screen while their side does. */
+  /** The Board's round headers stay on screen while their side does: each is
+   *  pushed down from its own top by `translate`, which slides (bair.css). */
   function pinHeaders(t, overview) {
     const topEdge = -t.y / t.scale;
     for (const head of board.querySelectorAll(".kd-head")) {
       const top = Number(head.dataset.top), bottom = Number(head.dataset.bottom);
       const pinned = overview ? top : Math.min(Math.max(top, topEdge), bottom - METRICS.headerH);
-      head.style.top = `${Math.max(top, pinned)}px`;
+      head.style.translate = `0 ${Math.max(top, pinned) - top}px`;   // a slide the compositor runs, not a relayout
     }
   }
 

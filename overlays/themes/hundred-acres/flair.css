@@ -35,8 +35,8 @@
   display: block;
   inset:   0;
   background:
-    radial-gradient(ellipse 42% 150% at 24% -10%, rgba(var(--bg-color-light-rgb), 0.85) 0%, transparent 70%),
-    radial-gradient(ellipse 38% 140% at 80% 0%,   rgba(var(--bg-color-light-rgb), 0.60) 0%, transparent 70%);
+    radial-gradient(ellipse 42% 150% at 24% -10%, rgb(from var(--bg-color-light) r g b / 0.85) 0%, transparent 70%),
+    radial-gradient(ellipse 38% 140% at 80% 0%,   rgb(from var(--bg-color-light) r g b / 0.60) 0%, transparent 70%);
 }
 
 
@@ -53,14 +53,14 @@
   left:    0;
   width:   calc(100% + 640px);
   height:  calc(100% + 640px);
-  background: rgba(var(--text-color-rgb), 0.12);
+  background: rgb(from var(--text-color) r g b / 0.12);
   mask-image: url("./contours.svg");
   mask-size: 640px 640px;
   animation: ha-topo 360s linear infinite;
 }
 .flair-title > i:nth-child(1),
 .flair-plate > i:nth-child(1) {
-  background: rgba(var(--text-color-rgb), 0.10);
+  background: rgb(from var(--text-color) r g b / 0.10);
   animation-duration: 480s;
 }
 

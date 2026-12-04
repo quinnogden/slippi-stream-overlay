@@ -75,6 +75,7 @@
   --text-color:     #edba05;   /* ring-rope gold */
   --darkened-text:  #9d7c1c;   /* muted gold, for secondary text */
   --score-bg-color: #211313;   /* oxblood-black — panel base under the gold */
+  --bg-color-light: #302a26;   /* warm lift, for gradient highlights */
   --score-color:    #edba05;
 
   /* The score box alone goes to a real corner-post red. It cannot ride on
@@ -88,10 +89,4 @@
   /* Win / loss */
   --win-color:       #3fa34d;               /* winner — stays green to read as a signal */
   --loss-color:      #d4372c;               /* loser — warmer red than the maroon accent */
-
-  /* RGB triplets for use inside rgba() — keep in sync with the hexes above */
-  --bg-color-rgb:       22, 22, 22;    /* #161616 */
-  --bg-color-light-rgb: 48, 42, 38;    /* warm lift for gradient highlights */
-  --text-color-rgb:     237, 186, 5;   /* #edba05 */
-  --score-bg-color-rgb: 33, 19, 19;    /* #211313 */
 }
