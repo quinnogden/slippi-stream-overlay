@@ -564,7 +564,7 @@ Each step ends with what to check. Don't start a part until the one before it ch
 
 ### A. Before build day (dev PC)
 
-1. **[claude]** Merge master into `bair` and resolve the conflicts there, so build day's merge is a fast-forward. On 2026-12-04 five files conflicted: `overlays/side-panel/side-panel.js` (master's LuckyStats rivalry and ratings, against bair's move onto `overlays/shared/side-cards.js`: port them onto the engine), `app/index.js`, `app/lib/server/routes.js`, `app/public/dock/dock.js` and `docs/OVERLAYS.md`. Check: `node tests/run.js` passes, and the side panel's rotation and LuckyStats rows look as on master.
+1. **[claude]** Merge master into `bair` and resolve the conflicts there, so build day's merge is a fast-forward. **Done 2026-12-04** (master at `1f1c4c8`); do it again only if master has moved since: `git log bair..master` lists anything new. Check: `node tests/run.js` passes and the app boots.
 2. **[claude]** Push `bair`. Nothing goes on master yet.
 
 ### B. The morning of build day
