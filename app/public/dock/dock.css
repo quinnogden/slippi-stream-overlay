@@ -98,17 +98,20 @@ input, textarea { caret-color: var(--d-accent); }
 :focus-visible { outline: 2px solid rgba(var(--d-accent-rgb), .9); outline-offset: 2px; }
 input:focus-visible, select:not(.tab):focus-visible { outline: none; }
 
-/* A name that fits by narrowing (fitNames() in dock.js sets its width on the
-   element): what's inside it, a seed, keeps its own width. A field still too
-   long at the narrowest ends in an ellipsis, not a letter cut in half, until
-   it's clicked into. */
-.fit > * { font-variation-settings: normal; }
+/* Text that takes its box's width (fitNames() in dock.js sets the width on
+   the element): a seed inside it keeps its own. A field still too long at its
+   narrowest ends in an ellipsis, not a letter cut in half, until it's clicked
+   into. A box's own range: --fit-min / --fit-max, in the font's wdth;
+   --fit-max: 0 never widens. */
+.fit .seed { font-variation-settings: normal; }
 input.fit { text-overflow: ellipsis; }
+/* A card's title widens no more than the labels of the cards around it. */
+.replay-set .card-head .label { --fit-max: 0; }
 /* Only for the moment fitNames() measures, never painted: a box with no width
-   or padding, so its scrollWidth is its text's. */
+   or padding, on one line, so its scrollWidth is its text's. */
 .fit.fit-measure {
   flex: none !important; width: 0 !important; min-width: 0 !important; max-width: 0 !important;
-  padding-left: 0 !important; padding-right: 0 !important;
+  padding-left: 0 !important; padding-right: 0 !important; white-space: nowrap !important;
 }
 
 body {

@@ -13,27 +13,45 @@
    fight-night spotlights. Must precede every other rule, as any @import. */
 @import url("./flair.css");
 
-/* Chivo — a grotesque with normal (not condensed) proportions. Self-hosted
-   rather than pulled from Google Fonts: a venue with bad wifi must not be able
-   to silently drop the broadcast to a fallback face. SIL Open Font License.
-   A normal url(), so it resolves relative to THIS file.
+/* Archivo — a grotesque with normal proportions and a width axis (wdth 62..125)
+   as well as weight (wght 100..900), with a true italic. Self-hosted rather
+   than pulled from Google Fonts: a venue with bad wifi must not be able to
+   silently drop the broadcast to a fallback face. SIL Open Font License
+   (fonts/OFL-Archivo.txt). A normal url(), so it resolves relative to THIS
+   file.
 
-   This is the VARIABLE cut, wght axis 100..900, declared across its full range.
-   The overlays ask for several different weights, and a
-   variable face serves each from real outlines — no synthetic bold anywhere,
-   and one 157KB file instead of a static cut per weight. Bump the 700 below to
-   800 or 900 if the broadcast wants more punch; nothing else has to change. */
+   Both axes are declared across their full range: the overlays ask for
+   several weights, each from real outlines (no synthetic bold), and a name
+   too long for its box narrows on the width axis, as far as --fit-wdth-min
+   below, before anything is made smaller or squeezed. Text is drawn at the
+   face's normal width (font-stretch 100%) otherwise. Bump the 700s in the
+   overlays to 800 or 900 if the broadcast wants more punch. */
 @font-face {
   font-family: "SaltySans";
   font-weight: 100 900;
-  src: url("./fonts/Chivo-Variable.ttf") format("truetype");
+  font-stretch: 62% 125%;
+  src: url("./fonts/Archivo-Variable.ttf") format("truetype");
+}
+@font-face {
+  font-family: "SaltySans";
+  font-style: italic;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url("./fonts/Archivo-Italic-Variable.ttf") format("truetype");
 }
 
 :root {
   /* Typography — one face throughout, as the poster does; hierarchy comes from
      size and colour rather than from mixing families. */
-  --font:           'SaltySans', 'Chivo', 'Roboto', sans-serif;
-  --score-font:     'SaltySans', 'Chivo', 'Roboto', sans-serif;
+  --font:           'SaltySans', 'Archivo', 'Roboto', sans-serif;
+  --score-font:     'SaltySans', 'Archivo', 'Roboto', sans-serif;
+
+  /* How far a long name narrows on the face's width axis before it's made
+     smaller or squeezed (squeeze() and fitText() in overlay-client.js), in
+     the axis's units: 100 is the face's normal width, 62.5 its Extra
+     Condensed, the narrowest that still reads at a glance. A pack whose face
+     has no width axis leaves it out. */
+  --fit-wdth-min:   62.5;
 
   /* Shape — squarer than Hundred Acres. A boxing poster is hard-edged;
      16px rounded cards read too soft against this palette. */
