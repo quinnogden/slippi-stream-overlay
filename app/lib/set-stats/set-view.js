@@ -31,6 +31,7 @@ const { CHAR_MAP } = require("../char_map");
 const { setIsWon } = require("../scoreboard/set-text");
 const { accolades, pick, rotate } = require("./accolades");
 const { gameStories, setStories, say } = require("./stories");
+const { historyCallouts } = require("./history");
 
 /** Every ledger stat: label, decimals [one game, the set], which way is better, how the set sums it. */
 const STATS = {
@@ -90,7 +91,8 @@ function bestOfNumber(label) {
  * @param {object|null} sb — store.scoreboard()
  * @param {(file: string) => object|undefined} statsOf
  * @param {(character: object|null) => object|null} [portraitsOf] — portraits.js: the character's portrait in every installed pack, by pack id
- * @param {{ recent?: Map<string, number> }} [opts] — recent: accolade ids shown in the last few sets (index.js), scored down
+ * @param {{ recent?: Map<string, number>, history?: object }} [opts] — recent: accolade ids shown in the last few sets
+ *   (index.js), scored down; history: the pair's rivalry and ratings (history.js historyOf)
  */
 function buildSetView(sb, statsOf, portraitsOf = () => null, opts = {}) {
   if (!sb) return unavailable("No set on the scoreboard");
@@ -165,14 +167,15 @@ function buildSetView(sb, statsOf, portraitsOf = () => null, opts = {}) {
   }
 
   // The seed picks each callout's wording: the set and its players, so the next set reads differently.
-  const ctx = { games, last, names, score, rows, over, seed: base.key, recent: opts.recent, leadChanges: last.leadChanges, bothLastStock: last.bothLastStock };
+  const ctx = { games, last, names, score, rows, over, format: sb.bestOfLabel, seed: base.key, recent: opts.recent, history: opts.history,
+    leadChanges: last.leadChanges, bothLastStock: last.bothLastStock };
   return {
     ...base,
     games: games.map((g) => ({ n: g.n, winner: g.winner, stage: g.stage, len: clock(g.seconds), seconds: g.seconds, stocks: g.per[g.winner]?.stocksLeft ?? null })),
     rows,
     insights: {
-      game: rank([...safe(gameInsights, ctx), ...safe(accolades, ctx, "game")]),
-      set: rank([...safe(setInsights, ctx), ...safe(accolades, ctx, "set")]),
+      game: rank([...safe(gameInsights, ctx), ...safe(accolades, ctx, "game"), ...safe(historyCallouts, ctx, "game")]),
+      set: rank([...safe(setInsights, ctx), ...safe(accolades, ctx, "set"), ...safe(historyCallouts, ctx, "set")]),
     },
     stories: { game: safe(gameStories, ctx).slice(0, MAX_STORIES), set: safe(setStories, ctx).slice(0, MAX_STORIES) },
     facts: { game: safe(gameFacts, ctx, sb), set: safe(setFacts, ctx, sb) },

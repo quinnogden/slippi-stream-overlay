@@ -65,7 +65,14 @@
       "glickoRd": 69.39221298077946,
       "glickoVolatility": 0.05989464268672998,
       "glickoRank": 173,
-      "totalSetsCareer": 966
+      "totalSetsCareer": 966,
+      "advancedStats": {
+        "opkPlus": 139.54347,
+        "defPlus": 151.94171,
+        "neutralPlus": 124.782875,
+        "overallPlus": 264.57056,
+        "games": 84
+      }
     },
     {
       "id": "502",
@@ -123,7 +130,14 @@
       "glickoRd": 68.45791675877095,
       "glickoVolatility": 0.0596901407337402,
       "glickoRank": 784,
-      "totalSetsCareer": 880
+      "totalSetsCareer": 880,
+      "advancedStats": {
+        "opkPlus": 96.1,
+        "defPlus": 108.4,
+        "neutralPlus": 101.2,
+        "overallPlus": 105.6,
+        "games": 41
+      }
     }
   ],
   "matchup": {

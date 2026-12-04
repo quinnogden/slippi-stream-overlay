@@ -89,6 +89,39 @@ function headToHead(setsA, setsB, pidA, pidB) {
   return { sets, wins };
 }
 
+/**
+ * What a head-to-head says beyond its record: who is on a run, the longest
+ * run each has had, how many events they've met at, and when they first and
+ * last played. From start.gg's sets (headToHead's, newest first), not
+ * luckystats' matchup block, so it can't disagree with the record beside it.
+ * An entrant id belongs to one event, so A's distinct entrant ids count the
+ * events they met at.
+ *
+ * @param {Array<{ when: number, winner: string, entrants: Object<string,string> }>} sets — newest first
+ * @returns {{ wins: Object<string, number>, total: number, streak: { player: string, n: number }|null,
+ *             longest: Object<string, number>, events: number, firstAt: number|null, lastAt: number|null }}
+ */
+function rivalry(sets, pidA, pidB) {
+  pidA = String(pidA);
+  pidB = String(pidB);
+  const wins = { [pidA]: 0, [pidB]: 0 };
+  const longest = { [pidA]: 0, [pidB]: 0 };
+  const events = new Set();
+  let run = null;
+  // Oldest first, so the run still going at the end is the current streak.
+  for (const s of sets.slice().reverse()) {
+    wins[s.winner]++;
+    run = run?.player === s.winner ? { player: s.winner, n: run.n + 1 } : { player: s.winner, n: 1 };
+    longest[s.winner] = Math.max(longest[s.winner], run.n);
+    if (s.entrants?.[pidA]) events.add(String(s.entrants[pidA]));
+  }
+  return {
+    wins, total: sets.length, streak: run, longest, events: events.size,
+    firstAt: sets.length ? sets[sets.length - 1].when || null : null,
+    lastAt: sets.length ? sets[0].when || null : null,
+  };
+}
+
 // ── luckystats.gg ───────────────────────────────────────────────────────────
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -100,6 +133,23 @@ const place = (v) => {
 };
 const text = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const rating = (v) => (num(v) !== null && v > 0 ? Math.round(v) : null);
+
+/** Below this many analysed games luckystats leaves a player off its own leaderboards; so do we. */
+const PLUS_MIN_GAMES = 60;
+/**
+ * luckystats' advanced ratings, 100 = the average player, adjusted for
+ * opponents, characters and stages (luckystats.gg/opk): neu the share of
+ * openings won, opk kills per opening, def openings an opponent needs per
+ * stock, ovr stocks taken per stock lost (the other three multiplied). Null
+ * on too few games, or any of the four missing.
+ */
+function plusOf(a) {
+  if (!(num(a?.games) >= PLUS_MIN_GAMES)) return null;
+  const out = { neu: num(a.neutralPlus), opk: num(a.opkPlus), def: num(a.defPlus), ovr: num(a.overallPlus) };
+  if (Object.values(out).some((v) => !(v > 0))) return null;
+  for (const k of Object.keys(out)) out[k] = Math.round(out[k]);
+  return { ...out, games: a.games };
+}
 
 /**
  * A luckystats answer, keyed by start.gg player id like everything else here.
@@ -151,6 +201,7 @@ function luckyFromResponse(body, userToPlayer) {
       regionImage: text(region?.imageUrl),
       regionRank: place(crew?.ranking?.rank), // in their Region's crew ranking; null without one
       elo: rating(p.elo),                    // luckystats' "Elo" is the Glicko μ, whole
+      plus: plusOf(p.advancedStats),         // { neu, opk, def, ovr, games } | null
     };
   }
 
@@ -268,6 +319,6 @@ function completedFromEventSets(nodes) {
 }
 
 module.exports = {
-  headToHead, h2hPill, luckyFromResponse,
+  headToHead, rivalry, h2hPill, luckyFromResponse, PLUS_MIN_GAMES,
   historyFromStandings, runFromEventSets, completedFromEventSets,
 };

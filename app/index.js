@@ -114,7 +114,7 @@ const playerStats   = createPlayerStats(ctx);
 // Each stream set's replays + context.json: archived, and uploaded to LuckyStats.
 const replays       = createReplays(ctx);
 // The stats popup: each game's replay read into the set's stats, and when it's up.
-const setStats      = createSetStats(ctx);
+const setStats      = createSetStats(ctx, { playerStats });
 const reportSet     = createReportSet(ctx, controlStatus.refresh);
 const startSet      = createStartSet(ctx, controlStatus.refresh);
 // The bracket card's presses (call, start, stream, report, reset) on any set,

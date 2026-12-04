@@ -18,7 +18,7 @@
  * disabled and the side panel shows no luckystats data at all.
  *
  * Images: class badges (SVGs on luckystats.gg) and Region artwork (rasters on
- * luckystats' blob storage). A browser source must never load from the web
+ * luckystats' upload storage: ART_HOSTS). A browser source must never load from the web
  * (venue Wi-Fi), so the app saves each one once into stats-cache/luckystats/,
  * which lib/server/overlays.js serves at /assets/luckystats/. An image that
  * can't be saved is left out.
@@ -38,7 +38,13 @@ const BADGE_KEY  = /^[a-z0-9-]{1,40}$/;
 const ART_MAX    = 4 * 1024 * 1024;
 // Where Region artwork may come from: the urls arrive in a response body, so
 // nothing else is fetched. A refusal is logged — a new host shows up there.
-const ART_HOSTS  = [/^([a-z0-9-]+\.)*luckystats\.gg$/, /^[a-z0-9-]+\.public\.blob\.vercel-storage\.com$/];
+// Since 2026-12 their uploads are on one CloudFront distribution: that host
+// exactly, since anyone can serve from *.cloudfront.net.
+const ART_HOSTS  = [
+  /^([a-z0-9-]+\.)*luckystats\.gg$/,
+  /^[a-z0-9-]+\.public\.blob\.vercel-storage\.com$/,
+  /^d2lrv3m6ddtz3p\.cloudfront\.net$/,
+];
 // Rasters only, recognised by their bytes, so the file's extension (and the
 // type it's served as) is the image's own.
 const RASTERS = [

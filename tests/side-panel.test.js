@@ -89,7 +89,7 @@ function luckyFor(payload, { pair = null } = {}) {
  * captured event; the histories and the head-to-head (start.gg reads that
  * aren't captured) are written in the documented shape.
  */
-function statsFor(payload, { cards = "done", h2h = "done", wins = [22, 8], h2hPair = null, lucky = null } = {}) {
+function statsFor(payload, { cards = "done", h2h = "done", wins = [22, 8], h2hPair = null, lucky = null, rivalry = null } = {}) {
   const [a, b] = pidsOf(payload);
   const player = (pid, i) => ({
     playerId: pid,
@@ -107,6 +107,7 @@ function statsFor(payload, { cards = "done", h2h = "done", wins = [22, 8], h2hPa
       state: h2h,
       wins: h2h === "done" ? { [a]: wins[0], [b]: wins[1] } : {},
       total: h2h === "done" ? wins[0] + wins[1] : 0,
+      rivalry,
       recent: h2h === "done" ? [
         { tournament: "HA #48", round: "Grand Final", completedAt: 1789701909, winner: a, scores: { [a]: 3, [b]: 1 } },
         { tournament: "HA #37", round: "Winners Final", completedAt: 1781000000, winner: b, scores: { [a]: null, [b]: null } },
@@ -284,6 +285,21 @@ const plain = (v) => JSON.parse(JSON.stringify(v)); // the page's arrays are ano
     assert.ok(runRows.length > 0);
   });
 
+  await test("the head-to-head's rivalry line: a run of three or more by name, else how long they've been meeting", async () => {
+    const [a, b] = pidsOf(GRAND_FINAL);
+    const note = () => env.page.$("#panel-recent-sets .h2h-note")?.textContent ?? null;
+    const rivalry = (streak, events = 6) => statsFor(GRAND_FINAL, { rivalry: { streak, events, firstAt: 1561939200, lastAt: 1789701909 } });
+    const env = await setup(GRAND_FINAL, rivalry({ player: b, n: 4 }));
+    const tagOf = (pid) => GRAND_FINAL.sides.find((sd) => String(sd.players[0].playerId) === String(pid)).players[0].tag;
+    assert.strictEqual(note(), `${tagOf(b)} has won the last 4`);
+    env.channel.emit("player_stats", rivalry({ player: a, n: 2 }));
+    await env.settle();
+    assert.strictEqual(note(), "30 sets at 6 events since 2019", "a run of two was called a streak");
+    env.channel.emit("player_stats", rivalry({ player: a, n: 2 }, 1));
+    await env.settle();
+    assert.strictEqual(note(), null, "a line with nothing to say was drawn");
+  });
+
   // ── luckystats.gg ──────────────────────────────────────────────────────────
 
   const pct = (p) => `${(p * 100).toFixed(1)}%`;
@@ -331,8 +347,15 @@ const plain = (v) => JSON.parse(JSON.stringify(v)); // the page's arrays are ano
     assert.strictEqual(env.page.$("#panel-player-1 .lucky-icon.region img").src, "/assets/luckystats/region-0123456789abcdef.jpg");
     assert.strictEqual(env.page.$("#panel-player-1 .lucky-icon.class img").src, "/assets/luckystats/class-regional-threat.svg");
     assert.strictEqual(env.page.$("#panel-player-1 .lucky-credit").style.display, "");
+    // Their best rating in words (the fixture's DEF+ 152), never its name; 41 games is too few to rate.
+    assert.strictEqual(env.page.$("#panel-player-1 .player-skill").textContent, "52% harder to kill than the average player");
+    assert.strictEqual(env.page.$("#panel-player-2 .player-skill").style.display, "none", "a rating from too few games was shown");
+    assert.deepStrictEqual([...env.sp.skillLine({ neu: 105, opk: 110, def: 98, ovr: 131 })],
+      ["Takes ", "1.3×", " as many stocks per stock lost as the average player"], "no standout: the overall rating");
+    assert.strictEqual(env.sp.skillLine({ neu: 90, opk: 101, def: 99, ovr: 95 }), null, "a player was rated below average on stream");
     env.channel.emit("player_stats", statsFor(GRAND_FINAL));
     await env.settle();
+    assert.strictEqual(env.page.$("#panel-player-1 .player-skill").style.display, "none");
     assert.deepStrictEqual(visibleText(env.page, "#panel-player-1 .player-rank"), []);
     assert.deepStrictEqual(visibleText(env.page, "#panel-player-1 .player-lucky"), []);
     assert.strictEqual(env.page.$("#panel-player-1 .player-lucky").style.display, "none", "an empty box was left on the card");

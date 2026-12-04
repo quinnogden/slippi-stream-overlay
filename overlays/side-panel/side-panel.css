@@ -508,6 +508,20 @@ body {
   margin-top:     2px;
 }
 
+/* The pair's history in a line under the tally (side-panel.js rivalryText). */
+.h2h-note {
+  font-family:    var(--font);
+  font-size:      18px;
+  letter-spacing: 0.03em;
+  color:          var(--darkened-text);
+  text-align:     center;
+  white-space:    nowrap;
+  overflow:       hidden;
+  text-overflow:  ellipsis;
+  margin-top:     8px;
+  text-shadow:    0 1px 3px rgba(0,0,0,0.6);
+}
+
 /* W/L edge accents: 3px bars, ::before on the left and ::after on the
    right, coloured by --edge-l / --edge-r (none where unset). Bars rather
    than borders so side-panel.js can wipe them down after their pill lands;
@@ -735,6 +749,25 @@ body {
   line-height: 1.1;
   color:       var(--trim-color, var(--text-color));
   text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+}
+
+/* luckystats' standout rating in a sentence, under the identity block.
+   One line: side-panel.js fits it (fitText). */
+.player-skill {
+  flex-shrink:    0;
+  font-family:    var(--font);
+  font-size:      20px;
+  line-height:    1.2;
+  letter-spacing: 0.02em;
+  color:          var(--darkened-text);
+  white-space:    nowrap;
+  overflow:       hidden;
+  padding:        0 4px 4px;
+  text-shadow:    0 1px 3px rgba(0,0,0,0.6);
+}
+.skill-num {
+  font-family: var(--score-font, var(--font));
+  color:       var(--trim-color, var(--text-color));
 }
 
 /* "Powered by LuckyStats.gg ☘" — on every card that shows luckystats data.

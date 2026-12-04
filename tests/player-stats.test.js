@@ -23,7 +23,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const { headToHead, h2hPill, luckyFromResponse, runFromEventSets, completedFromEventSets } =
+const { headToHead, rivalry, h2hPill, luckyFromResponse, runFromEventSets, completedFromEventSets } =
   require("../app/lib/stats/normalize");
 const { SetHistoryStore } = require("../app/lib/stats/set-history");
 const { createPlayerStats } = require("../app/lib/stats");
@@ -113,6 +113,19 @@ function set(id, sides, winnerSide, extra = {}) {
     assert.deepStrictEqual(pill.scores, { [B]: 3, [A]: 1 }, "scores must follow the entrant, not the slot order");
   });
 
+  await test("the rivalry: the run still going, each one's longest, and the events they met at", () => {
+    const won = [A, B, B, A, A, A]; // oldest first
+    const sets = won.map((w, i) => set(50 + i, [A, B], w === A ? 0 : 1));
+    // The last two sets in one event: A's entrant is the same in both.
+    Object.assign(sets[5], { winnerId: "e54-0", slots: [{ ...sets[5].slots[0], entrantId: "e54-0" }, sets[5].slots[1]] });
+    const h = headToHead(sets, [], A, B);
+    const r = rivalry(h.sets, A, B);
+    assert.deepStrictEqual(r.streak, { player: A, n: 3 }, "the run still going is the newest sets'");
+    assert.deepStrictEqual(r.longest, { [A]: 3, [B]: 2 });
+    assert.strictEqual(r.events, 5, "two sets in one event counted as two events");
+    assert.deepStrictEqual([r.firstAt, r.lastAt], [1050, 1055]);
+  });
+
   await test("a winner-only report keeps its winner and has null scores", () => {
     const h = headToHead([set(40, [B, A], 1)], [], A, B);
     const pill = h2hPill({ slots: [{ entrant: { id: "e40-0" } }, { entrant: { id: "e40-1" } }] }, h.sets[0]);
@@ -150,6 +163,12 @@ function set(id, sides, winnerSide, extra = {}) {
     assert.strictEqual(ratings[B].rank, 355);
     assert.deepStrictEqual([ratings[A].elo, ratings[B].elo], [2514, 2248], "Elo is luckystats' elo, rounded");
     assert.ok(matchup, "both players were found, so there's a matchup");
+  });
+
+  await test("advanced ratings only from 60 analysed games, rounded", () => {
+    const { ratings } = luckyFromResponse(LUCKY_PAIR(), { 9001: A, 9002: B });
+    assert.deepStrictEqual(ratings[A].plus, { neu: 125, opk: 140, def: 152, ovr: 265, games: 84 });
+    assert.strictEqual(ratings[B].plus, null, "ratings from 41 games were shown; luckystats itself hides them");
   });
 
   await test("an answer for a user we didn't ask about is dropped, and with it the matchup", () => {
@@ -228,7 +247,10 @@ function set(id, sides, winnerSide, extra = {}) {
       assert.strictEqual(asked.length, 1, "the same artwork was fetched twice");
       assert.strictEqual(await client.regionArt("https://evil.example.com/a.jpg"), null);
       assert.strictEqual(await client.regionArt("http://abc123.public.blob.vercel-storage.com/a.jpg"), null);
+      assert.strictEqual(await client.regionArt("https://abc.cloudfront.net/a.jpg"), null);
       assert.strictEqual(asked.length, 1, "fetched from a host that isn't luckystats'");
+      assert.ok(await client.regionArt("https://d2lrv3m6ddtz3p.cloudfront.net/uploads/regions/43/avatar-1.jpg"),
+        "luckystats' CloudFront artwork wasn't saved");
       assert.strictEqual(await client.regionArt("https://luckystats.gg/page.jpg"), null, "saved something that isn't an image");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

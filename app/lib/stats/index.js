@@ -88,10 +88,17 @@ function createPlayerStats(ctx, opts = {}) {
 
   const details = new Map(); // set id → detail node; finished sets don't change
   const userIds = new Map(); // player id → start.gg user id ("" = no account); never changes
+  // The pair's whole head-to-head, every set (the snapshot carries the newest few):
+  // the stats popup reads it without the set on the scoreboard.
+  let pairSets = null;
+  const listeners = new Set();
 
   function emit() {
     snap.updatedAt = Date.now();
     io.emit("player_stats", snap);
+    for (const fn of listeners) {
+      try { fn(); } catch (err) { log(`a stats listener failed: ${err?.stack ?? err}`); }
+    }
   }
 
   const START_GG_ID = /^[1-9]\d*$/;
@@ -247,12 +254,15 @@ function createPlayerStats(ctx, opts = {}) {
     const recent = await pillsFor(h2h.sets.slice(0, H2H_PILLS));
     if (my !== gen) return true;
 
+    const r = N.rivalry(h2h.sets, a.playerId, b.playerId);
+    pairSets = { players: [a.playerId, b.playerId], sets: h2h.sets };
     snap.h2h = {
       players: [a.playerId, b.playerId],
       state: "done",
       wins: h2h.wins,
       total: h2h.sets.length,
       recent,
+      rivalry: { streak: r.streak, longest: r.longest, events: r.events, firstAt: r.firstAt, lastAt: r.lastAt },
     };
     log(`H2H ${label}: ${h2h.wins[a.playerId]}-${h2h.wins[b.playerId]} over ${h2h.sets.length} set(s)`);
     emit();
@@ -409,6 +419,12 @@ function createPlayerStats(ctx, opts = {}) {
 
     /** The current snapshot, for a new socket and GET /api/player-stats. */
     snapshot: () => snap,
+
+    /** The loaded pair's whole head-to-head — { players, sets } (headToHead's, newest first) — or null. */
+    pairHistory: () => pairSets,
+
+    /** `fn()` after every change to the snapshot (the stats popup's rivalry and ratings). */
+    onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
     /**
      * A set was reported: the pair's run and their head-to-head just changed.

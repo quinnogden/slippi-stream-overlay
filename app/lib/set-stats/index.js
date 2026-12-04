@@ -29,6 +29,7 @@
 const fs = require("fs");
 const path = require("path");
 const { buildSetView, unavailable } = require("./set-view");
+const { historyOf } = require("./history");
 const { createStatsDirector } = require("./director");
 const { createPortraits } = require("./portraits");
 const { createArtPacks } = require("./art-packs");
@@ -99,8 +100,9 @@ function createWorkerReader() {
 
 /**
  * @param {{ store: object, config?: object }} ctx
- * @param {{ read?: (file: string) => Promise<object>, portraits?: object, artPacks?: object, timers?: object, now?: () => number,
- *           sizeOf?: (file: string) => number|null }} [opts] — for tests
+ * @param {{ playerStats?: object, read?: (file: string) => Promise<object>, portraits?: object, artPacks?: object, timers?: object,
+ *           now?: () => number, sizeOf?: (file: string) => number|null }} [opts] — playerStats: lib/stats, for the
+ *   pair's rivalry and LuckyStats ratings (history.js); none, none of those. The rest for tests.
  */
 function createSetStats(ctx, opts = {}) {
   const { store } = ctx;
@@ -111,6 +113,9 @@ function createSetStats(ctx, opts = {}) {
   const timers = opts.timers ?? { setTimeout, clearTimeout, setInterval, clearInterval };
   const sizeOf = opts.sizeOf ?? ((file) => { try { return fs.statSync(file).size; } catch { return null; } });
   const director = createStatsDirector({ store, now: opts.now, timers, rand: opts.rand });
+  const playerStats = opts.playerStats ?? null;
+  let lastHistory = "";
+  let unwatchStats = null;
 
   /** file → { result, size, tries } once read; `reading` while in the queue. */
   const cache = new Map();
@@ -220,7 +225,9 @@ function createSetStats(ctx, opts = {}) {
       const sb = store.scoreboard();
       // A doubles set's or a manual set's replays aren't read at all (set-view.js says why there's nothing).
       if (hasStats(sb)) for (const g of sb.games) if (g.replay?.file) want(g.replay.file);
-      const view = buildSetView(sb, statsOf, portraitsOf, { recent });
+      const history = historyNow(sb);
+      lastHistory = JSON.stringify(history);
+      const view = buildSetView(sb, statsOf, portraitsOf, { recent, history });
       for (const g of view.games) {
         try { g.stage.pics = portraits.stagePicsOf(g.stage.icon); } catch { g.stage.pics = null; }
       }
@@ -230,6 +237,19 @@ function createSetStats(ctx, opts = {}) {
       try { store.setSetStats(unavailable("The set's stats couldn't be worked out (see the app's log)")); } catch { /* the store refused: nothing else to try */ }
     }
     return dropIfEmpty();
+  }
+
+  function historyNow(sb) {
+    return playerStats ? historyOf(sb, playerStats.pairHistory(), playerStats.snapshot().lucky) : null;
+  }
+
+  /** The stats module changed: rebuilt only when the rivalry or the ratings did (it emits on every loading step). */
+  function onPlayerStats() {
+    try {
+      if (JSON.stringify(historyNow(store.scoreboard())) !== lastHistory) rebuild();
+    } catch (err) {
+      console.error(`[set-stats] ${err?.stack ?? err}`);
+    }
   }
 
   /**
@@ -295,6 +315,7 @@ function createSetStats(ctx, opts = {}) {
       store.on("change", onChange);
       store.on("set-loaded", onSetLoaded);
       store.on("set-closing", onSetClosing);
+      unwatchStats = playerStats ? playerStats.onChange(onPlayerStats) : null;
       rebuild();
       const ids = portraits.packs().map((p) => p.id);
       console.log(`[set-stats] Portraits: ${ids.length ? ids.join(", ") : "none downloaded (the dock's Setup tab → Art packs)"}`);
@@ -303,6 +324,8 @@ function createSetStats(ctx, opts = {}) {
       store.off("change", onChange);
       store.off("set-loaded", onSetLoaded);
       store.off("set-closing", onSetClosing);
+      unwatchStats?.();
+      unwatchStats = null;
       if (recheck) timers.clearInterval(recheck);
       recheck = null;
     },
