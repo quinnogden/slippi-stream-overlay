@@ -24,7 +24,7 @@
     <header class="head" id="head">
       <div class="brand">
         <div class="brand-name">Stream Console</div>
-        <div class="brand-event" id="event-name">No event loaded</div>
+        <div class="brand-event fit" id="event-name">No event loaded</div>
       </div>
       <span class="lamp" id="lamp" title="Lit while a Slippi game is running">In game</span>
       <div class="meters">
@@ -51,7 +51,7 @@
           <span class="label">Scoreboard</span>
         </button>
         <span class="strip-summary" id="strip-summary"></span>
-        <span class="set-ref" id="set-ref">Manual set</span>
+        <span class="set-ref fit" id="set-ref">Manual set</span>
         <!-- Whether start.gg has the set on our stream (Bracket → Run the bracket). A tap retries. -->
         <button class="badge stream-mark gone" id="stream-mark" type="button"></button>
         <button class="key mini mode-key" id="btn-doubles" type="button" aria-pressed="false" title="Doubles: two players a side, and a team colour instead of characters">Doubles</button>
@@ -69,7 +69,7 @@
 
       <div class="strip-body" id="strip-body">
         <div class="strip-meta">
-          <input class="round" id="round" type="text" placeholder="Round" spellcheck="false" title="The round shown on stream. Clear it to go back to start.gg's" />
+          <input class="round fit" id="round" type="text" placeholder="Round" spellcheck="false" title="The round shown on stream. Clear it to go back to start.gg's" />
           <select class="best-of" id="best-of" title="Best-of label. Auto = the Set tab's Best-of rule. None hides the scoreboard's best-of pill">
             <option value="">Auto</option>
             <option value="Flex">Flex</option>
@@ -267,7 +267,7 @@
           <div class="field">
             <span>Or any event by URL</span>
             <div class="url-load">
-              <input type="text" id="bracket-url" placeholder="start.gg/tournament/…/event/…" autocomplete="off" spellcheck="false" aria-label="start.gg event URL">
+              <input class="fit" type="text" id="bracket-url" placeholder="start.gg/tournament/…/event/…" autocomplete="off" spellcheck="false" aria-label="start.gg event URL">
               <button class="key" id="btn-bracket-url" type="button">Load</button>
             </div>
           </div>

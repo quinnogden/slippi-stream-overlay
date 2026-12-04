@@ -706,9 +706,11 @@
   }
 
   /**
-   * Fit `el` into its parent: first a little smaller (down to SQUEEZE_SHRINK
-   * of its size), then squeezed horizontally for the rest — how every
-   * scoreboard and caster name is drawn, so a long one never ends in "…". Measured again once the fonts load (a fallback face is a
+   * Fit `el` into its parent: first narrower letters on the pack font's width
+   * axis, if it has one (narrowWdth below), then a little smaller (down to
+   * SQUEEZE_SHRINK of its size), then squeezed horizontally for the rest —
+   * how every scoreboard and caster name is drawn, so a long one never ends
+   * in "…". Measured again once the fonts load (a fallback face is a
    * different width), and whenever the parent changes width: the box a name
    * fits into is what its siblings leave, and they change on their own
    * schedule (the doubles swatch is drawn after the name, and is wider than
@@ -739,10 +741,13 @@
     if (!el.parentElement) return;
     el.style.transform = "";
     el.style.fontSize = "";
+    el.style.fontVariationSettings = "";
     const ps = getComputedStyle(el.parentElement);
     const avail = el.parentElement.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight);
     let need = el.scrollWidth;
     if (!(avail > 0 && need > avail)) return;
+    if (narrowWdth(el, () => el.scrollWidth <= avail)) return;
+    need = el.scrollWidth;
     const base = parseFloat(getComputedStyle(el).fontSize);
     if (base > 0) {
       // Width scales ~linearly with size: the size at which it would just fit.
@@ -756,6 +761,40 @@
       }
     }
     if (need > avail) el.style.transform = `scaleX(${avail / need})`;
+  }
+
+  /**
+   * Narrower letters, drawn by the font: a pack whose face has a width axis
+   * says how far down it reads in `--fit-wdth-min` (in the axis's units,
+   * from the text's own width, its font-stretch). Real condensed letterforms
+   * read better than any size cut or scaleX, so both fits try this first.
+   * Narrows `el` to the widest width at which `fits()`, or to the floor if
+   * none does, and says whether it fits. No token, or a face with no axis
+   * (the width doesn't change): nothing happens and the other steps fit it
+   * as before.
+   */
+  const WDTH_STEPS = 6; // halvings of the range: under a unit for any face
+  function narrowWdth(el, fits) {
+    const cs = getComputedStyle(el);
+    const min = parseFloat(cs.getPropertyValue("--fit-wdth-min"));
+    const base = parseFloat(cs.fontStretch) || 100;
+    if (!(min < base)) return false;
+    // Any other axis the stylesheet sets stays set.
+    const own = cs.fontVariationSettings === "normal" ? "" : cs.fontVariationSettings
+      .split(",").filter((a) => !/["']wdth["']/.test(a)).map((a) => a.trim() + ", ").join("");
+    const set = (w) => { el.style.fontVariationSettings = `${own}"wdth" ${+w.toFixed(2)}`; };
+    set(min);
+    if (!fits()) return false;
+    let lo = min;  // fits
+    let hi = base; // doesn't
+    for (let i = 0; i < WDTH_STEPS; i++) {
+      const mid = (lo + hi) / 2;
+      set(mid);
+      if (fits()) lo = mid;
+      else hi = mid;
+    }
+    set(lo);
+    return true;
   }
 
   // parent (and the element itself) → the element squeezed into it. A refit
@@ -776,7 +815,8 @@
    * Fit single-line text into its box — the side panel's and the bracket's
    * way (squeeze() is the scoreboard's). It tries, in order, until the text
    * fits:
-   *   0. widely tracked type gives back up to half its letter-spacing;
+   *   0. widely tracked type gives back up to half its letter-spacing, and
+   *      a pack face with a width axis narrows on it (narrowWdth);
    *   1. a smaller font size, down to `minPx`;
    *   2. tighter letter-spacing — a tracked-out face gives back its spacing
    *      before anything is cut;
@@ -841,6 +881,7 @@
   function unfit(node) {
     node.style.fontSize = "";
     node.style.letterSpacing = "";
+    node.style.fontVariationSettings = "";
     if (node.classList.contains("ov-condensed")) {
       const inner = node.firstChild;
       if (inner && inner.nodeType === 1 && inner.classList.contains("ov-fit") && node.childNodes.length === 1) {
@@ -866,6 +907,7 @@
       node.style.letterSpacing = (tracked - give) / parseFloat(getComputedStyle(node).fontSize) + "em";
       if (node.scrollWidth <= width) return;
     }
+    if (narrowWdth(node, () => node.scrollWidth <= width)) return;
 
     // 1. Smaller. Width scales ~linearly with font size (letter-spacing is in
     // em), so jump to the ratio and only nudge for rounding — not a reflow

@@ -191,7 +191,7 @@
     const btn = button("fold-btn" + (label ? "" : " bare"));
     btn.append(h("span", "fold-chev"));
     if (label) btn.append(label);
-    if (sum) btn.append(sum);
+    if (sum) { sum.classList.add("fit"); btn.append(sum); }
     head.replaceChildren(btn, ...Array.from(head.children));
     btn.addEventListener("click", () => {
       setFold(card, !card.classList.contains("folded"));
@@ -205,7 +205,7 @@
     const btn = card.querySelector(".fold-btn");
     if (btn) btn.setAttribute("aria-expanded", String(!folded));
     if (quiet) return;
-    if (!folded) fitNames();
+    fitNames(); // its summary, or what it holds, comes into view
     const k = card.dataset.foldKey;
     if (!k) return;
     if (folded) folds[k] = 1;
@@ -288,47 +288,73 @@
     }
   }
 
-  // ── Names that fit ──────────────────────────────────────────────────────────
+  // ── Text that fits its box ──────────────────────────────────────────────────
   //
-  // A name too long for its box narrows on Saira's width axis before anything
-  // is cut: from its font's own width (its dock.css @font-face) down to
-  // FIT_MIN_WDTH, Saira's Extra Condensed, which is as narrow as the dock's
-  // own labels and still reads at a glance. Narrower than that, the ellipsis
-  // takes over as before, and a name cut short shows in full as its tooltip
-  // (a field shows it when clicked into).
+  // Text whose length changes (names, the event, the round, links, file
+  // names) takes the width its box gives it, on the fonts' width axis: too
+  // long, it narrows before anything is cut; with room to spare, it widens.
+  // The same dock reads well in OBS's skinny dock and on a wide tablet.
   //
-  // A `fit` element is a field or a one-line box that clips; anything inside
-  // it (a seed) keeps its own width (dock.css). In a `fit-row`, the fit
-  // children share one width: boxes sized by their own text, where narrowing
-  // one would only hand its room to the other.
+  // Each font has its range, FIT_RANGE, in its wdth: Saira's text from Extra
+  // Condensed (62.5), as narrow as the dock's own labels and still read at a
+  // glance, to Normal (100); its signs a little either side of their own
+  // Extra Condensed; Martian Mono only narrower, to its narrowest. A box can
+  // set its own in dock.css (--fit-min / --fit-max; --fit-max: 0 never
+  // widens). Past the narrowest, the ellipsis takes over as before, and a
+  // name cut short shows in full as its tooltip (a field shows it when
+  // clicked into); a box that wraps (a Players tab tag) wraps as before.
+  //
+  // A `fit` element is a field or a box of one line of text; a seed inside it
+  // keeps its own width (dock.css). Only a box wider than its text widens: one
+  // sized by its text would just push what's beside it. In a `fit-row`, the
+  // fit children share one width: boxes sized by their own text, where
+  // narrowing one would only hand its room to the other.
   //
   // fitNames() runs after every guarded render, a resize, a tab or card
-  // opening, and typing. A box whose width and text haven't changed is
-  // skipped, and the rest are measured in a few passes for all of them, not
-  // one layout a name. Never throws: a name that doesn't fit is only cut.
+  // opening or folding, and typing. A box whose width and text haven't
+  // changed is skipped, and the rest are measured in a few passes for all of
+  // them, not one layout a name. Never throws: a name that doesn't fit is
+  // only cut.
 
-  const FIT_MIN_WDTH = 62.5;
+  const FIT_RANGE = {
+    "Dock Text": [62.5, 100],
+    "Dock Sign": [56, 75],
+    "Dock Mono": [75, 100],
+  };
   const FIT_NUDGE = 1.5; // when rounding leaves a name a pixel over
 
-  const fitBases = {};
-  /** The width its font is drawn at: its face's font-stretch. Null: not a dock face. */
-  function fitBase(el) {
-    if (el._fitBase !== undefined) return el._fitBase;
-    const family = window.getComputedStyle(el).fontFamily.split(",")[0].replace(/["']/g, "").trim();
-    if (!(family in fitBases)) {
+  const fitFaces = {};
+  /** Its font's own width (its dock.css @font-face) and its range. Null: nothing to fit. */
+  function fitSpec(el) {
+    if (el._fitSpec !== undefined) return el._fitSpec;
+    const cs = window.getComputedStyle(el);
+    const family = cs.fontFamily.split(",")[0].replace(/["']/g, "").trim();
+    if (!(family in fitFaces)) {
       let base = null;
       document.fonts.forEach((f) => {
         if (f.family.replace(/["']/g, "") === family) base = parseFloat(f.stretch) || 100;
       });
-      fitBases[family] = base;
+      fitFaces[family] = base;
     }
-    el._fitBase = fitBases[family];
-    return el._fitBase;
+    const base = fitFaces[family];
+    const range = FIT_RANGE[family];
+    let spec = null;
+    if (base != null && range) {
+      const own = (name, fallback) => {
+        const v = parseFloat(cs.getPropertyValue(name));
+        return Number.isFinite(v) ? v : fallback;
+      };
+      const min = Math.min(base, own("--fit-min", range[0]));
+      const max = Math.max(base, own("--fit-max", range[1]));
+      if (min < base || max > base) spec = { base, min, max };
+    }
+    el._fitSpec = spec;
+    return spec;
   }
 
   const fitText = (el) => (el.tagName === "INPUT" ? el.value : el.textContent);
 
-  function fitNames(force) {
+  function fitNames(force, again) {
     try {
       const units = [];
       const rows = new Set();
@@ -340,12 +366,12 @@
       rows.forEach((row) => units.push({ box: row, els: Array.from(row.children).filter((c) => c.classList.contains("fit")), row: true }));
 
       const todo = units.filter((u) => {
-        const width = u.box.clientWidth;
-        if (!width || !u.els.length) return false; // not showing: fitted when it does
-        u.base = fitBase(u.els[0]);
-        if (!u.base || u.base <= FIT_MIN_WDTH) return false;
+        u.width = u.box.clientWidth;
+        if (!u.width || !u.els.length) return false; // not showing: fitted when it does
+        u.spec = fitSpec(u.els[0]);
+        if (!u.spec) return false;
         // Kept on each name, not the row: a render that rebuilds them starts over.
-        const key = width + "|" + u.els.map(fitText).join("\n");
+        const key = u.width + "|" + u.els.map(fitText).join("\n");
         if (!force && u.els.every((el) => el._fitKey === key)) return false;
         u.els.forEach((el) => { el._fitKey = key; });
         return true;
@@ -355,8 +381,9 @@
       const setWdth = (u, wdth) => u.els.forEach((el) => {
         el.style.fontVariationSettings = wdth == null ? "" : `"wdth" ${+wdth.toFixed(2)}`;
       });
-      const sides = (cs, border) => (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0)
-        + (border ? (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0) : 0);
+      const num = (v) => parseFloat(v) || 0;
+      const sides = (cs, border) => num(cs.paddingLeft) + num(cs.paddingRight)
+        + (border ? num(cs.borderLeftWidth) + num(cs.borderRightWidth) : 0);
       // The room a unit's text has, less a pixel: widths are read in whole
       // pixels, and a name half a pixel over would still be cut.
       const room = (u) => {
@@ -364,9 +391,19 @@
         const cs = window.getComputedStyle(u.box);
         const kids = Array.from(u.box.children).filter((c) => c.offsetParent !== null);
         const others = kids.filter((c) => !u.els.includes(c)).reduce((sum, c) => sum + c.offsetWidth, 0);
-        const gap = (parseFloat(cs.columnGap) || 0) * Math.max(0, kids.length - 1);
+        const gap = num(cs.columnGap) * Math.max(0, kids.length - 1);
         const own = u.els.reduce((sum, el) => sum + sides(window.getComputedStyle(el), true), 0);
         return u.box.clientWidth - sides(cs) - others - gap - own - 1;
+      };
+      // Cut ("clip") or wrapped ("wrap") as it is. (A box sized by its text
+      // measures a pixel over its room, which is less a pixel: only this says
+      // it's too long.)
+      const short = (el) => {
+        if (el.scrollWidth > el.clientWidth) return "clip";
+        if (el.tagName === "INPUT") return false;
+        const cs = window.getComputedStyle(el);
+        const line = num(cs.lineHeight);
+        return line > 0 && el.clientHeight - num(cs.paddingTop) - num(cs.paddingBottom) > line * 1.5 ? "wrap" : false;
       };
       // What its text takes up. A box's scrollWidth is never less than the box,
       // so a name that fits would read as exactly filling it: `fit-measure`
@@ -376,27 +413,37 @@
 
       // Each at its font's own width: does it fit as it is?
       todo.forEach((u) => setWdth(u, null));
-      todo.forEach((u) => { u.room = room(u); });
+      todo.forEach((u) => { u.room = room(u); u.short = u.row ? false : u.els.map(short).find(Boolean) || false; });
       measure(todo, true);
       todo.forEach((u) => { u.need = need(u); });
-      const over = todo.filter((u) => u.need > u.room);
-      // At the narrowest: still over is cut, as before.
-      over.forEach((u) => setWdth(u, FIT_MIN_WDTH));
-      over.forEach((u) => { u.needMin = need(u); });
+      const s = (u) => u.spec;
+      // Too long: tried at its narrowest. Room to spare: at its widest.
+      const over = todo.filter((u) => (u.row ? u.need > u.room : u.short) && s(u).min < s(u).base);
+      // (An empty field keeps its own width: a placeholder isn't a name.)
+      const under = todo.filter((u) => !over.includes(u) && !u.short && u.need > 0 && u.need < u.room && s(u).max > s(u).base);
+      over.forEach((u) => { u.to = s(u).min; });
+      under.forEach((u) => { u.to = s(u).max; });
+      const tried = over.concat(under);
+      tried.forEach((u) => setWdth(u, u.to));
+      tried.forEach((u) => { u.needTo = need(u); });
       // Between: the text's width follows the axis close to a straight line,
-      // so the widest that fits is read off the two measured; then checked.
-      let settle = over.filter((u) => u.needMin < u.room);
+      // so the width that just fits is read off the two measured; then
+      // checked. Still too long at its narrowest is cut, as before.
+      let settle = tried.filter((u) => (u.to < s(u).base ? u.needTo < u.room : u.needTo > u.room) && u.needTo !== u.need);
       settle.forEach((u) => {
-        u.wdth = u.base - (u.base - FIT_MIN_WDTH) * (u.need - u.room) / (u.need - u.needMin);
+        u.wdth = s(u).base + (u.to - s(u).base) * (u.room - u.need) / (u.needTo - u.need);
         setWdth(u, u.wdth);
       });
       for (let i = 0; i < 3 && settle.length; i++) {
         settle = settle.filter((u) => need(u) > u.room);
         settle.forEach((u) => {
-          u.wdth = Math.max(FIT_MIN_WDTH, u.wdth - FIT_NUDGE);
+          u.wdth = Math.max(s(u).min, u.wdth - FIT_NUDGE);
           setWdth(u, u.wdth);
         });
       }
+      // Text that wraps onto more lines even at its narrowest gains nothing
+      // by narrowing: its own width.
+      over.forEach((u) => { if (u.short === "wrap" && u.needTo >= u.room) setWdth(u, null); });
       measure(todo, false);
 
       // A name cut short even so shows in full as its tooltip — unless it, or
@@ -414,6 +461,9 @@
         if (text) el.dataset.fitTitle = "1";
         else delete el.dataset.fitTitle;
       }));
+      // A box sized by its text that narrowed or widened hands the difference
+      // to its neighbours: once more for those, never more than once.
+      if (!again && units.some((u) => u.width && u.box.clientWidth !== u.width)) fitNames(false, true);
     } catch (err) {
       console.error("[dock] fitting names failed", err);
     }
@@ -624,7 +674,7 @@
       out.push(h("span", "ac-noimg"));
     }
     const name = h("span", "ac-label");
-    if (p.prefix) name.append(h("span", "ac-prefix", p.prefix));
+    if (p.prefix) name.append(h("span", "ac-prefix fit", p.prefix));
     name.append(h("span", "ac-tag", p.tag || "?"));
     out.push(name);
     if (p.pronoun) out.push(h("span", "chip", p.pronoun));
@@ -780,8 +830,8 @@
     // Singles: seed and team name ride on the prefix line rather than a line
     // of their own. Doubles has no prefix line, so they go on the colour line
     // under both players.
-    const seedSub = h("span", "side-sub");
-    const teamSub = h("span", "side-sub");
+    const seedSub = h("span", "side-sub fit");
+    const teamSub = h("span", "side-sub fit");
     for (let n = 0; n < count; n++) {
       const row = h("div", "player");
       const charWrap = h("div", "char-wrap");
@@ -2234,7 +2284,7 @@
     const row = h("div", "caster-row");
     const fields = h("div", "c-fields");
     for (const f of CASTER_FIELDS) {
-      const input = h("input", "c-" + f.key + (f.key === "tag" ? " fit" : ""));
+      const input = h("input", "c-" + f.key + " fit");
       input.type = "text";
       input.placeholder = f.placeholder;
       input.spellcheck = false;
@@ -2473,7 +2523,7 @@
     const sum = h("span", "fold-sum", team.name.trim() || "No name yet");
     head.append(h("span", "label", `${SIDE_NAMES[i]} crew`), sum, h("span", "card-meta", count ? `${count} player${count === 1 ? "" : "s"}` : ""));
 
-    const name = h("input", "crew-name-in");
+    const name = h("input", "crew-name-in fit");
     name.type = "text";
     name.placeholder = "Crew name";
     name.spellcheck = false;
@@ -2668,7 +2718,7 @@
 
   function buildRoster(i, team, k) {
     const head = h("div", "card-head");
-    const nameIn = h("input", "crew-name-in");
+    const nameIn = h("input", "crew-name-in fit");
     nameIn.type = "text";
     nameIn.placeholder = "Crew name";
     nameIn.spellcheck = false;
@@ -2687,7 +2737,7 @@
     });
 
     // A new member: picked from the suggestions, or typed and Enter.
-    const add = h("input", "cm-add");
+    const add = h("input", "cm-add fit");
     add.type = "text";
     add.placeholder = "+ Add a member";
     add.spellcheck = false;
@@ -2829,8 +2879,8 @@
 
     const name = button("pl-name");
     name.title = open ? "Close" : "Edit";
-    if (p.prefix) name.append(h("span", "pl-prefix", p.prefix));
-    name.append(h("span", "pl-tag", p.tag || "?"));
+    if (p.prefix) name.append(h("span", "pl-prefix fit", p.prefix));
+    name.append(h("span", "pl-tag fit", p.tag || "?"));
     if (p.pronoun) name.append(h("span", "chip", p.pronoun));
     if (p.onAir) name.append(h("span", "chip air", "On stream"));
     name.addEventListener("click", () => {
@@ -2858,7 +2908,7 @@
     const fields = {};
     for (const [k, label, placeholder] of [["prefix", "Team", ""], ["pronoun", "Pronouns", "they/them"], ["twitter", "Twitter", "@handle"]]) {
       const f = h("label", "field");
-      const input = h("input");
+      const input = h("input", "fit");
       input.type = "text";
       input.spellcheck = false;
       input.placeholder = placeholder;
@@ -2994,8 +3044,8 @@
     const charBtn = mainButton(p);
 
     const name = button("pl-name");
-    if (p.prefix) name.append(h("span", "pl-prefix", p.prefix));
-    name.append(h("span", "pl-tag", p.tag || "?"));
+    if (p.prefix) name.append(h("span", "pl-prefix fit", p.prefix));
+    name.append(h("span", "pl-tag fit", p.tag || "?"));
     if (p.onAir) name.append(h("span", "chip air", "On stream"));
 
     if (p.findAs) {
@@ -3049,7 +3099,7 @@
   (function buildClipFields() {
     const build = (card) => CLIP_FIELDS.filter((f) => cardOf(f) === card).map((f) => {
       const label = h("label", "field" + (f.type === "check" ? " check" : "") + (f.full ? " full" : ""));
-      const input = h("input");
+      const input = h("input", f.type === "text" ? "fit" : null);
       input.type = f.type === "check" ? "checkbox" : f.type;
       input.id = "clip-" + f.key;
       if (f.type === "number") {
@@ -3108,7 +3158,7 @@
         ? (clip.playerName || "Clip") + (clip.moveCount ? ` · ${clip.moveCount} moves, ${clip.damage}%` : "") + (clip.file ? ` · ${clip.file}` : "")
         : (clip.error || "Save failed");
       const row = h("div", "clip-row" + (clip.ok ? "" : " failed"));
-      row.append(h("span", "what", what), h("span", "when", when));
+      row.append(h("span", "what fit", what), h("span", "when", when));
       return row;
     }));
   });
@@ -3196,7 +3246,7 @@
       fill.style.width = `${i.inMix && !i.muted ? meterPct(i.db) : 0}%`;
       bar.append(fill);
       const tag = i.muted ? "Muted" : i.silenced ? "Volume 0" : !i.inMix ? "Not on air" : i.game ? "Game" : "";
-      row.append(h("span", "obs-input-name", i.name), bar, h("span", "obs-input-tag", tag));
+      row.append(h("span", "obs-input-name fit", i.name), bar, h("span", "obs-input-tag", tag));
       return row;
     }) : [h("div", "empty-note", "No audio inputs in OBS's mixer.")]));
 
@@ -3341,7 +3391,7 @@
     } else {
       replayFiles.forEach((f) => {
         const row = h("div", "clip-row" + (f.usedBy ? " used" : ""));
-        row.append(h("span", "what", f.name + (f.usedBy ? ` — in ${f.usedBy}` : "")), h("span", "when", shortTime(f.mtimeMs)));
+        row.append(h("span", "what fit", f.name + (f.usedBy ? ` — in ${f.usedBy}` : "")), h("span", "when", shortTime(f.mtimeMs)));
         row.title = f.usedBy ? "Already in another game" : "Use this replay for the game";
         row.addEventListener("click", async () => {
           const r = await replayGame(set.setId, attachFor.index, { op: "attach", file: f.name }, "Replay attached");
@@ -3393,12 +3443,12 @@
     const head = h("div", "card-head");
     const [badgeText, badgeCls] = set.problem ? ["Incomplete", "warn"]
       : set.upload ? (UPLOAD_BADGE[set.upload.state] || [set.upload.state, ""]) : [set.reported ? "Reported" : "Kept", ""];
-    head.append(h("span", "label", [set.round, set.tournament].filter(Boolean).join(" · ") || `Set ${set.setId}`),
+    head.append(h("span", "label fit", [set.round, set.tournament].filter(Boolean).join(" · ") || `Set ${set.setId}`),
       h("span", "fold-sum", `${set.sides[0].name || "?"} ${set.score[0]}–${set.score[1]} ${set.sides[1].name || "?"}`),
       h("span", "badge " + badgeCls, badgeText));
     card.append(head);
 
-    const who = h("div", "replay-who");
+    const who = h("div", "replay-who fit");
     who.append(h("b", "", set.sides[0].name || "?"), document.createTextNode(` ${set.score[0]}–${set.score[1]} `), h("b", "", set.sides[1].name || "?"));
     if (set.onScoreboard) who.append(document.createTextNode(" · on the scoreboard"));
     card.append(who);
@@ -3412,7 +3462,7 @@
     set.games.forEach((g, i) => {
       const row = h("div", "replay-game");
       row.append(h("span", "num", `G${i + 1}`), gameChars(g),
-        h("span", "file" + (g.file ? "" : " missing"), g.file || (g.manual ? "scored by hand — no replay" : "no replay")));
+        h("span", "file fit" + (g.file ? "" : " missing"), g.file || (g.manual ? "scored by hand — no replay" : "no replay")));
       if (!set.onScoreboard) row.append(gameTools(set, g, i));
       games.append(row);
       if (attachFor && attachFor.setId === set.setId && attachFor.index === i) games.append(attachPicker(set));
@@ -3542,7 +3592,7 @@
     head.append(h("span", "u-name", name));
     if (meta) head.append(h("span", "u-meta", meta));
     const line = h("div", "u-line");
-    const input = h("input", "u-url");
+    const input = h("input", "u-url fit");
     input.type = "text";
     input.readOnly = true;
     input.value = url;
@@ -3730,7 +3780,7 @@
 
     const fact = (k, v) => {
       const row = h("div", "fact");
-      row.append(h("span", "k", k), h("span", "v", v));
+      row.append(h("span", "k", k), h("span", "v fit", v));
       return row;
     };
     const gg = setup.startgg || {};
@@ -4059,7 +4109,7 @@
       const name = h("span", "lname");
       const star = h("span", "star gone", "★");
       const reset = button("linkish gone", "↺");
-      name.append(h("b", null, L.name), star, reset);
+      name.append(h("b", "fit", L.name), star, reset);
       const style = h("select");
       statsOptions(style, styles.map((x) => [x.id, x.name, STYLE_TIPS[x.id] || ""]));
       const pack = h("select");
