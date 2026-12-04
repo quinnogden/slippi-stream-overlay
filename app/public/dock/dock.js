@@ -3697,10 +3697,153 @@
     setSum("sum-machine", `${pl.count == null ? "?" : pl.count} player${pl.count === 1 ? "" : "s"} · ${gg.token ? "start.gg token set" : "no start.gg token"}`);
     $("setup-files").replaceChildren(
       fact("Players", `${pl.file || "?"} · ${pl.count == null ? "?" : pl.count} players`),
-      fact("Slippi", setup.slippiFolder || "not set (config.SLP_FOLDER)"),
-      fact("start.gg", (gg.token ? "Token set — Start and Report work" : "No token — reads only (config.local.js)")
+      fact("Slippi", setup.slippiFolder || "not set (Accounts & folders)"),
+      fact("start.gg", (gg.token ? "Token set — Start and Report work" : "No token — reads only (Accounts & folders)")
         + (gg.shortLink ? ` · start.gg/${gg.shortLink}` : "")),
     );
+  });
+
+  // ── Accounts & folders (Setup) ──────────────────────────────────────────────
+  //
+  // The keys and folders saved from here (lib/settings.js). A key goes one
+  // way: typed, saved, and from then on only "set, ends in …". A row's input
+  // is built once and never rewritten under the operator's fingers; pushes
+  // only touch its status line.
+
+  const SETTING_ROWS = [
+    { key: "SLP_FOLDER", name: "Slippi replays", kind: "folder", launcher: true,
+      note: "Where Slippi writes the stream console's games (its mirror folder). A change is followed at once; a game in progress finishes where it started." },
+    { key: "REPLAY_ARCHIVE_FOLDER", name: "Replay archive", kind: "folder",
+      note: "Each stream set's replays and context.json are copied here, one folder per set. Clear it for no copy." },
+    { key: "STARTGG_TOKEN", name: "start.gg token", kind: "secret",
+      note: "start.gg → Developer settings → Personal access tokens. Without one, a LuckyStats login with start.gg linked runs Start, Report and the bracket's keys; stats need a token." },
+    { key: "LUCKYSTATS_KEY", name: "LuckyStats ratings key", kind: "secret",
+      note: "The side panel's Lucky Rank, Elo and win chance (luckystats.gg → Account → API)." },
+    { key: "LUCKYSTATS_UPLOAD_KEY", name: "LuckyStats upload key", kind: "secret", pattern: /^l7u_[0-9a-f]{64}$/,
+      note: "Uploads stream sets when you're not logged in (Account → App uploads; starts l7u_)." },
+  ];
+  let settingsState = null; // the `settings` event / GET /api/settings
+  const settingRows = {};   // key → { input, meta, clear, chips }
+
+  function buildSettingRows() {
+    $("settings-fields").replaceChildren(...SETTING_ROWS.map((spec) => {
+      const row = h("div", "url-row setting-row");
+      const head = h("div", "u-head");
+      const meta = h("span", "u-meta", "");
+      head.append(h("span", "u-name", spec.name), meta);
+      const input = h("input", "u-url");
+      input.type = spec.kind === "secret" ? "password" : "text";
+      input.autocomplete = "off";
+      input.spellcheck = false;
+      input.placeholder = spec.kind === "secret" ? "Paste to replace" : "C:\\…";
+      const save = key("Save", "mini go");
+      const clear = key("Clear", "mini ghost");
+      clear.title = "Forget the value saved here: config.local.js's applies again";
+      const line = h("div", "u-line");
+      line.append(input, save, clear);
+      row.append(head, line);
+      const chips = h("div", "chips gone");
+      if (spec.launcher) {
+        const find = key("Find in Slippi Launcher", "mini ghost");
+        find.title = "Read Slippi Launcher's own settings for its replay folders";
+        find.addEventListener("click", () => launcherFolders(spec, find));
+        const tools = h("div", "chips");
+        tools.append(find);
+        row.append(tools);
+      }
+      row.append(chips, h("div", "u-note", spec.note));
+
+      const commit = async () => {
+        const value = input.value.trim();
+        if (!value) return toast(`${spec.name}: type a value, or press Clear`, false);
+        if (spec.pattern && !spec.pattern.test(value)) return toast(`${spec.name}: that doesn't look like one — check you copied all of it`, false);
+        save.disabled = true;
+        const r = await act("/api/settings", { values: { [spec.key]: value } }, `${spec.name} saved`, `Couldn't save ${spec.name}`);
+        save.disabled = false;
+        if (!r.ok) return;
+        delete input.dataset.dirty;
+        if (spec.kind === "secret") input.value = "";
+        settingsState = r;
+        renderSettings();
+      };
+      save.addEventListener("click", commit);
+      input.addEventListener("input", () => { input.dataset.dirty = "1"; });
+      input.addEventListener("keydown", (e) => {
+        if (e.defaultPrevented) return;
+        if (e.key === "Enter") { e.preventDefault(); commit(); }
+        if (e.key === "Escape") { delete input.dataset.dirty; input.value = ""; renderSettings(); input.blur(); }
+      });
+      clear.addEventListener("click", async () => {
+        const r = await act("/api/settings", { values: { [spec.key]: null } }, `${spec.name}: back to config.local.js's`, `Couldn't clear ${spec.name}`);
+        if (!r.ok) return;
+        delete input.dataset.dirty;
+        input.value = "";
+        settingsState = r;
+        renderSettings();
+      });
+      settingRows[spec.key] = { input, meta, clear, chips, save };
+      return row;
+    }));
+  }
+
+  const folderKey = (p) => String(p).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  const samePath = (a, b) => folderKey(a) === folderKey(b);
+
+  async function launcherFolders(spec, btn) {
+    btn.disabled = true;
+    const r = await api("/api/settings/launcher");
+    btn.disabled = false;
+    const { chips, input } = settingRows[spec.key];
+    if (!r.ok) {
+      chips.replaceChildren(h("span", "u-note", r.error || "Couldn't read Slippi Launcher's settings"));
+      chips.classList.remove("gone");
+      return;
+    }
+    const current = (settingsState && settingsState.fields[spec.key].value) || "";
+    const list = (r.folders || []).slice(0, 6);
+    chips.replaceChildren(...(list.length ? list.map((f) => {
+      const b = key(f.label, "mini" + (samePath(f.path, current) ? " ghost" : ""));
+      b.title = f.path + (f.newestMs ? ` — newest replay ${new Date(f.newestMs).toLocaleString()}` : " — no replays yet");
+      b.addEventListener("click", () => { input.value = f.path; input.dataset.dirty = "1"; settingRows[spec.key].save.click(); });
+      return b;
+    }) : [h("span", "u-note", "Slippi Launcher has no replay folder on this PC yet.")]));
+    chips.classList.remove("gone");
+  }
+
+  const renderSettings = guard("settings", () => {
+    if (!settingsState || !settingsState.fields) return;
+    if (!settingRows.SLP_FOLDER) buildSettingRows();
+    const where = (f) => (f.source === "dock" ? "saved here" : f.source === "config" ? "config file" : "");
+    for (const spec of SETTING_ROWS) {
+      const f = settingsState.fields[spec.key];
+      const row = settingRows[spec.key];
+      if (!f || !row) continue;
+      let text, cls;
+      if (spec.kind === "secret") {
+        text = f.set ? `…${f.last4} · ${where(f)}` : "Not set";
+        cls = f.set ? "ok" : "";
+      } else {
+        text = f.value ? (f.exists ? where(f) : "Not found on this PC") : "Not set";
+        cls = f.value && !f.exists ? "warn" : "";
+        // The folder itself is the input's value, unless it's being edited.
+        if (!row.input.dataset.dirty && document.activeElement !== row.input) row.input.value = f.value || "";
+      }
+      row.meta.textContent = text;
+      row.meta.title = f.source === "config" ? "From config.local.js (or config.js)" : f.source === "dock" ? "Saved on this card" : "";
+      row.meta.className = "u-meta" + (cls ? " " + cls : "");
+      row.clear.classList.toggle("gone", f.source !== "dock");
+    }
+    const fx = settingsState.fields;
+    const folder = fx.SLP_FOLDER;
+    setSum("sum-accounts", [
+      folder && folder.value && !folder.exists ? "Slippi folder missing" : null,
+      fx.STARTGG_TOKEN.set ? "start.gg token" : null,
+      settingsState.uploadsVia === "login" ? "LuckyStats login" : fx.LUCKYSTATS_UPLOAD_KEY.set ? "upload key" : null,
+    ].filter(Boolean).join(" · ") || "Nothing set");
+    $("settings-hint").textContent = settingsState.error
+      ? settingsState.error
+      : "Saved in app/data/settings.json, which git ignores, and used at once — no restart. A key is never shown again once saved; Clear goes back to config.local.js's.";
+    $("settings-hint").classList.toggle("warn", !!settingsState.error);
   });
 
   /** The bound chords, on the keys they press (titles only — the strip stays clean). */
@@ -4284,6 +4427,7 @@
   ov.on("clip:error", (c) => toast(`Clip failed: ${(c && c.error) || "OBS didn't save it"}`, false));
   // A crew game that changed no stocks, or started with a side nobody sent in for.
   ov.on("crew:notice", (n) => toast((n && n.text) || "Crew battle: check the stocks", !!(n && n.ok)));
+  ov.on("settings", (st) => { settingsState = st; renderSettings(); });
   ov.on("replays", (r) => { replays = r; renderReplays(); });
   ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); });
   // The app read a change into the set list (a report's next set, start.gg's

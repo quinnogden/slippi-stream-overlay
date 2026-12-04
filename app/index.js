@@ -52,6 +52,7 @@ const { createPlayerStats }   = require("./lib/stats");
 const { createReplays }       = require("./lib/replays");
 const { createSetStats }      = require("./lib/set-stats");
 const { IMAGE_DIR: luckyImageDir } = require("./lib/stats/luckystats");
+const { Settings }            = require("./lib/settings");
 
 // ── Server ────────────────────────────────────────────────────────────────────
 const { app, io, start: startListening } = createServer(config);
@@ -92,6 +93,9 @@ const ctx = {
   comboDetector:   new ComboDetector(() => clipperSettings.get()),
   // The port: OBS's browser sources showing this app's overlays are checked.
   obs:             new ObsClient(() => clipperSettings.get(), { port: config.BRIDGE_PORT }),
+  // The keys and folders saved on the Setup tab (data/settings.json), already
+  // applied to config by config.js; changes are applied live below.
+  settings:        new Settings(path.join(__dirname, "data", "settings.json"), config),
 };
 // The loaded start.gg event: picker, set loads, brackets. Needs the store and
 // the player DB, and the stats pre-fetch from its playable sets.
@@ -229,6 +233,8 @@ registerRoutes(app, {
   playerStatsSnapshot: playerStats.snapshot,
   overlaysDir,
   emit: channel.emit,
+  settings: ctx.settings,
+  settingsView,
   setupInfo: () => ({
     base: `http://localhost:${config.BRIDGE_PORT}`,
     lan: lanDockUrls(config),
@@ -240,6 +246,28 @@ registerRoutes(app, {
     themes: themePacks(overlaysDir),
   }),
 });
+
+// ── Settings saved on the Setup tab, applied without a restart ───────────────
+// The SLP folder and the archive folder are read from config where they're
+// used (game-source.js, lib/replays/); the rest is handed to its one owner.
+function settingsView() {
+  const s = ctx.settings.snapshot();
+  return { ...s, uploadBusy: replays.uploadBusy(), uploadsVia: replays.uploads.via ?? null };
+}
+ctx.settings.onChange((changed) => {
+  const has = (...keys) => keys.some((k) => changed.includes(k));
+  if (has("STARTGG_TOKEN")) ctx.startgg.setToken(config.STARTGG_TOKEN);
+  if (has("STARTGG_TOKEN", "LUCKYSTATS_KEY", "account")) {
+    playerStats.credentialsChanged(has("LUCKYSTATS_KEY", "account") ? { luckyKey: config.LUCKYSTATS_KEY } : {});
+  }
+  if (has("LUCKYSTATS_UPLOAD_KEY", "account")) replays.uploads.credentialsChanged();
+  if (has("uploadsPaused")) replays.uploads.pausedChanged();
+  if (has("SLP_FOLDER")) console.log(`[bridge] SLP_FOLDER is now ${config.SLP_FOLDER}`);
+  if (has("REPLAY_ARCHIVE_FOLDER")) replays.archiveChanged();
+  controlStatus.refresh();
+  channel.emit("settings_state", settingsView());
+});
+channel.emit("settings_state", settingsView());
 
 // Rebuild the dock's status every 2s; it goes out when it changed, and every
 // 5s regardless (control-status.js).
@@ -263,7 +291,7 @@ if (playersMissing) {
   console.warn("[bridge]     user_data/ to that path, or set PLAYERS_FILE in config.local.js. Starting fresh?");
   console.warn("[bridge]     Nothing to do: start.gg players are added as their sets load (format: data/local_players.example.json)");
 }
-console.log(`[bridge] start.gg report: ${ctx.startgg.enabled ? "enabled" : "disabled (no token in config.local.js)"}`);
+console.log(`[bridge] start.gg report: ${ctx.startgg.enabled ? "enabled" : "disabled (no token: the dock's Setup tab)"}`);
 console.log(`[bridge] Player stats:   ${ctx.startgg.enabled
   ? `from start.gg (histories saved in stats-cache/)${config.LUCKYSTATS_KEY ? ", ratings from luckystats.gg" : "; no luckystats (no LUCKYSTATS_KEY)"}`
   : "off (no start.gg token)"}`);
@@ -275,7 +303,7 @@ console.log(`[bridge] Event:          ${loadedEvent.eventSlug
   ? `${loadedEvent.name} — ${loadedEvent.eventName} (reloading from start.gg)`
   : "none yet — press Singles or Doubles in the dock's Bracket tab"}`);
 console.log(`[bridge] Replays:        ${[
-  config.LUCKYSTATS_UPLOAD_KEY ? "reported sets upload to LuckyStats" : "no LuckyStats uploads (no LUCKYSTATS_UPLOAD_KEY)",
+  replays.uploads.enabled ? `reported sets upload${replays.uploads.paused ? " (paused)" : ""} to LuckyStats` : "no LuckyStats uploads (no key: the dock's Setup tab)",
   config.REPLAY_ARCHIVE_FOLDER ? `archived to ${config.REPLAY_ARCHIVE_FOLDER}` : "no archive (REPLAY_ARCHIVE_FOLDER)",
 ].join("; ")}`);
 console.log(`[bridge] OBS:            ${clipper.obsMonitor || clipper.enabled

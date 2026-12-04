@@ -60,13 +60,18 @@ class LuckyStatsClient {
    *   imageDir null: no images (tests).
    */
   constructor(opts = {}) {
-    this.apiKey   = String(opts.apiKey ?? "").trim();
-    this.enabled  = Boolean(this.apiKey);
+    this.setKey(opts.apiKey);
     this.baseUrl  = opts.baseUrl ?? BASE_URL;
     this.http     = opts.http ?? axios;
     this.imageDir = opts.imageDir === undefined ? IMAGE_DIR : opts.imageDir;
     this.log      = opts.log ?? ((m) => console.log(`[luckystats] ${m}`));
     this._images  = new Map(); // badge key or artwork url → Promise<url|null>
+  }
+
+  /** A key saved on the Setup tab, or the login's: used from the next request. */
+  setKey(apiKey) {
+    this.apiKey  = String(apiKey ?? "").trim();
+    this.enabled = Boolean(this.apiKey);
   }
 
   /**
@@ -86,7 +91,7 @@ class LuckyStatsClient {
         validateStatus: () => true,
       });
       if (res.status === 401 || res.status === 403) {
-        return { ok: false, error: `the API key was refused (HTTP ${res.status}) — check LUCKYSTATS_KEY in config.local.js` };
+        return { ok: false, error: `the API key was refused (HTTP ${res.status}) — check the LuckyStats key on the Setup tab` };
       }
       if (res.status !== 200) return { ok: false, error: `HTTP ${res.status}` };
       if (!res.data || !Array.isArray(res.data.players)) return { ok: false, error: "unexpected response" };
