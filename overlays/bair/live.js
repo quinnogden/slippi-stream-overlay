@@ -26,8 +26,9 @@
 
   const PEEL_MS = 650, LAY_MS = 650, DIGIT_MS = 240, LIP_MS = 520;
   const KNOB_STEP_MS = 420, KNOB_NEXT_MS = 210, KNOB_MAX_MS = 1300;   // one detent, each one after, the most a turn takes
-  const LAY_STAGGER = [0, 110, 170, 220];   // tag, prefix, [L], pronoun (a team: tag, tag2, [L])
-  const PEEL_STAGGER = 60;
+  const LAY_STAGGER = [0, 190, 340, 480];   // tag, prefix, [L], pronoun (a team: tag, tag2, [L]); each piece adds up to 80 of its own
+  const SIDE_LAG = 120;                      // the right side lays on this much after the left
+  const PEEL_STAGGER = 80, STICKER_STAGGER = 90;
   const EASE = {
     slap: "cubic-bezier(0.2, 0.8, 0.2, 1)",
     detentIn: "cubic-bezier(0.45, 0, 0.6, 1)",   // a turn gathering towards the next detent
@@ -49,98 +50,142 @@
 
   // ── Peeling ────────────────────────────────────────────────────────────────
   //
-  // A tape or a sticker comes off from a corner. A fold line, at a fixed lean,
-  // sweeps in from the piece's outer top corner: what's past it is clipped off
-  // the piece and drawn again mirrored over the fold, as its back (the dull
-  // adhesive of a tape, a sticker's white), shaded into the crease; then the
-  // piece lifts away and its shadow loosens. Going on is the same run
-  // backwards: it comes down with a corner still folded back, is smoothed
-  // flat, and its shadow tightens. The keyframes are sampled, linear between
-  // samples, so the clip, the mirror and the crease move as one; the fold's
-  // angle never changes, so every clip keeps its four points and every
-  // transform its list.
+  // A tape or a sticker goes on and comes off by its own corner, pinned where
+  // it's stuck: nothing slides. A fold line, at a lean, crosses the piece.
+  // Behind it the piece is down (a clip-path half-plane); past it is the flap,
+  // turned up about the fold by an angle: drawn foreshortened (scaled along
+  // the fold's normal by its cosine), its front while it's under 90°, its back
+  // (a tape's dull adhesive, a sticker's white) once it's folded over.
+  //
+  //   On:  the piece touches down along the edge opposite its corner, held up
+  //        at an angle, and the fold rolls across to the corner, pressing it
+  //        flat as it goes.
+  //   Off: the corner lifts and folds back, the fold rolls across the whole
+  //        piece, and it leaves a few px the way the fold went, fading.
+  //
+  // Each piece's corner, lean, angles and pace come from its seed, so no two
+  // pieces of a set move alike and every source moves them the same. The
+  // keyframes are sampled, linear between samples, so the clip, the flap and
+  // the crease move as one; the fold's lean never changes within a move, so
+  // every clip keeps its four points and every transform its list.
 
-  const FOLD_L = 2000, CREASE_H = 600, SAMPLES = 15;
-  // Each kind's fold: its lean off square (degrees), and how far in it gets before the piece lifts (a share of the piece, at most max px).
-  const FOLDS = { tape: { lean: 9, reach: 0.3, max: 56 }, sticker: { lean: 42, reach: 0.42, max: 60 } };
+  const SAMPLES = 16;
+  // Each kind's lean off square (degrees, a range the seed picks in).
+  const LEANS = { tape: [5, 15], sticker: [28, 56] };
   const clamp01 = (t) => Math.min(1, Math.max(0, t));
   const span = (t, a, b) => clamp01((t - a) / (b - a));
   const inOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(2 - 2 * t, 3) / 2);
   const outC = (t) => 1 - Math.pow(1 - t, 3);
+  const mix = (a, b, t) => a + (b - a) * t;
   const f1 = (n) => n.toFixed(1);
 
-  /** The fold in a fw × fh piece, from its top corner on the outer side: at(s) is it s px in. */
-  function fold(fw, fh, outerLeft, lean) {
+  /** The fold in a fw × fh piece, starting at `corner` ({ left, top }): at(s, c) is it s px in, the flap scaled by c. */
+  function fold(fw, fh, corner, lean) {
     const r = lean * Math.PI / 180;
-    const n = { x: (outerLeft ? -1 : 1) * Math.cos(r), y: -Math.sin(r) };   // towards the corner
-    const d = { x: -n.y, y: n.x };                                            // along the fold
-    const c = { x: outerLeft ? 0 : fw, y: 0 };
-    const far = Math.max(...[[0, 0], [fw, 0], [0, fh], [fw, fh]].map(([x, y]) => (c.x - x) * n.x + (c.y - y) * n.y));
+    const n = { x: (corner.left ? -1 : 1) * Math.cos(r), y: (corner.top ? -1 : 1) * Math.sin(r) };   // towards the corner
+    const d = { x: -n.y, y: n.x };                                                                      // along the fold
+    const c0 = { x: corner.left ? 0 : fw, y: corner.top ? 0 : fh };
+    const far = Math.max(...[[0, 0], [fw, 0], [0, fh], [fw, fh]].map(([x, y]) => (c0.x - x) * n.x + (c0.y - y) * n.y));
     const line = Math.atan2(d.y, d.x) * 180 / Math.PI, normal = Math.atan2(n.y, n.x) * 180 / Math.PI;
+    // Half-planes only as big as the piece needs: a clip reaching far past it makes Chrome raster a
+    // filter surface that size every frame (at 2000px, frames of several hundred ms).
+    const L = Math.ceil(Math.hypot(fw, fh) + 40);
     return {
-      far,
-      at(s) {
-        const P = { x: c.x - s * n.x, y: c.y - s * n.y };
+      far, L, n,
+      at(s, c) {
+        const P = { x: c0.x - s * n.x, y: c0.y - s * n.y };
         const pt = (u, v) => `${f1(P.x + u * d.x + v * n.x)}px ${f1(P.y + u * d.y + v * n.y)}px`;
-        const half = (v) => `polygon(${pt(FOLD_L, 0)}, ${pt(-FOLD_L, 0)}, ${pt(-FOLD_L, v)}, ${pt(FOLD_L, v)})`;
+        const half = (v) => `polygon(${pt(L, 0)}, ${pt(-L, 0)}, ${pt(-L, v)}, ${pt(L, v)})`;
+        const k = Math.abs(c) < 0.004 ? (c < 0 ? -0.004 : 0.004) : c;   // never a flat (uninvertible) matrix
         return {
-          stuck: half(-FOLD_L),
-          peeled: half(FOLD_L),
-          mirror: `translate(${f1(P.x)}px, ${f1(P.y)}px) rotate(${line.toFixed(2)}deg) scaleY(-1) rotate(${(-line).toFixed(2)}deg) translate(${f1(-P.x)}px, ${f1(-P.y)}px)`,
-          crease: `translate(${f1(P.x)}px, ${f1(P.y)}px) rotate(${normal.toFixed(2)}deg) translate(0px, ${-CREASE_H / 2}px)`,
+          stuck: half(-L),
+          flap: half(L),
+          turn: `translate(${f1(P.x)}px, ${f1(P.y)}px) rotate(${line.toFixed(2)}deg) scaleY(${k.toFixed(3)}) rotate(${(-line).toFixed(2)}deg) translate(${f1(-P.x)}px, ${f1(-P.y)}px)`,
+          crease: `translate(${f1(P.x)}px, ${f1(P.y)}px) rotate(${normal.toFixed(2)}deg) translate(0px, ${-L / 2}px)`,
         };
       },
     };
   }
 
-  /** The piece's resting shadow (bair.css), loosened by k as it lifts. */
+  /** The piece's resting shadow (bair.css), loosened by k as it comes up. */
   const liftShadow = (k, [a1, a2]) =>
-    `drop-shadow(0px ${f1(1 + 3 * k)}px ${f1(1 + 3 * k)}px rgba(0,0,0,${(a1 - 0.22 * k).toFixed(3)})) ` +
-    `drop-shadow(0px ${f1(3 + 9 * k)}px ${f1(4 + 9 * k)}px rgba(0,0,0,${(a2 - 0.08 * k).toFixed(3)}))`;
+    `drop-shadow(0px ${f1(1 + 2 * k)}px ${f1(1 + 2 * k)}px rgba(0,0,0,${(a1 - 0.2 * k).toFixed(3)})) ` +
+    `drop-shadow(0px ${f1(3 + 6 * k)}px ${f1(4 + 6 * k)}px rgba(0,0,0,${(a2 - 0.08 * k).toFixed(3)}))`;
+
+  /** How one piece moves, from its seed: which corner it's worked from, its lean, its angles and its pace. */
+  function curlStyle(seed, kind, corners) {
+    const R = (k) => P.rnd(seed, 3, k);
+    const [lo, hi] = LEANS[kind];
+    return {
+      corner: corners[Math.floor(R(1) * corners.length) % corners.length],
+      lean: mix(lo, hi, R(2)),
+      held: mix(48, 66, R(3)),     // how far up the free part is held as it's laid on (degrees)
+      lift: mix(95, 106, R(4)),    // how far past upright the corner is held as it's peeled
+      pace: mix(0.9, 1.12, R(5)),  // a share of the base duration
+    };
+  }
 
   /**
-   * Peel a piece off (off) or lay it down (!off). `surface` is what's clipped,
+   * Peel a piece off (off) or lay it on (!off). `surface` is what's clipped,
    * fw × fh, the frame the fold is drawn in; the flap goes into `host` over it
    * (turned by `turn` where the surface is turned and the host isn't); `el` is
-   * what lifts. Returns when it's done; the caller removes what it must.
+   * what fades and, coming off, leaves. `front` is a node to draw the flap's
+   * front with (a copy is made), `back` the style of its back. Returns when
+   * it's done; the caller removes what it must.
    */
-  function curl({ el, surface, host, turn, fw, fh, outerLeft, kind, face, shadow, off, delay, duration }) {
-    const K = FOLDS[kind];
-    const F = fold(fw, fh, outerLeft, K.lean);
-    const reach = Math.min(F.far * K.reach, K.max);
-    const pull = outerLeft ? -1 : 1;
+  function curl({ el, surface, host, turn, fw, fh, style, front, back, shadow, off, delay, duration }) {
+    const F = fold(fw, fh, style.corner, style.lean);
     const wrap = host.appendChild(h("div", "bair-flap"));
     Object.assign(wrap.style, { width: `${fw}px`, height: `${fh}px`, transform: turn || "" });
-    const mirror = wrap.appendChild(h("div", "flap-mirror"));
-    const half = mirror.appendChild(h("div", "flap-half"));
-    const back = half.appendChild(h("div", "flap-face"));
-    Object.assign(back.style, face);
-    const crease = back.appendChild(h("i", "flap-crease"));
-    const fr = { surface: [], mirror: [], half: [], crease: [], el: [] };
+    const flip = wrap.appendChild(h("div", "flap-turn"));
+    const half = flip.appendChild(h("div", "flap-half"));
+    const face = half.appendChild(h("div", "flap-face front"));
+    const copy = face.appendChild(front.cloneNode(true));
+    copy.style.transform = "none";
+    const rear = half.appendChild(h("div", "flap-face back"));
+    Object.assign(rear.style, back);
+    const crease = half.appendChild(h("i", "flap-crease"));
+    crease.style.height = `${F.L}px`;
+    const fr = { surface: [], flip: [], half: [], crease: [], face: [], rear: [], el: [] };
     for (let i = 0; i < SAMPLES; i++) {
       const offset = i / (SAMPLES - 1);
-      const t = off ? offset : 1 - offset;   // time on the peel: laying down runs it backwards
-      // How far in the fold is: none at rest (well clear of the shadow), `reach` by 0.6, then on a little as it lifts.
-      const s = t === 0 ? -40 : t <= 0.6 ? -2 + (reach + 2) * inOut(t / 0.6) : reach * (1 + 0.25 * outC(span(t, 0.6, 1)));
-      const g = F.at(s);
-      const k = Math.pow(span(t, 0.45, 1), 2);   // the lift, gathering speed as it leaves
-      fr.surface.push({ offset, clipPath: g.stuck, filter: liftShadow(inOut(span(t, 0.25, 0.85)), shadow) });
-      fr.mirror.push({ offset, transform: g.mirror });
-      fr.half.push({ offset, clipPath: g.peeled });
-      fr.crease.push({ offset, transform: g.crease });
-      fr.el.push({
-        offset, opacity: 1 - Math.pow(span(t, 0.6, 1), 1.5),
-        transform: `translate(${f1(pull * 38 * k)}px, ${f1(-30 * k)}px) rotate(${(pull * 10 * k).toFixed(2)}deg) scale(${(1 + 0.05 * k).toFixed(4)})`,
-      });
+      let s, deg, fade, leave, lifted;
+      if (off) {
+        // The corner comes up past upright and is held there while the fold rolls most of the way across
+        // (seen from in front, the raised part is a short foreshortened strip of its back); then it leaves.
+        // Folded flatter, the raised part would lie out past the piece and read as a slab sliding off it.
+        const roll = inOut(span(offset, 0, 0.8));
+        s = offset === 0 ? -40 : -2 + (F.far * 0.86) * roll;
+        deg = mix(style.lift, style.lift + 10, outC(span(offset, 0, 0.7)));
+        leave = Math.pow(span(offset, 0.72, 1), 2);
+        fade = 1 - Math.pow(span(offset, 0.7, 1), 1.4);
+        lifted = inOut(span(offset, 0.1, 0.8));
+      } else {
+        // Down along the far edge, held up; the fold rolls to the corner, the angle easing down as it's pressed.
+        const roll = inOut(offset);
+        s = offset === 1 ? -40 : F.far + 2 - (F.far + 4) * roll;
+        deg = mix(style.held, 14, outC(offset));
+        leave = 0;
+        fade = span(offset, 0, 0.16);
+        lifted = 1 - inOut(span(offset, 0.4, 1));
+      }
+      const c = Math.cos(deg * Math.PI / 180);
+      const g = F.at(s, c);
+      fr.surface.push({ offset, clipPath: g.stuck, filter: liftShadow(lifted, shadow) });
+      fr.flip.push({ offset, transform: g.turn });
+      fr.half.push({ offset, clipPath: g.flap });
+      fr.crease.push({ offset, transform: g.crease, opacity: f1(0.35 + 0.65 * Math.min(1, Math.abs(1 - c))) });
+      fr.face.push({ offset, opacity: c > 0 ? 1 : 0 });
+      fr.rear.push({ offset, opacity: c > 0 ? 0 : 1 });
+      // Leaving, the piece goes a few px the way the fold went (away from its corner).
+      fr.el.push({ offset, opacity: f1(fade), transform: `translate(${f1(-F.n.x * 14 * leave)}px, ${f1(-F.n.y * 14 * leave)}px)` });
     }
-    const opts = { duration, delay, easing: "linear" };
-    run(surface, fr.surface, opts);
-    run(mirror, fr.mirror, opts);
-    run(half, fr.half, opts);
-    run(crease, fr.crease, opts);
-    run(el, fr.el, opts);
-    if (!off) setTimeout(() => wrap.remove(), delay + duration + 50);
-    return delay + duration;
+    const opts = { duration: Math.round(duration * style.pace), delay, easing: "linear" };
+    for (const [node, frames] of [[surface, fr.surface], [flip, fr.flip], [half, fr.half], [crease, fr.crease], [face, fr.face], [rear, fr.rear], [el, fr.el]]) {
+      run(node, frames, opts);
+    }
+    setTimeout(() => wrap.remove(), delay + opts.duration + 50);
+    return delay + opts.duration;
   }
 
   // ── Tapes ──────────────────────────────────────────────────────────────────
@@ -158,6 +203,7 @@
     const S = P.TAPE_SIZES[size], T = P.TAPE_TONES[tone];
     const look = P.tapeLook(text, size, seed, maxTilt);
     const el = h("div", `bair-tape tone-${tone} size-${size}`);
+    el.__seed = seed;
     Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${S.h}px` });
     const tilt = el.appendChild(h("div", "tape-tilt"));
     tilt.style.transform = `rotate(${look.tilt}deg)`;
@@ -210,11 +256,11 @@
     const H = P.TAPE_SIZES[tagSize].h;
     const top = a.y + Math.round((P.TAPE_SIZES[sizes.tag[0]].h - H) / 2);
     const right = left + tw.w;
-    const outer = a.edge === "left" ? left : right;
-    const inner = a.edge === "left" ? right : left;
     out.tag = { text: tag, tone: "black", size: tagSize, seed: P.seedFor(sb, a.side, "tag"), maxTilt: TAG_TILT, x: left, y: top, ...tw };
 
-    // The small strips are slapped over the tag's corners, on its border, clear of its letters.
+    // The small strips go on around the tag, each on its own, a few px clear of it: the prefix above
+    // its outer end, the [L] above its inner end (or after the prefix), the pronoun under its inner end.
+    // Each is set in from its end and off the tag by its own seeded few px, so they read as stuck on by hand.
     // `a.limit`, where there is one, is the x no strip crosses on the inner side (the player TV's readouts);
     // `a.bounds` is the span they all stay in (the gameplay's panel; else the frame).
     const [minX, maxX] = a.bounds ?? [4, 1916];
@@ -222,32 +268,39 @@
       const kept = a.limit == null ? x : a.edge === "left" ? Math.min(x, a.limit - w) : Math.max(x, a.limit);
       return Math.max(minX, Math.min(kept, maxX - w));
     };
-    const strip = (what, text, tone, size, cornerX, y) => {
+    // Lined up on one end of the tag, set in from it by a seeded few px, at y.
+    const strip = (what, text, tone, size, end, y) => {
       const f = fitWidth(text, size, 150);
-      return { text, tone, size, seed: P.seedFor(sb, a.side, what), maxTilt: STRIP_TILT, x: clampX(Math.round(cornerX - f.w / 2), f.w), y, ...f };
+      const seed = P.seedFor(sb, a.side, what);
+      const inset = Math.round(P.rnd(seed, 6, 1) * 10);
+      const atEnd = end === "left" ? left + inset : right - inset - f.w;
+      return { text, tone, size, seed, maxTilt: STRIP_TILT, x: clampX(atEnd, f.w), y, ...f };
     };
+    const gap = (what, k) => 3 + Math.round(P.rnd(P.seedFor(sb, a.side, what), 6, k) * 4);
+    const outerEnd = a.edge, innerEnd = a.edge === "left" ? "right" : "left";
     const prefix = sb?.isDoubles ? "" : String(p?.prefix ?? "").trim().toUpperCase();
-    // How far a strip laps onto the tag: its border, which a small tag hasn't much of.
-    const lap = Math.min(5, Math.round(H * 0.15));
-    const above = top - P.TAPE_SIZES[sizes.strip].h + lap;
-    if (prefix) out.prefix = strip("prefix", prefix, "teal", sizes.strip, outer, above);
+    const above = (what) => top - P.TAPE_SIZES[sizes.strip].h - gap(what, 2);
+    if (prefix) out.prefix = strip("prefix", prefix, "teal", sizes.strip, outerEnd, above("prefix"));
     // The gold strip: the [L], or a page's own mark in its place (URSA's COMBO).
     const mark = side?.mark || (side?.losers ? "[L]" : "");
-    if (mark) out.losers = strip("losers", mark, "gold", sizes.strip, prefix ? inner : outer, above);
-    const pronoun = sb?.isDoubles ? "" : String(p?.pronoun ?? "").trim().toUpperCase();
-    if (pronoun) {
-      const f = fitWidth(pronoun, sizes.pronoun, 150);
-      // Bottom, at the inner end, running 16px past it.
-      const x = clampX(a.edge === "left" ? right + 16 - f.w : left - 16, f.w);
-      out.pronoun = { text: pronoun, tone: "green", size: sizes.pronoun, seed: P.seedFor(sb, a.side, "pronoun"), maxTilt: STRIP_TILT, x, y: top + H - lap, ...f };
+    if (mark) {
+      const L = strip("losers", mark, "gold", sizes.strip, prefix ? innerEnd : outerEnd, above("losers"));
+      // A short tag puts both ends close: the [L] goes on after the prefix instead, clear of it.
+      const q = out.prefix;
+      if (q && L.x < q.x + q.w + 8 && q.x < L.x + L.w + 8) {
+        L.x = clampX(a.edge === "left" ? q.x + q.w + 10 : q.x - 10 - L.w, L.w);
+      }
+      out.losers = L;
     }
+    const pronoun = sb?.isDoubles ? "" : String(p?.pronoun ?? "").trim().toUpperCase();
+    if (pronoun) out.pronoun = strip("pronoun", pronoun, "green", sizes.pronoun, innerEnd, top + H + gap("pronoun", 2));
     return out;
   }
 
   /**
    * A doubles team's tapes: each player's tag on its own black tape (the first ending in " /"), in a row
    * from the anchor, the second slapped over the end of the first; the team's
-   * (L) over the first tag's outer corner. No prefixes or pronouns: four
+   * (L) above the first tag's outer end. No prefixes or pronouns: four
    * players' worth would bury the panel. A team with no tags prints its name.
    * Both tags step down a size together, then condense together.
    */
@@ -276,11 +329,12 @@
     });
     if (side?.losers) {
       const f2 = fitWidth("[L]", "small", 150);
-      const lap = Math.min(5, Math.round(H * 0.15));
       const [minX, maxX] = a.bounds ?? [4, 1916];
+      const seed = P.seedFor(sb, a.side, "losers");
       out.losers = {
-        text: "[L]", tone: "gold", size: "small", seed: P.seedFor(sb, a.side, "losers"), maxTilt: STRIP_TILT,
-        x: Math.max(minX, Math.min(Math.round(a.x - f2.w / 2), maxX - f2.w)), y: top - P.TAPE_SIZES.small.h + lap, ...f2,
+        text: "[L]", tone: "gold", size: "small", seed, maxTilt: STRIP_TILT,
+        x: Math.max(minX, Math.min(a.x + Math.round(P.rnd(seed, 6, 1) * 10), maxX - f2.w)),
+        y: top - P.TAPE_SIZES.small.h - 3 - Math.round(P.rnd(seed, 6, 2) * 4), ...f2,
       };
     }
     return out;
@@ -369,22 +423,22 @@
         if (have) have.el.replaceWith(el);    // reprinted in place, at the same tilt
         else this.layer.appendChild(el);
         this.on[name] = { spec: want, el };
-        if (!have && animate) this._curl(el, false, at3(LAY_STAGGER[i]));
+        if (!have && animate) this._curl(el, false, at3(SIDE_LAG * (this.a.side ?? 0) + LAY_STAGGER[i] + Math.round(P.rnd(want.seed, 5, 9) * 80)));
       });
       // The strips go on over the tag (and the second tag over the first).
       for (const name of this.pieces) if (this.on[name]) this.layer.appendChild(this.on[name].el);
     }
 
-    /** Peel a tape off (off) or lay it on, from its outer end (the anchor); returns when it's done. */
+    /** Peel a tape off (off) or lay it on, by its own corner (curlStyle); returns when it's done. */
     _curl(el, off, delay) {
       if (still()) return 0;
       const tilt = el.firstChild, band = tilt.firstChild;
       return curl({
         el, surface: tilt, host: tilt, fw: parseFloat(el.style.width), fh: parseFloat(el.style.height),
-        outerLeft: this.a.edge === "left", kind: "tape", shadow: [0.5, 0.25], off, delay,
-        duration: at3(off ? PEEL_MS : LAY_MS),
+        style: curlStyle(el.__seed ?? 0, "tape", TAPE_CORNERS), shadow: [0.5, 0.25], off, delay,
+        duration: at3(off ? PEEL_MS : LAY_MS), front: band,
         // The back: the tape's own colour under a film of dull adhesive, cut like the tape.
-        face: { background: `linear-gradient(rgba(150,140,120,0.2), rgba(150,140,120,0.2)), ${band.style.backgroundColor}`, clipPath: band.style.clipPath },
+        back: { background: `linear-gradient(rgba(150,140,120,0.2), rgba(150,140,120,0.2)), ${band.style.backgroundColor}`, clipPath: band.style.clipPath },
       });
     }
 
@@ -406,6 +460,8 @@
       return gone;
     }
   }
+
+  const TAPE_CORNERS = [{ left: true, top: true }, { left: false, top: true }, { left: true, top: false }, { left: false, top: false }];
 
   // ── Stickers ───────────────────────────────────────────────────────────────
 
@@ -438,8 +494,9 @@
       const stack = sb?.isDoubles || sb?.crew ? [] : P.stickerStack(P.playedBy(sb, this.a.side, liveGame));
       const seed = P.seedFor(sb, this.a.side, "sticker");
       const wanted = new Map(stack.map((s, z) => [`${set}|${s.codename}|${s.n}`, { ...s, z }]));
+      let gone = 0;
       for (const [key, it] of this.on) {
-        if (!wanted.has(key)) { this._peel(it.el); this.on.delete(key); }
+        if (!wanted.has(key)) { this._peel(it.el, at3(STICKER_STAGGER * gone++)); this.on.delete(key); }
       }
       for (const [key, s] of wanted) {
         const have = this.on.get(key);
@@ -464,6 +521,7 @@
       const dir = this.a.side === 0 ? 1 : -1;
       const tilt = ((P.rnd(seed, s.n, 7) * 2 - 1) * 13).toFixed(1);
       const el = h("div", "bair-sticker");
+      el.__seed = P.hashSeed(`${seed}|${s.codename}|${s.n}`);
       Object.assign(el.style, {
         left: `${this.a.x + spot.dx * dir}px`, top: `${this.a.y + spot.dy}px`,
         width: `${spot.size}px`, height: `${spot.size}px`,
@@ -476,24 +534,24 @@
       return el;
     }
 
-    /** Peel a sticker off (off) or smooth it on, from its top corner towards the panel's edge. */
-    _curl(el, off) {
+    /** Peel a sticker off (off) or smooth it on, by one of its corners (curlStyle). */
+    _curl(el, off, delay = 0) {
       if (still()) return 0;
       const img = el.firstChild, size = parseFloat(el.style.width);
       return curl({
         el, surface: img, host: el, turn: img.style.transform, fw: size, fh: size,
-        outerLeft: this.a.side === 0, kind: "sticker", shadow: [0.55, 0.3], off, delay: 0,
-        duration: at3(off ? PEEL_MS : LAY_MS),
+        style: curlStyle(el.__seed ?? 0, "sticker", TAPE_CORNERS), shadow: [0.55, 0.3], off, delay,
+        duration: at3(off ? PEEL_MS : LAY_MS), front: img,
         // The back: white paper, the sticker's own die-cut shape.
-        face: { background: "#ebe6da", webkitMaskImage: `url("${img.src}")`, webkitMaskSize: "100% 100%", webkitMaskRepeat: "no-repeat" },
+        back: { background: "#ebe6da", webkitMaskImage: `url("${img.src}")`, webkitMaskSize: "100% 100%", webkitMaskRepeat: "no-repeat" },
       });
     }
 
     _stick(el) { this._curl(el, false); }
 
-    _peel(el) {
+    _peel(el, delay = 0) {
       if (still()) { el.remove(); return; }
-      setTimeout(() => el.remove(), this._curl(el, true));
+      setTimeout(() => el.remove(), this._curl(el, true, delay));
     }
   }
 
@@ -679,11 +737,12 @@
 
   // ── The tuner change ───────────────────────────────────────────────────────
   //
-  // Every Bair screen changes channel the same way: the picture loses its
-  // vertical hold and rolls away under a black bar, tearing sideways as it
-  // goes; static comes up in two or three hard steps; at the swap the next
-  // channel rolls in from above, catches, and locks with a small lift of
-  // brightness. The screen card, KODIAK and the player TV use these parts on
+  // Every Bair screen changes channel the same way: the picture stays where
+  // it is, loses horizontal hold (snapping a few px side to side, skewed like
+  // a torn line) and dims out under a black bar rolling down the glass;
+  // static comes up in two or three hard steps; at the swap the next channel
+  // comes up in place, tearing less each time, and locks with a small lift
+  // of brightness. Nothing travels up or down but the bar. The screen card, KODIAK and the player TV use these parts on
   // their own clocks (a screen with no picture of its own, the player TV's
   // cameras, gets the bar and the static only).
 
@@ -720,26 +779,34 @@
     setTimeout(() => snow.classList.remove("on"), duration);
   }
 
-  /** The picture losing hold: down and away, torn sideways, dimming. Held at its end (fill: forwards) until cancelled. */
+  // Each change of a tear is a snap, not a drift: a fast curve between its frames.
+  const SNAP = "cubic-bezier(0.6, 0, 0.4, 1)";
+  const tear = (x, sk) => `translateX(${x}px) skewX(${sk}deg)`;
+
+  /** The picture losing hold where it is: torn side to side, dimming out. Held at its end (fill: forwards) until cancelled. */
   function tuneOut(el, duration) {
     if (still()) return null;
     return play(el, [
-      { transform: "translate(0px, 0%) skewX(0deg)", filter: "brightness(1)", opacity: 1 },
-      { transform: "translate(-7px, 5%) skewX(-4deg)", filter: "brightness(0.9)", opacity: 1, offset: 0.3 },
-      { transform: "translate(9px, 13%) skewX(3deg)", filter: "brightness(0.7)", opacity: 0.75, offset: 0.58 },
-      { transform: "translate(-3px, 30%) skewX(-1deg)", filter: "brightness(0.5)", opacity: 0 },
-    ], { duration, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
+      { transform: tear(0, 0), filter: "brightness(1)", opacity: 1, easing: SNAP },
+      { transform: tear(-6, -3), filter: "brightness(0.92)", opacity: 1, offset: 0.16, easing: SNAP },
+      { transform: tear(4, 2.5), filter: "brightness(0.84)", opacity: 1, offset: 0.32, easing: SNAP },
+      { transform: tear(-8, -4), filter: "brightness(0.7)", opacity: 0.85, offset: 0.5, easing: SNAP },
+      { transform: tear(5, 2), filter: "brightness(0.55)", opacity: 0.55, offset: 0.68, easing: "linear" },
+      { transform: tear(-2, -1), filter: "brightness(0.4)", opacity: 0 },
+    ], { duration, easing: "linear", fill: "forwards" });
   }
 
-  /** The next channel rolling in from above, catching, and locking with a small lift. */
+  /** The next channel coming up where it is, tearing less each time, and locking with a small lift. */
   function tuneIn(el, duration) {
     if (still()) return;
     run(el, [
-      { transform: "translate(0px, -22%) skewX(2deg)", filter: "brightness(0.6)", opacity: 0, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" },
-      { transform: "translate(5px, -5%) skewX(-1.5deg)", filter: "brightness(0.9)", opacity: 1, offset: 0.34, easing: "cubic-bezier(0.3, 0, 0.3, 1)" },
-      { transform: "translate(0px, 1.2%) skewX(0deg)", filter: "brightness(1)", opacity: 1, offset: 0.6, easing: "ease-out" },
-      { transform: "translate(0px, 0%) skewX(0deg)", filter: "brightness(1.16)", opacity: 1, offset: 0.76, easing: "ease-in-out" },
-      { transform: "translate(0px, 0%) skewX(0deg)", filter: "brightness(1)", opacity: 1 },
+      { transform: tear(6, 3), filter: "brightness(0.55)", opacity: 0, easing: SNAP },
+      { transform: tear(-5, -2.5), filter: "brightness(0.8)", opacity: 1, offset: 0.14, easing: SNAP },
+      { transform: tear(3, 1.5), filter: "brightness(0.94)", opacity: 1, offset: 0.28, easing: SNAP },
+      { transform: tear(-1, -0.5), filter: "brightness(1)", opacity: 1, offset: 0.42, easing: SNAP },
+      { transform: tear(0, 0), filter: "brightness(1)", opacity: 1, offset: 0.56, easing: "ease-out" },
+      { transform: tear(0, 0), filter: "brightness(1.14)", opacity: 1, offset: 0.74, easing: "ease-in-out" },
+      { transform: tear(0, 0), filter: "brightness(1)", opacity: 1 },
     ], { duration, easing: "linear" });
   }
 

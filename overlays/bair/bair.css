@@ -46,11 +46,16 @@
   width: 100%; overflow: hidden; white-space: nowrap;
   font-family: "Impact Label Reversed", monospace; line-height: 1;
 }
+/* Laminate: a faint tooth and a soft unevenness along its length, never a sheen. */
 .bair-tape .tape-grain {
   position: absolute; inset: 0; pointer-events: none;
-  background: url("./plates/made/tape-grain.png") repeat; background-size: 128px 32px; opacity: 0.35;
+  background: linear-gradient(90deg, rgba(255,255,255,0.025) 0%, rgba(0,0,0,0.05) 38%, rgba(255,255,255,0.02) 71%, rgba(0,0,0,0.04) 100%);
 }
-.bair-tape.tone-gold .tape-grain { opacity: 0.28; }
+.bair-tape .tape-grain::before {
+  content: ""; position: absolute; inset: 0;
+  background: url("./plates/made/tape-grain.png") repeat; background-size: 128px 32px; opacity: 0.09;
+}
+.bair-tape.tone-gold .tape-grain::before { opacity: 0.07; }
 .bair-tape .tape-letters { position: relative; display: inline-block; transform-origin: 0 50%; }
 /* Every character in a slot of the font's advance (parts.js glyphs), so one
    from a fallback font (an accent, an emoji) can't widen the tape past what
@@ -67,17 +72,18 @@
 }
 
 /* ── Peeling ──────────────────────────────────────────────────────────────
-   The flap of a tape or sticker coming off or going on (live.js curl): its
-   back, mirrored over the fold, with the crease's shade; it lifts off the
-   face under it, so it casts its own small shadow. */
+   The flap of a tape or sticker coming off or going on (live.js curl): the
+   part turned up about the fold, its front or its back, with the bend's
+   shade; it's off the face under it, so it casts its own small shadow. */
 
-.bair-flap { position: absolute; left: 0; top: 0; pointer-events: none; filter: drop-shadow(1px 2px 2px rgba(0,0,0,0.42)); }
-.bair-flap .flap-mirror, .bair-flap .flap-half, .bair-flap .flap-face { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-.bair-flap .flap-mirror { transform-origin: 0 0; }
+.bair-flap { position: absolute; left: 0; top: 0; pointer-events: none; filter: drop-shadow(1px 2px 2px rgba(0,0,0,0.4)); }
+.bair-flap .flap-turn, .bair-flap .flap-half, .bair-flap .flap-face { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.bair-flap .flap-turn { transform-origin: 0 0; }
 .bair-flap .flap-face { overflow: hidden; }
+.bair-flap img { filter: none; }   /* the front's copy of a sticker: the flap casts its own shadow */
 .bair-flap .flap-crease {
-  position: absolute; left: 0; top: 0; width: 300px; height: 600px; transform-origin: 0 0;
-  background: linear-gradient(90deg, rgba(0,0,0,0.46) 0px, rgba(0,0,0,0.22) 3px, rgba(0,0,0,0.08) 11px, rgba(0,0,0,0) 26px, rgba(0,0,0,0) 60px, rgba(0,0,0,0.1) 100%);
+  position: absolute; left: 0; top: 0; width: 120px; height: 300px; transform-origin: 0 0;
+  background: linear-gradient(90deg, rgba(0,0,0,0.42) 0px, rgba(0,0,0,0.2) 3px, rgba(0,0,0,0.07) 11px, rgba(0,0,0,0) 26px, rgba(0,0,0,0) 60px, rgba(0,0,0,0.08) 100%);
 }
 
 /* ── Knob ─────────────────────────────────────────────────────────────────

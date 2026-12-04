@@ -838,105 +838,93 @@
     <defs><filter id="fl-soft" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="2.2"></feGaussianBlur></filter>
       <filter id="fl-wide" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="7"></feGaussianBlur></filter>
       <filter id="fl-tight" x="-50%" y="-100%" width="200%" height="300%"><feGaussianBlur stdDeviation="1.3"></feGaussianBlur></filter></defs>
-    <!-- A beige power strip at the rug's back-left corner; the left stack's cords run back under it. -->
-    <g filter="url(#fl-wide)" opacity="0.5"><path d="M572 1010 L660 1006 L674 1016 L582 1021 Z" fill="#120a04"></path></g>
-    <path d="M598 1004 C 590 996, 562 996, 544 990" stroke="#161412" stroke-width="2.6" fill="none" stroke-linecap="round"></path>
-    <path d="M616 1003 C 614 995, 600 992, 586 989" stroke="#161412" stroke-width="2.6" fill="none" stroke-linecap="round"></path>
-    <path d="M634 1003 C 640 996, 662 993, 684 989" stroke="#cfc8b6" stroke-width="2.2" fill="none" stroke-linecap="round"></path>
-    <path d="M572 1012 C 554 1011, 536 1003, 522 993" stroke="#cfc8b6" stroke-width="2.8" fill="none" stroke-linecap="round"></path>
-    <path d="M566 1003 L652 999 L660 1006 L574 1011 Z" fill="#cfc7b2"></path>
-    <path d="M574 1011 L660 1006 L660 1010 L574 1015 Z" fill="#9c927b"></path>
-    <path d="M566 1003 L574 1011 L574 1015 L566 1007 Z" fill="#b3a990"></path>
-    <path d="M591 1006.6 L597 1002 L605 1002 L599 1006.6 Z" fill="#1d1b19"></path>
-    <path d="M609 1005.8 L615 1001.2 L623 1001.2 L617 1005.8 Z" fill="#1d1b19"></path>
-    <path d="M627 1005 L633 1000.4 L641 1000.4 L635 1005 Z" fill="#e6dfcf"></path>
-    <rect x="645" y="1001.6" width="5" height="2.6" rx="0.8" fill="#9a2a1c"></rect>
   </svg>
-  <!-- On the rug: a notepad with a bracket drawn on it and a pencil lying across it. -->
+  <!-- On the rug: a notepad with a bracket drawn on it and a pencil lying across it. The paper has a tooth (fine noise),
+       its ruling wanders a little, the pencil has left smudges, and the top sheet's right edge has lifted off the pad. -->
   <div style="position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; perspective: 430px; perspective-origin: 980px 760px; overflow: hidden; pointer-events: none;">
-    <div style="position: absolute; left: 770px; top: 1026px; width: 112px; height: 80px; transform-origin: 50% 0; transform: rotateX(76deg) rotateZ(-8deg); box-shadow: 9px 5px 8px rgba(14,8,3,0.5); filter: brightness(0.86);">
-      <div style="position: absolute; inset: 0; background: #e4dbc0; box-shadow: inset 0 0 0 1px rgba(80,60,30,0.25);"></div>
-      <div style="position: absolute; left: 0; right: 0; top: 0; height: 8px; background: #6e3519;"></div>
-      <div style="position: absolute; left: 0; right: 0; top: 8px; bottom: 0; background: repeating-linear-gradient(180deg, rgba(0,0,0,0) 0 7px, rgba(60,110,140,0.32) 7px 8px);"></div>
-      <svg width="112" height="80" style="position: absolute; left: 0; top: 0;"><g stroke="#2c2a33" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M8 20 H34 V34 H8 M34 27 H52"></path><path d="M8 48 H34 V62 H8 M34 55 H52"></path><path d="M52 27 V55 M52 41 H78 M78 41 V66 H102"></path>
-        <path d="M10 17 q3 -3 6 0 t6 0 t6 0" stroke-width="1.1"></path><path d="M10 45 q3 -3 6 0 t6 0" stroke-width="1.1"></path><path d="M56 38 q3 -3 6 0 t6 0 t6 0" stroke-width="1.1"></path></g></svg>
-      <img src="/o/bair/textures/paper-grain.jpg" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; opacity: 0.35;">
+    <div style="position: absolute; left: 770px; top: 1026px; width: 112px; height: 80px; transform-origin: 50% 0; transform: rotateX(76deg) rotateZ(-8deg); filter: brightness(0.86);">
+      <!-- The pad under the top sheet: its edges show a hair past it, and it casts the shadow. -->
+      <div style="position: absolute; left: 1px; top: 2px; width: 112px; height: 80px; background: #cdc2a4; box-shadow: 9px 5px 8px rgba(14,8,3,0.5), inset -1px -1px 0 rgba(70,52,28,0.35);"></div>
+      <div style="position: absolute; inset: 0; background: #e4dbc0; box-shadow: inset 0 0 0 1px rgba(80,60,30,0.22), inset 0 0 6px rgba(90,70,40,0.18);"></div>
+      <div style="position: absolute; left: 0; right: 0; top: 0; height: 8px; background: #6e3519; box-shadow: inset 0 -1px 0 rgba(0,0,0,0.25);"></div>
+      <svg width="112" height="80" style="position: absolute; left: 0; top: 0;">
+        <defs>
+          <filter id="np-tooth" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="7"></feTurbulence>
+            <feColorMatrix values="0 0 0 0 0.32  0 0 0 0 0.25  0 0 0 0 0.14  0 0 0 -1.1 0.9"></feColorMatrix></filter>
+          <radialGradient id="np-smudge"><stop offset="0" stop-color="#4a4650" stop-opacity="0.22"></stop><stop offset="1" stop-color="#4a4650" stop-opacity="0"></stop></radialGradient>
+        </defs>
+        <!-- Ruling that wanders: each line a hair off level, some fainter where the press was light. -->
+        <g stroke="rgb(60,110,140)" stroke-width="0.8" fill="none">
+          <path d="M0 15.5 L112 15.1" opacity="0.32"></path><path d="M0 23.4 L112 23.7" opacity="0.28"></path><path d="M0 31.6 L112 31.2" opacity="0.33"></path>
+          <path d="M0 39.4 L112 39.6" opacity="0.24"></path><path d="M0 47.5 L112 47.2" opacity="0.31"></path><path d="M0 55.7 L112 55.9" opacity="0.29"></path>
+          <path d="M0 63.4 L112 63.1" opacity="0.33"></path><path d="M0 71.6 L112 71.8" opacity="0.26"></path>
+          <path d="M11 8 L11.3 80" stroke="rgb(170,70,60)" opacity="0.28"></path>
+        </g>
+        <!-- Where the side of a hand dragged the pencil. -->
+        <ellipse cx="44" cy="52" rx="20" ry="7" fill="url(#np-smudge)"></ellipse><ellipse cx="80" cy="44" rx="14" ry="5" fill="url(#np-smudge)" opacity="0.8"></ellipse>
+        <ellipse cx="24" cy="30" rx="10" ry="4" fill="url(#np-smudge)" opacity="0.6"></ellipse>
+        <g stroke="#2c2a33" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.88">
+          <path d="M8 20 H34 V34 H8 M34 27 H52"></path><path d="M8 48 H34 V62 H8 M34 55 H52"></path><path d="M52 27 V55 M52 41 H78 M78 41 V66 H102"></path>
+          <path d="M10 17 q3 -3 6 0 t6 0 t6 0" stroke-width="1.1"></path><path d="M10 45 q3 -3 6 0 t6 0" stroke-width="1.1"></path><path d="M56 38 q3 -3 6 0 t6 0 t6 0" stroke-width="1.1"></path></g>
+        <rect width="112" height="80" filter="url(#np-tooth)" opacity="0.5"></rect>
+        <!-- The top sheet's right edge has lifted off the pad below its middle (the near corner is out of frame): the pad shows
+             in a wedge under it, a soft shadow falls in, and the lifted edge catches the lamp. -->
+        <path d="M112 30 L112 80 L100 80 Z" fill="#c4b898"></path>
+        <path d="M112 30 L100 80 L108 80 Z" fill="rgba(30,18,8,0.3)" style="filter: blur(1px);"></path>
+        <path d="M112 30 L100 80 L103 80 L112 44 Z" fill="#d9cfb4"></path>
+        <path d="M112 30 L100 80" stroke="rgba(255,250,235,0.6)" stroke-width="0.6"></path>
+      </svg>
+      <img src="/o/bair/textures/paper-grain.jpg" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; opacity: 0.22;">
       <div style="position: absolute; left: 14px; top: 58px; width: 88px; height: 7px; transform: rotate(-16deg); border-radius: 1px; background: linear-gradient(180deg, #e8c860, #c99f32 55%, #8f6f1e); box-shadow: 4px 3px 2px rgba(20,12,6,0.45);">
         <div style="position: absolute; right: -9px; top: 0; width: 9px; height: 7px; clip-path: polygon(0 0, 100% 50%, 0 100%); background: #d8b98a;"></div>
         <div style="position: absolute; left: -7px; top: 0; width: 7px; height: 7px; background: linear-gradient(90deg, #c97a74 0 50%, #b5b2aa 50%);"></div>
       </div>
     </div>
   </div>
-  <!-- In front of KODIAK: a stack of home-taped VHS cassettes. -->
-  <div style="position: absolute; left: 352px; top: 994px; width: 136px; height: 76px; pointer-events: none;">
-    <div style="position: absolute; left: 4px; top: 64px; width: 140px; height: 12px; background: radial-gradient(ellipse at 45% 40%, rgba(10,6,2,0.7), rgba(10,6,2,0) 70%);"></div>
-    <!-- bottom -->
-    <div style="position: absolute; left: 2px; top: 46px; width: 128px; height: 18px; border-radius: 1px; background: linear-gradient(180deg, #2a2826, #151413); box-shadow: 6px 2px 6px rgba(10,6,2,0.5);">
-      <div style="position: absolute; left: 12px; top: 3px; width: 96px; height: 12px; background: #ddd3b8; font: 9px/12px 'Permanent Marker'; color: #2a2a3a; text-indent: 5px; white-space: nowrap; overflow: hidden;">BAIR Nº1 — TOP 8</div>
-    </div>
-    <!-- middle -->
-    <div style="position: absolute; left: 8px; top: 18px; width: 128px; height: 28px; transform: rotate(-2deg);">
-      <div style="position: absolute; left: 4px; top: 0; width: 122px; height: 10px; clip-path: polygon(3% 0, 100% 0, 97% 100%, 0 100%); background: linear-gradient(180deg, #222120, #2f2d2b);"></div>
-      <div style="position: absolute; left: 0; top: 10px; width: 128px; height: 18px; border-radius: 1px; background: linear-gradient(180deg, #2c2a28, #161514); box-shadow: 5px 2px 5px rgba(10,6,2,0.5);">
-        <div style="position: absolute; left: 10px; top: 3px; width: 92px; height: 12px; background: #d6ccb0; font: 9px/12px 'Permanent Marker'; color: #6e1f16; text-indent: 5px; white-space: nowrap; overflow: hidden;">DO NOT TAPE OVER</div>
-      </div>
-    </div>
-    <!-- top -->
-    <div style="position: absolute; left: 0; top: 0; width: 128px; height: 20px; transform: rotate(1.5deg);">
-      <div style="position: absolute; left: 4px; top: 0; width: 122px; height: 9px; clip-path: polygon(3% 0, 100% 0, 97% 100%, 0 100%); background: linear-gradient(180deg, #3a3836, #2a2826);"></div>
-      <div style="position: absolute; left: 0; top: 2px; width: 128px; height: 18px; border-radius: 1px; background: linear-gradient(180deg, #2e2c2a, #181716); box-shadow: 5px 2px 5px rgba(10,6,2,0.45);">
-        <div style="position: absolute; left: 16px; top: 3px; width: 90px; height: 12px; background: #e2d9bf; font: 9px/12px 'Permanent Marker'; color: #1f3e5a; text-indent: 5px; white-space: nowrap; overflow: hidden;">MONEY MATCHES</div>
-      </div>
-    </div>
-    <img src="/o/bair/textures/plastic-matte.jpg" alt="" style="position: absolute; left: 0; top: 0; width: 136px; height: 66px; object-fit: cover; mix-blend-mode: soft-light; opacity: 0.35;">
-  </div>
-  <!-- The GameCube on the rug at the console's front-right, its two pads tossed in front (photographs, cut apart), cords to the ports. -->
+  <!-- The GameCube on the rug, out in front of the console's right side, its two pads tossed in front of it (photographs, cut apart), cords to the ports. -->
   <svg width="1920" height="1080" aria-hidden="true" style="position: absolute; left: 0; top: 0; pointer-events: none;">
     <!-- Cast shadows to the right of each thing, then the tight contact shadow right under it. -->
     <g filter="url(#fl-wide)" opacity="0.55" fill="#100803">
-      <path d="M1250 1022 L1300 1046 L1372 1012 L1330 990 Z"></path>
-      <path d="M1130 1066 L1150 1056 L1204 1056 L1214 1048 L1180 1040 L1132 1046 Z"></path>
+      <path transform="translate(1282 944) scale(1.068) translate(-1238 -930)" d="M1250 1022 L1300 1046 L1372 1012 L1330 990 Z"></path>
+      <path d="M1172 1020 L1202 1068 L1230 1076 L1256 1050 L1248 1028 L1208 1012 Z"></path>
       <path d="M994 1036 L1030 1048 L1040 1068 L1068 1062 L1062 1036 L1012 1026 Z"></path>
     </g>
-    <g filter="url(#fl-soft)" opacity="0.85" fill="#0c0602">
+    <g filter="url(#fl-soft)" opacity="0.85" fill="#0c0602" transform="translate(1282 944) scale(1.068) translate(-1238 -930)">
       <path d="M1245 1019 L1298 1045 L1358 1011 L1356 1015 L1298 1049 L1243 1022 Z"></path>
     </g>
     <g filter="url(#fl-tight)" opacity="0.85" fill="#0a0502">
-      <ellipse cx="1137" cy="1067" rx="10" ry="3"></ellipse><ellipse cx="1202" cy="1055.5" rx="9" ry="2.8"></ellipse><ellipse cx="1170" cy="1049" rx="18" ry="3"></ellipse>
+      <ellipse cx="1155" cy="1012" rx="7" ry="2.4"></ellipse><ellipse cx="1196" cy="1069" rx="9" ry="2.8"></ellipse><ellipse cx="1236" cy="1043" rx="8" ry="2.6"></ellipse><ellipse cx="1200" cy="1046" rx="22" ry="3.2" opacity="0.6"></ellipse>
       <ellipse cx="991" cy="1032" rx="8" ry="2.4"></ellipse><ellipse cx="1038" cy="1066" rx="9" ry="2.6"></ellipse><ellipse cx="1030" cy="1046" rx="16" ry="2.8"></ellipse>
     </g>
     <!-- Cords: a blurred shadow, the cord, a faint sheen on top. Port 1 to the indigo pad, port 2 to the black one. -->
     <g fill="none" stroke-linecap="round">
       <g filter="url(#fl-tight)" stroke="#0a0502" stroke-width="2.6" opacity="0.6" transform="translate(2 1.5)">
-        <path id="cord-1" d="M1240 1003 C 1232 1010, 1232 1024, 1222 1030 S 1196 1024, 1186 1016 S 1170 1008, 1162 1008"></path>
-        <path id="cord-2" d="M1244 1011 C 1238 1020, 1240 1034, 1228 1044 S 1206 1066, 1180 1072 S 1120 1062, 1104 1030 S 1074 1022, 1058 1022"></path>
+        <path id="cord-1" d="M1284 1022 C 1276 1032, 1264 1038, 1254 1032 S 1240 1008, 1232 1004"></path>
+        <path id="cord-2" d="M1288 1031 C 1282 1048, 1270 1064, 1250 1074 S 1176 1080, 1136 1062 S 1080 1030, 1058 1022"></path>
       </g>
       <g stroke="#151311" stroke-width="2.4"><use href="#cord-1"></use><use href="#cord-2"></use></g>
       <g stroke="rgba(255,236,200,0.16)" stroke-width="0.8" transform="translate(-0.5 -0.7)"><use href="#cord-1"></use><use href="#cord-2"></use></g>
     </g>
-    <!-- A grey memory card dropped near the cube. -->
-    <g filter="url(#fl-tight)" opacity="0.6"><path d="M1212 1068 L1236 1064 L1242 1071 L1218 1075 Z" fill="#0a0502"></path></g>
-    <path d="M1208 1065 L1232 1061 L1238 1068 L1214 1072 Z" fill="#8c8b88"></path>
-    <path d="M1214 1072 L1238 1068 L1238 1070 L1214 1074 Z" fill="#5f5e5b"></path>
-    <path d="M1208 1065 L1214 1072 L1214 1074 L1208 1067 Z" fill="#74736f"></path>
-    <path d="M1213 1065.4 L1224 1063.6 L1227 1067 L1216 1068.8 Z" fill="#d8d2c2"></path>
+    <!-- A grey memory card dropped by the cube: a fine matte grain, a sticker label with faint print, a moulded ridge, a lit top edge. -->
+    <defs><clipPath id="mc-top"><path d="M1250 1062 L1274 1058 L1280 1065 L1256 1069 Z"></path></clipPath>
+      <filter id="mc-grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="2.2" numOctaves="1" seed="3"></feTurbulence>
+        <feColorMatrix values="0 0 0 0 0.2  0 0 0 0 0.2  0 0 0 0 0.2  0 0 0 -1.3 1"></feColorMatrix></filter></defs>
+    <g filter="url(#fl-tight)" opacity="0.6"><path d="M1254 1065 L1278 1061 L1284 1068 L1260 1072 Z" fill="#0a0502"></path></g>
+    <path d="M1250 1062 L1274 1058 L1280 1065 L1256 1069 Z" fill="#8c8b88"></path>
+    <path d="M1256 1069 L1280 1065 L1280 1067.4 L1256 1071.4 Z" fill="#5f5e5b"></path>
+    <path d="M1250 1062 L1256 1069 L1256 1071.4 L1250 1064.4 Z" fill="#74736f"></path>
+    <g clip-path="url(#mc-top)">
+      <rect x="1248" y="1056" width="34" height="16" filter="url(#mc-grain)" opacity="0.55"></rect>
+      <path d="M1250 1062 L1274 1058 L1280 1065 L1256 1069 Z" fill="none" stroke="rgba(30,30,28,0.35)" stroke-width="0.7"></path>
+    </g>
+    <path d="M1255 1062.4 L1266 1060.6 L1269 1064 L1258 1065.8 Z" fill="#d8d2c2"></path>
+    <path d="M1257 1063.1 L1265 1061.8 M1258 1064.2 L1264 1063.2" stroke="rgba(60,60,80,0.45)" stroke-width="0.5"></path>
+    <path d="M1271 1060.2 L1276.4 1066.4" stroke="rgba(40,40,38,0.5)" stroke-width="0.6"></path>
+    <path d="M1250 1062 L1274 1058" stroke="rgba(255,248,230,0.35)" stroke-width="0.5"></path>
   </svg>
   <img src="/o/bair/textures/gc-pad-black.png" alt="A black GameCube controller" style="position: absolute; left: 985px; top: 975px; width: 110.3px; height: 95.9px; filter: blur(0.25px) sepia(0.12) brightness(0.94);">
-  <img src="/o/bair/textures/gc-pad-indigo.png" alt="An indigo GameCube controller" style="position: absolute; left: 1118px; top: 1004px; width: 83.7px; height: 66.3px; filter: blur(0.25px) sepia(0.12) brightness(0.94);">
-  <img src="/o/bair/textures/gc-cube.png" alt="An indigo GameCube" style="position: absolute; left: 1238px; top: 930px; width: 125.5px; height: 117.5px; filter: blur(0.25px) sepia(0.12) brightness(0.94);">
-  <!-- A can of pop on a cork coaster at the rug's right corner. -->
-  <div style="position: absolute; left: 1408px; top: 990px; width: 60px; height: 80px; pointer-events: none;">
-    <div style="position: absolute; left: 22px; top: 62px; width: 42px; height: 12px; border-radius: 50%; background: radial-gradient(ellipse, rgba(10,6,2,0.6), rgba(10,6,2,0) 70%); filter: blur(2px);"></div>
-    <div style="position: absolute; left: 0; top: 60px; width: 50px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 30% 40%, rgba(60,30,10,0.35) 0 0.8px, rgba(0,0,0,0) 1.2px) 0 0 / 5px 4px, linear-gradient(180deg, #b48650, #8c6034); box-shadow: 0 2px 0 #6e4a28, 3px 3px 4px rgba(10,6,2,0.5);"></div>
-    <div style="position: absolute; left: 8px; top: 8px; width: 34px; height: 60px; border-radius: 3px 3px 6px 6px / 2px 2px 4px 4px; background: linear-gradient(90deg, #2c4a24 0%, #4f7a3c 22%, #3a6030 48%, #1e3618 100%);">
-      <div style="position: absolute; left: 0; right: 0; top: 20px; height: 10px; background: linear-gradient(90deg, #a8945e 0%, #d8c690 22%, #b8a26a 48%, #6e5e34 100%);"></div>
-      <div style="position: absolute; left: 0; right: 0; top: 31px; height: 2px; background: linear-gradient(90deg, #8a3a20, #b8562e 22%, #6a2a16);"></div>
-      <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 5px; border-radius: 0 0 6px 6px / 0 0 4px 4px; background: linear-gradient(90deg, #7c7a74, #c8c6c0 22%, #8e8c86 48%, #4a4844);"></div>
-    </div>
-    <div style="position: absolute; left: 8px; top: 3px; width: 34px; height: 9px; border-radius: 50%; background: radial-gradient(ellipse at 50% 55%, #9a9892 0 40%, #c4c2bc 55%, #77756f 72%); box-shadow: inset 0 -1px 0 rgba(0,0,0,0.3);"></div>
-    <div style="position: absolute; left: 22px; top: 5px; width: 9px; height: 3px; border-radius: 2px; background: #5e5c57;"></div>
-  </div>
+  <img src="/o/bair/textures/gc-pad-indigo.png" alt="An indigo and clear GameCube controller" style="position: absolute; left: 1150px; top: 976px; width: 94px; height: 94px; filter: blur(0.4px) sepia(0.2) saturate(0.74) brightness(0.7) contrast(0.95);">
+  <img src="/o/bair/textures/gc-cube.png" alt="An indigo GameCube" style="position: absolute; left: 1282px; top: 944px; width: 134px; height: 125.5px; filter: blur(0.25px) sepia(0.12) brightness(0.94);">
   <!-- The lamp's light, off-frame at the upper left: a warm pool on the panelling that falls off to the right and down. -->
   <div style="position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 1250px 980px at -140px 60px, rgba(255,186,104,0.46), rgba(255,186,104,0.14) 45%, rgba(255,186,104,0) 72%); mix-blend-mode: soft-light;"></div>
   <div style="position: absolute; inset: 0; pointer-events: none; background: linear-gradient(116deg, rgba(0,0,0,0) 42%, rgba(18,9,3,0.34) 100%); mix-blend-mode: multiply;"></div>

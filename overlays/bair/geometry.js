@@ -95,7 +95,7 @@
     /**
      * Each team's two tags in a row from x, the second slapped over the end
      * of the first (overlap) and set off from it by dy2; maxW is the row's
-     * widest, clear of the knob. The (L) goes over the first tag's outer corner.
+     * widest, clear of the knob. The (L) goes above the first tag's outer end.
      */
     tapes: [
       { side: 0, team: true, edge: "left", x: PANEL_X + 44, y: 352, dy2: 8,  overlap: 10, maxW: 380, bounds: [PANEL_X + 6, FRAME.w - 6] },
@@ -111,11 +111,12 @@
 
   /**
    * Switching layouts, at tempo 3: the old tapes peel for `peelMs` (live.js
-   * PEEL_MS 650 and three 60ms staggers: the last of four pieces), then the
-   * panel crossfades for `fadeMs`. The app turns the incoming layout's cams on
-   * as the fade starts and the outgoing ones off as it ends.
+   * PEEL_MS 650 at a piece's slowest pace, 1.12, and three 80ms staggers: the
+   * last of four pieces), then the panel crossfades for `fadeMs`. The app
+   * turns the incoming layout's cams on as the fade starts and the outgoing
+   * ones off as it ends.
    */
-  const LAYOUT_SWAP = { peelMs: 830, fadeMs: 520 };
+  const LAYOUT_SWAP = { peelMs: 970, fadeMs: 520 };
 
   /**
    * The player TV changing channel, at tempo 3: the glass goes to black and
@@ -327,7 +328,7 @@
     /**
      * The names' anchors on the chin, either side of the counter: each
      * player's under their camera, at the player TV's sizes. The combo's
-     * player gets a gold COMBO strip over the tag's inner corner.
+     * player gets a gold COMBO strip above the tag's inner end.
      */
     tapes: [
       { side: 0, edge: "left",  x: 248,  y: 968, maxW: 380, limit: 830,  bounds: [172, 840],  sizes: TV_TAPES },

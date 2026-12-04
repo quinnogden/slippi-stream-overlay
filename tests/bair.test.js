@@ -70,6 +70,12 @@ const { PlayerDb, serialize } = require("../app/lib/players/player-db");
 const Layout = require("../overlays/bracket/layout");
 const { eventFrom, fakeStartgg } = require("./helpers/fake-startgg");
 const { loadOverlay, fakeIo, texts, sleep } = require("./helpers/overlay-sandbox");
+// What a piece shows: its own text and art, not the copy its flap draws while it curls.
+const ink = (node, out = []) => {
+  if (node.nodeType === 3) { if (node.textContent.trim()) out.push(node.textContent); } else if (!node.classList.contains("bair-flap")) node.children.forEach((c) => ink(c, out));
+  return out;
+};
+const stuck = (els) => [...els].filter((e) => !e.closest(".bair-flap"));
 
 let failed = 0;
 async function test(name, fn) {
@@ -201,16 +207,16 @@ const tops = (stack) => stack.map((s) => s.codename);
     await sleep(15);
 
     const bair = page.window.BairGameplay;
-    const tags = page.$$(".bair-tape.size-tag, .bair-tape.size-small").map((t) => texts(t).join("").replace(/ /g, " "));
+    const tags = page.$$(".bair-tape.size-tag, .bair-tape.size-small").map((t) => ink(t).join("").replace(/ /g, " "));
     const p = gf.sides.map((s) => s.players[0].tag.toUpperCase());
     assert.ok(tags.includes(p[0]) && tags.includes(p[1]), `the tags printed: ${tags.join(", ")}`);
     assert.deepStrictEqual(plain(bair.knobs.map((k) => k.value)), [2, 0]);
-    assert.deepStrictEqual(plain(page.$$(".bair-sticker img").map((i) => i.src)),
+    assert.deepStrictEqual(plain(stuck(page.$$(".bair-sticker img")).map((i) => i.src)),
       ["/o/bair/stickers/marth_00.png", "/o/bair/stickers/sheik_00.png", "/o/bair/stickers/fox_00.png"]);
     assert.strictEqual(texts(page.$(".badge-edition")).join(""), "Nº 3");
 
     // The player TV: the same set at its own sizes, each score lit on its readout.
-    const tvTags = tv.$$(".bair-tape.size-xl, .bair-tape.size-tag").map((t) => texts(t).join("").replace(/ /g, " "));
+    const tvTags = tv.$$(".bair-tape.size-xl, .bair-tape.size-tag").map((t) => ink(t).join("").replace(/ /g, " "));
     assert.ok(tvTags.includes(p[0]) && tvTags.includes(p[1]), `the TV's tags printed: ${tvTags.join(", ")}`);
     const lit = (r) => "abcdefg".split("").filter((k) => r.segs[k].getAttribute("fill") === "#66DACB").join("");
     // A 20-character tag (start.gg's limit) on both sides: every tape fits its letters,
@@ -231,7 +237,7 @@ const tops = (stack) => stack.map((s) => s.codename);
       }
     }
     assert.deepStrictEqual(plain(tv.window.BairPlayerTv.readouts.map(lit)), [2, 0].map((n) => [...P.SEGMENTS[n]].sort().join("")));
-    assert.strictEqual(tv.$$(".bair-sticker img").length, 3);
+    assert.strictEqual(stuck(tv.$$(".bair-sticker img")).length, 3);
 
     const slots = () => bair.screen.cards.rotator._slots;
     assert.ok(slots().includes("last-game"), `no Last Game in ${slots().join(", ")}`);
@@ -308,7 +314,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     const page = await loadOverlay({ page: "bair/gameplay", htmlFile: path.join(__dirname, "..", "overlays", "bair", "gameplay.html"), nsps });
     const bair = page.window.BairGameplay;
     const shown = () => page.$$(".bair-layout").filter((l) => !l.classList.contains("off")).map((l) => (l.classList.contains("doubles") ? "doubles" : "singles"));
-    const printed = (name) => page.$$(`.bair-layout.${name} .bair-tape`).map((t) => texts(t).join("").replace(/ /g, " "));
+    const printed = (name) => page.$$(`.bair-layout.${name} .bair-tape`).map((t) => ink(t).join("").replace(/ /g, " "));
     assert.deepStrictEqual(shown(), ["singles"]);
     // A change peels, crossfades, then slaps the new tapes on (about half a second here).
     const settle = async (want) => {
@@ -414,7 +420,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     const { io, nsps } = fakeIo();
     const relay = createOverlayChannel({ io, store });
     const page = await loadOverlay({ page: "bair/casters", htmlFile: path.join(__dirname, "..", "overlays", "bair", "casters.html"), nsps });
-    const tags = () => page.$$(".bair-tape.tone-black").map((t) => texts(t).join("").replace(/\s/g, " "));
+    const tags = () => page.$$(".bair-tape.tone-black").map((t) => ink(t).join("").replace(/\s/g, " "));
     const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await sleep(5); assert.ok(fn(), what); };
 
     await until(() => tags().length === 2, "no word from OBS: the names just stay on");
@@ -564,7 +570,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     const { io, nsps } = fakeIo();
     const relay = createOverlayChannel({ io, store });
     const page = await loadOverlay({ page: "bair/replay", htmlFile: path.join(__dirname, "..", "overlays", "bair", "replay.html"), nsps });
-    const tags = () => page.$$(".bair-tape").map((t) => texts(t).join("").replace(/\s/g, " "));
+    const tags = () => page.$$(".bair-tape").map((t) => ink(t).join("").replace(/\s/g, " "));
     const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await sleep(5); assert.ok(fn(), what); };
     const por = { full: { url: "/assets/packs/full/fox_0.png", w: 1000, h: 1000, eye: [500, 300], k: 0.94, faces: "right" } };
     const clip = (id, combo) => ({ id, combo, sides: [

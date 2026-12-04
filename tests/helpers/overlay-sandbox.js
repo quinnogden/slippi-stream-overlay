@@ -182,6 +182,14 @@ function makeEl(doc, tag, ns = null) {
       el.children = [];
       el.append(...cs);
     },
+    cloneNode(deep) {
+      const c = makeEl(doc, tag, ns);
+      c.className = el.className;
+      Object.assign(c.attrs, el.attrs);
+      Object.assign(c.dataset, el.dataset);
+      if (deep) for (const k of el.children) c.appendChild(k.nodeType === 1 ? k.cloneNode(true) : textNode(k.textContent));
+      return c;
+    },
     remove() { if (el.parentNode) { el.parentNode.children.splice(el.parentNode.children.indexOf(el), 1); el.parentNode = null; } },
 
     querySelector(sel) { return find(el, compile(sel), true)[0] ?? null; },
