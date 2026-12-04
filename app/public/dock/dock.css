@@ -90,6 +90,8 @@ html {
 /* The browser's own surfaces, in the console's colours. */
 ::selection { color: #fff; background: rgba(var(--d-accent-rgb), .34); }
 input, textarea { caret-color: var(--d-accent); }
+/* A placeholder names an empty field (Team, Player, Tag): the dim ink, never the browser's grey. */
+::placeholder { color: var(--d-ink-dim); opacity: 1; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--d-line-2); border: 2px solid transparent; border-radius: 6px; background-clip: padding-box; }
@@ -213,7 +215,8 @@ body.offline .offline-bar { display: block; }
 }
 .lamp.on {
   color: #fff;
-  background: radial-gradient(circle at 50% 35%, #ff6a5e, #d41e13 72%);
+  /* Deep enough under the letters for white to read at 5:1; the glow and the rim stay bright. */
+  background: radial-gradient(circle at 50% 35%, #d42a20, #a0140c 72%);
   border-color: #ff7a6e;
   box-shadow: 0 0 16px rgba(255, 59, 48, .6), inset 0 1px 0 rgba(255, 255, 255, .35);
   animation: lamp 2.6s ease-in-out infinite;
@@ -515,7 +518,7 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
   min-width: 0;
   margin-left: auto;
   font: 500 11px/1.2 var(--d-mono);
-  color: var(--d-ink-faint);
+  color: var(--d-ink-dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -578,7 +581,7 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
   height: 30px;
   padding: 0;
   font: 700 14px/1 var(--d-mono);
-  color: var(--d-ink-faint);
+  color: var(--d-ink-dim);
   background: var(--d-well);
   border: 1px solid var(--d-line);
   border-radius: 5px;
@@ -610,7 +613,7 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
 /* Under both players: the team colour, the seed and the team name. */
 .sub-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding-left: 4px; }
 .sub-row .side-sub:first-of-type { flex: none; } /* the seed is short; the team name gives way */
-.player .prefix { width: 100%; padding: 1px 5px; font-size: 12px; color: var(--d-ink-dim); }
+.player .prefix { width: 100%; min-height: 24px; padding: 1px 5px; font-size: 12px; color: var(--d-ink-dim); } /* 24px: a target you can hit */
 .player .tag    { width: 100%; padding: 1px 5px; font: 600 18px/1.2 var(--d-text); }
 .char-wrap { position: relative; }
 
@@ -636,8 +639,8 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
   right: -6px;
   bottom: -5px;
   padding: 2px 3px 1px;
-  font: 700 9px/1 var(--d-mono);
-  color: var(--d-ink-faint);
+  font: 700 10px/1 var(--d-mono);
+  color: var(--d-ink-dim);
   background: var(--d-panel);
   border: 1px solid var(--d-line);
   border-radius: 3px;
@@ -655,12 +658,15 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
   flex: 0 1 auto;
   min-width: 0;
   font: 500 11px/1.2 var(--d-mono);
-  color: var(--d-ink-faint);
+  color: var(--d-ink-dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .side-sub:empty { display: none; }
+/* The seed's short form ("#20"), when "Seed 20" would be cut off (dock.js fitSeeds). */
+.side-sub.short .seed-word { display: none; }
+.side-sub.short .seed-num::before { content: "#"; }
 
 /* The score: a recessed readout between two keys. */
 .score-box {
@@ -876,7 +882,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
   margin-bottom: 10px;
 }
 .card-head > .label { flex: 1 1 auto; }
-.card-meta { flex: none; font: 500 11px/1 var(--d-mono); color: var(--d-ink-faint); white-space: nowrap; }
+.card-meta { flex: none; font: 500 11px/1 var(--d-mono); color: var(--d-ink-dim); white-space: nowrap; }
 .card-foot { display: flex; justify-content: space-between; margin-top: 6px; }
 
 /* ── Folding cards (foldable() in dock.js) ──
@@ -951,6 +957,22 @@ body:not(.series-bair) .bair-only { display: none !important; }
 }
 .field input:focus, .field select:focus, .filter:focus { border-color: rgba(var(--d-accent-rgb), .9); }
 .field input[type="number"] { font-family: var(--d-mono); font-size: 13px; }
+.field textarea {
+  width: 100%; min-height: 84px; padding: 6px 8px; resize: vertical;
+  font: 14px/1.35 var(--d-text); color: var(--d-ink);
+  background: var(--d-well); border: 1px solid var(--d-line); border-radius: 6px; outline: none;
+}
+.field textarea:focus { border-color: rgba(var(--d-accent-rgb), .9); }
+/* The Starting Soon TV's pictures, in the order the screen cycles them. */
+.soon-slides { display: flex; flex-direction: column; gap: 4px; }
+.soon-slide { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 2px 4px; border-radius: 6px; background: var(--d-well); }
+.soon-slide img { flex: none; width: 64px; height: 36px; object-fit: contain; background: #0a1311; border-radius: 3px; }
+.soon-slide .s-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+/* Break video asked for, but OBS didn't show it: the key goes amber and says why under it. */
+.key.soon-fail { border-color: rgba(255, 176, 32, .7); color: var(--d-amber); }
+.soon-why { padding: 6px 9px; border: 1px solid rgba(255, 176, 32, .35); border-radius: 6px; background: rgba(255, 176, 32, .08); color: var(--d-amber); font: 500 13px/1.35 var(--d-text); }
+.soon-why.gone { display: none; }
+.soon-slides:empty::before { content: "No pictures: the screen holds its title card."; font-size: 12px; color: var(--d-ink-dim); }
 .url-load { display: flex; gap: 6px; }
 .url-load > input { flex: 1 1 auto; min-width: 0; }
 .url-load > .key { flex: 0 0 auto; padding: 0 16px; }
@@ -1010,10 +1032,10 @@ body:not(.series-bair) .bair-only { display: none !important; }
 
 .set-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 3px; }
 .set-meta .round-name { font: 700 13px/1 var(--d-sign); letter-spacing: .1em; text-transform: uppercase; }
-.set-meta .phase { font-size: 11px; color: var(--d-ink-faint); }
+.set-meta .phase { font-size: 11px; color: var(--d-ink-dim); }
 .chip {
   padding: 2px 6px 1px;
-  font: 700 10px/1.2 var(--d-sign);
+  font: 700 11px/1.2 var(--d-sign);
   letter-spacing: .12em;
   text-transform: uppercase;
   color: var(--d-ink-dim);
@@ -1021,12 +1043,12 @@ body:not(.series-bair) .bair-only { display: none !important; }
   border-radius: 3px;
 }
 .chip.ready { color: var(--d-green); background: rgba(52, 224, 122, .12); }
-.chip.air   { color: #fff; background: var(--d-red); }
+.chip.air   { color: #fff; background: #d0261c; /* deeper than --d-red: white on it reads at 5:1 */ }
 
 .set-players { display: flex; align-items: baseline; gap: 8px; font-size: 14px; }
 .set-players .p { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .set-players .p2 { text-align: right; }
-.set-players .seed { font: 500 10px/1 var(--d-mono); color: var(--d-ink-faint); }
+.set-players .seed { font: 500 11px/1 var(--d-mono); color: var(--d-ink-dim); }
 .set-players .sc { flex: 0 0 auto; font: 500 12px/1 var(--d-mono); color: var(--d-ink-dim); }
 .set-players .p.won { color: var(--d-accent); }
 .chip.stream { color: #d7c4ff; background: rgba(145, 70, 255, .22); }
@@ -1099,7 +1121,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 }
 .clip-row:last-child { border-bottom: 0; }
 .clip-row .what { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.clip-row .when { flex: 0 0 auto; font: 500 11px/1 var(--d-mono); color: var(--d-ink-faint); }
+.clip-row .when { flex: 0 0 auto; font: 500 11px/1 var(--d-mono); color: var(--d-ink-dim); }
 .clip-row.failed .what { color: #ff8a80; }
 
 /* ── Replays ── */
@@ -1120,10 +1142,10 @@ body:not(.series-bair) .bair-only { display: none !important; }
   font-size: 13px;
 }
 .replay-game:last-child { border-bottom: 0; }
-.replay-game .num { flex: 0 0 auto; font: 600 11px/1 var(--d-mono); color: var(--d-ink-faint); width: 22px; }
+.replay-game .num { flex: 0 0 auto; font: 600 11px/1 var(--d-mono); color: var(--d-ink-dim); width: 22px; }
 .replay-game .chars { flex: 0 0 auto; display: flex; gap: 2px; align-items: center; }
 .replay-game .chars img { width: 22px; height: 22px; }
-.replay-game .chars .vs { font-size: 10px; color: var(--d-ink-faint); margin: 0 3px; }
+.replay-game .chars .vs { font-size: 11px; color: var(--d-ink-dim); margin: 0 3px; }
 .replay-game .chars .win { outline: 2px solid var(--d-green); outline-offset: -1px; border-radius: 3px; }
 .replay-game .file { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11px/1.2 var(--d-mono); color: var(--d-ink-dim); }
 .replay-game .file.missing { color: var(--d-amber); }
@@ -1236,7 +1258,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 /* ── Players ── */
 
 .player-list { max-height: 62vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-.list-cap { margin: 2px 0 6px; font: 600 11px/1 var(--d-sign); letter-spacing: .14em; text-transform: uppercase; color: var(--d-ink-faint); }
+.list-cap { margin: 2px 0 6px; font: 600 11px/1 var(--d-sign); letter-spacing: .14em; text-transform: uppercase; color: var(--d-ink-dim); }
 
 .pl-row {
   display: grid;
@@ -1290,7 +1312,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .roster .player-list { max-height: 50vh; }
 .pl-row.roster-row { margin-bottom: 4px; padding: 4px 8px; }
 .roster-row .char:disabled { cursor: default; opacity: .5; }
-.pl-seed { font: 500 12px/1 var(--d-mono); color: var(--d-ink-faint); }
+.pl-seed { font: 500 12px/1 var(--d-mono); color: var(--d-ink-dim); }
 
 /* ── Setup ── */
 
@@ -1299,7 +1321,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .url-row:last-child { border-bottom: 0; }
 .u-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
 .u-name { font: 700 13px/1 var(--d-sign); letter-spacing: .1em; text-transform: uppercase; }
-.u-meta { font: 500 11px/1 var(--d-mono); color: var(--d-ink-faint); }
+.u-meta { font: 500 11px/1 var(--d-mono); color: var(--d-ink-dim); }
 .u-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .u-url {
   width: 100%;
@@ -1446,10 +1468,10 @@ kbd {
 
 .ac-cap {
   padding: 5px 8px 6px;
-  font: 600 10px/1 var(--d-sign);
+  font: 600 11px/1 var(--d-sign);
   letter-spacing: .16em;
   text-transform: uppercase;
-  color: var(--d-ink-faint);
+  color: var(--d-ink-dim);
 }
 
 .ac-item {

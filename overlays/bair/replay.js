@@ -10,14 +10,14 @@
  * it was.
  *
  * On the glass, under the plate: the bands round the game and the cameras,
- * and each side's character under its camera as the stats
- * channel draws them, whenever a clip is playing: the wall's URSA shows them
- * too. On air only (the camera has come to rest on "Bair Replay", as BRUIN's
- * names): the channel's number on arrival, PLAY at each new clip, and the
- * players' names in tape on the chin, the combo's player marked with a gold
- * COMBO strip, peeled and slapped on again for each clip. With no word from
- * OBS they just stay on. The counter between the names is which clip of how
- * many is playing.
+ * and each side's character under its camera as the stats channel draws
+ * them, whenever a clip is playing. On the chin, the players' names in tape,
+ * the combo's player marked with a gold COMBO strip, peeled and slapped on
+ * again for each clip. The wall nests this whole scene as URSA's front
+ * (phase 7), so all of that shows there too. On air only (the camera has
+ * come to rest on "Bair Replay"): PLAY on arrival and at each new clip. No
+ * channel number: the glass never changes to another screen. The counter between the names is which clip of how many
+ * is playing.
  */
 (function (root) {
   "use strict";
@@ -29,9 +29,6 @@
   const $ = (sel) => document.querySelector(sel);
   const still = () => !document.body || document.body.classList.contains("no-animate") || !document.body.animate;
 
-  const LAND_MS = 400;      // after the rest: the push in's last step (a short fade) is over
-  const SLAP_GAP_MS = 260;  // between one side's tapes and the other's
-  const OSD_MS = 3500;      // the channel's number on the glass (a dwell: no tempo)
   const PLAY_MS = 3000;     // PLAY at each new clip (a dwell)
   /** Packs to draw the characters from, best first (the stats channel's). */
   const PACKS = ["full", "CSProject_MeleeFull", "CSProject_AltFull"];
@@ -52,12 +49,11 @@
     Object.assign($(`.ursa-cam.${s}`).style, { left: px(c.x), top: px(c.y), width: px(c.w), height: px(c.h) });
     Object.assign($(`.ursa-por.${s}`).style, { left: px(b.x), top: px(G.portraits.top), width: px(b.w), height: px(g.h - G.portraits.top) });
   });
-  const osd = $(".tv-osd"), play = $(".ursa-play");
-  Object.assign(osd.style, { left: px(G.osd.x), top: px(G.osd.y) });
+  const play = $(".ursa-play");
   Object.assign(play.style, { right: px(G.play.right), top: px(G.play.y) });
   Object.assign($(".ursa-counter").style, { left: px(G.counter.x), top: px(G.counter.y), width: px(G.counter.w), height: px(G.counter.h) });
 
-  const timers = { osd: null, play: null };
+  const timers = { play: null };
   function flash(el, key, ms) {
     clearTimeout(timers[key]);
     el.classList.remove("off");
@@ -113,8 +109,6 @@
   const layer = $(".bair-layer.tapes");
   const tapes = G.tapes.map((a) => new L.Tapes(layer, a));
   let replay = null;     // the last bair-replay
-  let up = false;        // on air: the names and the OSD
-  let timersUp = [];
 
   /** The clip as the tapes' scoreboard: one "set" per clip, so a new clip peels and slaps on again. */
   const board = () => {
@@ -125,27 +119,6 @@
       sides: c.sides.map((s, i) => ({ players: [{ tag: s.tag, prefix: s.prefix, pronoun: s.pronoun }], mark: c.combo === i ? "COMBO" : "" })),
     };
   };
-
-  function clearUp() {
-    timersUp.forEach(clearTimeout);
-    timersUp = [];
-    tapes.forEach((t) => t.clear());
-  }
-
-  /** On air or not. `landed`: the camera has just come to rest here, so the names go on one side after the other. */
-  function setUp(next, landed) {
-    if (next === up) return;
-    up = next;
-    clearUp();
-    if (!up) { hide(osd, "osd"); hide(play, "play"); return; }
-    if (landed && !still()) {
-      flash(osd, "osd", OSD_MS);
-      if (replay?.clip) flash(play, "play", PLAY_MS);
-      tapes.forEach((t, i) => timersUp.push(setTimeout(() => t.slapOn(board()), LAND_MS + i * SLAP_GAP_MS)));
-    } else {
-      tapes.forEach((t) => t.update(board()));   // the first draw: no slap
-    }
-  }
 
   // ── The app ────────────────────────────────────────────────────────────────
 
@@ -160,22 +133,21 @@
     replay = r;
     drawPortraits(r?.clip);
     drawCounter(r);
-    if (!up) return;
-    tapes.forEach((t) => t.update(board()));
-    if ((r?.clip?.id ?? null) !== was && r?.clip && !still()) flash(play, "play", PLAY_MS);
+    if (ready) tapes.forEach((t) => t.update(board()));
+    if (onAir() && (r?.clip?.id ?? null) !== was && r?.clip && !still()) flash(play, "play", PLAY_MS);
   });
   ov.on("bair-channel", (s) => {
     const was = channel ? onAir() : null;
     channel = s;
     const now = onAir();
-    if (was === null) { if (ready) setUp(now, false); return; }
-    setUp(now, now && !was && known());
+    if (!now) { hide(play, "play"); return; }
+    if (was === false && known() && !still() && replay?.clip) flash(play, "play", PLAY_MS);
   });
   ov.ready.then(() => {
     ready = true;
-    setUp(onAir(), false);
+    tapes.forEach((t) => t.update(board()));   // the first draw: no slap
   });
 
   // For poking at from OBS's devtools.
-  root.BairReplay = { state: () => ({ up, onAir: onAir(), clip: replay?.clip?.id ?? null, index: replay?.index ?? 0, count: replay?.count ?? 0 }) };
+  root.BairReplay = { state: () => ({ onAir: onAir(), clip: replay?.clip?.id ?? null, index: replay?.index ?? 0, count: replay?.count ?? 0 }) };
 })(window);

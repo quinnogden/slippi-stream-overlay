@@ -442,12 +442,16 @@ class EventService extends EventEmitter {
     this._pending.clear();
     for (const t of this._soonTimers) clearTimeout(t);
     const ev = res.event;
+    const t = ev.tournament ?? {};
     this._store.setTournament({
-      name: ev.tournament?.name ?? "",
-      slug: ev.tournament?.slug ?? "",
+      name: t.name ?? "",
+      slug: t.slug ?? "",
       eventName: ev.name ?? "",
       eventSlug: normalizeEventUrl(ev.slug) ?? clean,
       kind: kind === undefined ? this._store.tournament().kind ?? null : kind,
+      // Where and when, for SUNBEAR's strip (overlays/bair/soon.js): the event's own start, else the tournament's.
+      venueName: t.venueName ?? "", city: t.city ?? "", addrState: t.addrState ?? "", online: !!t.isOnline,
+      startAt: ev.startAt ?? t.startAt ?? null, timezone: t.timezone ?? "",
     });
     this._log(`Loaded ${this._names().tournamentName} — ${ev.name} (${this._groups.length} phase group${this._groups.length === 1 ? "" : "s"})`);
 

@@ -10,8 +10,8 @@
  *   1. cut   the real scene → its camera (the same picture: the set fills the frame)
  *   2. move  → "Bair Den", the wall at 1:1 (OBS's Move transition, "Bair Move")
  *   3. move  → the next set's camera
- *   4. rest  → its real scene: a cut, or a short fade for the bracket, whose
- *            surround on the wall is the wall's own art (and BRUIN's and URSA's)
+ *   4. rest  → its real scene: a cut (every set's front on the wall is its
+ *            whole scene, so the camera at full zoom is the same picture)
  *
  * Move alone would pan straight across the wall at full zoom; through the
  * wide shot it reads as a pull back and a push in. A move is over when OBS
@@ -35,7 +35,6 @@
 const { CHANNELS, MOVE, OFF } = require("./scenes");
 
 const MOVE_MS = 1200;          // each hop; config.BAIR_MOVE_MS overrides
-const REST_FADE_MS = 300;      // the bracket's rest
 const CUT_SETTLE_MS = 600;     // a cut that OBS never confirms is taken as done after this
 const MOVE_SLACK_MS = 4000;    // …and a move, after its own length plus this
 
@@ -153,14 +152,11 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
     });
   }
 
-  async function step({ scene, how }, fadeRest) {
+  async function step({ scene, how }) {
     let transition, duration = null, wait;
     if (how === "move") {
       transition = MOVE; duration = moveMs;
       wait = waitFor(({ event }) => event === "SceneTransitionEnded", moveMs + MOVE_SLACK_MS);
-    } else if (how === "rest" && fadeRest && kindOf("fade_transition")) {
-      transition = kindOf("fade_transition"); duration = REST_FADE_MS;
-      wait = waitFor(({ event }) => event === "SceneTransitionEnded", REST_FADE_MS + MOVE_SLACK_MS);
     } else {
       transition = kindOf("cut_transition");
       wait = waitFor(({ event, data }) => event === "CurrentProgramSceneChanged" && data.sceneName === scene, CUT_SETTLE_MS);
@@ -179,7 +175,7 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
       for (const s of plan(program, to).filter((x) => x.phase === "out")) await step(s);
       moving.phase = "in";
       publish();
-      for (const s of plan(program, moving.target).filter((x) => x.phase === "in")) await step(s, !!byId[moving.target].fadeRest);
+      for (const s of plan(program, moving.target).filter((x) => x.phase === "in")) await step(s);
       lastError = null;
       log.log(`[bair] On air: ${byId[moving.target].label}`);
     } catch (err) {

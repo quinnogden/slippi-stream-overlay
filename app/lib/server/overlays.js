@@ -17,6 +17,8 @@
  * from the web. `/assets/packs/` (under the `/assets/` mount) is the stats
  * popup's character art and stage pictures, downloaded from the dock's Setup
  * tab into overlays/assets/packs/ (lib/set-stats/art-packs.js).
+ * `/assets/bair-slides/` is the pictures the Starting Soon TV cycles, uploaded
+ * from the dock into app/data/bair-slides/ (lib/bair/soon.js).
  *
  * tests/overlays-static.test.js resolves every page's urls through
  * resolveOverlayPath(), i.e. through these same tables.
@@ -42,15 +44,17 @@ const PAGES = {
   "/o/bair/casters":       "bair/casters.html",
   "/o/bair/replay":        "bair/replay.html",
   "/o/bair/den":           "bair/den.html",
+  "/o/bair/soon":          "bair/soon.html",
 };
 
 /**
  * Url prefix → directory, most specific first.
- * @param {{ overlaysDir: string, luckyImageDir?: string }} roots
+ * @param {{ overlaysDir: string, luckyImageDir?: string, bairSlidesDir?: string }} roots
  */
-function mounts({ overlaysDir, luckyImageDir }) {
+function mounts({ overlaysDir, luckyImageDir, bairSlidesDir }) {
   return [
     ...(luckyImageDir ? [{ url: "/assets/luckystats/", dir: luckyImageDir }] : []),
+    ...(bairSlidesDir ? [{ url: "/assets/bair-slides/", dir: bairSlidesDir }] : []),
     { url: "/assets/", dir: path.join(overlaysDir, "assets") },
     { url: "/o/",      dir: overlaysDir },
   ];
@@ -85,7 +89,7 @@ function existing(file) {
 
 /**
  * @param {import("express").Express} app
- * @param {{ overlaysDir: string, luckyImageDir?: string }} roots
+ * @param {{ overlaysDir: string, luckyImageDir?: string, bairSlidesDir?: string }} roots
  */
 function registerOverlays(app, roots) {
   for (const [url, file] of Object.entries(PAGES)) {

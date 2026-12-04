@@ -47,6 +47,7 @@
   // The Motion board's card change (ms at tempo 3).
   const OUT_MS = 300, SWAP_AT_MS = 330, IN_MS = 460, STATIC_MS = 780;
   const REDRAW_STATIC_MS = 520;
+  const OSD_MS = 3500;   // the card's channel on screen after a change (a dwell: no tempo), as on the player TV
 
   const still = () => document.body.classList.contains("no-animate") || !document.body.animate;
 
@@ -142,6 +143,15 @@
     // ── The channel flip ─────────────────────────────────────────────────────
 
     let gen = 0;
+    let osdTimer = null;
+
+    /** The channel's number in the corner for OSD_MS: only after a change, never on a screen that's just sitting there. */
+    function flashOsd(el) {
+      clearTimeout(osdTimer);
+      for (const p of Object.values(panes)) p.classList.remove("osd");
+      el.classList.add("osd");
+      osdTimer = setTimeout(() => el.classList.remove("osd"), OSD_MS);
+    }
 
     function tone(id) { screen.classList.toggle("bright", isBright(id)); }
 
@@ -187,6 +197,7 @@
           tone(to);
           show(toEl);
           rollIn(toEl);
+          flashOsd(toEl);
         }, swapAt);
         return { out: new Promise((ok) => setTimeout(ok, swapAt)), end: Math.max(swapAt + at3(IN_MS), at3(STATIC_MS)) };
       },

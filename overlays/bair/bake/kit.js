@@ -444,7 +444,7 @@
   <div style="position:absolute;left:660px;top:${c.badge.y}px;width:600px;text-align:center;font-weight:800;font-style:italic;font-size:${c.badge.fs}px;line-height:1;letter-spacing:0.2em;text-indent:0.2em;color:#8d8f92;">BRUIN</div>
   <div style="${box(c.slot)}border-radius:3px;background:linear-gradient(180deg,#0c0c0d,#2a2b2d);box-shadow:0 1px 0 rgba(255,255,255,0.4),inset 0 2px 2px rgba(0,0,0,0.8);"></div>
   <div style="position:absolute;left:${c.model.x}px;top:${c.model.y}px;font-weight:600;font-size:14px;line-height:1;letter-spacing:0.16em;color:#3d3f41;opacity:0.85;">TV · DVD</div>
-  <div style="${box(c.readout)}border-radius:4px;background:#0d1110;box-shadow:inset 0 2px 4px rgba(0,0,0,0.9),0 1px 0 rgba(255,255,255,0.35);display:flex;align-items:center;justify-content:center;font-family:'VT323',monospace;font-size:48px;line-height:1;letter-spacing:0.08em;color:#66DACB;text-shadow:0 0 5px rgba(91,224,207,0.5);">CH 06</div>
+  <div style="${box(c.readout)}border-radius:4px;background:#0d1110;box-shadow:inset 0 2px 4px rgba(0,0,0,0.9),0 1px 0 rgba(255,255,255,0.35);display:flex;align-items:center;justify-content:center;font-family:'VT323',monospace;font-size:48px;line-height:1;letter-spacing:0.08em;color:#66DACB;text-shadow:0 0 5px rgba(91,224,207,0.5);">AV</div>
   <div style="${box(c.speaker)}border-radius:4px;background:repeating-linear-gradient(180deg,rgba(10,10,11,0.85) 0 4px,rgba(0,0,0,0) 4px 8px),#7a7c7f;box-shadow:inset 0 1px 2px rgba(0,0,0,0.5),0 1px 0 rgba(255,255,255,0.3);"></div>
   <div style="position:absolute;left:${c.keys.x}px;top:${c.keys.y}px;display:flex;align-items:center;gap:10px;">
     ${keys}
@@ -507,6 +507,56 @@
 </div>`;
   }
 
+  // ── SUNBEAR (Starting Soon) ────────────────────────────────────────────────
+
+  /** SUNBEAR's glass, in its own pixels. */
+  function soonGlassPath(c) {
+    const g = c.glass;
+    return tube(0, 0, g.w, g.h, g.r, g.w * g.bowX, g.h * g.bowY);
+  }
+
+  /**
+   * The wall's black tape deck, widescreen: the warm black body and its
+   * grain, a perforated grille each side with the two drivers' rings behind
+   * it, the tube's black lip and the glass, a hole with its scanlines, dust
+   * and shade, the display window in the chin with the clock's part divided
+   * off, the cassette keys, the maker's name and the VU meter. The window's
+   * text, the clock and everything on the glass are the page's.
+   */
+  function soonBody(c) {
+    const F = c.frame, g = c.glass, L = c.lip, S = c.strip;
+    const lw = g.w + L * 2, lh = g.h + L * 2;
+    const lipPath = tube(0, 0, lw, lh, g.r + 8, lw * g.bowX, lh * g.bowY);
+    const grille = "radial-gradient(circle,#050505 0 2.2px,rgba(0,0,0,0) 2.9px) 0 0 / 10px 10px,linear-gradient(180deg,#4a4844,#2e2d2a)";
+    const ring = (cy, d) => `<div style="position:absolute;left:50%;top:${cy}px;width:${d}px;height:${d}px;margin:-${d / 2}px 0 0 -${d / 2}px;border-radius:50%;box-shadow:inset 0 0 0 3px rgba(0,0,0,0.45),0 0 0 2px rgba(255,255,255,0.05),inset 0 0 ${d / 4}px rgba(0,0,0,0.5);"></div>`;
+    const key = (red) => `<div style="width:58px;height:34px;border-radius:3px 3px 5px 5px;background:${red ? "linear-gradient(180deg,#c9503c,#8e2e22)" : "linear-gradient(180deg,#c3c1bb,#8b8984)"};box-shadow:0 3px 0 rgba(0,0,0,0.55),inset 0 1px 0 rgba(255,255,255,0.35);"></div>`;
+    const M = c.meter;
+    const hole = `M0 0 H${F.w} V${F.h} H0 Z ${shift(soonGlassPath(c), g.x, g.y)}`;
+    return `
+<div style="position:absolute;left:0;top:0;width:${F.w}px;height:${F.h}px;overflow:hidden;font-family:'Archivo',sans-serif;">
+ <div style="position:absolute;inset:0;clip-path:path(evenodd,'${hole}');background:linear-gradient(180deg,#252321 0%,#1a1918 50%,#121110 100%);">
+  <img src="${TEX}plastic-matte.jpg" alt="" style="position:absolute;left:-200px;top:-900px;width:2600px;height:2600px;mix-blend-mode:soft-light;opacity:0.55;">
+  <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,0.3),rgba(0,0,0,0) 5%,rgba(0,0,0,0) 95%,rgba(0,0,0,0.3)),linear-gradient(180deg,rgba(255,255,255,0.05),rgba(255,255,255,0) 4%);"></div>
+  ${c.grilles.map((r) => `<div style="${box(r)}border-radius:16px;overflow:hidden;background:${grille};box-shadow:0 0 0 3px #0c0b0a,0 1px 0 4px rgba(255,255,255,0.04),inset 0 2px 10px rgba(0,0,0,0.7);">${ring(r.h * 0.3, r.w - 14)}${ring(r.h * 0.74, r.w * 0.62)}</div>`).join("")}
+  <div style="position:absolute;left:${g.x - L}px;top:${g.y - L}px;width:${lw}px;height:${lh}px;clip-path:path(evenodd,'${lipPath} ${shift(soonGlassPath(c), L, L)}');background:#070605;"></div>
+  <div style="${box(S)}border-radius:6px;background:linear-gradient(180deg,#040606,#0a100f);box-shadow:inset 0 3px 6px rgba(0,0,0,0.95),0 1px 0 rgba(255,255,255,0.08),0 0 0 2px #0c0b0a;"></div>
+  <div style="position:absolute;left:${S.x + S.w - c.clock.w}px;top:${S.y + 14}px;width:2px;height:${S.h - 28}px;background:rgba(102,218,203,0.12);"></div>
+  <div style="position:absolute;left:${c.keys.x}px;top:${c.keys.y}px;display:flex;gap:6px;">${key(true)}${key()}${key()}${key()}${key()}${key()}</div>
+  <div style="position:absolute;left:660px;top:${c.badge.y}px;width:600px;text-align:center;font-weight:800;font-style:italic;font-size:${c.badge.fs}px;line-height:1;letter-spacing:0.2em;text-indent:0.2em;color:#77746e;">SUNBEAR</div>
+  <div style="${box(M)}border-radius:4px;overflow:hidden;background:#d6ccae;box-shadow:inset 0 1px 3px rgba(0,0,0,0.55),0 0 0 2px #0c0b0a;">
+    <div style="position:absolute;left:12%;right:12%;bottom:28%;height:1px;background:rgba(40,30,15,0.5);"></div>
+    <div style="position:absolute;right:14%;bottom:28%;width:18%;height:2px;background:#b23a2a;"></div>
+    <div style="position:absolute;left:50%;bottom:8%;width:2px;height:80%;background:#2a2018;transform-origin:50% 100%;transform:rotate(-24deg);"></div>
+  </div>
+ </div>
+  <div style="${box(g)}clip-path:path('${soonGlassPath(c)}');overflow:hidden;">
+    <div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,0.16) 0px,rgba(0,0,0,0.16) 1px,rgba(0,0,0,0) 1px,rgba(0,0,0,0) 3px);"></div>
+    ${dust()}
+    <div style="position:absolute;inset:0;box-shadow:inset 0 0 90px rgba(0,0,0,0.6);background:radial-gradient(ellipse at 20% 10%,rgba(255,255,255,0.03),rgba(255,255,255,0) 40%);"></div>
+  </div>
+</div>`;
+  }
+
   // ── The badge's grain ──────────────────────────────────────────────────────
 
   /**
@@ -525,6 +575,6 @@
 
   root.BairKit = {
     G, bezel, walnut, cardBody, cardGlassTop, camScreen, knobBody, knobTop, channelBody, badgeGrain,
-    tvBody, powerLed, readoutBody, kodiakBody, kodiakGlassTop, bruinBody, bruinGlassPath, ursaBody, ursaGlassPath, shift,
+    tvBody, powerLed, readoutBody, kodiakBody, kodiakGlassTop, bruinBody, bruinGlassPath, ursaBody, ursaGlassPath, soonBody, soonGlassPath, shift,
   };
 })(window);

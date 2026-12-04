@@ -100,13 +100,14 @@
         </div>
         <!-- The Bair channels (lib/bair/channels.js): only once OBS has Bair's scenes.
              The key on air is lit; the one the camera is heading for pulses. While the
-             player TV is on air, its cameras too (lib/bair/player-tv-cams.js). -->
+             player TV, BRUIN or SUNBEAR is on air, what its glass shows: the cameras,
+             the cards or the room (lib/bair/player-tv-cams.js, casters-cam.js, soon.js). -->
         <div class="bair-row gone" id="bair-row" role="group" aria-label="Bair channel">
           <span class="bair-row-label">Channel</span>
           <span class="bair-keys" id="bair-keys"></span>
         </div>
-        <div class="bair-row gone" id="bair-tv-row" role="group" aria-label="Player TV cameras">
-          <span class="bair-row-label">TV cams</span>
+        <div class="bair-row gone" id="bair-tv-row" role="group" aria-label="On the TV's glass">
+          <span class="bair-row-label">Glass</span>
           <span class="bair-keys" id="bair-tv-keys"></span>
         </div>
         <div class="strip-hint" id="strip-hint"></div>
@@ -119,15 +120,15 @@
     <!-- Portrait: fixed along the bottom, the bar's tabs and More. Landscape
          (and any window 700px wide): every tab, the bar's first. -->
     <nav class="tabs" id="tabs" role="tablist">
-      <button class="tab" type="button" data-tab="set">Set</button>
-      <button class="tab" type="button" data-tab="bracket">Bracket</button>
-      <button class="tab" type="button" data-tab="stats">Stats</button>
-      <button class="tab" type="button" data-tab="casters">Casters</button>
-      <button class="tab" type="button" data-tab="players">Players</button>
-      <button class="tab" type="button" data-tab="clips">Clips</button>
-      <button class="tab" type="button" data-tab="replays">Replays</button>
-      <button class="tab" type="button" data-tab="crew">Crew</button>
-      <button class="tab" type="button" data-tab="setup">Setup</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-set" data-tab="set">Set</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-bracket" data-tab="bracket">Bracket</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-stats" data-tab="stats">Stats</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-casters" data-tab="casters">Casters</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-players" data-tab="players">Players</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-clips" data-tab="clips">Clips</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-replays" data-tab="replays">Replays</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-crew" data-tab="crew">Crew</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-setup" data-tab="setup">Setup</button>
       <!-- The tabs not on the bar (Setup → Tab bar picks which; saved per device). -->
       <span class="tab-more-wrap" id="tab-more-wrap"><select class="tab tab-more" id="tab-more" title="More tabs"></select></span>
     </nav>
@@ -381,6 +382,7 @@
 
       <!-- ── Casters ── -->
       <div class="panel" id="panel-casters">
+        <div class="col">
         <div class="card" id="casters-card" data-fold="casters.mic">
           <div class="card-head">
             <span class="label">On the mic</span>
@@ -399,6 +401,37 @@
             <button class="key" id="btn-casters-revert" type="button">Revert</button>
           </div>
           <div class="hint">Caster 1 is <b>/o/casters?i=0</b>, caster 2 <b>?i=1</b> — keep each under their own cam. A blank tag hides that card. Pick a tag from the suggestions to fill in the rest.</div>
+        </div>
+        </div>
+        <!-- SUNBEAR, Bair's Starting Soon TV (lib/bair/soon.js). The lines are
+             a draft until Save, like the casters. -->
+        <div class="col bair-only">
+        <div class="card" id="soon-card" data-fold="casters.soon">
+          <div class="card-head">
+            <span class="label">Starting Soon TV</span>
+            <span class="fold-sum" id="sum-soon"></span>
+          </div>
+          <div class="seg" id="soon-modes"></div>
+          <div class="field">
+            <span>On the glass</span>
+            <div class="seg" id="soon-glass" role="group" aria-label="On SUNBEAR's glass"></div>
+          </div>
+          <div class="soon-why gone" id="soon-glass-why" role="status"></div>
+          <div class="field">
+            <span>Pictures</span>
+            <div class="soon-slides" id="soon-slides"></div>
+            <div id="soon-slide-confirm"></div>
+            <button class="key ghost wide" id="btn-soon-add" type="button">+ Pictures</button>
+            <input type="file" id="soon-file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden />
+          </div>
+          <label class="field"><span>Chin lines</span><textarea id="soon-lines" rows="4" spellcheck="false" placeholder="Sponsor: The Park"></textarea></label>
+          <label class="field"><span>Credits</span><textarea id="soon-credits" rows="4" spellcheck="false" placeholder="Bracket: a name&#10;Production: a name, another"></textarea></label>
+          <div class="key-row">
+            <button class="key go" id="btn-soon-save" type="button">Save lines</button>
+            <button class="key" id="btn-soon-revert" type="button">Revert</button>
+          </div>
+          <div class="hint">One per line; "Role: name" prints the role in gold. The chin also runs the venue and start time from start.gg, with the clock; the credits open with the casters. Break video shows OBS's <b>Bair Starting Soon · Video</b> on the glass: pick its file in OBS.</div>
+        </div>
         </div>
       </div>
 

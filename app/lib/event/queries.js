@@ -48,9 +48,9 @@ const PAGE_SIZES = [28, 14, 7];
 const EVENT_QUERY = `
 query event($slug: String!) {
   event(slug: $slug) {
-    id name slug state type numEntrants
+    id name slug state type numEntrants startAt
     videogame { id }
-    tournament { id name slug streams { id streamName streamSource enabled } }
+    tournament { id name slug venueName city addrState isOnline startAt timezone streams { id streamName streamSource enabled } }
     phases {
       id name phaseOrder bracketType numSeeds groupCount state
       phaseGroups(query: { page: 1, perPage: 64 }) {

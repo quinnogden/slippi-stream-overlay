@@ -8,14 +8,17 @@
   </head>
   <!-- 1920 × 1080, the whole frame: BRUIN, the commentary TV. The casters'
        camera sits under this source in OBS, in the glass's hole
-       (geometry.js casters; the OBS script places it), and the wall shows
-       the same glass in its BRUIN. ?animate=false stills every move. Under
-       the plate, on the glass: the channel's number after it comes on air.
-       On the band: the casters' names in tape, on air only. -->
+       (geometry.js casters; the OBS script places it), and the wall nests
+       the whole scene as its BRUIN, with the room camera over it when it's
+       up. ?animate=false stills every move. Under the plate, on the glass:
+       the channel change to the room and back, and its number after one.
+       On the band: the casters' names in tape. -->
   <body>
     <div class="bair-frame">
       <div class="tv-glass">
         <div class="tv-osd off"><span class="tv-osd-ch">CH 06</span><span class="tv-osd-name">COMMENTARY</span></div>
+        <div class="tv-blank"></div>
+        <div class="kd-static"><i></i></div>
       </div>
       <img class="bair-plate" src="/o/bair/plates/casters-tv.png" alt="" />
       <div class="bair-layer tapes"></div>

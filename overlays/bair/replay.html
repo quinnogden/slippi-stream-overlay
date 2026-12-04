@@ -9,12 +9,12 @@
   <!-- 1920 × 1080, the whole frame: URSA, the replay TV. The clip sits under
        this source in OBS three times, cropped: the game in the middle of the
        glass and each player's camera in its band (geometry.js replayCrops;
-       the OBS script places them), and the wall shows the same glass in its
+       the OBS script places them), and the wall nests the whole scene as its
        URSA. ?animate=false stills every move. Under the plate, on the glass:
        the bands round the game and the cameras, each side's character under
-       its camera, the channel's number on arrival and PLAY at each clip. On
-       the chin: which clip of how many, and the players' names in tape, on
-       air only. -->
+       its camera, and on air the channel's number on arrival and PLAY at each
+       clip. On the chin: which clip of how many, and the players' names in
+       tape. -->
   <body>
     <div class="bair-frame">
       <div class="tv-glass ursa-glass">
@@ -30,7 +30,6 @@
         <div class="ursa-por r"></div>
         <div class="ursa-cam l"></div>
         <div class="ursa-cam r"></div>
-        <div class="tv-osd off"><span class="tv-osd-ch">CH 01</span><span class="tv-osd-name">REPLAY</span></div>
         <div class="ursa-play off">▶ PLAY</div>
       </div>
       <img class="bair-plate" src="/o/bair/plates/replay-tv.png" alt="" />

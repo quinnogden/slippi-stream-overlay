@@ -95,6 +95,8 @@ async function until(cond, what, ms = 1000) {
       name: "Hundred Acres #49", slug: "tournament/hundred-acres-49",
       eventName: "Melee Singles (Flex Bo5)", eventSlug: "tournament/hundred-acres-49/event/melee-singles-flex-bo5",
       kind: "singles",
+      // The capture predates the venue and start time: a read without them leaves them blank.
+      venueName: "", city: "", addrState: "", online: false, startAt: null, timezone: "",
     });
     assert.strictEqual(svc.status().state, "ok");
 

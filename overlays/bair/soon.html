@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Bair Necessities · Starting Soon TV</title>
+    <link rel="stylesheet" href="/o/shared/overlay.css" />
+    <link rel="stylesheet" href="/o/bair/bair.css" />
+  </head>
+  <!-- 1920 × 1080, the whole frame: SUNBEAR, the Starting Soon TV. Under the
+       plate, on the glass: the title cards and the pictures, or the credits;
+       with the break video or the room camera on, nothing, and OBS's source
+       under this page shows through (geometry.js soon; the OBS script places
+       it), and the channel change between them. The wall nests the whole
+       scene as its SUNBEAR. On the plate, in the chin's
+       window: the event's details, one at a time, and the clock.
+       ?animate=false stills every move. -->
+  <body>
+    <div class="bair-frame">
+      <div class="tv-glass">
+        <div class="sb-screen"></div>
+        <div class="tv-osd off"><span class="tv-osd-ch">CH 02</span><span class="tv-osd-name"></span></div>
+        <div class="tv-blank"></div>
+        <div class="kd-static"><i></i></div>
+      </div>
+      <img class="bair-plate" src="/o/bair/plates/soon-tv.png" alt="" />
+      <div class="sb-strip"><div class="sb-line"></div><div class="sb-clock"></div></div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/o/shared/overlay-client.js"></script>
+    <script src="/o/bair/geometry.js"></script>
+    <script src="/o/bair/parts.js"></script>
+    <script src="/o/bair/live.js"></script>
+    <script src="/o/bair/soon.js"></script>
+  </body>
+</html>

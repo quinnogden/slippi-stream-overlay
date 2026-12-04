@@ -44,7 +44,7 @@ Each decision with its reason. Items marked † are defaults filled in during pl
 8. **Stickers, singles only.** A side's stickers are what it has played this set: the recorded games' characters plus the live game's. The newest goes on top, up to 3 distinct. A switch slaps a new one on, and a new set peels them all. Doubles has no stickers; the team colour goes on the cam lip.
 9. **Score.** The walnut knobs show games won on a 0–5 face, turning with a small overshoot, and stay at 5 above that. The player TV's readouts are one seven-segment digit, 0–9.
 10. **The channel window** shows the round on line 1 and the best-of on line 2, hidden when the best-of is None. Both come from the scoreboard, overrides included.
-11. **The maker's badge**, "BAIR NECESSITIES Nº n": n is read from the loaded tournament's name. If no number is found, the badge shows without one. Channel numbers ("CH 05") are fixed decoration per scene.
+11. **The maker's badge**, "BAIR NECESSITIES Nº n": n is read from the loaded tournament's name. If no number is found, the badge shows without one. Channel numbers ("CH 05") are fixed decoration per scene. **Amended 2026-12-04:** a live screen shows a channel number only for a few seconds after it changes to that channel: the player TV's cameras and stats, the room camera on the player TV, BRUIN and SUNBEAR, and the screen card's rotation. Nothing shows one for arriving on air, and nothing live has one baked on (KODIAK's tape reads BRACKET, BRUIN's readout AV). The den's TVs keep theirs: they're the wall's art.
 
 ### Scenes
 
@@ -59,11 +59,11 @@ Each decision with its reason. Items marked † are defaults filled in during pl
 17. **The app chains two hops through a wide Den camera.** Move alone would pan straight across the wall at full zoom, so one press asks the app, over obs-websocket, to move to the wide Den and then into the target set once that move ends. OBS's own scene buttons still work and give the direct pan. With the phase 5 amendment a press is up to four switches: a cut from the real scene to its camera, the move to the Den, the move to the target's camera, and the rest on its scene.
 18. **The OBS collection is built by a script from one geometry file.** A geometry file in `overlays/bair/` holds each TV's rectangle and each camera. The den page draws from it, and a script in `app/scripts/` creates or updates the Bair scenes, nested sources, transforms and the Move transition over obs-websocket. It touches only scenes whose names start with "Bair". *Why:* a TV rectangle off by a pixel misaligns the edges and softens the live scene inside; one source of numbers can't drift, and a fresh stream PC is one command. The script starts in phase 1 with the plain scenes and grows into the den in phase 5. Any OBS calls it needs are added to `obs-client.js`, which stays the only module that talks to OBS.
 19. **Channel keys go in a row on the dock's live strip, plus hotkeys.** There's one key per Bair scene (Gameplay, Player TV, Bracket, Den), and the one on air is lit. The row shows only when OBS has scenes named "Bair…". Global hotkeys follow the app's usual rules: Ctrl, Alt or Win chords, exact modifiers, and a held key fires once. *Why:* in reach on every tab.
-20. **The Den is also an on-air scene (pre-show and breaks), live where a feed exists.** The gameplay console, player TV and KODIAK show their real scenes. The commentary TV (BRUIN) shows the casters' camera, the replay TV (URSA) shows the clipper's clips, and STARTING SOON prints the loaded tournament's name. Test bars, static and the sponsor set are art. **Amended in phase 5:** URSA is a muted VLC playlist of its own that the app keeps (the last 20 clips, looping), not `auto_replays.py`'s, and it never clears: on the wall it's background. The replay scene's clearing belongs to its own full-screen TV, built last (step 6). **Amended in phase 6:** VLC is gone. URSA on the wall is the replay TV's own glass, nested like KODIAK's and BRUIN's, and one media source the app drives plays the last 20 there while URSA is off air. The mockup's caption card and the CH tapes on each set were visual aids and are left out. The deck switches from STARTING SOON to BE RIGHT BACK once the event's first set is under way.
+20. **The Den is also an on-air scene (pre-show and breaks), live where a feed exists.** The gameplay console, player TV and KODIAK show their real scenes. The commentary TV (BRUIN) shows the casters' camera, the replay TV (URSA) shows the clipper's clips, and STARTING SOON prints the loaded tournament's name. Test bars, static and the sponsor set are art. **Amended in phase 5:** URSA is a muted VLC playlist of its own that the app keeps (the last 20 clips, looping), not `auto_replays.py`'s, and it never clears: on the wall it's background. The replay scene's clearing belongs to its own full-screen TV, built last (step 6). **Amended in phase 6:** VLC is gone. URSA on the wall is the replay TV's own glass, nested like KODIAK's and BRUIN's, and one media source the app drives plays the last 20 there while URSA is off air. The mockup's caption card and the CH tapes on each set were visual aids and are left out. The deck switches from STARTING SOON to BE RIGHT BACK once the event's first set is under way. **Amended in phase 7:** the wall shows every channel's whole scene on its set, not a glass cropped into a hole, and the deck is SUNBEAR, a channel of its own (CH 2) that keeps that rule as its Auto mode.
 
 ### The pages the mockups don't cover
 
-21. **The stats popup, caster cards and highlights frame become TVs of their own, after the wall, from new mockups.** *Why:* a Hundred Acres-styled popup or caster card on a CRT den would break the set. **Decided in phase 6 (the casters):** the commentary TV is **BRUIN** full screen, the casters' camera on the whole glass and their names in tape on the band, put on **once the camera has come to rest on it** (never on the wall's BRUIN). Like KODIAK, the wall shows the commentary scene's glass in BRUIN, so every TV scene is one nested into the wall. **Decided in phase 6 (the stats):** the stats aren't a TV of their own but **a channel on the player TV**, where Hundred Acres puts its popup (over the player cams): the glass flips from the cameras to one phosphor stat screen while the popup is up, and back. The player TV also gets **camera channels**: both cameras split, or one player's on the whole glass, from the dock's row and Ctrl+Alt+7/8/9.
+21. **The stats popup, caster cards and highlights frame become TVs of their own, after the wall, from new mockups.** *Why:* a Hundred Acres-styled popup or caster card on a CRT den would break the set. **Decided in phase 6 (the casters):** the commentary TV is **BRUIN** full screen, the casters' camera on the whole glass and their names in tape on the band, put on **once the camera has come to rest on it** (never on the wall's BRUIN). Like KODIAK, the wall shows the commentary scene's glass in BRUIN, so every TV scene is one nested into the wall. **Decided in phase 6 (the stats):** the stats aren't a TV of their own but **a channel on the player TV**, where Hundred Acres puts its popup (over the player cams): the glass flips from the cameras to one phosphor stat screen while the popup is up, and back. The player TV also gets **camera channels**: both cameras split, or one player's on the whole glass, from the dock's row and Ctrl+Alt+7/8/9. **Amended in phase 7:** the wall nests the whole commentary and replay scenes, so their names show on the wall too, and go on as soon as the Casters tab or the clip says them.
 22. **Until then they stay off Bair scenes.** No Bair scene includes caster cards or the highlights frame. (The player TV draws the stats itself since phase 6, as a channel, never the HA popup.) Because no Bair scene shows the popup, **Bair's screen card ignores the "popup is up" check**† that hides the side panel's stats cards: pressing Stats (or Auto) must not empty the Bair card. The dock's Stats tab still drives the HA pages.
 
 ### Assets
@@ -97,6 +97,7 @@ Each phase ends with its pages on the stream PC in OBS.
    - The strip's channel row and the hotkeys.
    - The Den on air with its live TVs.
 6. **After the wall, each from a new mockup:** the stats popup's TV (built: the player TV's channels, below), the commentary TV (casters; built: BRUIN, below) and the replay TV (highlights; built: URSA, below). The replay TV comes last: a full-screen scene of its own, and the only place the clips clear, when it's put on air (the owner, phase 5). URSA on the wall keeps looping and never clears.
+7. **The den remade, and SUNBEAR.** KODIAK, BRUIN and URSA become 16:9 fronts that nest their whole scenes, like the gameplay console and the player TV, and the black tape deck becomes SUNBEAR, the break TV, a channel of its own.
 
 ## Phase 1: working notes
 
@@ -160,7 +161,7 @@ What phase 1 built, and the rules settled while building it. `/o/bair/gameplay` 
 The screen card shows the side panel's cards, through the same engine and by the same rules: the logo, the sponsor, each player, the head-to-head, Last Game, Set Recap and Just Finished.
 - **No crew cards.** Crew battles aren't Bair's.
 - **The popup check is off** (`respectPopup: false`, decision 22). `tests/bair.test.js` pins that raising the popup leaves Last Game in the rotation.
-- **Channels:** each card has its own, CH 02–09, top left with its title top right. The logo is a lit, near-white screen; the rest are dark glass in teal (left player) and gold (right player).
+- **Channels:** each card has its own, CH 02–09, top left for a few seconds after the card rotates to it; its title stays top right. The logo is a lit, near-white screen; the rest are dark glass in teal (left player) and gold (right player).
 - **A card change is the tuner change** (`live.js` `Tuner`, which KODIAK and the player TV use too). **The picture stays where it is**: it loses horizontal hold, snapping a few px side to side and skewed like a torn line, and dims out (300ms) under a black roll bar; static comes up in three hard steps (780ms); at 330ms the next comes up in place, tearing less each time, and locks with a small lift of brightness (460ms), as a second bar runs down the glass. Nothing travels up or down but the bar. New data for the card on screen gets a shorter change.
 - **The luckystats credit** sits on the player and head-to-head cards whenever their numbers show.
 - **Long text:** names, tournaments and stages shrink to their floor (`fitText`/`fitGroup`), then end in an ellipsis, never cut mid-letter. A round prints abbreviated (WQF, R2); one the screen doesn't know prints as it is, capped at a third of its row (Current Run) or in a 96px badge (Just Finished). A region too long for its box gives way before its place.
@@ -252,7 +253,7 @@ The same command now makes or updates **"Bair Player TV"** as well as "Bair Game
 |---|---|
 | `overlays/bair/geometry.js` `bracket` | The tube (1664×936 at 128, 36, 16:9 like the wall's set), the surround, the lip, the glass (1624×896 at 148, 56), and in the glass's own pixels the channel, the title line, the page bars and the board box. |
 | `overlays/bair/bracket.html`, `bracket.js` | The page: the plate, then the glass (the picture, the channel, the static, the glass's top layer). `window.BairBracket` in devtools. |
-| `overlays/bair/bake/bracket.html` | The plate's source: `kit.js`'s `kodiakBody` (the body, the surround's facets, the tube, the dark glass and the chin) and the chin's "CH 5 · BRACKET" tape, printed by `live.js`'s own `tapeEl`. |
+| `overlays/bair/bake/bracket.html` | The plate's source: `kit.js`'s `kodiakBody` (the body, the surround's facets, the tube, the dark glass and the chin) and the chin's "BRACKET" tape, printed by `live.js`'s own `tapeEl`. |
 | `overlays/bair/plates/bracket.png`, `kodiak-glass.png` | The plate (no holes: the bracket is all page), and the scanlines, dust and dark edge over the picture (`part.html?part=kodiak-glass`). |
 
 `node scripts/bair-bake.js plates bracket kodiak` re-bakes just these two: `plates` now takes names to filter by.
@@ -260,7 +261,7 @@ The same command now makes or updates **"Bair Player TV"** as well as "Bair Game
 ### The board on the glass
 
 - **The app's pages, scaled.** The page holds the app's board viewport (`layout.VIEWPORT`, 1824×912) at `board.w / 1824` (0.864) in the glass, under the title line. Inside it everything is at `layout.js`'s sizes, so a page is drawn, fitted and centred exactly as the dock cut it, and the Board's camera transforms apply unchanged.
-- **The slim title line** replaces the mockup's big TOP 8 block: the view in gold, then the tournament · event in teal, both fitted to the line. "CH 05" is fixed top left (decision 11), and a bar per page sits top right, the one up filling over its hold.
+- **The slim title line** replaces the mockup's big TOP 8 block: the view in gold, then the tournament · event in teal, both fitted to the line, with no channel number (decision 11, amended), and a bar per page sits top right, the one up filling over its hold.
 - **Cards:** the mockup's, at `layout.js`'s card size (320×88): seed, stock icon, prefix and tag, the drop-in chip and the score well. A finished row's winner has a gold well; the loser dims. A set being played has a gold border, and an empty slot says TBD, or WINNER OF / LOSER OF its feeder. Round headers are pills, solid behind the text, so on the Board they can ride over the cards.
 - **All four modes:** the tour and a held page, the Board (the whole pruned view under the dock's camera, its headers pinned while their side is on screen) and Up Next (a grid, each card under its round · pool and an ON STREAM / LIVE / READY chip).
 - **Text:** everything prints in capitals, as on the screen card. Names shrink as a group, then alone to 60%, then end in "…". A prefix longer than 8 characters is cut to 7 and "…", because a team name spelled out pushed the tag off its card. The small labels (the drop-in chip, a prefix, IF NEEDED) never print under 12px on screen: on a dense page they grow to stay readable (`--s`, the board's scale on screen).
@@ -353,7 +354,7 @@ One scene, **"Bair Den · Wall"**, bottom to top:
 
 ### The channel change
 
-- **A press** (the dock's row, Ctrl+Alt+3/4/5/6/1/0, `POST /api/bair/channel`) is up to four switches, each waited out: a cut from the real scene to its camera (the same picture), a move ("Bair Move") to "Bair Den", a move to the target's camera, and the rest on the target's real scene: a cut, or a 300ms fade for the bracket, the casters and the replays, whose cameras show the wall's art round the glass (`fadeRest` in `scenes.js`). The Den's own channel stops at the wide shot.
+- **A press** (the dock's row, Ctrl+Alt+3/4/5/6/1/2/0, `POST /api/bair/channel`) is up to four switches, each waited out: a cut from the real scene to its camera (the same picture), a move ("Bair Move") to "Bair Den", a move to the target's camera, and the rest on the target's real scene, a cut. (Until phase 7 the bracket, the casters and the replays rested with a 300ms fade, because their cameras showed the wall's art round a cropped glass.) The Den's own channel stops at the wide shot.
 - **A move is over when OBS says `SceneTransitionEnded`**, never on a timer of its own; the timer (the move plus 4s) only stops a lost event from hanging the change. A cut waits for `CurrentProgramSceneChanged`, or 600ms.
 - **A press while the camera pulls back** changes where it goes. **One while it pushes in is refused**, so a burst of presses is never a queue of moves.
 - **The operator's transition and its duration are put back** when the change ends. From a scene that isn't Bair's, the change is one cut.
@@ -390,11 +391,11 @@ The player TV's channels, from the canvas's `PlayerTV-Stats` and `PlayerTV-OneCa
 | `overlays/bair/player-tv.html`, `player-tv.js` | Under the plate, on the glass (clipped to its bowed outline): the divider between the two cameras, the stats channel, the channel's number after a change, and the black and static of the change. The divider moved from the plate to the page, so one camera on the whole glass has none. `BairPlayerTv.state()` in devtools. |
 | `overlays/bair/tv-stats.js` | The stats screen, built from `setStats` (below). |
 | `app/lib/bair/player-tv-cams.js` | Which cameras OBS's "Bair Player TV" shows. `setView()`, the sticky `bair_tv` event, the switch on the page's clock. |
-| `app/public/dock/` `#bair-tv-row` | The strip's **TV cams** row: Both, then each side's tag. |
+| `app/public/dock/` `#bair-tv-row` | The strip's **Glass** row: Both, each side's tag, then Room. |
 
 ### The camera channels
 
-- **A press** (the TV cams row, Ctrl+Alt+7 both, 8 left, 9 right, `POST /api/bair/tv`) sends `bair_tv` at once. The page rolls black down over the glass behind the roll bar (120ms), with static in steps; the app switches the cameras in OBS 260ms in, under the black; and the page rolls the black off downwards from 520ms, the picture locking with a small lift (the cameras are under the page, so only what's drawn over them moves), and brings the next channel up with its number on screen ("CH 04-1" and the player's tag) for a few seconds. A second press while the glass is black waits out the switch again.
+- **A press** (the Glass row, Ctrl+Alt+7 both, 8 left, 9 right, `POST /api/bair/tv`) sends `bair_tv` at once. The page rolls black down over the glass behind the roll bar (120ms), with static in steps; the app switches the cameras in OBS 260ms in, under the black; and the page rolls the black off downwards from 520ms, the picture locking with a small lift (the cameras are under the page, so only what's drawn over them moves), and brings the next channel up with its number on screen ("CH 04-1" and the player's tag) for a few seconds. A second press while the glass is black waits out the switch again.
 - **In OBS** each view is a nested scene of "Bair Player TV": "… · Both cams", "… · Left cam", "… · Right cam". The app turns on the one asked for and the others off; the script leaves Both on.
 - **Left and right are the cameras**, not the players: the left camera is the scoreboard's left column. The keys and the screen name whoever is in that column now.
 - **A new set goes back to both cameras.** The row shows while the player TV is on air or the camera is heading for it; the hotkeys work any time.
@@ -414,9 +415,10 @@ From the canvas's `CastersTV-Bruin` board: the wall's graphite TV/DVD combo, pus
 |---|---|
 | `overlays/bair/geometry.js` `casters` | The smoked frame, the glass (1597×880 at 162, 28: the wall's BRUIN screen's shape, 216×119), the band's parts and the names' anchors. `den.nested.casters` nests the glass into BRUIN. |
 | `overlays/bair/bake/casters-tv.html`, `kit.js bruinBody` | The plate, `plates/casters-tv.png`: everything but the camera, with the glass cut out and its scanlines, dust and shade over the hole. |
-| `overlays/bair/casters.html`, `casters.js` | `/o/bair/casters`: the names, and the channel's number on the glass. `BairCasters.state()` in devtools. |
+| `overlays/bair/casters.html`, `casters.js` | `/o/bair/casters`: the names, and the room camera's channel change on the glass. `BairCasters.state()` in devtools. |
 
 - **"Bair Commentary"** is the casters' camera (`--cam-casters`) in the glass, under the page. The wall shows its glass in BRUIN, so the wall's BRUIN is the live camera, with no names.
+- **Phase 7 replaced the next point:** the names are on whenever the Casters tab has them, on the wall as on air. Since 2026-12-04 arriving on air shows no channel number either: only the room camera's change does (below).
 - **The names go on once BRUIN is on air:** after the push in has come to rest on "Bair Commentary" (the app's `bair-channel`: it's the program scene and nothing is moving), one caster after another with the player TV's tape move, and "CH 06 · COMMENTARY" on the glass for a few seconds. Putting the scene on air in OBS by hand counts too. **They come off at once when it leaves:** by then the picture is the camera on the wall. With no word from OBS (the app isn't connected) they just stay on.
 - **The names** are the Casters tab's: the tag, the prefix above it and the pronouns under it, as on the player TV. One or two casters, one each side of the speaker; three or four, two a side, a size down. A caster with no tag has none. An edit while BRUIN is on air reprints the name in place.
 
@@ -437,8 +439,9 @@ From the canvas's `ReplayTV-Ursa` board: the wall's pearl set with speaker strip
 - **What's banked:** every clip saved from the feed, by the clipper or by hand (Ctrl+Shift+C, the Clips tab's Save clip), whatever is on air. A clip keeps both sides' names and characters as they were at the save, and when the clipper saved it, the side whose combo it was. A hand-saved clip has no combo. In doubles each side is its team's name, with no character.
 - **Two lists:** the **last 20** (the wall's) and the **bank**, the clips since URSA was last shown (the newest 60 if it never is). Both survive a restart.
 - **Off air** the source loops the last 20, oldest first, from where it was. The wall's URSA is that picture, characters included, with no names.
-- **Once the camera has come to rest on "Bair Replay"** (the app's `bair-channel`, as BRUIN's names), the source cuts to the bank's first clip and plays the bank oldest first, looping, with "CH 01 · REPLAY" on the glass for a few seconds. An empty bank: the last 20 go on as they were.
+- **Once the camera has come to rest on "Bair Replay"** (the app's `bair-channel`, as BRUIN's names), the source cuts to the bank's first clip and plays the bank oldest first, looping. (The "CH 01 · REPLAY" on arrival went on 2026-12-04: decision 11, amended.) An empty bank: the last 20 go on as they were.
 - **Leaving dumps only what was shown:** the bank's clips that started playing (OBS's `MediaInputPlaybackStarted`). The clip playing finishes on the wall, then the last 20 take over again.
+- **Since phase 7 the names show on the wall too** (the wall nests the whole scene); only PLAY waits for the rest.
 - **The page, on air only:** each player's name in tape under their camera (the tag, the prefix above it, the pronouns under it), the combo's player with a gold **COMBO** strip above the tag where the [L] goes elsewhere, peeled and slapped on again for each clip, and "▶ PLAY" top right for a few seconds. The counter ("2 OF 5") is which clip of how many in the list playing. With no word from OBS the names just stay on.
 - **The dock:** the strip's Replay key counts the bank in its corner.
 
@@ -446,7 +449,7 @@ From the canvas's `ReplayTV-Ursa` board: the wall's pearl set with speaker strip
 
 The two sets are kept apart by one setting, the **series** (`app/lib/series.js`), picked in the dock's **Setup → Theme** dropdown: the Hundred Acres packs, then **Bair Necessities**. It's saved in `app/data/series.json` (gitignored: this machine's), and no file is Hundred Acres.
 
-- **Hundred Acres on:** nothing of Bair's runs. The app asks OBS nothing about the Bair scenes (the gameplay and player TV cameras, the channel change, URSA's clips), the strip's Channel and TV cams rows are gone, and the Bair hotkeys (Ctrl+Alt+3/4/5/6/1/0/7/8/9) answer only with a log line saying Bair is off. The global hook never swallows a key, so the chords still reach whatever window has focus.
+- **Hundred Acres on:** nothing of Bair's runs. The app asks OBS nothing about the Bair scenes (the gameplay and player TV cameras, the channel change, URSA's clips), the strip's Channel and Glass rows are gone, and the Bair hotkeys (Ctrl+Alt+3/4/5/6/1/2/0/7/8/9/R) answer only with a log line saying Bair is off. The global hook never swallows a key, so the chords still reach whatever window has focus.
 - **Bair on:** all of that runs, and switching to it tells OBS the cameras the set needs at once. The dock hides what only the Hundred Acres popup reads: the Stats tab's Layout, Look, Style, Portraits, ★ Save and the Layouts card. Show, Hide, Auto, Reads, Wait and Hold stay: they drive the player TV's stats channel.
 - **`overlays/theme.css` isn't touched by Bair**: the Hundred Acres pages keep their pack, and picking that same pack again only switches the series back (no overlay reloads).
 - **OBS isn't switched** (the owner's choice): both sets of scenes can live in one scene collection, and you pick the scenes in OBS.
@@ -467,29 +470,110 @@ The two sets are kept apart by one setting, the **series** (`app/lib/series.js`)
   - The cut to the bank's first clip at the rest, and the clip changes: OBS's media source may show a frame of black between two clips.
   - That `MediaInputPlaybackStarted` and `…Ended` arrive for a source that's only on the wall, nested three deep. If a clip that never played is dumped, or the wall's loop stalls off air, that's where to look.
 
+## Phase 7: working notes
+
+The den remade so every channel's whole scene sits on its set, and a sixth TV, **SUNBEAR**, the break TV, made from the black tape deck at top right.
+
+### The wall nests whole scenes
+
+Until phase 6, KODIAK, BRUIN and URSA showed their scene's glass, cropped, in a hole in the den's plate, so their cameras showed the wall's art round the glass and the rest needed a fade. Now every set on the wall is a 16:9 front (`geometry.js den.faces`), and the wall nests the channel's whole scene there, as it did the gameplay console and the player TV. A camera at full zoom is the real scene pixel for pixel, so **every rest is a cut** (`fadeRest` is gone) and what's on the wall is what goes on air: BRUIN's names and URSA's names and COMBO strip show on the wall too.
+
+| Set | Front (x, y, w×h) |
+|---|---|
+| Gameplay | 584, 444, 756×425 |
+| Player TV | 584, 100, 512×288 |
+| KODIAK (bracket) | 188, 778, 336×189 |
+| BRUIN (casters) | 204, 345, 304×171 |
+| URSA (replay) | 1400, 593, 320×180 |
+| SUNBEAR (starting soon) | 1400, 187, 320×180 |
+
+- **The plate draws only depth** round the four new fronts (`bake/den.html` `case()`): a rounded case in the set's colour (KODIAK silver, BRUIN graphite, URSA pearl, SUNBEAR warm black), its matte texture, feet and shadow, and the front dark under the nested scene. `#glass` and the holes are gone.
+- **The stacks were re-fitted** so each set's feet land on the one below: THE PARK moved down to 528 and its tape now reads **CH 7** (CH 2 is SUNBEAR's), the test-bars set moved to 181 with its VHS tapes, and the red set to 379. These three stay art.
+- **`bake/den-holes.js`** now only checks each `data-face` against `den.faces` (over 0.5px off, or a set missing, fails the bake) and draws the VHS spine's tape. It no longer cuts anything.
+- **`den.js` connects and nothing else:** the deck's sign moved to SUNBEAR's own page.
+
+### SUNBEAR, the Starting Soon TV
+
+CH 2, "Soon" on the strip's channel row, Ctrl+Alt+2. The black tape deck made widescreen: a grille each side of a 1504×846 glass, and in the chin a long display window with the clock at its right end.
+
+| Path | What it is |
+|---|---|
+| `overlays/bair/geometry.js` `soon` | The glass (1504×846 at 208, 40), the grilles, the chin's window (`strip`) and its clock, the keys, badge and meter. `den.nested.soon` puts the whole scene on the wall. |
+| `overlays/bair/bake/soon-tv.html`, `kit.js soonBody` | The plate, `plates/soon-tv.png`, with the glass cut out (`soonGlassPath`) and its scanlines, dust and shade over the hole. |
+| `overlays/bair/soon.html`, `soon.js` | `/o/bair/soon`: the screen, the chin's lines and the clock. `BairSoon` in devtools. |
+| `app/lib/bair/soon.js` | The mode, the glass (the cards, the break video or the room), the chin's lines, the credits and the pictures. Sends `bair_soon` ([BRIDGE-API.md](BRIDGE-API.md)). |
+| `app/data/bair-soon.json`, `app/data/bair-slides/` | What the dock set and the uploaded pictures (gitignored: this machine's). Served at `/assets/bair-slides/`. A first start seeds the pictures with `overlays/bair/logo.png` and `sponsor.png`. An unreadable file is moved to `bair-soon.json.bad`. |
+| `app/public/dock/` `#soon-card` | The Casters tab's **Starting Soon TV** card ([DOCK.md](DOCK.md)). |
+
+- **The glass:**
+  - **Auto** is the old den rule: STARTING SOON over the tournament's name until the event's first set is under way or a game is on the scoreboard, then BE RIGHT BACK (`parts.js soonSign`). The dock can pin STARTING SOON, BE RIGHT BACK, THANKS FOR WATCHING or the credits.
+  - **The title card takes turns with the pictures:** 12s of title, then 8s of each picture in the dock's order, contain-fitted. A picture shows only once it has decoded (no half-drawn frame on the glass); one that won't decode is skipped back to the title.
+  - **The credits** roll up the glass at 60px a second: COMMENTARY with the casters first, then the dock's "Role: name, name" lines, grouped by role in the order the roles first appear.
+- **The break video** is OBS's: **"Bair Starting Soon · Video"**, a media source fitted inside the glass under the page, off until the card's **On the glass** picks **Video**. One glass at a time (Cards, Video or Room, below): picking one turns the others off. The page clears its glass only once OBS says it showed the item; if OBS refuses (not connected, the source missing), the cards stay up and the dock's key turns amber with the reason. The file is picked in OBS. The app only shows and hides the item: the script sets it to loop, restart when shown and close when hidden. The pick isn't saved, so a restart of the app puts the cards back.
+- **The chin's window** runs one line at a time, every 7s, uppercase, with the phosphor swap:
+  - the venue, city and state, or ONLINE, from start.gg;
+  - STARTS and the start time while it's still ahead (the weekday too if it isn't today);
+  - then the dock's lines. A line written "Sponsor: The Park" prints its lead in gold.
+  - With no lines at all, the tournament's name. The clock at the right end, and the start time, read in the tournament's timezone when start.gg gives one, else the PC's.
+- **The tournament grew** `venueName`, `city`, `addrState`, `online`, `startAt` (unix seconds) and `timezone` (`queries.js`, `event-service.js`, `store.js`). A tournament saved before phase 7 has them blank until the next read.
+- **With Hundred Acres on**, the video and the room are refused and OBS is asked nothing. The rest is only the page's.
+
+### The OBS script (v7)
+
+The same command. It adds **"Bair Starting Soon"** (black, the break video, the page) and its camera **"Bair Den · Starting Soon camera"**, and the wall now nests "Bair Bracket", "Bair Commentary", "Bair Replay" and "Bair Starting Soon" whole, like the gameplay and the player TV. **After the re-run, delete the old cropped items from "Bair Den · Wall"** if they're still there (the script never removes anything): the earlier "Bair Bracket", "Bair Commentary" and "Bair Replay" items that were cropped to their glass. **Not yet run against a real OBS.**
+
+### The room camera
+
+One camera on the room (the crowd, the venue), a channel of its own on three TVs: the player TV, BRUIN and SUNBEAR. Each switches on its own.
+
+| Path | What it is |
+|---|---|
+| `app/lib/bair/scenes.js` `ROOM_CAM` | **"Bair Room camera"**: the room camera filling the frame, nested in each TV's glass over everything else there, off. |
+| `app/lib/bair/player-tv-cams.js` | The player TV's `room` view, over the cameras, which stay as they were under it. `bair_tv`. |
+| `app/lib/bair/casters-cam.js` | BRUIN's room, over the casters' camera. `bair_casters`, `POST /api/bair/casters-tv`. |
+| `app/lib/bair/soon.js` | SUNBEAR's `glass`: cards, video or room. `bair_soon`. |
+| `app/lib/bair/obs-items.js` | `showOnly`: the one item on first, then each of the others off on its own, so one missing item can't stop the rest. |
+| `overlays/bair/live.js` `GlassFlip` | The player TV's channel change, shared: black rolls down, OBS switches under it, the picture locks. |
+
+- **A press** (the strip's **Glass** row while one of the three is on air or the camera is heading for it, SUNBEAR's card, or **Ctrl+Alt+R**) changes the channel the player TV's way: the app tells the page at once and switches OBS `switchAtMs` in, under the black. Once the picture locks, the number for a few seconds: "CH 04 · ROOM", "CH 06 · ROOM" or "CH 06 · COMMENTARY", "CH 02 · ROOM" or "CH 02 · VIDEO".
+- **Ctrl+Alt+R** (`o` in the app's terminal) toggles the room on whichever of the three is on air, and goes back to what it showed before (the player TV's camera view, the casters, SUNBEAR's cards). On any other channel it does nothing but log.
+- **The tapes peel off while the room is up**, on the player TV and on BRUIN, and slap back on once the cameras are back. A name edit under the room waits for them. SUNBEAR's chin strip stays.
+- **Under the room:** the player TV's cameras stay as they were (a new set puts both back under it, with no flip); BRUIN's camera stays on. SUNBEAR's room is one glass of three, so the video goes off.
+- **No room camera in OBS** (or OBS away): the glass stays as it was, and the dock's key turns amber with the reason. Leaving the room clears it.
+- **The script:** `--cam-room "<input>"` names the camera (remembered like the others). Without it the room scene is empty and the script says so.
+
+### Still to check for phase 7
+
+- **GPU with the Den on air:** six whole scenes now render inside the wall, including URSA's three crops of the clip feed and SUNBEAR's video.
+- **Each rest is a cut:** at the end of every push the camera and the real scene should be the same picture. A jump means a front or a camera is off.
+- **SUNBEAR's video** in OBS: that it fills the glass with no gap at the bowed edges, starts from the top each time it's shown, and that hiding it while it plays leaves no frozen frame.
+- **The chin with real start.gg data:** a venue name long enough to fit down, an online event, the start time in the event's timezone against the stream PC's.
+- **The credits** with a real crew list: the roll's speed, and where it starts over.
+
 ## Setting up OBS on the stream PC
 
 The dev PC isn't the stream PC: everything Bair needs in OBS is listed here, in order, to work through there. Every step that changes OBS is yours or the script's; the app only switches scenes and plays URSA's clips.
 
 1. **Update OBS** to the latest (33.0 or newer). **Check the plugins first** (step 2): Source Record 0.5 lists OBS 33 changes, but nothing confirmed Move on 33 when this was written (the newest version reported working was 32). If the Move transition isn't in the list on the new OBS, stay on the version it works on: the wall's channel moves need it.
 2. **Install Exeldro's Move and Source Record plugins** (obsproject.com forums → Resources; Source Record 0.5 or newer), and restart OBS. Check **Move** is in Scene Transitions → +, and **Source Record** in a scene's Filters → +.
-3. **Add the transition:** Scene Transitions → + → **Move**, named exactly **`Bair Move`**. In its properties pick an easing (a cubic in-out reads as a camera); the duration doesn't matter, the app sets it. Keep the stock **Cut** and **Fade** transitions: the change cuts, and fades onto the bracket.
+3. **Add the transition:** Scene Transitions → + → **Move**, named exactly **`Bair Move`**. In its properties pick an easing (a cubic in-out reads as a camera); the duration doesn't matter, the app sets it. Keep the stock **Cut** transition: the change's other steps are cuts.
 4. **VLC isn't needed** (phase 6, and the clip feed): URSA and the Hundred Acres break play their clips in OBS's own Media Source, "Clip Feed · Clip", **muted** (one source for both, and URSA is silent, so the break's clips are too: the owner's choice, 2026-11-28).
 5. **Start the app first, then OBS**, with **Watch OBS** on (the Clips tab's OBS card). The app needs the OBS connection to change channels and play URSA's clips. Then, in the dock, **Setup → Theme → Bair Necessities**: with Hundred Acres on, the app leaves the Bair scenes alone and the Bair keys and hotkeys do nothing. It's remembered on this machine.
 6. **The clip feed**, from `app/` (the Bair script stops without it): `node scripts/clip-feed-obs.js --list` for the capture's and the cameras' input names, then `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" --dry-run` (add `--crop-from "<scene>"` to borrow the capture's crop, `--audio "<input>"` if the game's sound is another input), read the plan, and the same without `--dry-run`. In the "Clip Feed · Buffer" filter's properties, pick the stream's encoder. Turn **OBS's own replay buffer off**: nothing uses it. Press **Save clip** on the Clips tab: the recent list should show the clip's file name. [CLIP-FEED.md](CLIP-FEED.md) has the rest.
 7. **Run the Bair script**, from `app/`:
-   - The full command with `--dry-run` (above), and read the plan. The game and the two cameras default to the ones the clip feed was given; name the rest (`--cam-top`/`--cam-bottom` for doubles, `--cam-casters`).
+   - The full command with `--dry-run` (above), and read the plan. The game and the two cameras default to the ones the clip feed was given; name the rest (`--cam-top`/`--cam-bottom` for doubles, `--cam-casters`, `--cam-room`).
    - The same without `--dry-run`. The names are kept, so a later re-run is `node scripts/bair-obs.js`.
-   - **Re-run it after updating the app** to a version with a new phase: phase 6 adds the player TV's three camera scenes, "Bair Commentary" with its camera, and "Bair Replay" with its crops of the clip feed and its camera. Then delete "Bair Den · Replays" (the old VLC playlist) from OBS, and "Bair Replay · Frame" with "Bair Replay · Clip" if an earlier phase 6 build made them. A re-run keeps every operator's crop that's already the hole's shape.
+   - **Re-run it after updating the app** to a version with a new phase: phase 6 adds the player TV's three camera scenes, "Bair Commentary" with its camera, and "Bair Replay" with its crops of the clip feed and its camera. Then delete "Bair Den · Replays" (the old VLC playlist) from OBS, and "Bair Replay · Frame" with "Bair Replay · Clip" if an earlier phase 6 build made them. Phase 7 adds "Bair Starting Soon" and its camera and nests every channel's whole scene in the wall: then delete the old cropped "Bair Bracket", "Bair Commentary" and "Bair Replay" items from "Bair Den · Wall" if a second copy of each is left. A re-run keeps every operator's crop that's already the hole's shape.
 8. **Check what the script printed:** no "no picture size" warnings (start any camera that wasn't active, then run it again), and "Bair Move: there."
 9. **Browser sources:** leave **Shutdown source when not visible** off on every "Bair ·" page, or the pages reload on every channel change.
-10. **Hotkeys:** press Ctrl+Alt+3, 4, 5, 6, 1 and 0 by hand with each scene on air, and Ctrl+Alt+7, 8 and 9 with the player TV on air, and check nothing in OBS or the focused window also takes them.
+10. **Hotkeys:** press Ctrl+Alt+3, 4, 5, 6, 1, 2 and 0 by hand with each scene on air, and Ctrl+Alt+7, 8 and 9 with the player TV on air, Ctrl+Alt+R with the player TV, BRUIN and SUNBEAR each on air (twice: the room, then back), and check nothing in OBS or the focused window also takes them.
 11. **Look at each Bair scene:** the game and the cameras in their holes; the Den with every set live; each camera at the end of a push the same picture as its real scene.
 12. **Render time and encoding:** OBS's Stats dock with the Den on air, then during a move. Note it here. The clip feed's buffer is an encode of its own, running all the time beside the stream and the recording: if the Stats dock shows frames skipped by encoding lag, lower the "Clip Feed · Buffer" filter's output size (URSA and the break stretch the clip to the frame, so the crops still line up).
 13. **The tempo:** the app's gameplay camera timing assumes the pages' `--motion-tempo` 3. Watch a doubles set load with "Bair Gameplay" on air.
-14. **The player TV's channels:** with "Bair Player TV" on air, press each TV cams key and watch for the old camera showing after the black lifts (see phase 6's notes). Then put the stats up from the Stats tab and take them down.
-15. **BRUIN:** fill in the Casters tab, then press 6 on the strip's channel row from another channel. The wall's BRUIN shows the casters' camera with no names; the names go on after the camera has come to rest. Frame the casters' camera for the glass.
+14. **The player TV's channels:** with "Bair Player TV" on air, press each Glass key (Room too) and watch for the old camera showing after the black lifts (see phase 6's notes). Then put the stats up from the Stats tab and take them down.
+15. **BRUIN:** fill in the Casters tab, then press 6 on the strip's channel row from another channel. The wall's BRUIN shows the casters' camera with their names. Press Room on the Glass row: the names peel off and the room comes up with "CH 06 · ROOM"; press Casters to go back. Frame the casters' camera and the room camera for the glass.
 16. **URSA:** save two or three clips (the clipper, Ctrl+Shift+C, or the Clips tab's Save clip), any channel on air. The strip's Replay key counts them, and the wall's URSA plays them with the characters under the cameras. Press 1: once the camera comes to rest the bank plays from its first clip with the names on the chin. Leave and come back: what was shown is gone, and with nothing banked URSA goes on with the last 20. Check the crops (see phase 6's notes).
+17. **SUNBEAR:** in "Bair Starting Soon", open "Bair Starting Soon · Video"'s properties and pick the break video's file (leave Loop on). Press 2 on the strip's channel row: the title card and the pictures take turns, the chin runs the venue and start time with the clock. Pick **Video** under On the glass on the Casters tab's Starting Soon TV card: the video plays on the glass, on the wall too; **Room** puts the room camera there instead, **Cards** the screen again. Then pick each mode on the card and watch the glass change. See phase 7's notes for what to look for.
 
 ## Out of scope
 

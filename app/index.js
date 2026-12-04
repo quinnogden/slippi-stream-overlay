@@ -39,7 +39,9 @@ const { createClipRecorder } = require("./lib/clip-recorder");
 const { createSeries }       = require("./lib/series");
 const { createGameplayCams } = require("./lib/bair/gameplay-cams");
 const { createPlayerTvCams } = require("./lib/bair/player-tv-cams");
+const { createCastersCam }   = require("./lib/bair/casters-cam");
 const { createChannels }     = require("./lib/bair/channels");
+const { createSoon }         = require("./lib/bair/soon");
 const { createClipLibrary }  = require("./lib/clips/library");
 const { createClipTv }       = require("./lib/clips/clip-tv");
 const { installHotkeys }     = require("./lib/hotkey");
@@ -128,14 +130,23 @@ const clipRecorder  = createClipRecorder(ctx, controlStatus.refresh, clipLibrary
 const gameplayCams  = createGameplayCams(ctx);
 // Which cameras OBS's "Bair Player TV" shows: both, or one player's on the whole glass.
 const playerTvCams  = createPlayerTvCams(ctx);
+// Whether BRUIN, the commentary TV, shows the casters' camera or the room's.
+const castersCam    = createCastersCam(ctx);
 // The Bair channel change (the pull back to the wall and the push into the next set).
 const bairChannels  = createChannels({ obs: ctx.obs, io: ctx.io, config, series });
+// SUNBEAR, the Starting Soon TV: its screen, break video, chin lines, credits and pictures.
+const bairSlidesDir = path.join(__dirname, "data", "bair-slides");
+const bairSoon      = createSoon({
+  obs: ctx.obs, io: ctx.io, series, slidesDir: bairSlidesDir,
+  file: path.join(__dirname, "data", "bair-soon.json"),
+  seed: ["logo.png", "sponsor.png"].map((f) => path.resolve(__dirname, "..", "overlays", "bair", f)),
+});
 // A series switch: the dock shows or hides Bair's rows, and switching to Bair
 // tells OBS the cameras the set needs at once.
 const sayBairState = () => {
   ctx.io.emit("series_changed", { series: series.get() });
   bairChannels.publish();
-  if (series.isBair()) { gameplayCams.sync(); playerTvCams.sync(); bairChannels.refresh().catch(() => {}); }
+  if (series.isBair()) { gameplayCams.sync(); playerTvCams.sync(); castersCam.sync(); bairSoon.sync(); bairChannels.refresh().catch(() => {}); }
   clipTv.sync();
 };
 series.onChange(sayBairState);
@@ -246,11 +257,21 @@ const hotkeys = installHotkeys(config.HOTKEYS, {
     const r = playerTvCams.setView(view);
     console.log(`[hotkey] Bair player TV: ${view === "both" ? "both cameras" : `the ${view} camera`}${!r.ok ? ` — ${r.error}` : r.already ? " (already)" : ""}`);
   }])),
+  // The room camera on the TV on air (or the one the camera is heading for), and off it again.
+  bairRoom: () => {
+    const s = bairChannels.snapshot();
+    const id = s.moving ? s.target : s.onAir;
+    const tv = { playerTv: playerTvCams, casters: castersCam, soon: bairSoon }[id];
+    if (!tv) return console.log(`[hotkey] Bair room — ${id ? `${CHANNELS.find((c) => c.id === id)?.label ?? id} has no room camera` : "no Bair channel on air"}`);
+    const r = tv.toggleRoom();
+    const up = id === "playerTv" ? r.view === "room" : id === "casters" ? r.room : r.glass === "room";
+    console.log(`[hotkey] Bair room ${!r.ok ? `— ${r.error}` : up ? "on" : "off"} (${CHANNELS.find((c) => c.id === id).label})`);
+  },
 });
 for (const err of hotkeys.errors) console.warn(`[hotkey] ${err} — left unbound`);
 
 const overlaysDir = path.resolve(__dirname, "..", "overlays");
-registerOverlays(app, { overlaysDir, luckyImageDir });
+registerOverlays(app, { overlaysDir, luckyImageDir, bairSlidesDir });
 
 registerRoutes(app, {
   publicDir: path.join(__dirname, "public"),
@@ -265,6 +286,8 @@ registerRoutes(app, {
   obs: ctx.obs,
   bairChannels,
   playerTvCams,
+  castersCam,
+  bairSoon,
   refreshControlStatus: controlStatus.refresh,
   clipperSnapshot: controlStatus.clipperSnapshot,
   reportCurrentSet,
@@ -355,7 +378,9 @@ ctx.state.source.on("highlight",  clipRecorder.onHighlight);
 ctx.io.emit("series_changed", { series: series.get() });
 gameplayCams.start();
 playerTvCams.start();
+castersCam.start();
 bairChannels.start();
+bairSoon.start();
 clipTv.start();
 ctx.obs.applySettings();
 

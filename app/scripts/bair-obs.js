@@ -5,10 +5,10 @@
  *   node scripts/bair-obs.js --list
  *       the scenes and inputs OBS has, to find the names below (changes nothing)
  *   node scripts/bair-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" [--crop-from "<scene>"]
- *                            [--cam-top "<input>"] [--cam-bottom "<input>"] [--cam-casters "<input>"] [--dry-run]
+ *                            [--cam-top "<input>"] [--cam-bottom "<input>"] [--cam-casters "<input>"] [--cam-room "<input>"] [--dry-run]
  *       make or update "Bair Gameplay", "Bair Player TV", "Bair Bracket",
- *       "Bair Commentary", "Bair Replay", the Den's wall, "Bair Den" and the
- *       channels' camera scenes
+ *       "Bair Commentary", "Bair Replay", "Bair Starting Soon", the Den's
+ *       wall, "Bair Den" and the channels' camera scenes
  *
  * Every number comes from overlays/bair/geometry.js, the same file the page is
  * drawn from, so the game and the cameras land exactly in the page's holes. A
@@ -48,11 +48,21 @@
  * cropped three ways, each a scene of its own (the game, the left and right
  * cameras: lib/clips/feed.js cropsInto URSA's holes); then the page.
  *
- * The Den (phase 5) is one scene, "Bair Den · Wall", bottom to top: a black
- * screen; the feeds under the den page's holes (the bracket, commentary and
- * replay scenes cropped to their glass in KODIAK, BRUIN and URSA); the page;
- * and the gameplay and player TV scenes nested whole over their sets' faces.
- * "Bair Den" is the wall at 1:1, and each channel's camera scene is the wall
+ * "Bair Starting Soon" (phase 7) is SUNBEAR, the break TV: black, then the
+ * break video ("Bair Starting Soon · Video", a media source fitted to the
+ * glass, off until the dock's Video key turns it on: lib/bair/soon.js; pick
+ * its file in OBS), then the page.
+ *
+ * The room camera (--cam-room) is a scene of its own, "Bair Room camera",
+ * the camera filling the frame; SUNBEAR, BRUIN and the player TV each hold it
+ * over everything else in their glass, cropped to the glass's shape and off.
+ * The app turns it on when the operator switches a TV to the room
+ * (lib/bair/soon.js, casters-cam.js, player-tv-cams.js). Without one the
+ * dock's Room keys say there's no room camera.
+ *
+ * The Den (phases 5 and 7) is one scene, "Bair Den · Wall", bottom to top:
+ * black, the den page, and every channel's scene nested whole over its set's
+ * front. "Bair Den" is the wall at 1:1, and each channel's camera scene is the wall
  * scaled until that set fills the frame (geometry.js den.cameras), with no
  * crop: OBS draws a nested scene's items through the composed transform, so
  * a camera at full zoom is the real scene, pixel for pixel. The Move
@@ -65,8 +75,8 @@ const fs = require("fs");
 const path = require("path");
 
 const APP = path.resolve(__dirname, "..");
-const { FRAME, gameplay, gameplayDoubles, casters, replay, den, splitCams, tvViews } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
-const { CHANNELS, GAMEPLAY_CAMS: CAMS, PLAYER_TV_CAMS: TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, MOVE } = require(path.join(APP, "lib", "bair", "scenes.js"));
+const { FRAME, gameplay, gameplayDoubles, casters, replay, soon, den, splitCams, tvViews } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
+const { CHANNELS, GAMEPLAY_CAMS: CAMS, PLAYER_TV_CAMS: TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, SOON_VIDEO, ROOM_CAM, MOVE } = require(path.join(APP, "lib", "bair", "scenes.js"));
 const { NAMES: FEED_NAMES, cropsInto } = require(path.join(APP, "lib", "clips", "feed.js"));
 
 const SAVED = path.join(APP, "data", "bair-obs.json");
@@ -156,14 +166,33 @@ function page(source, url, port) {
   };
 }
 
-/** Channel `id`'s scene nested by its glass alone (geometry.js den.nested): cropped to the glass, scaled into the wall's screen. */
-function glassOf(id, set) {
-  const n = den.nested[id], g = n.inner;
-  return {
-    source: CHANNELS.find((c) => c.id === id).scene,
-    transform: exactTransform(n, n.scale, { left: g.x, top: g.y, right: FRAME.w - g.x - g.w, bottom: FRAME.h - g.y - g.h }),
-    note: `its glass in ${set}, ${n.w}×${n.h} at (${n.x}, ${n.y})`,
-  };
+/**
+ * The room camera in a TV's glass: its scene (the frame's size) cropped evenly
+ * to the glass's shape and stretched over it, above everything else there.
+ */
+function roomIn(glass, what) {
+  return { source: ROOM_CAM, transform: holeTransform(glass, coverCrop(FRAME, glass)), note: `the room camera, over ${what} (${glass.w}×${glass.h} at (${glass.x}, ${glass.y})), off` };
+}
+
+const BLACK = { source: DEN_BLACK, make: { kind: "color_source_v3", settings: { color: 0xFF000000, width: FRAME.w, height: FRAME.h } },
+  transform: exactTransform({ x: 0, y: 0 }), note: "black, the frame's size" };
+
+/**
+ * SUNBEAR, bottom to top: black, the break video fitted inside the glass
+ * (its own settings are the operator's: only a new one starts looping, and
+ * restarting each time the dock turns it on), then the page.
+ */
+function soonScene({ port, room = false }) {
+  const g = soon.glass;
+  return { name: CHANNELS.find((c) => c.id === "soon").scene, plan: [
+    BLACK,
+    { source: SOON_VIDEO,
+      make: { kind: "ffmpeg_source", settings: {}, initial: { is_local_file: true, local_file: "", looping: true, restart_on_activate: true, close_when_inactive: true } },
+      transform: { ...holeTransform(g, { left: 0, right: 0, top: 0, bottom: 0 }), boundsType: "OBS_BOUNDS_SCALE_INNER" },
+      note: `the break video, fitted inside the glass (${g.w}×${g.h} at (${g.x}, ${g.y})); pick its file in OBS` },
+    ...(room ? [roomIn(g, "the break video")] : []),
+    page("Bair · Starting Soon page", "/o/bair/soon", port),
+  ], enabled: { [SOON_VIDEO]: false, ...(room ? { [ROOM_CAM]: false } : {}) } };
 }
 
 /**
@@ -172,17 +201,12 @@ function glassOf(id, set) {
  */
 function denScenes({ port }) {
   const N = den.nested;
-  const whole = { x: 0, y: 0, w: FRAME.w, h: FRAME.h };
   const wall = { name: WALL, plan: [
-    { source: DEN_BLACK, make: { kind: "color_source_v3", settings: { color: 0xFF000000, width: FRAME.w, height: FRAME.h } },
-      transform: exactTransform(whole), note: "black, behind every screen" },
-    glassOf("bracket", "KODIAK"),
-    glassOf("casters", "BRUIN"),
-    glassOf("replay", "URSA"),
+    BLACK,
     page(DEN_PAGE, "/o/bair/den", port),
-    ...["gameplay", "playerTv"].map((id) => ({
-      source: CHANNELS.find((c) => c.id === id).scene, transform: exactTransform(N[id], N[id].scale),
-      note: `whole, over its set: ${N[id].w}×${N[id].h} at (${N[id].x}, ${N[id].y})`,
+    ...CHANNELS.filter((c) => N[c.id]).map((c) => ({
+      source: c.scene, transform: exactTransform(N[c.id], N[c.id].scale),
+      note: `whole, over its set: ${N[c.id].w}×${N[c.id].h} at (${N[c.id].x}, ${N[c.id].y})`,
     })),
   ] };
   const cameras = CHANNELS.map((c) => {
@@ -248,7 +272,7 @@ function args(argv) {
     const a = argv[i];
     if (a === "--list") out.list = true;
     else if (a === "--dry-run") out.dryRun = true;
-    else if (["--game", "--cam-left", "--cam-right", "--cam-top", "--cam-bottom", "--cam-casters", "--crop-from", "--port"].includes(a)) {
+    else if (["--game", "--cam-left", "--cam-right", "--cam-top", "--cam-bottom", "--cam-casters", "--cam-room", "--crop-from", "--port"].includes(a)) {
       out[a.slice(2).replace(/-(\w)/g, (_, ch) => ch.toUpperCase())] = argv[++i];
     } else {
       throw new Error(`unknown argument: ${a}`);
@@ -287,7 +311,7 @@ async function main() {
     const saved = read(SAVED);
     // A first run takes the game and cameras the clip feed's script was given (it runs first).
     const feed = read(path.join(APP, "data", "clip-feed-obs.json"));
-    const pick = { ...Object.fromEntries(["game", "camLeft", "camRight", "cropFrom"].filter((k) => feed[k]).map((k) => [k, feed[k]])), ...saved, ...Object.fromEntries(["game", "camLeft", "camRight", "camTop", "camBottom", "camCasters", "cropFrom"].filter((k) => opts[k]).map((k) => [k, opts[k]])) };
+    const pick = { ...Object.fromEntries(["game", "camLeft", "camRight", "cropFrom"].filter((k) => feed[k]).map((k) => [k, feed[k]])), ...saved, ...Object.fromEntries(["game", "camLeft", "camRight", "camTop", "camBottom", "camCasters", "camRoom", "cropFrom"].filter((k) => opts[k]).map((k) => [k, opts[k]])) };
     pick.camTop = pick.camTop || pick.camLeft;
     pick.camBottom = pick.camBottom || pick.camRight;
     const names = new Set(layout.inputs.map((i) => i.name));
@@ -299,6 +323,9 @@ async function main() {
     if (!layout.scenes.includes(FEED_NAMES.playback)) throw new Error(`OBS has no scene "${FEED_NAMES.playback}": run app/scripts/clip-feed-obs.js first (URSA plays the clip feed)`);
     if (pick.camCasters && !names.has(pick.camCasters)) throw new Error(`OBS has no input "${pick.camCasters}" (--list shows them)`);
     if (!pick.camCasters) console.warn("No casters' camera (--cam-casters): BRUIN, the commentary TV, stays a black screen");
+    if (pick.camRoom && !names.has(pick.camRoom)) throw new Error(`OBS has no input "${pick.camRoom}" (--list shows them)`);
+    if (!pick.camRoom) console.warn("No room camera (--cam-room): the dock's Room keys say so");
+    const room = !!pick.camRoom;
 
     const port = Number(opts.port) || config.BRIDGE_PORT || 5001;
     const [camL, camR] = splitCams(gameplay.cams);
@@ -307,6 +334,8 @@ async function main() {
     // Each scene bottom to top: what goes in its holes, then its page over them.
     // The gameplay's two camera scenes first: "Bair Gameplay" holds them.
     const scenes = [
+      // The room camera, filling the frame: SUNBEAR, BRUIN and the player TV nest it in their glass.
+      ...(room ? [{ name: ROOM_CAM, plan: [{ source: pick.camRoom, hole: whole }] }] : []),
       { name: CAMS.singles, plan: [
         { source: pick.camLeft, hole: camL },
         { source: pick.camRight, hole: camR },
@@ -330,17 +359,20 @@ async function main() {
       { name: TV_CAMS.right, plan: [{ source: pick.camRight, hole: tv.right[0] }] },
       { name: "Bair Player TV", plan: [
         ...Object.entries(TV_CAMS).map(([view, source]) => ({ source, transform: exactTransform(whole), note: `the ${view === "both" ? "two cameras" : `${view} camera`}, whole` })),
+        ...(room ? [roomIn(tv.left[0], "the cameras")] : []),
         page("Bair · Player TV page", "/o/bair/player-tv", port),
-      ], enabled: { [TV_CAMS.both]: true, [TV_CAMS.left]: false, [TV_CAMS.right]: false } },
+      ], enabled: { [TV_CAMS.both]: true, [TV_CAMS.left]: false, [TV_CAMS.right]: false, ...(room ? { [ROOM_CAM]: false } : {}) } },
       { name: "Bair Bracket", plan: [page("Bair · Bracket page", "/o/bair/bracket", port)] },
       // BRUIN: the casters' camera in the glass, under the page.
       { name: "Bair Commentary", plan: [
         ...(pick.camCasters ? [{ source: pick.camCasters, hole: casters.glass }] : []),
+        ...(room ? [roomIn(casters.glass, "the casters' camera")] : []),
         page("Bair · Commentary page", "/o/bair/casters", port),
-      ] },
+      ], ...(room ? { enabled: { [ROOM_CAM]: false } } : {}) },
       // URSA: the feed's playback cropped three ways, and the scene holding them.
       ...replayScenes({ port }),
-      // The Den last: its wall nests the five above.
+      soonScene({ port, room }),
+      // The Den last: its wall nests the six above.
       ...denScenes({ port }),
     ];
 
@@ -362,7 +394,7 @@ async function main() {
     else console.log(`\n${MOVE}: there.`);
 
     fs.mkdirSync(path.dirname(SAVED), { recursive: true });
-    fs.writeFileSync(SAVED, JSON.stringify({ game: pick.game, camLeft: pick.camLeft, camRight: pick.camRight, camTop: opts.camTop ?? saved.camTop ?? null, camBottom: opts.camBottom ?? saved.camBottom ?? null, camCasters: pick.camCasters ?? null, cropFrom: pick.cropFrom ?? null }, null, 2));
+    fs.writeFileSync(SAVED, JSON.stringify({ game: pick.game, camLeft: pick.camLeft, camRight: pick.camRight, camTop: opts.camTop ?? saved.camTop ?? null, camBottom: opts.camBottom ?? saved.camBottom ?? null, camCasters: pick.camCasters ?? null, camRoom: pick.camRoom ?? null, cropFrom: pick.cropFrom ?? null }, null, 2));
   } finally {
     obs.close();
   }
@@ -372,4 +404,4 @@ if (require.main === module) {
   main().then(() => process.exit(0), (err) => { console.error(`[bair-obs] ${err.message}`); process.exit(1); });
 }
 
-module.exports = { coverCrop, holeTransform, exactTransform, cropScene, buildScene, denScenes, replayScenes, replayHoles };
+module.exports = { coverCrop, holeTransform, exactTransform, cropScene, buildScene, denScenes, replayScenes, replayHoles, soonScene, roomIn };

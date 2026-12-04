@@ -240,7 +240,7 @@
   }
 
   /** Which sizes a page prints its tapes at: the tag (big, then a size down), the corner strips, the pronoun. */
-  const TAPE_PLAN_SIZES = { tag: ["tag", "small"], strip: "small", pronoun: "mini" };
+  const TAPE_PLAN_SIZES = { tag: ["tag", "small"], strip: "small", pronoun: "small" };
 
   /** What a side's tapes should be now: { tag, prefix?, losers?, pronoun? }, each placed; {} with no tag. */
   function tapePlan(sb, a) {
@@ -600,8 +600,9 @@
         const n = this.ring.appendChild(h("div", "knob-num", String(i)));
         Object.assign(n.style, {
           left: `${m.c - m.nb / 2}px`, top: `${m.c - m.rn - m.nb / 2}px`, width: `${m.nb}px`, height: `${m.nb}px`,
-          fontSize: `${m.fs}px`, transformOrigin: `${m.nb / 2}px ${m.rn + m.nb / 2}px`, transform: `rotate(${i * m.step}deg)`,
+          transformOrigin: `${m.nb / 2}px ${m.rn + m.nb / 2}px`, transform: `rotate(${i * m.step}deg)`,
         });
+        n.style.setProperty("--fs", `${m.fs}px`);   // bair.css sizes the lit one up from it
         this.nums.push(n);
       }
       const shade = dial.appendChild(h("div", "knob-bar-shade"));
@@ -822,6 +823,82 @@
 
   const Tuner = { roll, staticSteps, tuneOut, tuneIn };
 
+  /** Hold `el` on `frames` (fill: forwards) in place of whatever it was holding. */
+  const hold = (el, frames, opts) => {
+    for (const a of el.getAnimations()) a.cancel();
+    return play(el, frames, { ...opts, fill: "forwards" });
+  };
+  const STEP = "steps(1, end)";
+
+  /**
+   * A TV's glass changing channel over what OBS shows under the page (the
+   * player TV's cameras, the room camera on BRUIN and SUNBEAR): the black
+   * rolls down over the glass behind the roll bar and static comes up in
+   * steps; OBS switches under the black (geometry.js TV_FLIP, the app's clock
+   * too); then the black rolls off downwards, the static steps away and the
+   * picture locks with a small lift. `glass` holds a `.tv-blank` and a
+   * `.kd-static`; everything is under the plate, so its scanlines lie over it.
+   */
+  class GlassFlip {
+    constructor(glass) {
+      this.blank = glass.querySelector(".tv-blank");
+      this.snow = glass.querySelector(".kd-static");
+      this.pump = this.snow.parentNode.insertBefore(h("div", "tv-pump"), this.snow);   // the lock's small lift
+      this.covered = false;
+      this.timer = null;
+    }
+
+    /**
+     * Change channel: cover the glass (once, however many changes come while
+     * it's black), then `reveal()` and the black rolling off `revealAtMs` after
+     * the last change, and `locked()` as the picture catches, unless another
+     * change has started by then.
+     */
+    change({ reveal, locked = () => {} }) {
+      const F = root.BairGeometry.TV_FLIP;
+      if (!this.covered) {
+        this.covered = true;
+        const cover = at3(F.coverMs);
+        hold(this.blank, [
+          { opacity: 1, clipPath: "inset(0% 0% 100% 0%)" },
+          { opacity: 1, clipPath: "inset(0% 0% 0% 0%)" },
+        ], { duration: cover, easing: "cubic-bezier(0.4, 0, 1, 1)" });
+        roll(this.snow, cover, { from: -1, to: 4.2 });
+        // The static's steps over the hold: up as the black lands, down, up again at the switch.
+        this.snow.classList.add("on");
+        hold(this.snow, [
+          { opacity: 0, easing: STEP },
+          { opacity: 0.62, offset: F.coverMs / F.revealAtMs, easing: STEP },
+          { opacity: 0.34, offset: 0.48, easing: STEP },
+          { opacity: 0.6, offset: F.switchAtMs / F.revealAtMs + 0.04, easing: STEP },
+          { opacity: 0.6 },
+        ], { duration: at3(F.revealAtMs) });
+      }
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this._reveal(reveal, locked), at3(F.revealAtMs));
+    }
+
+    /** The next channel: the black rolls off downwards behind the bar, the static steps away, the picture locks. */
+    _reveal(reveal, locked) {
+      const F = root.BairGeometry.TV_FLIP;
+      this.covered = false;
+      reveal();
+      const out = at3(F.doneMs - F.revealAtMs);
+      const catchMs = Math.round(out * 0.55);
+      hold(this.blank, [
+        { opacity: 1, clipPath: "inset(0% 0% 0% 0%)" },
+        { opacity: 1, clipPath: "inset(100% 0% 0% 0%)" },
+      ], { duration: catchMs, easing: "cubic-bezier(0.3, 0, 0.2, 1)" });
+      roll(this.snow, catchMs, { from: -1, to: 4.2, easing: "cubic-bezier(0.3, 0, 0.2, 1)" });
+      hold(this.snow, [
+        { opacity: 0.6, easing: STEP }, { opacity: 0.78, offset: 0.2, easing: STEP }, { opacity: 0.3, offset: 0.45 }, { opacity: 0 },
+      ], { duration: out });
+      setTimeout(() => this.snow.classList.remove("on"), out);
+      hold(this.pump, [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 0.09, offset: 0.68 }, { opacity: 0 }], { duration: out, easing: "ease-in-out" });
+      setTimeout(() => { if (!this.covered) locked(); }, catchMs);
+    }
+  }
+
   // ── Channel window ─────────────────────────────────────────────────────────
 
   /** The round on line 1, the best-of on line 2 (none when the best-of is None), in gold phosphor or teal (`ink`). */
@@ -883,5 +960,5 @@
     }
   }
 
-  root.BairLive = { Tapes, Stickers, Knob, Readout, TeamLip, Channel, Badge, Tuner, tapePlan, tapeEl, at3, run, EASE };
+  root.BairLive = { Tapes, Stickers, Knob, Readout, TeamLip, Channel, Badge, Tuner, GlassFlip, tapePlan, tapeEl, at3, run, EASE };
 })(window);

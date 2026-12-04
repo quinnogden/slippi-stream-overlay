@@ -8,14 +8,17 @@
  * and finishes (teal phosphor, chrome). No screen card.
  *
  * The glass changes channel (phase 6): the cameras both split down the
- * middle, or one player's on the whole glass (the app switches them in OBS,
- * lib/bair/player-tv-cams.js, on `bair-tv`), and the stats channel while the
- * stats popup is up (tv-stats.js), over whichever cameras are on. A change
+ * middle, one player's on the whole glass, or the room camera (the app
+ * switches them in OBS, lib/bair/player-tv-cams.js, on `bair-tv`), and the
+ * stats channel while the stats popup is up (tv-stats.js), over whatever is
+ * on. While the room is up the name tapes are peeled off; they go back on
+ * as the cameras come back. A change
  * is the set's tuner change (live.js Tuner): the black rolls down over the
  * glass behind the roll bar and static comes up in steps; the cameras switch
  * under the black (geometry.js TV_FLIP, the app's clock too); then the black
  * rolls off downwards, the picture locks with a small lift, and the channel's
- * number is on the screen for a few seconds. The cameras are OBS's, under
+ * number is on the screen for a few seconds (with the player's name, ROOM or
+ * STATS). It never shows on a glass that hasn't changed. The cameras are OBS's, under
  * this page, so only what's drawn over them moves. All of it is under the
  * plate, so the glass's scanlines and shade lie over it.
  *
@@ -38,7 +41,6 @@
   const channel = new L.Channel(controls, G.channel, "teal");
   const badge = new L.Badge(controls, G.badge, "chrome");
   const { at3, Tuner } = L;
-  const { play } = Overlay.motion;
   const still = () => !document.body || document.body.classList.contains("no-animate") || !document.body.animate;
 
   // ── The glass ──────────────────────────────────────────────────────────────
@@ -54,18 +56,17 @@
   Object.assign(divider.style, { left: `${camL.w}px`, width: `${G.cams.divider}px` });
   const statsEl = $(".tv-stats");
   const osd = $(".tv-osd");
-  const blank = $(".tv-blank");
-  const snow = $(".kd-static");
-  const pump = snow.parentNode.insertBefore(Overlay.h("div", "tv-pump"), snow);   // the lock's small lift
+  const flip = new L.GlassFlip(glass);
 
   const OSD_MS = 3500;   // the channel's number on screen after a change (a dwell: no tempo)
-  let view = "both";     // the cameras the app has on (bair-tv)
+  const SLAP_GAP_MS = 260;   // between one side's tapes and the other's, going back on after the room
+  let view = "both";     // what the app has on the glass (bair-tv): a camera view or the room
   let tvSeq = null;      // its last change seen: null until the first, which draws without a flip
   let statsUp = false;   // the stats popup is up, with stats
   let shown = null;      // what the glass shows: "stats" or a view
   let statsKey = "";     // what the stats screen was drawn from
   const latest = { setStats: null, shot: null };
-  let revealTimer = null, osdTimer = null, covered = false;
+  let osdTimer = null;
 
   const target = () => (statsUp ? "stats" : view);
 
@@ -89,86 +90,54 @@
 
   function showOsd(t) {
     clearTimeout(osdTimer);
-    if (t === "stats") { osd.classList.add("off"); return; }
     const side = t === "left" ? 0 : t === "right" ? 1 : null;
+    const label = { room: "ROOM", stats: "STATS" }[t] ?? null;
     $(".tv-osd-ch").textContent = side == null ? "CH 04" : `CH 04-${side + 1}`;
     const p = side == null ? null : sb?.sides?.[side]?.players?.[0];
     const name = $(".tv-osd-name");
     name.replaceChildren();
     if (p?.prefix?.trim()) name.appendChild(Overlay.h("span", "tv-osd-prefix", p.prefix.trim().toUpperCase()));
     if (p?.tag) name.appendChild(document.createTextNode(p.tag.toUpperCase()));
+    else if (label) name.textContent = label;
     osd.classList.remove("off");
     osdTimer = setTimeout(() => osd.classList.add("off"), OSD_MS);
   }
 
-  /** Hold `el` on `frames` (fill: forwards) in place of whatever it was holding. */
-  const hold = (el, frames, opts) => {
-    for (const a of el.getAnimations()) a.cancel();
-    return play(el, frames, { ...opts, fill: "forwards" });
-  };
-  const STEP = "steps(1, end)";
-
   /**
-   * Change channel: the black rolls down over the glass and static comes up
-   * in steps, then the next channel `revealAtMs` after the last change asked
-   * for (a second change while the glass is black waits out the cameras'
-   * switch again).
+   * Change channel (live.js GlassFlip): the next one comes up `revealAtMs`
+   * after the last change asked for, and its number once the picture locks.
    */
   function change() {
     const t = target();
     if (shown === null || still()) { draw(t); return; }
-    if (t === shown && !covered) return;
-    if (!covered) {
-      covered = true;
-      const cover = at3(TV_FLIP.coverMs);
-      hold(blank, [
-        { opacity: 1, clipPath: "inset(0% 0% 100% 0%)" },
-        { opacity: 1, clipPath: "inset(0% 0% 0% 0%)" },
-      ], { duration: cover, easing: "cubic-bezier(0.4, 0, 1, 1)" });
-      Tuner.roll(snow, cover, { from: -1, to: 4.2 });
-      // The static's steps over the hold: up as the black lands, down, up again at the switch.
-      snow.classList.add("on");
-      const span = at3(TV_FLIP.revealAtMs);
-      hold(snow, [
-        { opacity: 0, easing: STEP },
-        { opacity: 0.62, offset: TV_FLIP.coverMs / TV_FLIP.revealAtMs, easing: STEP },
-        { opacity: 0.34, offset: 0.48, easing: STEP },
-        { opacity: 0.6, offset: TV_FLIP.switchAtMs / TV_FLIP.revealAtMs + 0.04, easing: STEP },
-        { opacity: 0.6 },
-      ], { duration: span });
-      osd.classList.add("off");
-    }
-    clearTimeout(revealTimer);
-    revealTimer = setTimeout(reveal, at3(TV_FLIP.revealAtMs));
-  }
-
-  /** The next channel: the black rolls off downwards behind the bar, the static steps away, the picture locks. */
-  function reveal() {
-    covered = false;
-    const t = target();
-    draw(t);
-    const out = at3(TV_FLIP.doneMs - TV_FLIP.revealAtMs);
-    const catchMs = Math.round(out * 0.55);
-    hold(blank, [
-      { opacity: 1, clipPath: "inset(0% 0% 0% 0%)" },
-      { opacity: 1, clipPath: "inset(100% 0% 0% 0%)" },
-    ], { duration: catchMs, easing: "cubic-bezier(0.3, 0, 0.2, 1)" });
-    Tuner.roll(snow, catchMs, { from: -1, to: 4.2, easing: "cubic-bezier(0.3, 0, 0.2, 1)" });
-    hold(snow, [
-      { opacity: 0.6, easing: STEP }, { opacity: 0.78, offset: 0.2, easing: STEP }, { opacity: 0.3, offset: 0.45 }, { opacity: 0 },
-    ], { duration: out });
-    setTimeout(() => snow.classList.remove("on"), out);
-    hold(pump, [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 0.09, offset: 0.68 }, { opacity: 0 }], { duration: out, easing: "ease-in-out" });
-    if (t === "stats") Tuner.tuneIn(statsEl, at3(460));
-    setTimeout(() => { if (!covered) showOsd(t); }, catchMs);   // not if another change has started
+    if (t === shown && !flip.covered) return;
+    if (!flip.covered) osd.classList.add("off");
+    flip.change({
+      reveal: () => { const next = target(); draw(next); if (next === "stats") Tuner.tuneIn(statsEl, at3(460)); },
+      locked: () => showOsd(shown),
+    });
   }
 
   let sb = null;
   let liveGame = false;   // a game is on: its character is a sticker already
+  let roomUp = false;     // the room is on the glass: the tapes are off
+  let slapTimers = [];
 
   function drawSets() {
-    tapes.forEach((t) => t.update(sb));
+    if (!roomUp) tapes.forEach((t) => t.update(sb));
     stickers.forEach((s) => s.update(sb, liveGame));
+  }
+
+  /** The name tapes off for the room, and back on after it: `animate` peels and slaps, else at once. */
+  function roomTapes(on, animate) {
+    if (on === roomUp) return;
+    roomUp = on;
+    slapTimers.forEach(clearTimeout);
+    slapTimers = [];
+    if (on) { tapes.forEach((t) => (animate && !still() ? t.peelOff() : t.clear())); return; }
+    if (!animate || still()) { tapes.forEach((t) => t.update(sb)); return; }
+    const at = at3(TV_FLIP.doneMs);   // the cameras are back on the glass
+    tapes.forEach((t, i) => slapTimers.push(setTimeout(() => { if (!roomUp) t.slapOn(sb); }, at + i * SLAP_GAP_MS)));
   }
 
   const ov = Overlay.connect({ tag: "bair-player-tv" });
@@ -191,10 +160,11 @@
   ov.select("setStats", (d) => { latest.setStats = d; onStats(); });
   ov.select("statsShot", (s) => { latest.shot = s; onStats(); });
   ov.on("bair-tv", (t) => {
-    if (!t || !["both", "left", "right"].includes(t.view)) return;
+    if (!t || !["both", "left", "right", "room"].includes(t.view)) return;
     const fresh = tvSeq !== null && t.seq !== tvSeq;
     tvSeq = t.seq;
     view = t.view;
+    roomTapes(view === "room", fresh);
     // Under the stats the cameras just switch: the glass changes when the stats go.
     if (statsUp) return;
     if (fresh) change();
@@ -213,5 +183,5 @@
   ov.on("game:end", () => afterPatch(false, 1500));
 
   // For poking at from OBS's devtools.
-  root.BairPlayerTv = { tapes, stickers, readouts, channel, badge, state: () => ({ view, statsUp, shown, covered }) };
+  root.BairPlayerTv = { tapes, stickers, readouts, channel, badge, state: () => ({ view, statsUp, shown, covered: flip.covered }) };
 })(window);

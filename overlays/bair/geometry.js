@@ -135,8 +135,8 @@
   // channel window between the two.
 
   const TV_TAPES = { tag: ["xl", "tag", "small"], squeeze: 0.88, strip: "small", pronoun: "small" };
-  /** BRUIN's band with three or four casters: two names a side, so a size down. */
-  const CASTER_TAPES4 = { tag: ["tag", "small"], squeeze: 0.88, strip: "mini", pronoun: "mini" };
+  /** BRUIN's band with three or four casters: two names a side, so the tag a size down (the strips stay at 18px: smaller is lost at 720p). */
+  const CASTER_TAPES4 = { tag: ["tag", "small"], squeeze: 0.88, strip: "small", pronoun: "small" };
   const playerTv = {
     frame: FRAME,
     /** The bevel's outer box and its width; the glass sits inside it, edge to edge. */
@@ -181,8 +181,7 @@
   //
   // The silver widescreen from the TV wall, pushed in: its sloped surround on
   // the frame's edges and its chin along the bottom. No holes: the bracket is
-  // all page. The tube is 16:9, as the wall's set, so the wall can show this
-  // same glass in its own screen (phase 5).
+  // all page. The wall nests the whole scene as KODIAK's front (phase 7).
 
   const KODIAK_TUBE = { x: 128, y: 36, w: 1664, h: 936 };
   const KODIAK_LIP = 20;
@@ -202,13 +201,12 @@
      * viewport (overlays/bracket/layout.js VIEWPORT, 1824×912) scaled evenly
      * to `w` under it, so the dock's pages show here as they are cut.
      */
-    osd: { x: 46, y: 18 },
     title: { x: 196, y: 14, w: 1232, h: 44 },
     dots: { right: 46, y: 34 },
     board: { x: 24, y: 66, w: 1576 },
     /** The chin, from the surround's foot down: the parts are baked; only the label is a tape. */
     chin: { y: 1004 },
-    label: { x: 190, y: 1032, text: "CH 5 · BRACKET", seed: 35 },
+    label: { x: 190, y: 1032, text: "BRACKET", seed: 35 },
   };
 
   // ── BRUIN (the casters) ────────────────────────────────────────────────────
@@ -216,9 +214,8 @@
   // The wall's graphite TV/DVD combo, pushed in: the smoked frame round the
   // tube, the maker's name under it, and the brushed band with the disc
   // slot, the channel readout, the speaker and the keys. The casters' camera
-  // goes in the glass's hole; the glass has the shape of BRUIN's screen on
-  // the wall (216×119), so the wall shows this same glass there, as it does
-  // KODIAK's. The casters' names go on the band in tape, on air only.
+  // goes in the glass's hole, and the wall nests the whole scene as BRUIN's
+  // front (phase 7). The casters' names go on the band in tape, on air only.
 
   const BRUIN_LIP = 10;
   const casters = {
@@ -235,7 +232,7 @@
     readout: { x: 56, y: 1002, w: 244, h: 56 },
     speaker: { x: 760, y: 1002, w: 400, h: 56 },
     keys: { x: 1640, y: 1008 },
-    /** The channel's number on the glass after the TV comes on air, in the glass's own pixels. */
+    /** The channel's number and name on the glass after a switch to or from the room camera, in the glass's own pixels. */
     osd: { x: 64, y: 48 },
     /**
      * The names' anchors on the band, either side of the speaker. Up to two
@@ -259,9 +256,8 @@
   // ── URSA (the replays) ─────────────────────────────────────────────────────
   //
   // The wall's pearl set with speaker strips, pushed in: a perforated strip
-  // each side of the tube, a sloped bevel round it, a slim chin. The glass
-  // has the shape of URSA's screen on the wall (222×122), so the wall shows
-  // this same glass there, as it does KODIAK's and BRUIN's.
+  // each side of the tube, a sloped bevel round it, a slim chin. The wall
+  // nests the whole scene as URSA's front (phase 7).
   //
   // Each clip is "Bair Gameplay" as it was on air, so OBS shows it three
   // times, cropped (`crops`): the game in the middle of the glass at its full
@@ -322,8 +318,7 @@
      * pack's own size.
      */
     portraits: { top: 150 + ursaCamH + 14, faceY: 600, zoom: 0.66 },
-    /** The channel's number on arrival (top left), and PLAY at each new clip (top right). */
-    osd: { x: 40, y: 40 },
+    /** PLAY on arrival and at each new clip (top right). */
     play: { right: 40, y: 40 },
     /**
      * The names' anchors on the chin, either side of the counter: each
@@ -336,41 +331,61 @@
     ],
   };
 
+  // ── SUNBEAR (Starting Soon) ────────────────────────────────────────────────
+  //
+  // The wall's black tape-deck set, made widescreen: a speaker grille each
+  // side of a 16:9 glass, and in the chin a long display window that runs
+  // the event's details, with the clock at its right end. The glass is the
+  // page's (title cards, pictures, the credits) or, for a break video, OBS's
+  // media source under it, fitted to the glass exactly.
+
+  const SOON_GLASS = { x: 208, y: 40, w: 1504, h: 846 };
+  const soon = {
+    frame: FRAME,
+    glass: { ...SOON_GLASS, r: 40, bowX: 0.003, bowY: 0.004 },
+    lip: 12,
+    grilles: [
+      { x: 36, y: 64, w: 140, h: 798 },
+      { x: FRAME.w - 36 - 140, y: 64, w: 140, h: 798 },
+    ],
+    /** The display window in the chin, and the clock's part of it at its right end. */
+    strip: { x: SOON_GLASS.x, y: 910, w: SOON_GLASS.w, h: 88 },
+    clock: { w: 236 },
+    keys: { x: SOON_GLASS.x, y: 1024 },
+    badge: { y: 1030, fs: 26 },
+    meter: { x: 1532, y: 1020, w: 180, h: 42 },
+    /** The channel's number and name on the glass after the glass changes (cards, video, room), in the glass's own pixels. */
+    osd: { x: 64, y: 48 },
+  };
+
   // ── The Den (the TV wall) ──────────────────────────────────────────────────
   //
-  // The wall is one OBS scene ("Bair Den · Wall"): the page's plate, with the
-  // real scenes nested in their sets and the feeds in the holes. Each channel
-  // has a camera on it, a scene with the wall scaled up until that set fills
-  // the frame; OBS's Move transition travels between them, and the app comes
-  // to rest on the real scene once a push-in ends (docs/BAIR.md, phase 5).
+  // The wall is one OBS scene ("Bair Den · Wall"): the page's plate, with
+  // every channel's real scene nested whole over it as its set's front. Each
+  // channel has a camera on it, a scene with the wall scaled up until that
+  // front fills the frame; OBS's Move transition travels between them, and
+  // the app comes to rest on the real scene once a push-in ends (docs/BAIR.md,
+  // phases 5 and 7).
 
-  /** Where a scene of `inner` (its own pixels: the whole frame, or part of it) shows on the wall, at `at`. */
-  const nest = (at, inner = { x: 0, y: 0, w: FRAME.w, h: FRAME.h }) => ({ ...at, inner, scale: at.w / inner.w });
+  /** Where a scene shows on the wall, at `at`: its scale there. */
+  const nest = (at) => ({ ...at, scale: at.w / FRAME.w });
   const den = {
     frame: FRAME,
-    /** The sets whose scene OBS nests over the page, whole: the plate keeps their screens dark. */
+    /**
+     * Each set's front: the scene OBS nests over the page, whole. The plate
+     * draws the set's depth round it (its case, its feet, its shadow) and
+     * keeps the front dark under it. Every one is 16:9 to the pixel.
+     */
     faces: {
       gameplay: { x: 584, y: 444, w: 756, h: 425 },
       playerTv: { x: 584, y: 100, w: 512, h: 288 },
+      bracket:  { x: 188, y: 778, w: 336, h: 189 },
+      casters:  { x: 204, y: 345, w: 304, h: 171 },
+      replay:   { x: 1400, y: 593, w: 320, h: 180 },
+      soon:     { x: 1400, y: 187, w: 320, h: 180 },
     },
-    /** The holes in the plate, under its glass: the feeds OBS puts under the page, and the deck's text. */
-    screens: {
-      kodiak: { x: 218, y: 765, w: 276, h: 152 },
-      bruin:  { x: 246, y: 302, w: 216, h: 119 },
-      ursa:   { x: 1447, y: 622, w: 222, h: 122 },
-      deck:   { x: 1416, y: 231, w: 158, h: 144 },
-    },
-    /** The deck's screen: the glass the page lays under its sign. */
-    deck: { bg: "radial-gradient(ellipse at 50% 40%, #13221e 0%, #0a1311 60%, #050908 100%)" },
   };
-  /** What OBS nests where: the scene, its part that shows (inner) and its scale on the wall. */
-  den.nested = {
-    gameplay: nest(den.faces.gameplay),
-    playerTv: nest(den.faces.playerTv),
-    bracket: nest(den.screens.kodiak, { x: bracket.glass.x, y: bracket.glass.y, w: bracket.glass.w, h: bracket.glass.h }),
-    casters: nest(den.screens.bruin, { x: casters.glass.x, y: casters.glass.y, w: casters.glass.w, h: casters.glass.h }),
-    replay: nest(den.screens.ursa, { x: replay.glass.x, y: replay.glass.y, w: replay.glass.w, h: replay.glass.h }),
-  };
+  den.nested = Object.fromEntries(Object.entries(den.faces).map(([id, at]) => [id, nest(at)]));
   /**
    * Each channel's camera: the wall's transform in its scene (scale, then
    * position), so the set's scene lands where it is on air, at 1:1. The Den
@@ -380,7 +395,7 @@
     den: { scale: 1, x: 0, y: 0 },
     ...Object.fromEntries(Object.entries(den.nested).map(([id, n]) => {
       const k = 1 / n.scale;
-      return [id, { scale: k, x: n.inner.x - n.x * k, y: n.inner.y - n.y * k }];
+      return [id, { scale: k, x: -n.x * k, y: -n.y * k }];
     })),
   };
 
@@ -401,5 +416,5 @@
     return { both: [l, r], left: [g], right: [g] };
   }
 
-  return { FRAME, gameplay, gameplayDoubles, LAYOUT_SWAP, TV_FLIP, playerTv, bracket, casters, replay, den, splitCams, tvViews };
+  return { FRAME, gameplay, gameplayDoubles, LAYOUT_SWAP, TV_FLIP, playerTv, bracket, casters, replay, soon, den, splitCams, tvViews };
 });

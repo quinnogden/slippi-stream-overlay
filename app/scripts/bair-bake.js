@@ -39,6 +39,7 @@ const PLATES = [
   { page: "bracket.html", out: "plates/bracket.png", w: 1920, h: 1080 },
   { page: "casters-tv.html", out: "plates/casters-tv.png", w: 1920, h: 1080 },
   { page: "replay-tv.html", out: "plates/replay-tv.png", w: 1920, h: 1080 },
+  { page: "soon-tv.html", out: "plates/soon-tv.png", w: 1920, h: 1080 },
   // The Den checks its screens against geometry.js first: a mismatch stops the bake (check).
   { page: "den.html", out: "plates/den.png", w: 1920, h: 1080, check: true },
   { page: "part.html?part=kodiak-glass", out: "plates/kodiak-glass.png", w: bracket.glass.w, h: bracket.glass.h },

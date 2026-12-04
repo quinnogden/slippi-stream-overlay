@@ -82,7 +82,10 @@ function emptySet() {
   };
 }
 
-const emptyTournament = () => ({ name: "", slug: "", eventName: "", eventSlug: "", kind: null });
+const emptyTournament = () => ({
+  name: "", slug: "", eventName: "", eventSlug: "", kind: null,
+  venueName: "", city: "", addrState: "", online: false, startAt: null, timezone: "",
+});
 
 /**
  * mode: "tour" (pages in turn) | "page" (held on one) | "board" (the classic
@@ -556,7 +559,9 @@ class ScoreboardStore extends SafeEmitter {
    */
   setTournament(t) {
     const next = { ...emptyTournament(), ...(t ?? {}) };
-    for (const k of ["name", "slug", "eventName", "eventSlug"]) next[k] = String(next[k] ?? "");
+    for (const k of ["name", "slug", "eventName", "eventSlug", "venueName", "city", "addrState", "timezone"]) next[k] = String(next[k] ?? "");
+    next.online = !!next.online;
+    next.startAt = Number.isFinite(next.startAt) ? next.startAt : null;
     if (JSON.stringify(next) === JSON.stringify(this._tournament)) return;
     this._tournament = next;
     this._changed(["tournament"]);

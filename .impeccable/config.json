@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-11-19T12:37:42.807Z",
         "reason": "Claude, from the overlays critique: the marquee sheen is a moving highlight over solid cream text (see the comment above .title-word::after), not gradient-coloured text"
+      },
+      {
+        "rule": "undersized-ui-text",
+        "value": "*",
+        "files": [
+          ".scratch/floor.html"
+        ],
+        "createdAt": "2026-12-04T04:14:36.809Z",
+        "reason": "Claude: gitignored .scratch rig for checking the den floor bake, never served on stream or to users"
       }
     ]
   }

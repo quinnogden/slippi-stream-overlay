@@ -1025,7 +1025,11 @@
         w.b.classList.toggle("on", on);
         w.b.setAttribute("aria-pressed", String(on));
       });
-      s.seedSub.textContent = side.seed != null ? `Seed ${side.seed}` : "";
+      // "Seed 20", or "#20" where the word won't fit beside the Team field (fitSeeds).
+      if (side.seed != null) s.seedSub.replaceChildren(h("span", "seed-word", "Seed "), h("span", "seed-num", String(side.seed)));
+      else s.seedSub.replaceChildren();
+      s.seedSub.title = side.seed != null ? `Seed ${side.seed}` : "";
+      fitSeeds();
       s.teamSub.textContent = side.teamName || "";
       s.teamSub.title = side.teamName ? `Team name on stream: ${side.teamName}` : "";
       s.score.textContent = String(side.score);
@@ -1268,7 +1272,8 @@
     document.body.classList.toggle("series-bair", series === "bair");
   }
   let bair = null;    // the bair_channel snapshot
-  let bairTv = null;  // the bair_tv snapshot: { view, seq }
+  let bairTv = null;  // the bair_tv snapshot: { view, seq, error }
+  let bairCasters = null;  // the bair_casters snapshot: { room, seq, error }
   let bairReplay = null;  // the bair_replay snapshot: URSA's clip, and how many are banked
   async function changeChannel(c) {
     const r = await act("/api/bair/channel", { channel: c.id }, null, `Channel ${c.ch}`);
@@ -1306,44 +1311,251 @@
     renderBairTv();
   });
 
-  // The player TV's cameras, while it's on air or the camera is heading for it.
-  const TV_VIEWS = [
-    { view: "both", action: "bairTvBoth" },
-    { view: "left", action: "bairTvLeft", side: 0 },
-    { view: "right", action: "bairTvRight", side: 1 },
-  ];
-  const tvName = (v) => {
-    if (v.side == null) return "Both";
-    const p = sb && sb.sides[v.side] && sb.sides[v.side].players[0];
-    return (p && p.tag) || (v.side ? "Right" : "Left");
+  // What the on-air TV's glass shows, while the player TV, BRUIN or SUNBEAR is on air (or the camera is
+  // heading for it): the player TV's cameras or the room; the casters' camera or the room; SUNBEAR's cards,
+  // break video or room. Ctrl+Alt+R (bairRoom) puts the room up on whichever it is, and takes it down again.
+  const tvName = (side) => {
+    const p = sb && sb.sides[side] && sb.sides[side].players[0];
+    return (p && p.tag) || (side ? "Right" : "Left");
   };
-  async function changeTvView(v) {
-    await act("/api/bair/tv", { view: v.view }, null, v.side == null ? "Both cameras" : `${tvName(v)}'s camera`);
+  const ROOM_TITLE = "The room camera on the glass: the TV changes channel";
+  const GLASS_KEYS = {
+    playerTv: () => [
+      ...[
+        { view: "both", action: "bairTvBoth", label: () => "Both", title: "Both cameras on the player TV, split down the middle" },
+        { view: "left", action: "bairTvLeft", label: () => tvName(0), title: `${tvName(0)}'s camera on the player TV's whole glass` },
+        { view: "right", action: "bairTvRight", label: () => tvName(1), title: `${tvName(1)}'s camera on the player TV's whole glass` },
+      ].map((v) => ({ ...v, send: () => act("/api/bair/tv", { view: v.view }, null, v.view === "both" ? "Both cameras" : `${v.label()}'s camera`) })),
+      { view: "room", action: "bairRoom", label: () => "Room", title: `${ROOM_TITLE}. The players' cameras come back after it`,
+        send: () => act("/api/bair/tv", { view: "room" }, null, "Room camera") },
+    ],
+    casters: () => [
+      { view: "casters", label: () => "Casters", title: "The casters' camera on BRUIN, their names on the tape",
+        send: () => act("/api/bair/casters-tv", { room: false }, null, "Casters' camera") },
+      { view: "room", action: "bairRoom", label: () => "Room", title: `${ROOM_TITLE}; the casters' names peel off until it comes down`,
+        send: () => act("/api/bair/casters-tv", { room: true }, null, "Room camera") },
+    ],
+    soon: () => SOON_GLASSES.map((g) => ({ view: g.glass, action: g.glass === "room" ? "bairRoom" : null, label: () => g.label, title: g.title,
+      send: () => act("/api/bair/soon", { glass: g.glass }, null, g.label) })),
+  };
+  /** The on-air TV's glass: { tv, view (what it shows), error (why the room or video isn't showing) }. */
+  function glassNow() {
+    const s = bair;
+    if (!s || !s.show) return null;
+    const tv = s.moving && s.target ? s.target : s.onAir;
+    if (tv === "playerTv") return { tv, view: bairTv ? bairTv.view : "both", error: bairTv && bairTv.error };
+    if (tv === "casters") return { tv, view: bairCasters && bairCasters.room ? "room" : "casters", error: bairCasters && bairCasters.error };
+    if (tv === "soon") return { tv, view: soon ? soon.glass : "cards", error: soon && soon.error };
+    return null;
   }
   function renderBairTv() {
-    const s = bair;
-    const on = !!(s && s.show && (s.onAir === "playerTv" || s.target === "playerTv"));
-    $("bair-tv-row").classList.toggle("gone", !on);
-    if (!on) return;
+    const now = glassNow();
+    $("bair-tv-row").classList.toggle("gone", !now);
+    if (!now) return;
     const row = $("bair-tv-keys");
-    if (!row.children.length) {
-      row.replaceChildren(...TV_VIEWS.map((v) => {
+    const views = GLASS_KEYS[now.tv]();
+    if (row.dataset.tv !== now.tv) {
+      row.dataset.tv = now.tv;
+      row.replaceChildren(...views.map((v) => {
         const b = key("", "mini bair-key");
-        b.addEventListener("click", () => changeTvView(v));
+        b.addEventListener("click", () => { const w = GLASS_KEYS[row.dataset.tv]().find((x) => x.view === v.view); if (w) w.send(); });
         return b;
       }));
     }
-    TV_VIEWS.forEach((v, i) => {
+    views.forEach((v, i) => {
       const b = row.children[i];
-      const name = tvName(v);
+      const name = v.label();
       if (b.textContent !== name) b.textContent = name;
-      b.classList.toggle("lit", (bairTv ? bairTv.view : "both") === v.view);
-      const chord = chords[v.action] ? ` (${chords[v.action]})` : "";
-      b.title = v.side == null ? `Both cameras on the player TV, split down the middle${chord}`
-        : `${name}'s camera on the player TV's whole glass${chord}`;
+      const lit = now.view === v.view;
+      b.classList.toggle("lit", lit);
+      b.classList.toggle("soon-fail", lit && !!now.error);
+      b.setAttribute("aria-pressed", String(lit));
+      const chord = v.action && chords[v.action] ? ` (${chords[v.action]}${v.view === "room" ? ", again to go back" : ""})` : "";
+      b.title = lit && now.error ? `${now.error}. The glass stays as it was until OBS shows it` : v.title + chord;
     });
   }
   const renderBairTvGuarded = guard("bair-tv", renderBairTv);
+
+  // ── SUNBEAR, the Starting Soon TV (Casters tab, Bair only) ─────────────────
+
+  let soon = null;  // the bair_soon snapshot
+  const SOON_MODES = [
+    { mode: "auto", label: "Auto", title: "STARTING SOON until the event's first set is under way, then BE RIGHT BACK" },
+    { mode: "soon", label: "Starting soon", title: "STARTING SOON, whatever the bracket says" },
+    { mode: "brb", label: "Be right back", title: "BE RIGHT BACK" },
+    { mode: "thanks", label: "Thanks", title: "THANKS FOR WATCHING" },
+    { mode: "credits", label: "Credits", title: "The credits roll: the casters, then the credit lines" },
+  ];
+  const SOON_GLASSES = [
+    { glass: "cards", label: "Cards", title: "The title cards and pictures, or the credits, on the glass" },
+    { glass: "video", label: "Video", title: "OBS's break video on the glass instead of the cards" },
+    { glass: "room", label: "Room", title: "The room camera on the glass instead of the cards" },
+  ];
+  // The lines as last pushed: a textarea that still holds them follows the next push; one being edited keeps the draft.
+  const soonShown = { lines: "", credits: "" };
+  const soonText = (list) => (list || []).join("\n");
+  const soonDirty = () => ["lines", "credits"].some((k) => $(`soon-${k}`).value !== soonShown[k]);
+  const renderSoon = guard("soon", () => {
+    if (!soon) return;
+    const modes = $("soon-modes");
+    if (!modes.children.length) {
+      modes.replaceChildren(...SOON_MODES.map((m) => {
+        const b = key(m.label, "mini");
+        b.title = m.title;
+        b.addEventListener("click", () => act("/api/bair/soon", { mode: m.mode }, null, m.label));
+        return b;
+      }));
+    }
+    SOON_MODES.forEach((m, i) => {
+      const on = soon.mode === m.mode;
+      modes.children[i].classList.toggle("lit", on);
+      modes.children[i].setAttribute("aria-pressed", String(on));
+    });
+    // The glass: picked and shown, picked and refused (the cards stay up: say why), or on its way.
+    const pick = SOON_GLASSES.find((g) => g.glass === soon.glass) || SOON_GLASSES[0];
+    const failed = pick.glass !== "cards" && !soon.shown && !!soon.error;
+    const glasses = $("soon-glass");
+    if (!glasses.children.length) {
+      glasses.replaceChildren(...SOON_GLASSES.map((g) => {
+        const b = key(g.label, "mini");
+        b.addEventListener("click", () => act("/api/bair/soon", { glass: g.glass }, null, g.label));
+        return b;
+      }));
+    }
+    SOON_GLASSES.forEach((g, i) => {
+      const b = glasses.children[i];
+      const on = soon.glass === g.glass;
+      b.classList.toggle("lit", on);
+      b.classList.toggle("soon-fail", on && failed);
+      b.setAttribute("aria-pressed", String(on));
+      const chord = g.glass === "room" && chords.bairRoom ? ` (${chords.bairRoom} while SUNBEAR is on air)` : "";
+      b.title = g.title + chord;
+    });
+    const why = $("soon-glass-why");
+    why.textContent = failed ? `${soon.error}. The cards stay up until OBS shows it.` : "";
+    why.classList.toggle("gone", !failed);
+    const mode = SOON_MODES.find((m) => m.mode === soon.mode);
+    const glassSum = pick.glass === "cards" ? "" : soon.shown ? `, ${pick.label.toLowerCase()} on` : failed ? `, ${pick.label.toLowerCase()} not shown` : "";
+    $("sum-soon").textContent = `${mode ? mode.label : soon.mode}${glassSum}`;
+
+    const ids = soon.slides.map((x) => x.id);
+    $("soon-slides").replaceChildren(...soon.slides.map((slide, i) => {
+      const row = h("div", "soon-slide");
+      const img = h("img");
+      img.src = slide.url;
+      img.alt = "";
+      const up = key("↑", "mini");
+      up.title = "Earlier in the cycle";
+      up.disabled = i === 0;
+      up.addEventListener("click", () => {
+        const order = ids.slice();
+        [order[i - 1], order[i]] = [order[i], order[i - 1]];
+        act("/api/bair/soon/slides/order", { ids: order }, null, "Reorder");
+      });
+      const del = key("✕", "mini");
+      del.title = "Remove this picture (asks first: its file is deleted)";
+      del.setAttribute("aria-label", `Remove ${slide.name}`);
+      del.addEventListener("click", () => confirmIn($("soon-slide-confirm"), {
+        html: rich("Remove ", { b: slide.name }, "? Its file is deleted from the app; upload it again to bring it back."),
+        yes: "Remove",
+        onYes: () => act("/api/bair/soon/slides/remove", { id: slide.id }, `Removed ${slide.name}`, "Remove"),
+      }));
+      up.setAttribute("aria-label", `Move ${slide.name} earlier`);
+      row.append(img, h("span", "s-name", slide.name), up, del);
+      return row;
+    }));
+
+    for (const k of ["lines", "credits"]) {
+      const area = $(`soon-${k}`);
+      const text = soonText(soon[k]);
+      if (area.value === soonShown[k] && document.activeElement !== area) area.value = text;
+      soonShown[k] = text;
+    }
+    renderSoonDirty();
+  });
+  function renderSoonDirty() {
+    const dirty = soonDirty();
+    $("btn-soon-save").disabled = !dirty;
+    $("btn-soon-revert").disabled = !dirty;
+  }
+  for (const k of ["lines", "credits"]) $(`soon-${k}`).addEventListener("input", renderSoonDirty);
+  $("btn-soon-save").addEventListener("click", async () => {
+    const split = (k) => $(`soon-${k}`).value.split("\n");
+    const r = await act("/api/bair/soon", { lines: split("lines"), credits: split("credits") }, (x) => x.warning || "Saved", "Save");
+    if (r.ok) {
+      // What the app kept (trimmed, blanks gone) replaces the draft.
+      for (const k of ["lines", "credits"]) $(`soon-${k}`).value = soonShown[k] = soonText(r[k]);
+      renderSoonDirty();
+    }
+  });
+  $("btn-soon-revert").addEventListener("click", () => {
+    for (const k of ["lines", "credits"]) $(`soon-${k}`).value = soonShown[k];
+    renderSoonDirty();
+  });
+  $("btn-soon-add").addEventListener("click", () => $("soon-file").click());
+  /**
+   * A picture bigger than the glass needs (1920×1080) drawn down to fit, in its
+   * own format (a PNG keeps its transparency), so OBS's browser source never
+   * holds a phone photo's full 6000×4000. Drawn from an <img>, which turns a
+   * phone photo the way its EXIF says. A GIF (it may move) and anything that
+   * won't decode or draw go up as they are; the app still checks the bytes.
+   */
+  async function fitPicture(file) {
+    const as = { blob: file, shrunk: false };
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return as;
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const scale = Math.min(1, 1920 / img.naturalWidth, 1080 / img.naturalHeight);
+      if (scale >= 1) return as;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      const g = canvas.getContext("2d");
+      g.imageSmoothingQuality = "high";
+      g.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((res) => canvas.toBlob(res, file.type, 0.92));
+      return blob && blob.type === file.type ? { blob, shrunk: true } : as;
+    } catch (_) {
+      return as;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  $("soon-file").addEventListener("change", async () => {
+    const files = Array.from($("soon-file").files || []);
+    $("soon-file").value = "";
+    // Each file goes up on its own; one refused doesn't stop the rest, and the toast counts both.
+    const refused = [];
+    let added = 0, shrunk = 0;
+    for (const file of files) {
+      let r, fit = null;
+      try {
+        fit = await fitPicture(file);
+        const res = await fetch("/api/bair/soon/slides", {
+          method: "POST",
+          headers: { "Content-Type": file.type || "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
+          body: fit.blob,
+        });
+        // Past the app's limit express answers 413 before the route, with no JSON; anything else without JSON says its status.
+        r = res.status === 413 ? { ok: false, error: "Too big: up to 15 MB" }
+          : await res.json().catch(() => ({ ok: false, error: `the app answered ${res.status}` }));
+      } catch (err) {
+        r = { ok: false, error: String((err && err.message) || err) };
+      }
+      if (r.ok) { added += 1; if (fit && fit.shrunk) shrunk += 1; }
+      else refused.push(`${file.name}: ${r.error || "no answer from the app"}`);
+    }
+    if (!files.length) return;
+    const fitted = shrunk ? ` (${shrunk === added ? (added === 1 ? "shrunk" : "all shrunk") : `${shrunk} shrunk`} to fit 1920×1080)` : "";
+    if (!refused.length) toast((added === 1 ? `Added ${files[0].name}` : `Added ${added} pictures`) + fitted, true);
+    else {
+      const head = added ? `Added ${added}, refused ${refused.length}` : refused.length > 1 ? `Refused all ${refused.length}` : null;
+      toast([head, ...refused].filter(Boolean).join(" · "), false);
+    }
+  });
 
   const renderLamp = guard("lamp", () => {
     $("lamp").classList.toggle("on", gameLive);
@@ -1529,7 +1741,10 @@
   function showTab(name) {
     if (!TABS.includes(name)) name = "set";
     currentTab = name;
-    document.querySelectorAll(".tab[data-tab]").forEach((t) => t.classList.toggle("on", t.dataset.tab === name));
+    document.querySelectorAll(".tab[data-tab]").forEach((t) => {
+      t.classList.toggle("on", t.dataset.tab === name);
+      t.setAttribute("aria-selected", String(t.dataset.tab === name));
+    });
     TABS.forEach((t) => $("panel-" + t).classList.toggle("on", t === name));
     renderTabBar();
     store(TAB_KEY, name);
@@ -1563,6 +1778,13 @@
   const RAIL_UPNEXT = window.matchMedia
     ? window.matchMedia("(min-width: 1200px) and (min-height: 640px), (min-width: 800px) and (orientation: landscape) and (min-height: 640px)")
     : null;
+  /** Each side's seed in full, or short ("#20") when the full one would be cut off: the number always shows. */
+  function fitSeeds() {
+    document.querySelectorAll(".pre-row .side-sub").forEach((el) => {
+      el.classList.remove("short");
+      if (el.scrollWidth > el.clientWidth + 1) el.classList.add("short");
+    });
+  }
   function fitLayout() {
     if (RAIL_UPNEXT) {
       const upnext = $("col-upnext");
@@ -1580,6 +1802,7 @@
     strip.classList.toggle("split", sw >= 700);
     desk.classList.toggle("cols", desk.clientWidth >= 760);
     fitNames(); // every box may have a new width
+    fitSeeds();
     const head = $("head");
     const headH = head.offsetHeight;
     if (!headH) return;
@@ -4387,6 +4610,8 @@
     renderStats();
   });
   ov.on("bair-tv", (t) => { bairTv = t; renderBairTvGuarded(); });
+  ov.on("bair-casters", (t) => { bairCasters = t; renderBairTvGuarded(); });
+  ov.on("bair-soon", (x) => { soon = x; renderSoon(); renderBairTvGuarded(); });
   // The app read a change into the set list (a report's next set, start.gg's
   // lists catching up): Up next fetches it now. A hidden dock fetches when shown.
   let setsStale = false;

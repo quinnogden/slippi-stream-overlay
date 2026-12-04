@@ -22,9 +22,11 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `crew:notice` | app → dock | The `crew_notice` payload: a crew game that changed no stocks, or started with a side nobody was sent in for. Never on the broadcast |
 | `replays` | app → dock | The `replays_state` payload: the Replays tab's whole picture. Sticky |
 | `bracket-ops` | app → dock | The `bracket_ops` payload: the Bracket tab's "Run the bracket" card and the strip's stream chip. Sticky |
-| `bair-channel` | app → page, dock | The `bair_channel` payload: the strip's Bair channel row; BRUIN's page puts the casters' names on when it's on air. Sticky |
-| `bair-tv` | app → page, dock | The `bair_tv` payload: the player TV's cameras. Sticky |
+| `bair-channel` | app → page, dock | The `bair_channel` payload: the strip's Bair channel row; URSA's page plays its bank and shows PLAY when a push in lands on it. Sticky |
+| `bair-tv` | app → page, dock | The `bair_tv` payload: the player TV's cameras or the room. Sticky |
+| `bair-casters` | app → page, dock | The `bair_casters` payload: BRUIN's casters' camera or the room. Sticky |
 | `bair-replay` | app → page, dock | The `bair_replay` payload: URSA's clip; the strip counts the bank. Sticky |
+| `bair-soon` | app → page, dock | The `bair_soon` payload: SUNBEAR's screen, glass, lines, credits and pictures; the Casters tab's Starting Soon TV card. Sticky |
 | `series` | app → dock | `{ series: "hundred-acres" \| "bair" }` (from `series_changed`, `lib/series.js`): the dock hides the other series' controls (`body.series-bair`, `.ha-only` / `.bair-only`). Sticky |
 | `sets:changed` | app → dock | `event_sets` `{ at }`: the set picker changed (a report's next set, a read that caught up). The dock fetches `/api/sets` again. Not sticky — a dock that connects fetches anyway |
 | `theme` | app → both | `{ pack }` (from `theme_changed`), after `POST /api/theme` changed the pack. **An overlay fades out and reloads** — `connect()` and `followTheme()` both listen; the dock only updates its select. Not sticky: a page that loads later reads the new `theme.css` anyway |
@@ -88,7 +90,7 @@ crew: {
 }
 ```
 
-At game end the winner keeps their last-frame stocks, capped at what they carried in (a forgotten SD can't gain one) and at least one; the loser goes to 0 and their column's `active` to `null`. A handwarmer, a winner the port map can't place, or a column with nobody in applies nothing and sends `crew_notice`. `POST /api/score` ± (and the score hotkeys) is one stock for the player in. The other sections: `tournament` `{ name, slug, eventName, eventSlug, kind }`, `casters` `[{ tag, prefix, pronoun, twitter }]`, `view` `{ bracketView, bracketPhaseGroupId }`.
+At game end the winner keeps their last-frame stocks, capped at what they carried in (a forgotten SD can't gain one) and at least one; the loser goes to 0 and their column's `active` to `null`. A handwarmer, a winner the port map can't place, or a column with nobody in applies nothing and sends `crew_notice`. `POST /api/score` ± (and the score hotkeys) is one stock for the player in. The other sections: `tournament` `{ name, slug, eventName, eventSlug, kind, venueName, city, addrState, online, startAt, timezone }` (`startAt` unix seconds, the event's own else the tournament's, or null; `timezone` an IANA name or ""; a tournament saved before these were read has them empty until it's loaded again), `casters` `[{ tag, prefix, pronoun, twitter }]`, `view` `{ bracketView, bracketPhaseGroupId }`.
 
 ### The `bracket` section
 
@@ -297,14 +299,14 @@ Dock only (`bracket-ops`), sticky; sent on every event change, press and set loa
 
 ### `bair_channel`
 
-The dock and the pages (`bair-channel`; `/o/bair/casters` and `/o/bair/replay` read `onAir` and `moving`), sticky; sent when any of it changes (`lib/bair/channels.js` `snapshot()`): on connect to OBS, a program scene change, a scene or transition added, removed or renamed, and each step of a change.
+The dock and the pages (`bair-channel`; `/o/bair/casters`, `/o/bair/replay` and `/o/bair/soon` read `onAir` and `moving`), sticky; sent when any of it changes (`lib/bair/channels.js` `snapshot()`): on connect to OBS, a program scene change, a scene or transition added, removed or renamed, and each step of a change.
 
 ```js
 {
   show: true,              // connected to OBS, and it has a scene named "Bair…": the row shows
   ready: true,             // every channel's scene and camera, "Bair Move" and a Cut transition are there
   problem: null | "…",     // why not ready ("OBS has no the scene …"), or the last change's failure
-  onAir: "gameplay" | "playerTv" | "bracket" | "casters" | "replay" | "den" | null,   // the program scene, when it's a channel's real scene
+  onAir: "gameplay" | "playerTv" | "bracket" | "casters" | "replay" | "soon" | "den" | null,   // the program scene, when it's a channel's real scene
   target: null | "bracket",// the channel the camera is heading for
   moving: false,
   channels: [{ id, label, ch, action }],   // the row's keys in order: ch is the wall's tape number, action the hotkey's
@@ -319,11 +321,22 @@ The dock and the pages (`bair-channel`; `/o/bair/casters` and `/o/bair/replay` r
 Overlay and dock (`bair-tv`), sticky; sent on each change and at the start (`lib/bair/player-tv-cams.js`).
 
 ```js
-{ view: "both" | "left" | "right", seq: 3 }   // seq: one more each change
+{ view: "both" | "left" | "right" | "room", seq: 3, error: null }   // seq: one more each change
 ```
 
 - **A page that hears it first draws the view at once**; a later one with a new `seq` is a change, the channel flip. The cameras switch in OBS `TV_FLIP.switchAtMs` after it (`overlays/bair/geometry.js`).
 - **Left and right are the cameras**, the scoreboard's columns: no player id.
+- **`room` covers the cameras**, which stay as they were under it; `error` is why the room isn't showing (no "Bair Room camera" in OBS, OBS away), for the dock, and clears when the room comes down.
+
+### `bair_casters`
+
+Overlay and dock (`bair-casters`), sticky; sent on each change and at the start (`lib/bair/casters-cam.js`).
+
+```js
+{ room: false, seq: 1, error: null }   // as bair_tv: a new seq is a flip, error why the room isn't showing
+```
+
+- BRUIN's page peels the casters' names off while `room` is true and slaps them back after it.
 
 ### `bair_replay`
 
@@ -348,6 +361,26 @@ Overlay and dock (`bair-replay`), sticky; sent on each change (`lib/clips/clip-t
 - **The names are the clip's**, kept at the save: a clip from an earlier set names that set's players. Every clip is banked, whatever was on air: it's the clip feed's picture, not the program's.
 - **`portraits` are looked up when it's sent**, so a pack installed later draws in.
 
+
+### `bair_soon`
+
+Overlay and dock (`bair-soon`), sticky; sent at the start and on each change (`lib/bair/soon.js` `snapshot()`). Sent whatever the series: only the page and the dock read it.
+
+```js
+{
+  mode: "auto" | "soon" | "brb" | "thanks" | "credits",   // auto: STARTING SOON until the event's first set has started, then BE RIGHT BACK
+  video: false,                       // the break video ("Bair Starting Soon · Video") is asked for; never saved
+  shown: false,                       // OBS said it showed the glass's source: the page clears its cards on this, not on glass
+  error: null,                        // why it isn't shown ("OBS isn't connected", no such source in the scene), for the dock
+  seq: 3,                             // bumps on each change of glass: the page flips on a new one, not on the replay
+  lines: ["Sponsor: The Park"],       // the chin's typed lines, cleaned (single-spaced, ≤120 chars, ≤30)
+  credits: ["Bracket: a name"],       // the credits' typed lines, the same rules
+  slides: [{ id: "a1b2c3d4e5f6", name: "logo", url: "/assets/bair-slides/a1b2c3d4e5f6.png" }],   // in the cycle's order
+}
+```
+
+- **The glass clears on `shown`, never on `glass`.** Asked for and refused (OBS down, the source missing), the cards stay up rather than going black over nothing; the dock's key turns amber with `error`. A reconnect to OBS asks again.
+- **The page reads the rest from state:** the tournament (`venueName`, `city`, `addrState`, `online`, `startAt`, `timezone`, `name`) for the chin and the title, `casters` for the credits, and the bracket and scoreboard for Auto.
 ### `slippi_clip_saved` / `slippi_clip_error`
 
 Same payload, split by outcome. **Only `slippi_clip_saved` reaches the broadcast overlay** — clip failures go to the operator's dock, never on stream. `slippi_clip_saved` is sent for the clipper's saves only (a hand save has no one to name), and not at all when `notifySidePanel` is off.
@@ -578,8 +611,13 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/clipper/settings` | Validate, clamp, persist to `clipper-settings.json`, apply live. Partial: only the keys sent change. Also OBS's: `obsUrl`, `obsPassword`, `obsMonitor`, `obsExpectRecording`, `obsGameAudio` |
 | `POST` | `/api/clipper/toggle` | `{ enabled }` — master switch, applied immediately |
 | `POST` | `/api/clipper/save` | Save a clip of the clip feed's last 30s now (the Clips tab's Save clip); also proves the OBS chain |
-| `POST` | `/api/bair/channel` | `{ channel: "gameplay" \| "playerTv" \| "bracket" \| "casters" \| "replay" \| "den" }` — change the Bair channel (the pull back to the wall and the push in). Answers at once: `{ ok }`, `{ ok, retargeted }` (pressed while the camera pulls back: it goes here instead), `{ ok, already }`, or `{ ok: false, error }` (not connected, a scene or the transition missing, or already pushing into another set). The change itself is followed on `bair_channel` |
-| `POST` | `/api/bair/tv` | `{ view: "both" \| "left" \| "right" }` — the player TV's cameras: both split, or one on the whole glass. `{ ok, view }`, `{ ok, already }`, or `{ ok: false, error }` for an unknown view. The switch is followed on `bair_tv` |
+| `POST` | `/api/bair/channel` | `{ channel: "gameplay" \| "playerTv" \| "bracket" \| "casters" \| "replay" \| "soon" \| "den" }` — change the Bair channel (the pull back to the wall and the push in). Answers at once: `{ ok }`, `{ ok, retargeted }` (pressed while the camera pulls back: it goes here instead), `{ ok, already }`, or `{ ok: false, error }` (not connected, a scene or the transition missing, or already pushing into another set). The change itself is followed on `bair_channel` |
+| `POST` | `/api/bair/tv` | `{ view: "both" \| "left" \| "right" \| "room" }` — the player TV's cameras: both split, one on the whole glass, or the room camera over them. `{ ok, view }`, `{ ok, already }`, or `{ ok: false, error }` for an unknown view. The switch is followed on `bair_tv` |
+| `POST` | `/api/bair/casters-tv` | `{ room: true \| false }` — BRUIN's room camera up or down. `{ ok, room }`, `{ ok, already }`, or `{ ok: false, error }` while Hundred Acres is on. Followed on `bair_casters` |
+| `POST` | `/api/bair/soon` | `{ mode?, glass?, lines?, credits? }` — SUNBEAR: each one sent changes (`glass`: `"cards"`, `"video"` or `"room"`). `lines` and `credits` are lists of text, cleaned (the answer has what was kept). `{ ok, …snapshot, warning? }` (`warning`: not saved to disk), or `{ ok: false, error }` for an unknown mode or glass, lines that aren't a list, or the video or room while Hundred Acres is on |
+| `POST` | `/api/bair/soon/slides` | The picture's bytes as the body (any content type), its file name URI-encoded in `X-File-Name`. PNG, JPEG, GIF or WebP by its bytes, up to 15 MB and 40 pictures; goes last in the cycle. `{ ok, …snapshot, slide }` or `{ ok: false, error }`; over the size limit, a **413 with no JSON** (express's own) |
+| `POST` | `/api/bair/soon/slides/remove` | `{ id }` — takes the picture out of the cycle and deletes its file |
+| `POST` | `/api/bair/soon/slides/order` | `{ ids }` — the cycle's new order: every picture's id, each once (else refused: the list changed) |
 | `POST` | `/api/obs/refresh-source` | `{ inputName }` — press that browser source's "Refresh cache of current page" in OBS (an overlay that failed to load never retries) |
 | `GET` | `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters[?i=N]` | OBS browser sources. `?animate=false` skips the entrances. `/o/scoreboard/players` draws the stats popup too; `?stats=0` leaves it out |
 | `GET` | `/o/side-panel[?panel=<id>]` | The 611×1080 panel beside the cam. `?panel=` holds one panel (for styling); `&look=story\|reel\|box` with `?panel=last-game` holds one Last Game look |
@@ -588,6 +626,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/o/set-stats[?layout=][&style=][&pack=][&stages=][&show=1]` | The stats popup as its own 1920×1080 source. Each parameter pins what the dock would pick (`?stages=none` drops the stage pictures); `?show=1` keeps it up |
 | `GET` | `/assets/icons/chara_2_<codename>_<NN>.png` | The stock character icons |
 | `GET` | `/assets/packs/<pack>/<file>.png` | The stats popup's portraits and stage pictures, from the art packs downloaded into `overlays/assets/packs/` |
+| `GET` | `/assets/bair-slides/<file>` | SUNBEAR's uploaded pictures, from `app/data/bair-slides/` (the urls in `bair_soon`'s `slides`) |
 | `GET` | `/assets/luckystats/<file>` | luckystats.gg's class badges and Region artwork, saved once into `stats-cache/luckystats/` (the urls in `lucky.ratings`' `badge` and `regionIcon`) |
 
 ### The two swaps are not interchangeable

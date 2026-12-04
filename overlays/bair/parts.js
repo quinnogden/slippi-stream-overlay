@@ -17,7 +17,7 @@
   // ── Palette ────────────────────────────────────────────────────────────────
 
   /** Phosphor on the screens, and the dim and bright inks beside it. */
-  const INK = { teal: "#6BE8D8", gold: "#F5D46C", dim: "#7f938a", white: "#E6F2EA" };
+  const INK = { teal: "#66DACB", gold: "#E9C964", dim: "#7f938a", white: "#E6F2EA" };   // bair.css --ph-teal, --ph-gold, --ph-grey
 
   // ── The tube ───────────────────────────────────────────────────────────────
 
@@ -79,7 +79,6 @@
     xl:    { fs: 42,   h: 44, px: 16 },   // the player TV's tags
     tag:   { fs: 31,   h: 33, px: 12 },
     small: { fs: 18,   h: 20, px: 8 },
-    mini:  { fs: 13.5, h: 16, px: 6 },
   };
   const TAPE_TONES = {
     black: { base: "#151418", ink: "#f2f0e8" },
@@ -306,18 +305,21 @@
     return n.length <= 4 ? n : "";
   }
 
+  /** SUNBEAR's title cards, by the dock's screen mode (lib/bair/soon.js MODES). */
+  const SOON_TITLES = { soon: "STARTING SOON", brb: "BE RIGHT BACK", thanks: "THANKS FOR WATCHING" };
+
   /**
-   * The Den deck's two lines: STARTING SOON until the event's first set has
-   * started (a set in the bracket under way or done, or a game on the
-   * scoreboard), then BE RIGHT BACK; and the tournament's name, its "#n"
-   * printed "Nº n" as on the posters.
+   * SUNBEAR's title card: in Auto, STARTING SOON until the event's first set
+   * has started (a set in the bracket under way or done, or a game on the
+   * scoreboard), then BE RIGHT BACK; any other mode, its own title. Under
+   * it the tournament's name, its "#n" printed "Nº n" as on the posters.
    */
-  function denSign(state) {
+  function soonSign(state, mode = "auto") {
     const sets = Object.values(state?.bracket?.sets ?? {});
     const started = (!!state?.bracket && !state.bracket.preview && sets.some((s) => s.state === "live" || s.state === "done"))
       || (state?.scoreboard?.games?.length ?? 0) > 0;
     const name = String(state?.tournament?.name ?? "").trim().toUpperCase().replace(/\s*#\s*(\d+)/g, " Nº $1");
-    return { top: started ? "BE RIGHT BACK" : "STARTING SOON", name };
+    return { top: SOON_TITLES[mode] ?? (started ? SOON_TITLES.brb : SOON_TITLES.soon), name };
   }
 
   return {
@@ -326,6 +328,6 @@
     stickerStack, playedBy, stickerUrl,
     KNOB_MAX, knobValue, knobAngle, knobGeom,
     READOUT_MAX, readoutValue, SEGMENTS, readoutGeom, segmentPoints,
-    bestOfLine, channelSizes, editionOf, denSign,
+    bestOfLine, channelSizes, editionOf, soonSign,
   };
 });

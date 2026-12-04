@@ -105,7 +105,6 @@
     const el = h("div", "ts-screen");
     [0, 1].forEach((i) => { const p = pickPortrait(d.sides?.[i]); if (p) el.appendChild(portrait(i, p)); });
 
-    el.appendChild(h("div", "ts-ch", "CH 04"));
     const head = el.appendChild(h("div", "ts-head"));
     const title = head.appendChild(h("div", "ts-title", set ? (d.over ? "THE SET" : "THE SET SO FAR") : `GAME ${last.n}`));
     const subParts = set

@@ -7,7 +7,7 @@
  * @param {import("express").Express} app
  * @param {object} deps — { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv }
  */
-function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv, bairChannels, playerTvCams }) {
+function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv, bairChannels, playerTvCams, castersCam }) {
   app.get("/api/clipper", (req, res) => {
     res.json({ ok: true, ...clipperSnapshot() });
   });
@@ -38,9 +38,13 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
   app.post("/api/bair/channel", (req, res) => {
     res.json(bairChannels ? bairChannels.change(String(req.body?.channel ?? "")) : { ok: false, error: "No Bair channels" });
   });
-  // The player TV's cameras (lib/bair/player-tv-cams.js): { view: "both" | "left" | "right" }.
+  // The player TV's glass (lib/bair/player-tv-cams.js): { view: "both" | "left" | "right" | "room" }.
   app.post("/api/bair/tv", (req, res) => {
     res.json(playerTvCams ? playerTvCams.setView(String(req.body?.view ?? "")) : { ok: false, error: "No player TV" });
+  });
+  // BRUIN's glass (lib/bair/casters-cam.js): { room: bool }, the room camera or the casters'.
+  app.post("/api/bair/casters-tv", (req, res) => {
+    res.json(castersCam ? castersCam.setRoom(req.body?.room === true) : { ok: false, error: "No commentary TV" });
   });
 
   app.post("/api/obs/refresh-source", async (req, res) => {

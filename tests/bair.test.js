@@ -261,19 +261,29 @@ const tops = (stack) => stack.map((s) => s.codename);
     assert.ok(tv.$(".tv-divider").classList.contains("off"), "one camera on the whole glass: no divider");
   });
 
-  await test("the player TV's cameras switch in OBS under the page's black; a new set goes back to both", async () => {
+  await test("the player TV's cameras switch in OBS under the page's black; a new set goes back to both; the room goes over them", async () => {
     const { createPlayerTvCams, CAMS } = require("../app/lib/bair/player-tv-cams");
+    const { ROOM_CAM } = require("../app/lib/bair/scenes");
     const { TV_FLIP, tvViews, playerTv } = require("../overlays/bair/geometry");
     const g = playerTv.cams.glass;
     assert.ok(Math.abs(g.w / g.h / (16 / 9) - 1) < 0.02, "a 16:9 camera fills the whole glass uncropped");
     assert.deepStrictEqual(tvViews().left, [g]);
 
     const store = new ScoreboardStore();
-    const timers = [], calls = [], sent = [];
-    const obs = { onConnected: () => {}, setSceneItemsEnabled: async (scene, on) => { calls.push(on); return { ok: true }; } };
-    const cams = createPlayerTvCams({ store, obs, io: { emit: (ev, d) => sent.push(d) }, timers: { setTimeout: (fn, ms) => timers.push({ fn, ms }) && timers.length, clearTimeout: () => {} } });
+    const timers = [], calls = [], sent = [], vis = {};
+    let roomMissing = false;
+    const obs = { onConnected: () => {}, setSceneItemsEnabled: async (scene, on) => {
+      calls.push(on);
+      if (roomMissing && on[ROOM_CAM]) return { ok: false, error: "No scene items were found in the specified scene by that name or offset." };
+      Object.assign(vis, on);
+      return { ok: true };
+    } };
+    const cams = createPlayerTvCams({ store, obs, io: { emit: (ev, d) => sent.push(d) }, timers: { setTimeout: (fn, ms) => timers.push({ fn, ms }) && timers.length, clearTimeout: () => {} },
+      log: { log() {}, warn() {}, error() {} } });
     cams.start();
-    const on = (v) => Object.keys(CAMS).filter((k) => calls.at(-1)[CAMS[k]]).join() === v;
+    await sleep(1);
+    const on = (v) => Object.keys(CAMS).filter((k) => vis[CAMS[k]]).join() === v && !vis[ROOM_CAM];
+    const flush = async () => { timers.splice(0).forEach((t) => t.fn()); await sleep(1); };
     assert.ok(on("both"), "both at the start");
     assert.ok(cams.setView("right").ok);
     assert.strictEqual(sent.at(-1).view, "right");
@@ -285,6 +295,34 @@ const tops = (stack) => stack.map((s) => s.codename);
     assert.match(cams.setView("p1").error, /No view/);
     store.loadSet({ setId: "x", sides: [{ players: [{ tag: "A" }] }, { players: [{ tag: "B" }] }] });
     assert.strictEqual(sent.at(-1).view, "both", "a new set: both cameras again");
+    await flush();
+
+    // The room (Ctrl+Alt+R): over the cameras, which stay as they were under it, and down again to them.
+    cams.setView("right");
+    await flush();
+    assert.ok(cams.toggleRoom().ok);
+    assert.strictEqual(sent.at(-1).view, "room");
+    await flush();
+    assert.ok(vis[ROOM_CAM] && vis[CAMS.right] && !vis[CAMS.both], "the room up, the right camera still under it");
+    const roomSeq = sent.at(-1).seq;
+    store.loadSet({ setId: "y", sides: [{ players: [{ tag: "C" }] }, { players: [{ tag: "D" }] }] });
+    await sleep(1);
+    assert.deepStrictEqual([sent.at(-1).view, sent.at(-1).seq], ["room", roomSeq], "a new set under the room: no flip, the room stays up");
+    assert.ok(vis[ROOM_CAM] && vis[CAMS.both] && !vis[CAMS.right], "both cameras under it, for when it comes down");
+    cams.toggleRoom();
+    assert.strictEqual(sent.at(-1).view, "both", "down again: the cameras it covered");
+    await flush();
+    assert.ok(on("both"));
+    // No room camera in OBS: the cameras stay, and the dock is told why.
+    roomMissing = true;
+    cams.toggleRoom();
+    await flush();
+    assert.match(sent.at(-1).error, /No "Bair Room camera" in OBS/);
+    assert.ok(on("both"), "the cameras untouched");
+    roomMissing = false;
+    cams.toggleRoom();
+    await flush();
+    assert.strictEqual(sent.at(-1).error, null, "leaving the room clears it");
 
     // Hundred Acres on (lib/series.js): nothing of Bair's asks OBS anything, and its keys say why.
     const { createChannels } = require("../app/lib/bair/channels");
@@ -407,14 +445,41 @@ const tops = (stack) => stack.map((s) => s.codename);
     store.setBracketView("upnext");
     await settled(store.bracket().pages.upnext[0]?.setIds.length ?? 0, "Up Next");
 
-    // The Den's deck reads the same sections: a bracket under way is a break.
-    const sign = P.denSign({ tournament: store.tournament(), bracket: store.bracket(), scoreboard: store.scoreboard() });
+    // SUNBEAR's Auto title reads the same sections: a bracket under way is a break.
+    const sign = P.soonSign({ tournament: store.tournament(), bracket: store.bracket(), scoreboard: store.scoreboard() });
     assert.strictEqual(sign.top, "BE RIGHT BACK");
     assert.match(sign.name, /^HUNDRED ACRES Nº 50 /, `the name, its # printed Nº (${sign.name})`);
-    assert.strictEqual(P.denSign({ tournament: store.tournament(), bracket: null, scoreboard: { games: [] } }).top, "STARTING SOON");
+    assert.strictEqual(P.soonSign({ tournament: store.tournament(), bracket: null, scoreboard: { games: [] } }).top, "STARTING SOON");
+    assert.strictEqual(P.soonSign({ bracket: null, scoreboard: { games: [] } }, "thanks").top, "THANKS FOR WATCHING", "a mode the dock picked wins");
   });
 
-  await test("BRUIN: the casters' names go on once the camera has come to rest on it, and off when it leaves", async () => {
+  await test("BRUIN: the casters' names stay on, on the wall as on air; the room camera flips the glass and peels them off", async () => {
+    // The app's side: the room over the casters' camera, switched under the page's black.
+    const { createCastersCam, SCENE: BRUIN } = require("../app/lib/bair/casters-cam");
+    const { ROOM_CAM } = require("../app/lib/bair/scenes");
+    const { TV_FLIP } = require("../overlays/bair/geometry");
+    const timers = [], calls = [], sent = [];
+    let roomAnswer = { ok: true };
+    const camObs = { onConnected() {}, setSceneItemsEnabled: async (scene, on) => { calls.push([scene, on]); return on[ROOM_CAM] ? roomAnswer : { ok: true }; } };
+    const cam = createCastersCam({ obs: camObs, io: { emit: (ev, d) => sent.push([ev, d]) }, log: { warn() {} },
+      timers: { setTimeout: (fn, ms) => timers.push({ fn, ms }) && timers.length, clearTimeout() {} } });
+    cam.start();
+    assert.deepStrictEqual(sent.at(-1), ["bair_casters", { room: false, seq: 0, error: null }]);
+    assert.ok(cam.toggleRoom().ok);
+    assert.deepStrictEqual(sent.at(-1)[1], { room: true, seq: 1, error: null }, "the page hears at once, to flip");
+    assert.deepStrictEqual(timers.map((t) => t.ms), [TV_FLIP.switchAtMs], "OBS switches under the page's black");
+    roomAnswer = { ok: false, error: "No scene items were found in the specified scene by that name or offset." };
+    timers.splice(0).forEach((t) => t.fn());
+    await sleep(1);
+    assert.deepStrictEqual(calls.at(-1), [BRUIN, { [ROOM_CAM]: true }]);
+    assert.match(sent.at(-1)[1].error, /No "Bair Room camera" in OBS/, "no room camera in OBS: the dock is told");
+    assert.ok(cam.setRoom(true).already);
+    cam.toggleRoom();
+    timers.splice(0).forEach((t) => t.fn());
+    await sleep(1);
+    assert.deepStrictEqual([calls.at(-1), sent.at(-1)[1].error], [[BRUIN, { [ROOM_CAM]: false }], null]);
+    assert.match(createCastersCam({ obs: camObs, io: { emit() {} }, series: { isBair: () => false } }).setRoom(true).error, /Bair is off/);
+
     const store = new ScoreboardStore({ setText: { topN: 8, topLabel: "Bo5", defaultLabel: "Flex" } });
     store.setCasters([{ tag: "Rivet", prefix: "HNY", pronoun: "she/her" }, { tag: "Oatmeal", pronoun: "he/him" }]);
     const { io, nsps } = fakeIo();
@@ -423,15 +488,28 @@ const tops = (stack) => stack.map((s) => s.codename);
     const tags = () => page.$$(".bair-tape.tone-black").map((t) => ink(t).join("").replace(/\s/g, " "));
     const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await sleep(5); assert.ok(fn(), what); };
 
-    await until(() => tags().length === 2, "no word from OBS: the names just stay on");
+    const osdOn = () => !page.$(".tv-osd").classList.contains("off");
+    const osd = () => page.$(".tv-osd").textContent;
+    await until(() => tags().length === 2, "the names");
+    relay.emit("bair_casters", { room: false, seq: 0, error: null });
     relay.emit("bair_channel", { show: true, onAir: "bracket", moving: false });
-    await until(() => tags().length === 0, "off air: none");
-    relay.emit("bair_channel", { show: true, onAir: "casters", moving: true });
     await sleep(20);
-    assert.strictEqual(tags().length, 0, "still pushing in: none yet (the wall's BRUIN has none)");
+    assert.strictEqual(tags().length, 2, "off air they stay: the wall nests the whole scene");
     relay.emit("bair_channel", { show: true, onAir: "casters", moving: false });
-    await until(() => tags().length === 2, "come to rest: both names");
+    await sleep(40);
+    assert.ok(!osdOn(), "on air: no channel number, the glass hasn't changed");
     assert.deepStrictEqual(plain(tags()), ["RIVET", "OATMEAL"]);
+    // The room: the glass changes channel, the names peel off, and its number once the picture locks.
+    relay.emit("bair_casters", { room: true, seq: 1, error: null });
+    await until(() => tags().length === 0, "the names peeled off for the room");
+    await until(() => osdOn() && osd() === "CH 06ROOM", "the room's channel, once the picture locks");
+    store.setCasters([{ tag: "Rivet", prefix: "HNY", pronoun: "she/her" }, { tag: "Oats", pronoun: "he/him" }]);
+    await sleep(40);
+    assert.strictEqual(tags().length, 0, "a name edit under the room waits for the casters");
+    relay.emit("bair_casters", { room: false, seq: 2, error: null });
+    await until(() => osd() === "CH 06COMMENTARY", "back to the casters: their channel");
+    await until(() => tags().length === 2, "the names back on");
+    assert.deepStrictEqual(plain(tags()), ["RIVET", "OATS"]);
 
     // Four casters, two a side a size down: every tape in its bounds, the strips clear of the other name.
     store.setCasters(["Rivet", "Oatmeal", "MMMMMMMMMMMMMMMMMMMM", "June"].map((tag) => ({ tag, prefix: "TEAMNAME", pronoun: "they/them" })));
@@ -444,8 +522,105 @@ const tops = (stack) => stack.map((s) => s.codename);
         if (what !== "tag") assert.ok(a.edge === "left" ? t.x + t.w <= a.limit : t.x >= a.limit, `caster ${i} ${what} past the limit`);
       }
     });
-    relay.emit("bair_channel", { show: true, onAir: null, moving: true });
-    await until(() => tags().length === 0, "going off air: off at once");
+  });
+
+  await test("SUNBEAR: pictures are known by their bytes and kept in order; the credits group by role; the video or the room clears the glass only once OBS shows it", async () => {
+    const { createSoon, SCENE } = require("../app/lib/bair/soon");
+    const { SOON_VIDEO, ROOM_CAM } = require("../app/lib/bair/scenes");
+    const { TV_FLIP } = require("../overlays/bair/geometry");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "soon-"));
+    const file = path.join(dir, "bair-soon.json"), slidesDir = path.join(dir, "slides");
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+    const jpg = Buffer.from("ffd8ffe000104a46494600", "hex");
+    fs.writeFileSync(path.join(dir, "logo.png"), png);
+    const calls = [];
+    let obsAnswer = { ok: true };
+    const obs = { onConnected: (fn) => { obs.connect = fn; }, setSceneItemsEnabled: async (scene, on) => { calls.push([scene, on]); return obsAnswer; } };
+    let bair = true;
+    const timers = [];
+    const flush = async () => { timers.splice(0).forEach((t) => t.fn()); await sleep(1); };
+    const make = (fake) => createSoon({ obs, io: { emit() {} }, series: { isBair: () => bair }, file, slidesDir,
+      seed: [path.join(dir, "logo.png")], log: { log() {}, warn() {}, error() {} },
+      ...(fake ? { timers: { setTimeout: (fn, ms) => timers.push({ fn, ms }) && timers.length, clearTimeout() {} } } : {}) });
+
+    const soon = make(true);
+    soon.start();
+    await sleep(1);   // the start's own say to OBS
+    assert.deepStrictEqual(soon.snapshot().slides.map((x) => x.name), ["logo"], "a first start seeds the logo");
+    assert.match(soon.addSlide(Buffer.from("<svg/>"), "sneaky.png").error, /Not a picture/, "the name doesn't make it a picture");
+    const added = soon.addSlide(jpg, "sponsor.png");
+    assert.match(added.slides[1].url, /^\/assets\/bair-slides\/[a-f0-9]{12}\.jpg$/, "the bytes pick the extension");
+    const [a, b] = added.slides.map((x) => x.id);
+    assert.match(soon.orderSlides([b]).error, /every picture/, "an order that drops one is refused");
+    assert.ok(soon.orderSlides([b, a]).ok);
+    assert.match(soon.set({ mode: "later" }).error, /No mode/);
+    assert.match(soon.set({ glass: "tv" }).error, /No glass/);
+    const r = soon.set({ mode: "credits", glass: "video", lines: ["  Sponsor:   The Park ", "", "x".repeat(200)] });
+    assert.deepStrictEqual(r.lines, ["Sponsor: The Park", "x".repeat(120)]);
+    assert.deepStrictEqual([r.glass, r.shown], ["video", false], "the cards stay up until OBS answers");
+    assert.deepStrictEqual(timers.map((t) => t.ms), [TV_FLIP.switchAtMs], "OBS switches under the page's black");
+    calls.length = 0;
+    await flush();
+    assert.deepStrictEqual(calls, [[SCENE, { [SOON_VIDEO]: true }], [SCENE, { [ROOM_CAM]: false }]], "the video on, the room off");
+    assert.strictEqual(soon.snapshot().shown, true, "OBS showed it: the glass clears");
+    // One picks the glass: the room turns the video off.
+    soon.toggleRoom();
+    calls.length = 0;
+    await flush();
+    assert.deepStrictEqual(calls, [[SCENE, { [ROOM_CAM]: true }], [SCENE, { [SOON_VIDEO]: false }]]);
+    assert.deepStrictEqual([soon.snapshot().glass, soon.snapshot().shown], ["room", true]);
+    soon.toggleRoom();
+    await flush();
+    assert.deepStrictEqual([soon.snapshot().glass, soon.snapshot().shown], ["cards", false], "Ctrl+Alt+R again: the cards");
+    // A missing source: the cards stay up and the dock is told why.
+    obsAnswer = { ok: false, error: "No scene items were found in the specified scene by that name or offset." };
+    soon.set({ glass: "video" });
+    await flush();
+    assert.strictEqual(soon.snapshot().shown, false);
+    assert.match(soon.snapshot().error, /No "Bair Starting Soon · Video" in OBS/);
+    obsAnswer = { ok: true };
+    await obs.connect();
+    assert.deepStrictEqual([soon.snapshot().shown, soon.snapshot().error], [true, null], "the next OBS connect tries again");
+
+    const again = make();
+    assert.deepStrictEqual(plain(again.snapshot()).slides.map((x) => x.id), [b, a], "the order survives a restart");
+    assert.strictEqual(again.snapshot().mode, "credits");
+    assert.strictEqual(again.snapshot().glass, "cards", "a restart puts the cards back");
+    assert.ok(again.removeSlide(a).ok);
+    assert.strictEqual(fs.readdirSync(slidesDir).length, 1, "a removed picture's file goes");
+    bair = false;
+    assert.match(again.set({ glass: "room" }).error, /Bair is off/);
+    fs.writeFileSync(file, "{");
+    make();
+    assert.ok(fs.existsSync(file + ".bad"), "an unreadable file is moved aside, not overwritten");
+
+    // The page: the credits, the chin's typed line, and the video's clear glass.
+    const store = new ScoreboardStore();
+    store.setCasters([{ tag: "Rivet" }]);
+    store.setTournament({ name: "Bair Necessities #2" });
+    const { io, nsps } = fakeIo();
+    const relay = createOverlayChannel({ io, store });
+    const page = await loadOverlay({ page: "bair/soon", htmlFile: path.join(__dirname, "..", "overlays", "bair", "soon.html"), nsps });
+    const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await sleep(5); assert.ok(fn(), what); };
+    const text = (sel) => page.$$(sel).map((n) => n.textContent);
+    relay.emit("bair_soon", { mode: "credits", glass: "cards", shown: false, seq: 0, lines: ["Sponsor: The Park"], credits: ["Bracket: June", "Production: Ace", "Bracket: Moss"], slides: [] });
+    await until(() => text(".sb-role").length === 3, "the credits");
+    assert.deepStrictEqual(plain(text(".sb-role")), ["COMMENTARY", "BRACKET", "PRODUCTION"]);
+    assert.deepStrictEqual(plain(text(".sb-credit")), ["RIVET", "JUNE", "MOSS", "ACE"], "one role's names together, in the order given");
+    await until(() => text(".sb-lead")[0] === "SPONSOR", "the chin's line, its role in gold");
+    assert.ok(!page.$(".sb-screen").classList.contains("off"));
+    const covered = () => page.window.BairSoon.state().covered;
+    const osdText = () => (page.$(".tv-osd").classList.contains("off") ? "" : page.$(".tv-osd").textContent);
+    const glassMsg = (glass, shown, seq) => ({ mode: "credits", glass, shown, error: shown ? null : "OBS isn't connected", seq, lines: [], credits: [], slides: [] });
+    relay.emit("bair_soon", glassMsg("video", false, 1));
+    await until(covered, "the glass changes channel");
+    await until(() => !covered(), "and comes up");
+    assert.ok(!page.$(".sb-screen").classList.contains("off"), "asked for but not shown: the cards stay up");
+    relay.emit("bair_soon", glassMsg("video", true, 1));
+    await until(() => page.$(".sb-screen").classList.contains("off"), "the video on: the glass clear for OBS's media source");
+    relay.emit("bair_soon", glassMsg("room", true, 2));
+    await until(() => osdText() === "CH 02ROOM", "the room: its channel once the picture locks");
+    assert.ok(page.$(".sb-screen").classList.contains("off"));
   });
 
   await test("The clip feed: Source Record's path joins the library; shown, the bank plays oldest first, and only what started is dumped (URSA, then the break)", async () => {
@@ -565,7 +740,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     assert.strictEqual(filter.filterSettings.replay_buffer, true, "the buffer turned on");
   });
 
-  await test("URSA: the page names the clip's players under their cameras, the combo's marked, on air only", async () => {
+  await test("URSA: the page names the clip's players under their cameras, the combo's marked; PLAY on air only", async () => {
     const store = new ScoreboardStore({ setText: { topN: 8, topLabel: "Bo5", defaultLabel: "Flex" } });
     const { io, nsps } = fakeIo();
     const relay = createOverlayChannel({ io, store });
@@ -582,39 +757,43 @@ const tops = (stack) => stack.map((s) => s.codename);
     await until(() => page.$$(".ursa-por.l img").length === 1, "the character, off air too (the wall's URSA)");
     assert.strictEqual(page.$$(".ursa-por.r img").length, 0, "no character: none");
     assert.deepStrictEqual(plain(page.$$(".ursa-n").map((n) => n.textContent)), ["2", "5"]);
-    assert.strictEqual(tags().length, 0, "off air: no names");
-
-    relay.emit("bair_channel", { show: true, onAir: "replay", moving: false });
-    await until(() => tags().join(" ").includes("SPLICE"), "come to rest: the names");
+    await until(() => tags().join(" ").includes("SPLICE"), "off air too: the names (the wall nests the whole scene)");
     const all = tags().join(" ");
     for (const want of ["RIVET", "HNY", "SHE/HER", "COMBO", "SPLICE"]) assert.ok(all.includes(want), `${want} missing: ${all}`);
+    const playOn = () => !page.$(".ursa-play").classList.contains("off");
+    assert.ok(!playOn(), "off air: no PLAY");
+
+    relay.emit("bair_channel", { show: true, onAir: "replay", moving: false });
+    await until(playOn, "come to rest: PLAY");
     relay.emit("bair_channel", { show: true, onAir: "replay", moving: true });
-    await until(() => tags().length === 0, "leaving: off at once");
+    await until(() => !playOn(), "leaving: PLAY goes");
+    assert.ok(tags().join(" ").includes("SPLICE"), "the names stay");
   });
 
   // ── The Den ────────────────────────────────────────────────────────────────
 
-  await test("the Den: each camera puts its set's scene back where it is on air, at 1:1", () => {
+  await test("the Den: every channel's scene nested whole; each camera puts it back where it is on air, at 1:1", () => {
     const { den, FRAME } = require("../overlays/bair/geometry");
     const { denScenes } = require("../app/scripts/bair-obs");
     const { CHANNELS, WALL } = require("../app/lib/bair/scenes");
     const scenes = denScenes({ port: 5001 });
     const wall = scenes.find((s) => s.name === WALL).plan;
-    // OBS: a cropped item's top-left is its crop's corner; a nested scene's item is the parent's transform composed.
+    // A nested scene's item is the parent's transform composed.
     for (const c of CHANNELS.filter((x) => x.id !== "den")) {
       const item = wall.find((p) => p.source === c.scene).transform;
       const cam = scenes.find((s) => s.name === c.camera).plan[0].transform;
-      const inner = den.nested[c.id].inner;
       const scale = item.scaleX * cam.scaleX;
       const x = cam.positionX + item.positionX * cam.scaleX, y = cam.positionY + item.positionY * cam.scaleY;
-      assert.ok(Math.abs(scale - 1) < 1e-9, `${c.label}: at ${scale}×, not 1:1`);
-      assert.ok(Math.abs(x - inner.x) < 0.01 && Math.abs(y - inner.y) < 0.01, `${c.label}: lands at (${x}, ${y}), not (${inner.x}, ${inner.y})`);
-      assert.deepStrictEqual([item.cropLeft, item.cropTop, FRAME.w - item.cropRight - item.cropLeft, FRAME.h - item.cropBottom - item.cropTop],
-        [inner.x, inner.y, inner.w, inner.h], `${c.label}: shows exactly its glass`);
+      assert.ok(Math.abs(scale - 1) < 1e-9 && Math.abs(item.scaleY * cam.scaleY - 1) < 1e-9, `${c.label}: at ${scale}×, not 1:1`);
+      assert.ok(Math.abs(x) < 0.01 && Math.abs(y) < 0.01, `${c.label}: lands at (${x}, ${y}), not (0, 0)`);
+      assert.ok(!item.cropLeft && !item.cropTop && !item.cropRight && !item.cropBottom, `${c.label}: nested whole, uncropped`);
+      const f = den.faces[c.id];
+      assert.deepStrictEqual([item.positionX, item.positionY, FRAME.w * item.scaleX, FRAME.h * item.scaleY].map((n) => Math.round(n * 100) / 100),
+        [f.x, f.y, f.w, Math.round(FRAME.h * f.w / FRAME.w * 100) / 100], `${c.label}: on its set's front`);
     }
     const den1 = scenes.find((s) => s.name === "Bair Den").plan[0];
     assert.ok(den1.source === WALL && den1.transform.scaleX === 1 && den1.transform.positionX === 0);
-    assert.deepStrictEqual(wall.map((p) => p.source).slice(-3), ["Bair · Den page", "Bair Gameplay", "Bair Player TV"], "the page over the feeds, the nested sets over the page");
+    assert.deepStrictEqual(wall.map((p) => p.source).slice(0, 2), ["Bair Den · Screen black", "Bair · Den page"], "the plate at the bottom, every set over it");
 
 
     // The clip feed's crops (URSA's and the Hundred Acres break's): each shows only its part of the
@@ -674,7 +853,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     assert.ok(ch.change("playerTv").ok);
     assert.ok(ch.change("bracket").retargeted, "still pulling back: where it goes changes");
     for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
-    assert.deepStrictEqual(switches, ["Cut→Bair Den · Gameplay camera", `${MOVE}→Bair Den`, `${MOVE}→Bair Den · Bracket camera`, "Fade→Bair Bracket"]);
+    assert.deepStrictEqual(switches, ["Cut→Bair Den · Gameplay camera", `${MOVE}→Bair Den`, `${MOVE}→Bair Den · Bracket camera`, "Cut→Bair Bracket"]);
     assert.deepStrictEqual(current, { name: "Fade", durationMs: 500 }, "the operator's transition put back");
     assert.strictEqual(sent.at(-1).onAir, "bracket");
 
