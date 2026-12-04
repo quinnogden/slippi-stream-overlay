@@ -338,9 +338,8 @@
   // drawn, in the text motion's entrance time and curve.
   //
   // The slide is `left`/`top` on a relatively positioned box, not a transform:
-  // OBS's Chromium 103 has no `translate` property, and a transform slide
-  // would be replaced by any swap or presence animating the same box after
-  // it. An offset composes with both, and with squeeze()'s scaleX.
+  // a transform slide would be replaced by any swap or presence animating the
+  // same box after it. An offset composes with both, and with squeeze()'s scaleX.
 
   const glided = new Set();
 

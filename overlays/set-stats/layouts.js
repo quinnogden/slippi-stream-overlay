@@ -193,10 +193,7 @@
     const shadow = [P.shadow, t.l ? RIM : ""].filter(Boolean).join(" ");
     // The cut's feather goes on the whole stack, over the picture's box: per piece, a
     // style's offset rims would show through the faded edge of the pieces over them.
-    const cut = src.cut ? (() => {
-      const m = `${CUT};-webkit-mask-size:${W}px ${src.h * sc}px;-webkit-mask-position:${left}px ${top}px;-webkit-mask-repeat:no-repeat;`;
-      return `-webkit-mask-image:${m}mask-image:${CUT};mask-size:${W}px ${src.h * sc}px;mask-position:${left}px ${top}px;mask-repeat:no-repeat;`;
-    })() : "";
+    const cut = src.cut ? `mask-image:${CUT};mask-size:${W}px ${src.h * sc}px;mask-position:${left}px ${top}px;mask-repeat:no-repeat;` : "";
     // A cut pack's art fades out at its frame: a silhouette's offset outline copies
     // (plain offset fills), stacked, would come through that fade as patches. It goes
     // without the outline; a blended offset fill (riso's second ink) stays.
@@ -207,10 +204,10 @@
       if (f) css.push(`filter:${f}`);
       if (p.blend) css.push(`mix-blend-mode:${p.blend}`);
       if (p.off) css.push(`transform:translate(${p.off[0]}px,${p.off[1]}px)`);
-      if (p.mask) css.push(`-webkit-mask:${p.mask}`, `mask:${p.mask}`);
+      if (p.mask) css.push(`mask:${p.mask}`);
       const inner = p.img
         ? html`<img src="${src.url}" style="${box}" alt="" />`
-        : html`<div class="fig" style="${box}-webkit-mask-image:url('${src.url}');mask-image:url('${src.url}')"><div class="fill" style="background:${p.fill}"></div></div>`;
+        : html`<div class="fig" style="${box}mask-image:url('${src.url}')"><div class="fill" style="background:${p.fill}"></div></div>`;
       const fx = p.fx ? new Raw(`data-pc="${p.fx}" data-off="${(p.off || [0, 0]).join(",")}"`) : "";
       return html`<div class="pc" ${fx} style="${css.join(";")}">${inner}</div>`;
     });

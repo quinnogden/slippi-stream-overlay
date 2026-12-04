@@ -267,7 +267,7 @@ body.meleePlayer { filter: none; }
      mask, held on the card's line by the same --logo-y as the travel,
      keeps any of it below the card from showing. */
   z-index: 0;
-  -webkit-mask-image: linear-gradient(to top, transparent calc(var(--logo-y) - 8%), #000 var(--logo-y));
+  mask-image: linear-gradient(to top, transparent calc(var(--logo-y) - 8%), #000 var(--logo-y));
 }
 
 .logo-art {

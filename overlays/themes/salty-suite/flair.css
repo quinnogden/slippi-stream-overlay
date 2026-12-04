@@ -102,12 +102,8 @@
     transparent 94%
   );
 
-  /* Across-beam falloff. -webkit- prefix included: OBS's embedded CEF is
-     older than the unprefixed property in some builds, and a dropped mask
-     here would put the hard-edged wedge back on the broadcast. */
-  -webkit-mask-image: linear-gradient(to right,
-    transparent 0%, rgba(0,0,0,0.45) 24%, #000 50%, rgba(0,0,0,0.45) 76%, transparent 100%);
-          mask-image: linear-gradient(to right,
+  /* Across-beam falloff. */
+  mask-image: linear-gradient(to right,
     transparent 0%, rgba(0,0,0,0.45) 24%, #000 50%, rgba(0,0,0,0.45) 76%, transparent 100%);
 
   filter: blur(34px);

@@ -71,8 +71,7 @@ body {
   width: 28px;
   height: 28px;
   background: var(--text-color);
-  -webkit-mask: url("/o/casters/mic.svg") center / contain no-repeat;
-          mask: url("/o/casters/mic.svg") center / contain no-repeat;
+  mask: url("/o/casters/mic.svg") center / contain no-repeat;
   filter: drop-shadow(0 2px 3px rgba(0,0,0,0.6));
 }
 

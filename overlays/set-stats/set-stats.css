@@ -9,8 +9,6 @@
  * built from: the window, the portraits and their picture styles, the ledger,
  * callouts, the spotlight strip and reel, Field notes' page and paper.
  *
- * Chromium 103 (OBS < 31): masks carry -webkit- copies, no :has() or
- * color-mix(); backdrop-filter is fine there.
  */
 
 :root {
@@ -56,13 +54,13 @@ body { width: 1920px; height: 1080px; overflow: hidden; margin: 0; font-family: 
    a stack of pieces: copies of the art (each with its own filter, blend,
    offset, mask) and fills cut to the figure's shape (masked by the art). */
 .por { position: absolute; top: 0; bottom: 0; width: 860px; overflow: hidden; z-index: 2;
-  -webkit-mask-image: var(--mask); mask-image: var(--mask); }
+  mask-image: var(--mask); }
 .por.l { left: 0; }
 .por.r { right: 0; transform: scaleX(-1); }
 .por-in { position: absolute; inset: 0; transform-origin: 0% 60%; isolation: isolate; }
 .pc { position: absolute; inset: 0; }
 .por img, .fig { position: absolute; transform-origin: 50% 50%; }
-.fig { height: 4000px; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-size: 100% auto; mask-size: 100% auto; -webkit-mask-position: 0 0; mask-position: 0 0; }
+.fig { height: 4000px; mask-repeat: no-repeat; mask-size: 100% auto; mask-position: 0 0; }
 .fig .fill { position: absolute; inset: 0; }
 .por::after { content: ""; position: absolute; inset: 0; background: var(--wash, linear-gradient(0deg, rgba(var(--score-bg-color-rgb), 0.9) 0%, transparent 38%)); }
 

@@ -11,9 +11,7 @@
    Fonts are self-hosted (fonts/, OFL): venue wifi must not be able
    to change what the console looks like mid-set.
 
-   Written for OBS's dock browser (Chromium 103 on OBS 30): no
-   :has(), no color-mix(), no nesting, no container queries —
-   what depends on a box's own width is a class fitLayout() in
+   What depends on a box's own width is a class fitLayout() in
    dock.js sets (.strip.narrow, .strip.split, .desk.cols).
 
    Two shapes (── Layout ──): portrait, one column, the strip

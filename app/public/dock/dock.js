@@ -1763,8 +1763,7 @@
   // dock.css picks the shape from the window: portrait is one column (the
   // strip pinned at the top, the tab bar fixed along the bottom), landscape a
   // rail of what's live beside the desk. What depends on a box's own width is
-  // decided here, because OBS's dock browser (Chromium 103) has no container
-  // queries:
+  // decided here:
   //   .strip.narrow  ⇆ ⇄ ↻ down to their symbols (the dock, a phone, the rail)
   //   .strip.tight   smaller chips and score keys, for a dock squeezed narrowest
   //   .strip.split   the two sides side by side, mirrored as on stream

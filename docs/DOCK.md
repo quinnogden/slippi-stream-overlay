@@ -27,7 +27,7 @@ A pinned **live strip** that folds to one line (names, score, and ⇆ Sides · �
 - **Layout: two shapes, by the window** (dock.css's `── Layout ──` and the landscape block at its end; `index.html`'s `.rail` and `.desk`):
   - **Portrait** (an OBS dock, a phone, a tablet held upright): one column. The rail is `display: contents`, so its parts sit in the page. The strip is pinned from 560px of height, and the header with its lights is pinned over it from 820px (`--head-h`). The tab bar is fixed along the bottom (`--nav-h`, plus the phone's home-bar inset), so a tab is never a scroll away.
   - **Landscape** (`(min-width: 1200px), (min-width: 800px) and (orientation: landscape)`): the rail is a sticky column of its own beside the desk, scrolling by itself. It holds the header, the problems bar, the strip and every tab, five and four. With 640px of height, the Set tab's **Up next** (`#col-upnext`) moves into it and fills what's left, so the next set is beside every tab. It moves back below that.
-  - **What depends on a box's own width** is a class `fitLayout()` sets, because Chromium 103 has no container queries. It runs off a `ResizeObserver` a frame later, so a class change can't loop it:
+  - **What depends on a box's own width** is a class `fitLayout()` sets. It runs off a `ResizeObserver` a frame later, so a class change can't loop it:
     - `.strip.narrow` (under 460px): ⇆ ⇄ ↻ go to their symbols, open or folded. Each keeps its `aria-label` and title.
     - `.strip.tight` (under 340px): smaller chips and score keys.
     - `.strip.split` (700px and up): the sides side by side, the right one mirrored so the scores meet in the middle.

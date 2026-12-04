@@ -16,8 +16,7 @@
    The contours are used as a MASK over a token-coloured fill, never as
    an image, so they follow the palette: the SVG is black on
    transparent and only its alpha matters. Plain url()s here resolve
-   against this file. Masks carry the -webkit- prefix too — OBS's
-   Chromium 103 needs it.
+   against this file.
 
    Everything stays faint and behind the content (slots sit at
    z-index 1; the cards' text is 2+). Motion is slow: the contours
@@ -55,10 +54,8 @@
   width:   calc(100% + 640px);
   height:  calc(100% + 640px);
   background: rgba(var(--text-color-rgb), 0.12);
-  -webkit-mask-image: url("./contours.svg");
-          mask-image: url("./contours.svg");
-  -webkit-mask-size: 640px 640px;
-          mask-size: 640px 640px;
+  mask-image: url("./contours.svg");
+  mask-size: 640px 640px;
   animation: ha-topo 360s linear infinite;
 }
 .flair-title > i:nth-child(1),
@@ -87,8 +84,7 @@
    one or two glows at once, a title bar one now and then.
 
    Cost: only opacity and transform animate; each glow (box-shadow) is
-   painted once and composited. No `scale` / `translate` properties
-   (Chromium 103). */
+   painted once and composited. */
 .flair-card  > i:nth-child(2), .flair-card  > i:nth-child(3), .flair-card  > i:nth-child(4),
 .flair-card  > i:nth-child(6), .flair-card  > i:nth-child(7), .flair-card  > i:nth-child(8),
 .flair-title > i:nth-child(2), .flair-title > i:nth-child(3), .flair-title > i:nth-child(4),

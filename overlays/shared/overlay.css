@@ -130,8 +130,7 @@ body.no-animate { transition: none; }
    TSH layouts so the markup reads the same: .fade settles in place,
    .fade_right / _left / _down / _up also travel that way.
 
-   Offsets are `transform`, not the `translate` property: OBS before
-   31 ships Chromium 103, which predates `translate`. An element that
+   Offsets are `transform`. An element that
    already has a transform (a translateX(-50%) centring) must repeat
    it as --base-transform, or the entrance would drop it for a second.
    The same goes for `filter` and --enter-filter (see :root).
