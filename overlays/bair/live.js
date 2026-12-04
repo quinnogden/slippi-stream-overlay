@@ -5,8 +5,8 @@
  *
  * Each part's static half is on the page's plate (bake/kit.js); these draw
  * what moves, at the places geometry.js gives, from the rules in parts.js.
- * The moves are the Motion board's own — a tape slapped on and peeled off, a
- * sticker stuck, a knob turning past its mark and settling — run through
+ * The moves are the Motion board's own — a tape or sticker peeled off from a
+ * corner and smoothed on, a knob turning past its mark and settling — run through
  * Overlay.motion.play() and timed for --motion-tempo: each is written as the
  * board's time / 3, so at today's tempo (3) it lands on the board's timing
  * and follows the tempo if that ever changes. Every wait is a timer, never an
@@ -24,12 +24,14 @@
   /** A Motion-board duration (ms at tempo 3), at the overlays' tempo. */
   const at3 = (n) => ms(n / 3);
 
-  const PEEL_MS = 420, SLAP_MS = 520, STICK_MS = 560, KNOB_MS = 760, DIGIT_MS = 240, LIP_MS = 520;
-  const SLAP_STAGGER = [0, 70, 105, 140];   // tag, prefix, [L], pronoun (a team: tag, tag2, [L])
+  const PEEL_MS = 650, LAY_MS = 650, DIGIT_MS = 240, LIP_MS = 520;
+  const KNOB_STEP_MS = 420, KNOB_NEXT_MS = 210, KNOB_MAX_MS = 1300;   // one detent, each one after, the most a turn takes
+  const LAY_STAGGER = [0, 110, 170, 220];   // tag, prefix, [L], pronoun (a team: tag, tag2, [L])
+  const PEEL_STAGGER = 60;
   const EASE = {
-    peel: "cubic-bezier(0.4, 0, 0.2, 1)",
     slap: "cubic-bezier(0.2, 0.8, 0.2, 1)",
-    knob: "cubic-bezier(0.34, 1.4, 0.64, 1)",   // past the mark, and back
+    detentIn: "cubic-bezier(0.45, 0, 0.6, 1)",   // a turn gathering towards the next detent
+    detentClick: "cubic-bezier(0.2, 0.9, 0.3, 1)",   // dropping into it from just past
   };
 
   const still = () => !document.body || document.body.classList.contains("no-animate") || !document.body.animate;
@@ -43,6 +45,102 @@
     if (still() || !el.animate) return;
     const anim = play(el, frames, { duration, delay, easing, fill: "both" });
     setTimeout(() => anim.cancel(), delay + duration + 50);
+  }
+
+  // ── Peeling ────────────────────────────────────────────────────────────────
+  //
+  // A tape or a sticker comes off from a corner. A fold line, at a fixed lean,
+  // sweeps in from the piece's outer top corner: what's past it is clipped off
+  // the piece and drawn again mirrored over the fold, as its back (the dull
+  // adhesive of a tape, a sticker's white), shaded into the crease; then the
+  // piece lifts away and its shadow loosens. Going on is the same run
+  // backwards: it comes down with a corner still folded back, is smoothed
+  // flat, and its shadow tightens. The keyframes are sampled, linear between
+  // samples, so the clip, the mirror and the crease move as one; the fold's
+  // angle never changes, so every clip keeps its four points and every
+  // transform its list.
+
+  const FOLD_L = 2000, CREASE_H = 600, SAMPLES = 15;
+  // Each kind's fold: its lean off square (degrees), and how far in it gets before the piece lifts (a share of the piece, at most max px).
+  const FOLDS = { tape: { lean: 9, reach: 0.3, max: 56 }, sticker: { lean: 42, reach: 0.42, max: 60 } };
+  const clamp01 = (t) => Math.min(1, Math.max(0, t));
+  const span = (t, a, b) => clamp01((t - a) / (b - a));
+  const inOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(2 - 2 * t, 3) / 2);
+  const outC = (t) => 1 - Math.pow(1 - t, 3);
+  const f1 = (n) => n.toFixed(1);
+
+  /** The fold in a fw × fh piece, from its top corner on the outer side: at(s) is it s px in. */
+  function fold(fw, fh, outerLeft, lean) {
+    const r = lean * Math.PI / 180;
+    const n = { x: (outerLeft ? -1 : 1) * Math.cos(r), y: -Math.sin(r) };   // towards the corner
+    const d = { x: -n.y, y: n.x };                                            // along the fold
+    const c = { x: outerLeft ? 0 : fw, y: 0 };
+    const far = Math.max(...[[0, 0], [fw, 0], [0, fh], [fw, fh]].map(([x, y]) => (c.x - x) * n.x + (c.y - y) * n.y));
+    const line = Math.atan2(d.y, d.x) * 180 / Math.PI, normal = Math.atan2(n.y, n.x) * 180 / Math.PI;
+    return {
+      far,
+      at(s) {
+        const P = { x: c.x - s * n.x, y: c.y - s * n.y };
+        const pt = (u, v) => `${f1(P.x + u * d.x + v * n.x)}px ${f1(P.y + u * d.y + v * n.y)}px`;
+        const half = (v) => `polygon(${pt(FOLD_L, 0)}, ${pt(-FOLD_L, 0)}, ${pt(-FOLD_L, v)}, ${pt(FOLD_L, v)})`;
+        return {
+          stuck: half(-FOLD_L),
+          peeled: half(FOLD_L),
+          mirror: `translate(${f1(P.x)}px, ${f1(P.y)}px) rotate(${line.toFixed(2)}deg) scaleY(-1) rotate(${(-line).toFixed(2)}deg) translate(${f1(-P.x)}px, ${f1(-P.y)}px)`,
+          crease: `translate(${f1(P.x)}px, ${f1(P.y)}px) rotate(${normal.toFixed(2)}deg) translate(0px, ${-CREASE_H / 2}px)`,
+        };
+      },
+    };
+  }
+
+  /** The piece's resting shadow (bair.css), loosened by k as it lifts. */
+  const liftShadow = (k, [a1, a2]) =>
+    `drop-shadow(0px ${f1(1 + 3 * k)}px ${f1(1 + 3 * k)}px rgba(0,0,0,${(a1 - 0.22 * k).toFixed(3)})) ` +
+    `drop-shadow(0px ${f1(3 + 9 * k)}px ${f1(4 + 9 * k)}px rgba(0,0,0,${(a2 - 0.08 * k).toFixed(3)}))`;
+
+  /**
+   * Peel a piece off (off) or lay it down (!off). `surface` is what's clipped,
+   * fw × fh, the frame the fold is drawn in; the flap goes into `host` over it
+   * (turned by `turn` where the surface is turned and the host isn't); `el` is
+   * what lifts. Returns when it's done; the caller removes what it must.
+   */
+  function curl({ el, surface, host, turn, fw, fh, outerLeft, kind, face, shadow, off, delay, duration }) {
+    const K = FOLDS[kind];
+    const F = fold(fw, fh, outerLeft, K.lean);
+    const reach = Math.min(F.far * K.reach, K.max);
+    const pull = outerLeft ? -1 : 1;
+    const wrap = host.appendChild(h("div", "bair-flap"));
+    Object.assign(wrap.style, { width: `${fw}px`, height: `${fh}px`, transform: turn || "" });
+    const mirror = wrap.appendChild(h("div", "flap-mirror"));
+    const half = mirror.appendChild(h("div", "flap-half"));
+    const back = half.appendChild(h("div", "flap-face"));
+    Object.assign(back.style, face);
+    const crease = back.appendChild(h("i", "flap-crease"));
+    const fr = { surface: [], mirror: [], half: [], crease: [], el: [] };
+    for (let i = 0; i < SAMPLES; i++) {
+      const offset = i / (SAMPLES - 1);
+      const t = off ? offset : 1 - offset;   // time on the peel: laying down runs it backwards
+      // How far in the fold is: none at rest (well clear of the shadow), `reach` by 0.6, then on a little as it lifts.
+      const s = t === 0 ? -40 : t <= 0.6 ? -2 + (reach + 2) * inOut(t / 0.6) : reach * (1 + 0.25 * outC(span(t, 0.6, 1)));
+      const g = F.at(s);
+      const k = Math.pow(span(t, 0.45, 1), 2);   // the lift, gathering speed as it leaves
+      fr.surface.push({ offset, clipPath: g.stuck, filter: liftShadow(inOut(span(t, 0.25, 0.85)), shadow) });
+      fr.mirror.push({ offset, transform: g.mirror });
+      fr.half.push({ offset, clipPath: g.peeled });
+      fr.crease.push({ offset, transform: g.crease });
+      fr.el.push({
+        offset, opacity: 1 - Math.pow(span(t, 0.6, 1), 1.5),
+        transform: `translate(${f1(pull * 38 * k)}px, ${f1(-30 * k)}px) rotate(${(pull * 10 * k).toFixed(2)}deg) scale(${(1 + 0.05 * k).toFixed(4)})`,
+      });
+    }
+    const opts = { duration, delay, easing: "linear" };
+    run(surface, fr.surface, opts);
+    run(mirror, fr.mirror, opts);
+    run(half, fr.half, opts);
+    run(crease, fr.crease, opts);
+    run(el, fr.el, opts);
+    if (!off) setTimeout(() => wrap.remove(), delay + duration + 50);
+    return delay + duration;
   }
 
   // ── Tapes ──────────────────────────────────────────────────────────────────
@@ -271,40 +369,38 @@
         if (have) have.el.replaceWith(el);    // reprinted in place, at the same tilt
         else this.layer.appendChild(el);
         this.on[name] = { spec: want, el };
-        if (!have && animate) this._slap(el, at3(SLAP_STAGGER[i]));
+        if (!have && animate) this._curl(el, false, at3(LAY_STAGGER[i]));
       });
       // The strips go on over the tag (and the second tag over the first).
       for (const name of this.pieces) if (this.on[name]) this.layer.appendChild(this.on[name].el);
     }
 
-    _slap(el, delay) {
-      run(el, [
-        { transform: "translateY(-34px) scale(1.16)", opacity: 0 },
-        { transform: "translateY(2px) scale(0.97)", opacity: 1, offset: 0.45 },
-        { transform: "translateY(0px) scale(1.015)", opacity: 1, offset: 0.7 },
-        { transform: "translateY(0px) scale(1)", opacity: 1 },
-      ], { duration: at3(SLAP_MS), delay, easing: EASE.slap });
+    /** Peel a tape off (off) or lay it on, from its outer end (the anchor); returns when it's done. */
+    _curl(el, off, delay) {
+      if (still()) return 0;
+      const tilt = el.firstChild, band = tilt.firstChild;
+      return curl({
+        el, surface: tilt, host: tilt, fw: parseFloat(el.style.width), fh: parseFloat(el.style.height),
+        outerLeft: this.a.edge === "left", kind: "tape", shadow: [0.5, 0.25], off, delay,
+        duration: at3(off ? PEEL_MS : LAY_MS),
+        // The back: the tape's own colour under a film of dull adhesive, cut like the tape.
+        face: { background: `linear-gradient(rgba(150,140,120,0.2), rgba(150,140,120,0.2)), ${band.style.backgroundColor}`, clipPath: band.style.clipPath },
+      });
     }
 
-    /** Peel one off (away from the middle) and drop it once it's gone; returns when it has. */
+    /** Peel one off and drop it once it's gone; returns when it has. */
     _peel(el, delay) {
-      const dir = this.a.edge === "left" ? 1 : -1;
-      const d = at3(PEEL_MS);
       if (still()) { el.remove(); return 0; }
-      run(el, [
-        { transform: "none", opacity: 1 },
-        { transform: `translate(${4 * dir}px, -8px) rotate(${4 * dir}deg)`, opacity: 1, offset: 0.35 },
-        { transform: `translate(${46 * dir}px, -70px) rotate(${18 * dir}deg)`, opacity: 0 },
-      ], { duration: d, delay, easing: EASE.peel });
-      setTimeout(() => el.remove(), delay + d);
-      return delay + d;
+      const gone = this._curl(el, true, delay);
+      setTimeout(() => el.remove(), gone);
+      return gone;
     }
 
     _peelAll() {
       let gone = 0;
       this.pieces.forEach((name, i) => {
         const have = this.on[name];
-        if (have) gone = Math.max(gone, this._peel(have.el, at3(i * 40)));
+        if (have) gone = Math.max(gone, this._peel(have.el, at3(i * PEEL_STAGGER)));
       });
       this.on = {};
       return gone;
@@ -380,26 +476,24 @@
       return el;
     }
 
-    _stick(el) {
-      const dir = this.a.side === 0 ? 1 : -1;
-      run(el, [
-        { transform: `translate(${-14 * dir}px, -34px) scale(1.35) rotate(${-14 * dir}deg)`, opacity: 0 },
-        { transform: `scale(0.94) rotate(${3 * dir}deg)`, opacity: 1, offset: 0.5 },
-        { transform: `scale(1.03) rotate(${-1 * dir}deg)`, opacity: 1, offset: 0.75 },
-        { transform: "scale(1) rotate(0deg)", opacity: 1 },
-      ], { duration: at3(STICK_MS), easing: EASE.slap });
+    /** Peel a sticker off (off) or smooth it on, from its top corner towards the panel's edge. */
+    _curl(el, off) {
+      if (still()) return 0;
+      const img = el.firstChild, size = parseFloat(el.style.width);
+      return curl({
+        el, surface: img, host: el, turn: img.style.transform, fw: size, fh: size,
+        outerLeft: this.a.side === 0, kind: "sticker", shadow: [0.55, 0.3], off, delay: 0,
+        duration: at3(off ? PEEL_MS : LAY_MS),
+        // The back: white paper, the sticker's own die-cut shape.
+        face: { background: "#ebe6da", webkitMaskImage: `url("${img.src}")`, webkitMaskSize: "100% 100%", webkitMaskRepeat: "no-repeat" },
+      });
     }
+
+    _stick(el) { this._curl(el, false); }
 
     _peel(el) {
       if (still()) { el.remove(); return; }
-      const dir = this.a.side === 0 ? -1 : 1;   // off towards the panel's edge
-      const d = at3(PEEL_MS);
-      run(el, [
-        { transform: "none", opacity: 1 },
-        { transform: `translate(${4 * dir}px, -8px) rotate(${4 * dir}deg)`, opacity: 1, offset: 0.35 },
-        { transform: `translate(${46 * dir}px, -70px) rotate(${18 * dir}deg)`, opacity: 0 },
-      ], { duration: d, easing: EASE.peel });
-      setTimeout(() => el.remove(), d);
+      setTimeout(() => el.remove(), this._curl(el, true));
     }
   }
 
@@ -407,7 +501,24 @@
   //
   // Games won on a 0–5 dial. The plate has the body (rim, dial, hub, their
   // grain, arrow, caption); here are the numbers and the grip bar, which turn
-  // together, and the light over them (a baked image), which doesn't.
+  // together, and the light over them (a baked image), which doesn't. A turn
+  // clicks through every detent it passes: up to just past each, then
+  // dropped into it.
+
+  /** Keyframes turning a dial from one detent angle to another, clicking into each on the way. */
+  function detents(from, to, step) {
+    const n = Math.max(1, Math.round(Math.abs(to - from) / step));
+    const dir = Math.sign(to - from) || 1;
+    const frames = [];
+    for (let k = 0; k < n; k++) {
+      const a0 = from + dir * step * k, a1 = a0 + dir * step;
+      const o0 = k / n, o1 = (k + 1) / n;
+      frames.push({ offset: o0, transform: `rotate(${a0}deg)`, easing: EASE.detentIn });
+      frames.push({ offset: o0 + (o1 - o0) * 0.7, transform: `rotate(${a1 + dir * 2.5}deg)`, easing: EASE.detentClick });
+    }
+    frames.push({ offset: 1, transform: `rotate(${to}deg)` });
+    return { frames, n };
+  }
 
   class Knob {
     constructor(layer, k) {
@@ -439,6 +550,7 @@
       top.src = "/o/bair/plates/knob-top.png";
       layer.appendChild(dial);
       this.value = null;
+      this.litTimer = null;
     }
 
     set(score) {
@@ -447,14 +559,22 @@
       const from = this.value === null ? null : P.knobAngle(this.value);
       const to = P.knobAngle(v);
       this.value = v;
-      this.nums.forEach((n, i) => n.classList.toggle("lit", i === v));
+      const light = () => this.nums.forEach((n, i) => n.classList.toggle("lit", i === v));
+      clearTimeout(this.litTimer);
+      if (from === null || still()) {
+        light();
+        for (const el of [this.ring, this.barTurn]) el.style.transform = `rotate(${to}deg)`;
+        return;
+      }
+      const { frames, n } = detents(from, to, 360 / (P.KNOB_MAX + 1));
+      const duration = Math.min(at3(KNOB_STEP_MS + (n - 1) * KNOB_NEXT_MS), at3(KNOB_MAX_MS));
       for (const el of [this.ring, this.barTurn]) {
         el.style.transform = `rotate(${to}deg)`;
-        if (from !== null) {
-          run(el, [{ transform: `rotate(${from}deg)` }, { transform: `rotate(${to}deg)` }],
-            { duration: at3(KNOB_MS), easing: EASE.knob });
-        }
+        run(el, frames, { duration, easing: "linear" });
       }
+      // The number lights as the dial drops into its last detent (bair.css fades it in).
+      this.nums.forEach((num) => num.classList.remove("lit"));
+      this.litTimer = setTimeout(light, Math.max(0, duration - at3(KNOB_STEP_MS) * 0.5));
     }
   }
 
@@ -498,10 +618,15 @@
       for (const k of "abcdefg") {
         const on = lit.includes(k);
         this.segs[k].setAttribute("fill", on ? SEG_ON : SEG_OFF);
-        if (on && was !== null && !was.includes(k)) {
+        if (was === null) continue;
+        if (on && !was.includes(k)) {
+          // A segment striking: on, a dip, on.
           run(this.segs[k], [
-            { opacity: 0.15 }, { opacity: 1, offset: 0.3 }, { opacity: 0.55, offset: 0.55 }, { opacity: 1 },
+            { opacity: 0.12 }, { opacity: 1, offset: 0.22 }, { opacity: 0.6, offset: 0.42 }, { opacity: 1, offset: 0.64 }, { opacity: 1 },
           ], { duration: at3(DIGIT_MS), easing: "linear" });
+        } else if (!on && was.includes(k)) {
+          // One going out fades over a moment rather than vanishing.
+          run(this.segs[k], [{ fill: SEG_ON }, { fill: SEG_OFF }], { duration: at3(DIGIT_MS * 0.7), easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" });
         }
       }
     }
@@ -551,6 +676,74 @@
       run(this.svg, [{ opacity: c ? 0 : 1 }, { opacity: c ? 1 : 0 }], { duration: at3(LIP_MS), easing: EASE.slap });
     }
   }
+
+  // ── The tuner change ───────────────────────────────────────────────────────
+  //
+  // Every Bair screen changes channel the same way: the picture loses its
+  // vertical hold and rolls away under a black bar, tearing sideways as it
+  // goes; static comes up in two or three hard steps; at the swap the next
+  // channel rolls in from above, catches, and locks with a small lift of
+  // brightness. The screen card, KODIAK and the player TV use these parts on
+  // their own clocks (a screen with no picture of its own, the player TV's
+  // cameras, gets the bar and the static only).
+
+  /** The roll bar, made once, just over a screen's static (it darkens the snow too, as a real one does). */
+  function rollBar(snow) {
+    const next = snow.nextElementSibling;
+    if (next && next.classList.contains("bair-roll")) return next;
+    const bar = h("div", "bair-roll");
+    snow.after(bar);
+    return bar;
+  }
+
+  /** The black bar crossing the screen from `from` to `to` (its own heights; 0 = at the top). */
+  function roll(snow, duration, { from = -1, to = 4, delay = 0, easing = "cubic-bezier(0.4, 0, 1, 1)" } = {}) {
+    if (still()) return;
+    run(rollBar(snow), [
+      { transform: `translateY(${from * 100}%)`, opacity: 1 },
+      { transform: `translateY(${to * 100}%)`, opacity: 1 },
+    ], { duration, delay, easing });
+  }
+
+  /**
+   * Static over the glass in hard steps (`levels`, each held for an equal
+   * share of the first 80%), then gone over the rest. `on` runs its jitter.
+   */
+  function staticSteps(snow, duration, levels = [0.55, 0.28, 0.5]) {
+    if (still()) return;
+    snow.classList.add("on");
+    const frames = [{ opacity: 0, offset: 0, easing: "steps(1, end)" }];
+    const share = 0.72 / levels.length;
+    levels.forEach((o, i) => frames.push({ opacity: o, offset: 0.06 + i * share, easing: i === levels.length - 1 ? "linear" : "steps(1, end)" }));
+    frames.push({ opacity: levels[levels.length - 1], offset: 0.8 }, { opacity: 0, offset: 1 });
+    run(snow, frames, { duration, easing: "linear" });
+    setTimeout(() => snow.classList.remove("on"), duration);
+  }
+
+  /** The picture losing hold: down and away, torn sideways, dimming. Held at its end (fill: forwards) until cancelled. */
+  function tuneOut(el, duration) {
+    if (still()) return null;
+    return play(el, [
+      { transform: "translate(0px, 0%) skewX(0deg)", filter: "brightness(1)", opacity: 1 },
+      { transform: "translate(-7px, 5%) skewX(-4deg)", filter: "brightness(0.9)", opacity: 1, offset: 0.3 },
+      { transform: "translate(9px, 13%) skewX(3deg)", filter: "brightness(0.7)", opacity: 0.75, offset: 0.58 },
+      { transform: "translate(-3px, 30%) skewX(-1deg)", filter: "brightness(0.5)", opacity: 0 },
+    ], { duration, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
+  }
+
+  /** The next channel rolling in from above, catching, and locking with a small lift. */
+  function tuneIn(el, duration) {
+    if (still()) return;
+    run(el, [
+      { transform: "translate(0px, -22%) skewX(2deg)", filter: "brightness(0.6)", opacity: 0, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" },
+      { transform: "translate(5px, -5%) skewX(-1.5deg)", filter: "brightness(0.9)", opacity: 1, offset: 0.34, easing: "cubic-bezier(0.3, 0, 0.3, 1)" },
+      { transform: "translate(0px, 1.2%) skewX(0deg)", filter: "brightness(1)", opacity: 1, offset: 0.6, easing: "ease-out" },
+      { transform: "translate(0px, 0%) skewX(0deg)", filter: "brightness(1.16)", opacity: 1, offset: 0.76, easing: "ease-in-out" },
+      { transform: "translate(0px, 0%) skewX(0deg)", filter: "brightness(1)", opacity: 1 },
+    ], { duration, easing: "linear" });
+  }
+
+  const Tuner = { roll, staticSteps, tuneOut, tuneIn };
 
   // ── Channel window ─────────────────────────────────────────────────────────
 
@@ -613,5 +806,5 @@
     }
   }
 
-  root.BairLive = { Tapes, Stickers, Knob, Readout, TeamLip, Channel, Badge, tapePlan, tapeEl, at3, run, EASE };
+  root.BairLive = { Tapes, Stickers, Knob, Readout, TeamLip, Channel, Badge, Tuner, tapePlan, tapeEl, at3, run, EASE };
 })(window);

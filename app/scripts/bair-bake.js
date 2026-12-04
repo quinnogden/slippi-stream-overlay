@@ -22,7 +22,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const http = require("http");
-const { spawnSync } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
 
 const REPO = path.resolve(__dirname, "../..");
 const OVERLAYS = path.join(REPO, "overlays");
@@ -102,7 +102,8 @@ function headless(exe, url, flags) {
       "--force-device-scale-factor=1", `--user-data-dir=${profile}`, ...flags, url];
     return spawnSync(exe, args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: 120000 });
   } finally {
-    fs.rmSync(profile, { recursive: true, force: true });
+    // Edge's helpers can still hold the profile for a moment on Windows: retry, and a leftover temp folder is no failure.
+    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {}
   }
 }
 
@@ -121,7 +122,7 @@ async function main() {
   let failed = false;
   try {
     if (what !== "plates") failed = bakeTextures(exe, base) || failed;
-    if (what !== "textures") failed = bakePlates(exe, base, process.argv.slice(3)) || failed;
+    if (what !== "textures") failed = (await bakePlates(exe, base, process.argv.slice(3))) || failed;
   } finally {
     child.kill();
   }
@@ -147,29 +148,81 @@ function bakeTextures(exe, base) {
   return false;
 }
 
-function bakePlates(exe, base, only = []) {
+/**
+ * Open a page in headless Edge over the DevTools protocol, wait for its load, its fonts
+ * and a moment more, then hand fn a send(method, params). A plate is a clip of the
+ * viewport with a transparent background. (Edge 158's --screenshot flag stopped
+ * writing the file, and a stale plate from the last bake passed for a new one.)
+ */
+async function withPage(exe, url, w, h, fn) {
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "bair-bake-"));
+  const proc = spawn(exe, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
+    "--force-device-scale-factor=1", `--user-data-dir=${profile}`, `--window-size=${w},${h}`,
+    "--remote-debugging-port=0", "about:blank"], { stdio: "ignore" });
+  let ws;
+  try {
+    let port = 0;
+    for (let i = 0; i < 150 && !port; i++) {
+      try { port = +fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split(/\s+/)[0]; } catch {}
+      if (!port) await sleep(100);
+    }
+    if (!port) throw new Error("the browser didn't start");
+    const tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+    ws = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl);
+    await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error("no DevTools socket")); });
+    let id = 0;
+    const pending = new Map(), waiting = new Map();
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.method && waiting.has(m.method)) { waiting.get(m.method)(); waiting.delete(m.method); }
+      const p = pending.get(m.id);
+      if (!p) return;
+      pending.delete(m.id);
+      if (m.error) p.no(new Error(m.error.message)); else p.ok(m.result);
+    };
+    const send = (method, params = {}) => new Promise((ok, no) => {
+      const n = ++id;
+      pending.set(n, { ok, no });
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
+    await send("Page.enable");
+    const loaded = new Promise((ok) => waiting.set("Page.loadEventFired", ok));
+    await send("Page.navigate", { url });
+    await Promise.race([loaded, sleep(20000)]);
+    await send("Runtime.evaluate", { awaitPromise: true,
+      expression: "document.fonts.ready.then(() => new Promise((ok) => setTimeout(ok, 1200)))" });
+    return await fn(send);
+  } finally {
+    try { ws?.close(); } catch {}
+    proc.kill();
+    await sleep(300);
+    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {}
+  }
+}
+
+async function bakePlates(exe, base, only = []) {
   let failed = false;
   for (const p of PLATES.filter((x) => !only.length || only.some((o) => x.out.includes(o)))) {
     const file = path.join(BAIR, p.out);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    if (p.check) {
-      const d = headless(exe, base + p.page, ["--virtual-time-budget=10000", `--window-size=${p.w},${p.h}`, "--dump-dom"]);
-      const err = /data-bake-error="([^"]*)"/.exec(d.stdout || "");
-      if (err || d.status !== 0) {
-        console.error(`${p.out}: ${err ? err[1].replace(/&quot;/g, '"') : "the page didn't load"}`);
-        failed = true;
-        continue;
-      }
-    }
-    const r = headless(exe, base + p.page, [
-      "--virtual-time-budget=10000", "--default-background-color=00000000",
-      `--window-size=${p.w},${p.h}`, `--screenshot=${file}`,
-    ]);
-    if (r.status !== 0 || !fs.existsSync(file)) {
-      console.error(`${p.out}: no screenshot`, (r.stderr || "").slice(-1500));
-      failed = true;
-    } else {
+    try {
+      const err = await withPage(exe, base + p.page, p.w, p.h, async (send) => {
+        if (p.check) {
+          const r = await send("Runtime.evaluate", { expression: "document.body.dataset.bakeError || ''", returnByValue: true });
+          if (r.result.value) return r.result.value;
+        }
+        const shot = await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: p.w, height: p.h, scale: 1 } });
+        fs.writeFileSync(file, Buffer.from(shot.data, "base64"));
+        return "";
+      });
+      if (err) { console.error(`${p.out}: ${err}`); failed = true; continue; }
       console.log(`${p.out}: ${p.w}×${p.h}`);
+    } catch (e) {
+      console.error(`${p.out}: ${e.message}`);
+      failed = true;
     }
   }
   return failed;

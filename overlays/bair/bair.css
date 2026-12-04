@@ -66,6 +66,20 @@
   filter: drop-shadow(0 1px 1px rgba(0,0,0,0.55)) drop-shadow(0 3px 4px rgba(0,0,0,0.3));
 }
 
+/* ── Peeling ──────────────────────────────────────────────────────────────
+   The flap of a tape or sticker coming off or going on (live.js curl): its
+   back, mirrored over the fold, with the crease's shade; it lifts off the
+   face under it, so it casts its own small shadow. */
+
+.bair-flap { position: absolute; left: 0; top: 0; pointer-events: none; filter: drop-shadow(1px 2px 2px rgba(0,0,0,0.42)); }
+.bair-flap .flap-mirror, .bair-flap .flap-half, .bair-flap .flap-face { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.bair-flap .flap-mirror { transform-origin: 0 0; }
+.bair-flap .flap-face { overflow: hidden; }
+.bair-flap .flap-crease {
+  position: absolute; left: 0; top: 0; width: 300px; height: 600px; transform-origin: 0 0;
+  background: linear-gradient(90deg, rgba(0,0,0,0.46) 0px, rgba(0,0,0,0.22) 3px, rgba(0,0,0,0.08) 11px, rgba(0,0,0,0) 26px, rgba(0,0,0,0) 60px, rgba(0,0,0,0.1) 100%);
+}
+
 /* ── Knob ─────────────────────────────────────────────────────────────────
    The numbers and the grip bar turn; the light over them doesn't. A number
    lights once the dial has nearly settled on it. */
@@ -564,3 +578,13 @@ body.no-animate .kd-head { transition: none; }
 }
 .ursa-n { font-size: 64px; }
 .ursa-of { font-size: 26px; letter-spacing: 0.12em; color: #3f8f86; }
+
+/* ── The tuner change (live.js Tuner) ───────────────────────────────────────
+   The black roll bar of a picture losing vertical hold, made once over each
+   screen's static; and the player TV's lock-in lift over its cameras. */
+
+.bair-roll {
+  position: absolute; left: 0; top: 0; width: 100%; height: 24%; opacity: 0; pointer-events: none;
+  background: linear-gradient(rgba(3,6,5,0) 0%, rgba(3,6,5,0.86) 26%, rgba(3,6,5,0.94) 62%, rgba(3,6,5,0) 100%);
+}
+.tv-pump { position: absolute; inset: 0; background: #d6ece5; opacity: 0; pointer-events: none; }

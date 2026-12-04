@@ -31,7 +31,7 @@
   const { METRICS, VIEWPORT } = L;
   const G = root.BairGeometry.bracket;
   const P = root.BairParts;
-  const { at3 } = root.BairLive;
+  const { at3, Tuner } = root.BairLive;
 
   const VIEW_TITLES = {
     winners: "Winners Bracket",
@@ -51,7 +51,6 @@
 
   // The Motion board's channel change (ms at tempo 3), and the Board camera's glide.
   const OUT_MS = 300, SWAP_AT_MS = 330, IN_MS = 460, STATIC_MS = 780, GLIDE_MS = 1200;
-  const EASE_OUT = "cubic-bezier(0.4, 0, 1, 1)", EASE_IN = "cubic-bezier(0.2, 0.8, 0.2, 1)";
   const EASE_GLIDE = "cubic-bezier(0.25, 1, 0.5, 1)";
 
   const SVG = "http://www.w3.org/2000/svg";
@@ -281,7 +280,7 @@
     board.style.setProperty("--s", String(t.scale * SCALE));
     shown.t = t;
     if (from && Math.hypot(from.x - t.x, from.y - t.y) + Math.abs(from.scale - t.scale) * 1000 > 1) {
-      board.animate([{ transform: transformAt(from) }, { transform: transformAt(t) }],
+      play(board, [{ transform: transformAt(from) }, { transform: transformAt(t) }],
         { duration: at3(GLIDE_MS), easing: EASE_GLIDE });
     }
   }
@@ -377,33 +376,22 @@
 
   // ── The channel flip ───────────────────────────────────────────────────────
 
-  /** Snow over the glass, the picture jumping inside it. */
-  function burst(duration) {
-    snow.classList.add("on");
-    play(snow, [
-      { opacity: 0 }, { opacity: 0.9, offset: 0.18 }, { opacity: 0.75, offset: 0.78 }, { opacity: 0 },
-    ], { duration, easing: "ease" });
-    setTimeout(() => snow.classList.remove("on"), duration);
-  }
-
-  /** The picture rolls away and flares out; at the swap the next is drawn and rolls in. */
+  /**
+   * The tuner change (live.js Tuner): the picture loses hold and rolls away
+   * under the black bar, static in steps; at the swap the next is drawn,
+   * rolls in, catches and locks.
+   */
   function channelFlip(swapNow) {
     flipping = true;
-    burst(at3(STATIC_MS));
-    const out = play(picture, [
-      { transform: "translateY(0%) skewX(0deg)", filter: "brightness(1) contrast(1)", opacity: 1 },
-      { transform: "translateY(12%) skewX(-3deg)", filter: "brightness(1.9) contrast(1.4)", opacity: 0.1 },
-    ], { duration: at3(OUT_MS), easing: EASE_OUT, fill: "forwards" });
+    Tuner.staticSteps(snow, at3(STATIC_MS));
+    Tuner.roll(snow, at3(OUT_MS));
+    Tuner.roll(snow, at3(IN_MS * 0.7), { from: -1, to: 4.2, delay: at3(SWAP_AT_MS), easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    const out = Tuner.tuneOut(picture, at3(OUT_MS));
     setTimeout(() => {
-      out.cancel();
+      if (out) out.cancel();
       flipping = false;
       swapNow();
-      if (still()) return;
-      play(picture, [
-        { transform: "translateY(-12%) skewX(2deg)", filter: "brightness(1.9)", opacity: 0.2 },
-        { transform: "translateY(2%) skewX(0deg)", filter: "brightness(1.1)", opacity: 1, offset: 0.6 },
-        { transform: "translateY(0%) skewX(0deg)", filter: "brightness(1)", opacity: 1 },
-      ], { duration: at3(IN_MS), easing: EASE_IN });
+      Tuner.tuneIn(picture, at3(IN_MS));
     }, at3(SWAP_AT_MS));
   }
 

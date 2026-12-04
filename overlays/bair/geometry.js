@@ -110,11 +110,12 @@
   };
 
   /**
-   * Switching layouts, at tempo 3: the old tapes peel for `peelMs`, then the
+   * Switching layouts, at tempo 3: the old tapes peel for `peelMs` (live.js
+   * PEEL_MS 650 and three 60ms staggers: the last of four pieces), then the
    * panel crossfades for `fadeMs`. The app turns the incoming layout's cams on
    * as the fade starts and the outgoing ones off as it ends.
    */
-  const LAYOUT_SWAP = { peelMs: 560, fadeMs: 520 };
+  const LAYOUT_SWAP = { peelMs: 830, fadeMs: 520 };
 
   /**
    * The player TV changing channel, at tempo 3: the glass goes to black and

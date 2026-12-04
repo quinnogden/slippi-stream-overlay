@@ -164,6 +164,19 @@ function makeEl(doc, tag, ns = null) {
       return c;
     },
     append(...cs) { for (const c of cs) el.appendChild(typeof c === "string" ? textNode(c) : c); },
+    insertBefore(c, ref) {
+      if (!ref) return el.appendChild(c);
+      if (c.parentNode) c.parentNode.children.splice(c.parentNode.children.indexOf(c), 1);
+      c.parentNode = el;
+      el.children.splice(el.children.indexOf(ref), 0, c);
+      return c;
+    },
+    before(...cs) { for (const c of cs) el.parentNode.insertBefore(typeof c === "string" ? textNode(c) : c, el); },
+    after(...cs) {
+      const p = el.parentNode, next = p.children[p.children.indexOf(el) + 1] || null;
+      for (const c of cs) p.insertBefore(typeof c === "string" ? textNode(c) : c, next);
+    },
+    get nextElementSibling() { const p = el.parentNode; return p ? p.children[p.children.indexOf(el) + 1] || null : null; },
     replaceChildren(...cs) {
       for (const c of el.children) c.parentNode = null;
       el.children = [];

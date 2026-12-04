@@ -24,10 +24,9 @@
   "use strict";
 
   const { h, fitText, fitGroup } = root.Overlay;
-  const { play } = root.Overlay.motion;
   const P = root.BairParts;
   const { scoreLabels, keysFor } = root.SideCards;
-  const { at3 } = root.BairLive;
+  const { at3, Tuner } = root.BairLive;
 
   const ORDER = root.SideCards.ORDER.filter((id) => !id.startsWith("crew-"));
 
@@ -48,7 +47,6 @@
   // The Motion board's card change (ms at tempo 3).
   const OUT_MS = 300, SWAP_AT_MS = 330, IN_MS = 460, STATIC_MS = 780;
   const REDRAW_STATIC_MS = 520;
-  const EASE_OUT = "cubic-bezier(0.4, 0, 1, 1)", EASE_IN = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
   const still = () => document.body.classList.contains("no-animate") || !document.body.animate;
 
@@ -153,32 +151,20 @@
       el.classList.add("off");
     }
 
-    /** Snow over the glass, the picture jumping inside it. */
+    /** The tuner change's static, and the black bar rolling down as the picture goes and again as the next catches. */
     function burst(duration) {
-      if (still()) return;
-      snow.classList.add("on");
-      play(snow, [
-        { opacity: 0 }, { opacity: 0.9, offset: 0.18 }, { opacity: 0.75, offset: 0.78 }, { opacity: 0 },
-      ], { duration, easing: "ease" });
-      setTimeout(() => snow.classList.remove("on"), duration);
+      Tuner.staticSteps(snow, duration);
+      Tuner.roll(snow, at3(OUT_MS));
+      Tuner.roll(snow, at3(IN_MS * 0.7), { from: -1, to: 4.2, delay: at3(SWAP_AT_MS), easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
     }
 
     function rollOut(el) {
-      if (still()) return;
-      el.__flip = play(el, [
-        { transform: "translateY(0%) skewX(0deg)", filter: "brightness(1) contrast(1)", opacity: 1 },
-        { transform: "translateY(12%) skewX(-3deg)", filter: "brightness(1.9) contrast(1.4)", opacity: 0.1 },
-      ], { duration: at3(OUT_MS), easing: EASE_OUT, fill: "forwards" });
+      el.__flip = Tuner.tuneOut(el, at3(OUT_MS));
     }
 
     function rollIn(el) {
       if (el.__flip) { el.__flip.cancel(); el.__flip = null; }
-      if (still()) return;
-      play(el, [
-        { transform: "translateY(-12%) skewX(2deg)", filter: "brightness(1.9)", opacity: 0.2 },
-        { transform: "translateY(2%) skewX(0deg)", filter: "brightness(1.1)", opacity: 1, offset: 0.6 },
-        { transform: "translateY(0%) skewX(0deg)", filter: "brightness(1)", opacity: 1 },
-      ], { duration: at3(IN_MS), easing: EASE_IN });
+      Tuner.tuneIn(el, at3(IN_MS));
     }
 
     const stage = {

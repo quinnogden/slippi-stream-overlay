@@ -36,7 +36,7 @@ Each decision with its reason. Items marked † are defaults filled in during pl
    - **Stickers are baked too:**† a die-cut white sticker per stock icon (every character and costume in `overlays/assets/icons/`), rather than outline filters on live elements.
    - **The tape's vinyl grain and the CRT glass** (scanlines, smudge, vignette) are small baked images, not live SVG turbulence.†
 5. **The screen card shares an engine with the side panel.** The side panel's data views, card choice, empty-card skipping, LuckyStats credit and rotation timing move out of `side-panel.js` into a shared module (`overlays/shared/`). The Hundred Acres side panel and Bair's screen each supply their own markup, stylesheet and card-change motion (rows cascading for HA, a CRT channel flip for Bair). *Why:* the cards are the same set (logo, sponsor, player cards, head-to-head, last game, set recap, just finished), and their rules must not drift. `tests/side-panel.test.js` has to pass unchanged across the move.
-6. **Bair has its own moves, run through the app's plumbing.** The Motion board's slap, peel, knob overshoot, sticker slap and channel flip with a burst of static are Bair's own keyframes. They run through `Overlay.motion.play()` and `ms()`, with timers rather than animation promises. Their durations are authored so that at today's `--motion-tempo` (3) they land on the study's timings (for example, a 520ms slap is written as 520/3), so they follow the tempo if it ever changes. Text that changes in place (the round, the card rows) goes through `swap()` with a phosphor variant. *Why:* the physical feel is the point of the set, but one speed knob for the broadcast stays true.
+6. **Bair has its own moves, run through the app's plumbing.** The Motion board's slap, peel, knob overshoot, sticker slap and channel flip with a burst of static are Bair's own keyframes. They run through `Overlay.motion.play()` and `ms()`, with timers rather than animation promises. Their durations are authored so that at today's `--motion-tempo` (3) they land on the study's timings (for example, a 520ms slap is written as 520/3), so they follow the tempo if it ever changes. Text that changes in place (the round, the card rows) goes through `swap()` with a phosphor variant. *Why:* the physical feel is the point of the set, but one speed knob for the broadcast stays true. **Amended 2026-12-03:** the slap and peel became a corner curl that shows the piece's back, both ways (650ms); the knob clicks through detents instead of overshooting; every screen's change is one tuner change ([The moves](#the-moves)).
 
 ### Live parts
 
@@ -119,7 +119,7 @@ What phase 1 built, and the rules settled while building it. `/o/bair/gameplay` 
 
 ### The bake
 
-`node scripts/bair-bake.js` (from `app/`; `textures` or `plates` for half) opens each source in headless Edge (or Chrome; `BAIR_BROWSER` picks) from a small server of its own, so the sources use the page's urls. It takes about 5 seconds.
+`node scripts/bair-bake.js` (from `app/`; `textures` or `plates` for half) opens each source in headless Edge (or Chrome; `BAIR_BROWSER` picks) from a small server of its own, so the sources use the page's urls, and captures each plate over the DevTools protocol (Edge 158's `--screenshot` flag stopped writing the file, and the last bake's plate passed for a new one). It takes about 5 seconds.
 
 - **Plates** are screenshots on a transparent background. `gameplay-singles.png` is the frame: the bezel with the rim's shade falling onto the game, the walnut panel, the card's and camera screen's plastic, the knob bodies and the channel frame. The game hole and the camera glass are cut out; the screen card's glass shows wood, because the page's glass covers it.
 - **Layers over live parts** are small images drawn at (0, 0): `card-glass-dark.png` and `card-glass-bright.png` (scanlines, vignette, dust and the rim's shade, over the card's text; the bright one is the logo's lit channel) and `knob-top.png` (the light that stays still while a knob turns).
@@ -138,13 +138,14 @@ What phase 1 built, and the rules settled while building it. `/o/bair/gameplay` 
   - **Size:** a tag wider than 226px steps down from the tag size to the small one, then condenses as far as it takes to fit (a squeezed name beats one cut off; a 20-character tag, start.gg's limit, is about 85%). A tag a size down is centred on the line. Widths are worked out from the font's 0.6em advance, never measured, so every source agrees: each character prints in a slot of exactly that, and an emoji or a CJK character, which come from a fallback font, in two (`parts.js` `glyphs`).
   - **The small strips go over the tag's corners.** The prefix (teal) sits centred on the outer top corner. [L] (gold) takes the inner top corner, or the outer one when there's no prefix. The pronoun (green, mini) sits at the inner bottom end, running 16px past it. Each laps 5px onto the tag (3px onto a small one, whose border is thinner), and stays on the panel (`bounds`) and on its own side of the middle (`limit`): two long tags never meet.
   - **Tilts:** ±3° for the tag and ±7° for the strips. Each is seeded from the set id, the side and the piece, never the text.
-  - **Changes:** a new set peels every tape off (staggered, away from the middle), then slaps the new ones on. Within a set a changed name is reprinted where it is, a new strip is slapped on and a gone one peeled.
+  - **Changes:** a new set peels every tape off (staggered, away from the middle), then lays the new ones on. Within a set a changed name is reprinted where it is, a new strip is laid on and a gone one peeled.
+- **Peeling** (`live.js` `curl`) is a corner curl, for tapes and stickers alike. A fold line at a fixed lean sweeps in from the piece's outer top corner: the part behind it stays stuck (a `clip-path` half-plane), the part past it is mirrored across the fold and shows the piece's back (a tape's dull adhesive in its own colour, a sticker's white die-cut back, masked to its outline), with a crease shading along the fold. Past a third of the piece the flap lifts away and the shadow under the piece loosens. Laying on is the same curl run backwards, so the shadow tightens as it's smoothed down. Tapes lean 9° and curl a third in; stickers lean 42° and curl four tenths. The keyframes are sampled (15 points, linear), so every clip and transform list keeps its shape from frame to frame.
 - **Stickers.** `stickerStack()` is what the side has played: each recorded game's character, then the live game's.
   - **The stack:** newest on top, three different characters at most. A character played again goes back on top, and a costume change only changes the picture.
   - **Spots:** each sticker keeps one of three spots while it's on, so nothing slides, and a new sticker takes a free spot.
   - **Timing:** the page waits a moment after `game:start` (300ms) and `game:end` (1.5s) before redrawing, because the event can land before the state patch that carries the characters or the recorded game. Drawing in between would peel a sticker and stick it on again.
   - **No stickers** in doubles or a crew battle.
-- **Knobs** turn the numbers and the grip bar together, with the board's overshoot curve. A number lights as the dial settles on it.
+- **Knobs** turn the numbers and the grip bar together, **clicking through every detent they pass**: up to just past each (2.5°), then dropped into it. One step takes 420ms, each further one 210ms more, never past 1300ms. A number lights as the dial drops into its last detent.
 - **The channel window** prints the round and the best-of line ("Bo5" → "BEST OF 5", none for None). Its font sizes are worked out from the text's length, like the canvas's, and a change is `swap()`'s new `phosphor` motion: the text dims out and blooms back in where it stands.
 - **The badge**'s edition is the last number in the tournament's name; with none it prints "BAIR NECESSITIES" alone.
 - **A doubles set** gets the doubles layout (phase 4). The player TV has none: there a doubles set shows each team's name (or its players' tags) on its tape, and no stickers.
@@ -155,7 +156,7 @@ The screen card shows the side panel's cards, through the same engine and by the
 - **No crew cards.** Crew battles aren't Bair's.
 - **The popup check is off** (`respectPopup: false`, decision 22). `tests/bair.test.js` pins that raising the popup leaves Last Game in the rotation.
 - **Channels:** each card has its own, CH 02–09, top left with its title top right. The logo is a lit, near-white screen; the rest are dark glass in teal (left player) and gold (right player).
-- **A card change is a channel flip:** the old picture rolls down and flares out (300ms), the next rolls in at 330ms (460ms), and a burst of static covers the swap (780ms). New data for the card on screen gets a shorter flip.
+- **A card change is the tuner change** (`live.js` `Tuner`, which KODIAK and the player TV use too): the old picture loses its vertical hold and rolls down, tearing sideways and dimming (300ms), under a black roll bar; static comes up in three hard steps (780ms); at 330ms the next rolls in from above, catches, overshoots a little and locks with a small lift of brightness (460ms), as a second bar runs down the glass. New data for the card on screen gets a shorter change.
 - **The luckystats credit** sits on the player and head-to-head cards whenever their numbers show.
 - **Long text:** names, tournaments and stages shrink to their floor (`fitText`/`fitGroup`), then end in an ellipsis, never cut mid-letter. A round prints abbreviated (WQF, R2); one the screen doesn't know prints as it is, capped at a third of its row (Current Run) or in a 96px badge (Just Finished). A region too long for its box gives way before its place.
 
@@ -165,11 +166,11 @@ Durations are the Motion board's, written as its time ÷ 3, so at today's `--mot
 
 | Move | Board time | Curve |
 |---|---|---|
-| Tape slap (stagger 0/70/105/140) | 520ms | `cubic-bezier(0.2, 0.8, 0.2, 1)` |
-| Tape or sticker peel | 420ms | `cubic-bezier(0.4, 0, 0.2, 1)` |
-| Sticker stick | 560ms | `cubic-bezier(0.2, 0.8, 0.2, 1)` |
-| Knob turn | 760ms | `cubic-bezier(0.34, 1.4, 0.64, 1)` |
-| Card flip: out / in / static | 300 / 460 / 780ms | out `(0.4, 0, 1, 1)`, in `(0.2, 0.8, 0.2, 1)` |
+| Tape or sticker laid on (tapes staggered 0/110/170/220) | 650ms | sampled curl, run backwards |
+| Tape or sticker peel (tapes staggered 60ms each) | 650ms | sampled curl: fold in-out to 60%, lift on a square curve |
+| Knob turn | 420ms + 210ms a further detent, at most 1300ms | per detent: `(0.45, 0, 0.6, 1)` to just past, `(0.2, 0.9, 0.3, 1)` into it |
+| Tuner change: out / in / static | 300 / 460 / 780ms | out `(0.4, 0, 1, 1)`, in keyed (catch, overshoot, lock) |
+| Readout segment on / off | 240 / 170ms | on strikes (dim, full, dip, full); off fades its fill |
 
 ### The OBS script (v1)
 
@@ -223,7 +224,7 @@ node scripts/bair-obs.js --game "<capture>" --cam-left "<cam>" --cam-right "<cam
 - **Tapes** print a size up: the tag at xl (42px), the strips and the pronoun at small. A tag condenses to 88% at xl before it steps down to the tag size, then the small size, so a 7-letter tag still prints at the board's size and a 15-letter one prints small but whole; past that, phase 1's rules. Each tape is anchored at its outer edge beside the stickers, and its anchor's `limit` keeps the corner strips and the pronoun off the readout's buttons.
 - **Stickers** are phase 1's stack and spots, scaled to the anchor's size (70px here): `SPOTS` are written for a 66px top sticker.
 - **The channel window** has a chrome frame and teal phosphor (`Channel(…, "teal")`); **the badge** is chrome (`Badge(…, "chrome")`). Both are phase 1's parts.
-- **The readout** (`Readout`, `parts.js` `readoutGeom`, `segmentPoints`, `SEGMENTS`) is the `Part-Counter` board's: one seven-segment digit, 0–9 (a score past 9 shows 9), slanted 6°, unlit segments at 7% so they stay faintly visible, and a short bloom. The plate has its ▲/▼ buttons, the window, the smoked glass and its mesh, and GAMES; the page draws only the seven segments over them. A segment that comes on flickers up (240ms on the board's clock); one that goes off just goes.
+- **The readout** (`Readout`, `parts.js` `readoutGeom`, `segmentPoints`, `SEGMENTS`) is the `Part-Counter` board's: one seven-segment digit, 0–9 (a score past 9 shows 9), slanted 6°, unlit segments at 7% so they stay faintly visible, and a short bloom. The plate has its ▲/▼ buttons, the window, the smoked glass and its mesh, and GAMES; the page draws only the seven segments over them. A segment that comes on strikes like a cold tube (dim, full, a dip, full: 240ms on the board's clock); one that goes off fades to its unlit 7% (170ms).
 - **The plate's grain** is soft-light, baked onto the body it blends with (the case and the bevel), as phase 1's.
 
 ### The OBS script (v2)
@@ -261,7 +262,7 @@ The same command now makes or updates **"Bair Player TV"** as well as "Bair Game
 
 ### The moves
 
-- **A page, view or mode change is the channel flip**, the screen card's own: the picture (the title line, the bars and the board) rolls down and flares out in a burst of static, and the next rolls in. The channel number and the glass stay put. Anything that arrives mid-flip is drawn at the swap.
+- **A page, view or mode change is the tuner change**, the screen card's own: the picture (the title line, the bars and the board) loses hold and rolls down under the black bar in steps of static, and the next rolls in, catches and locks. The channel number and the glass stay put. Anything that arrives mid-flip is drawn at the swap.
 - **A data change** (a score, a reported set) **redraws in place**, with no motion.
 - **The Board's camera glides** (1200ms on the board's clock); a jump of more than a screen, or in or out of the Overview, is a channel flip instead.
 
@@ -302,7 +303,7 @@ The same command now also makes or updates **"Bair Bracket"**: only the page, "B
 
 ### The change between layouts
 
-On the page's clock (`LAYOUT_SWAP`, at tempo 3): the old layout's tapes peel (560ms), then the old layout fades off the new one (520ms), which sits whole underneath, so the bezel the two share never dims. The new tapes slap on as the fade ends. A set loaded mid-change is drawn when it ends; a change back mid-way runs again after it.
+On the page's clock (`LAYOUT_SWAP`, at tempo 3): the old layout's tapes peel (830ms: the 650ms curl and the last of four pieces' stagger), then the old layout fades off the new one (520ms), which sits whole underneath, so the bezel the two share never dims. The new tapes slap on as the fade ends. A set loaded mid-change is drawn when it ends; a change back mid-way runs again after it.
 
 The app turns OBS's cams on the same clock, assuming the page's tempo of 3: the incoming layout's cams on as the fade starts, the outgoing off as it ends. On every connect to OBS it says the layout at once. With no "Bair Gameplay" scene in OBS (a Hundred Acres setup) it does nothing and says nothing. It talks to OBS through `obs-client.js` (`setSceneItemsEnabled`, `onConnected`), which stays the only module that does. Like the clipper, it needs the OBS connection, which is open while **Watch OBS** or the clipper is on.
 
@@ -326,8 +327,8 @@ The wall. `/o/bair/den` is the 70s den's TV wall as one baked plate with holes, 
 |---|---|
 | `overlays/bair/geometry.js` `den` | The sets' faces (gameplay 756×425 at 584, 444; player TV 512×288 at 584, 100), the plate's holes (KODIAK, BRUIN, URSA and the deck's screen), what OBS nests where (`nested`: the scene, the part that shows, its scale) and each channel's camera (`cameras`: the wall's scale and position in that camera's scene). |
 | `overlays/bair/den.html`, `den.js` | The plate and the deck's sign (`BairParts.denSign`): STARTING SOON with the tournament's name ("#51" printed "Nº 51"), BE RIGHT BACK once a set in the bracket is under way or done, or a game is on the scoreboard. A change is the phosphor swap. |
-| `overlays/bair/bake/den.html`, `bake/den-holes.js` | The plate's source, generated from the canvas's TVWall board (`.scratch/bair-rig/gen-den.js`), without the caption card and the CH tapes. `den-holes.js` checks every face and hole against `geometry.js` (over 0.5px off fails the bake), cuts the holes, lays the glass over them and draws the VHS spine's tape. `?probe` prints the rects. |
-| `overlays/bair/plates/den.png`, `textures/` | The plate, and the textures its bake reads (pine panelling, the wood grains, paper, shag, the GameCube set). |
+| `overlays/bair/bake/den.html`, `bake/den-holes.js` | The plate's source, generated from the canvas's TVWall board (`.scratch/bair-rig/gen-den.js`), without the caption card and the CH tapes. `den-holes.js` checks every face and hole against `geometry.js` (over 0.5px off fails the bake), cuts the holes, lays the glass over them and draws the VHS spine's tape. `?probe` prints the rects. **Since 2026-12-03 it's edited by hand** (the GameCube and controllers on the floor, below): re-running the generator would undo that. |
+| `overlays/bair/plates/den.png`, `textures/` | The plate, and the textures its bake reads (pine panelling, the wood grains, paper, shag, and the GameCube and its two controllers, `gc-cube.png`, `gc-pad-indigo.png` and `gc-pad-black.png`, each cut from the owner's photo `gc-set.png`, which is kept as their source). On the floor each sits in the room: a soft contact shadow under it, a darker one where it touches the shag, and the cords lying on the carpet into the console. |
 | `app/lib/bair/scenes.js` | Every Bair scene's and source's name, and the channels (id, label, tape number, real scene, camera, hotkey action). |
 | `app/lib/bair/channels.js` | The channel change (below). `plan()` is the pure part. |
 | `app/lib/bair/den-replays.js` | URSA's playlist (phase 5; replaced in phase 6 by the clip feed's `lib/clips/clip-tv.js`, below). |
@@ -388,7 +389,7 @@ The player TV's channels, from the canvas's `PlayerTV-Stats` and `PlayerTV-OneCa
 
 ### The camera channels
 
-- **A press** (the TV cams row, Ctrl+Alt+7 both, 8 left, 9 right, `POST /api/bair/tv`) sends `bair_tv` at once. The page takes the glass to black and static, the app switches the cameras in OBS 260ms in, under the black, and the page brings the next channel up at 520ms with its number on screen ("CH 04-1" and the player's tag) for a few seconds. A second press while the glass is black waits out the switch again.
+- **A press** (the TV cams row, Ctrl+Alt+7 both, 8 left, 9 right, `POST /api/bair/tv`) sends `bair_tv` at once. The page rolls black down over the glass behind the roll bar (120ms), with static in steps; the app switches the cameras in OBS 260ms in, under the black; and the page rolls the black off downwards from 520ms, the picture locking with a small lift (the cameras are under the page, so only what's drawn over them moves), and brings the next channel up with its number on screen ("CH 04-1" and the player's tag) for a few seconds. A second press while the glass is black waits out the switch again.
 - **In OBS** each view is a nested scene of "Bair Player TV": "… · Both cams", "… · Left cam", "… · Right cam". The app turns on the one asked for and the others off; the script leaves Both on.
 - **Left and right are the cameras**, not the players: the left camera is the scoreboard's left column. The keys and the screen name whoever is in that column now.
 - **A new set goes back to both cameras.** The row shows while the player TV is on air or the camera is heading for it; the hotkeys work any time.

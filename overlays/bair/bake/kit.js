@@ -49,7 +49,7 @@
     <filter id="${tight}" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="4"/></filter>
     <clipPath id="${gc}"><path d="${glass}"/></clipPath>
     <clipPath id="${bc}"><path d="${body}" clip-rule="evenodd"/></clipPath>
-    <linearGradient id="${gl}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.02"/><stop offset="0.5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.18"/></linearGradient>
+    <linearGradient id="${gl}" x1="0" y1="0" x2="0.45" y2="1"><stop offset="0" stop-color="#ffd9a8" stop-opacity="0.06"/><stop offset="0.45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.24"/></linearGradient>
     <radialGradient id="${glare}" cx="0.06" cy="0.04" r="0.42"><stop offset="0" stop-color="#fff" stop-opacity="0.025"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
   </defs>
   <path d="${body}" fill-rule="evenodd" fill="#1c1a17"/>

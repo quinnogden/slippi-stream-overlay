@@ -11,10 +11,13 @@
  * middle, or one player's on the whole glass (the app switches them in OBS,
  * lib/bair/player-tv-cams.js, on `bair-tv`), and the stats channel while the
  * stats popup is up (tv-stats.js), over whichever cameras are on. A change
- * is the set's own: the glass goes to black and static, the cameras switch
- * under the black (geometry.js TV_FLIP, the app's clock too), and the next
- * channel comes up with its number on the screen for a few seconds. All of
- * it is under the plate, so the glass's scanlines and shade lie over it.
+ * is the set's tuner change (live.js Tuner): the black rolls down over the
+ * glass behind the roll bar and static comes up in steps; the cameras switch
+ * under the black (geometry.js TV_FLIP, the app's clock too); then the black
+ * rolls off downwards, the picture locks with a small lift, and the channel's
+ * number is on the screen for a few seconds. The cameras are OBS's, under
+ * this page, so only what's drawn over them moves. All of it is under the
+ * plate, so the glass's scanlines and shade lie over it.
  *
  * A doubles set shows each team's name on its tape and no stickers, as on
  * the gameplay page, and has no stats.
@@ -34,7 +37,7 @@
   const readouts = G.readouts.map((r) => new L.Readout(controls, r));
   const channel = new L.Channel(controls, G.channel, "teal");
   const badge = new L.Badge(controls, G.badge, "chrome");
-  const { at3 } = L;
+  const { at3, Tuner } = L;
   const { play } = Overlay.motion;
   const still = () => !document.body || document.body.classList.contains("no-animate") || !document.body.animate;
 
@@ -53,6 +56,7 @@
   const osd = $(".tv-osd");
   const blank = $(".tv-blank");
   const snow = $(".kd-static");
+  const pump = snow.parentNode.insertBefore(Overlay.h("div", "tv-pump"), snow);   // the lock's small lift
 
   const OSD_MS = 3500;   // the channel's number on screen after a change (a dwell: no tempo)
   let view = "both";     // the cameras the app has on (bair-tv)
@@ -97,10 +101,18 @@
     osdTimer = setTimeout(() => osd.classList.add("off"), OSD_MS);
   }
 
+  /** Hold `el` on `frames` (fill: forwards) in place of whatever it was holding. */
+  const hold = (el, frames, opts) => {
+    for (const a of el.getAnimations()) a.cancel();
+    return play(el, frames, { ...opts, fill: "forwards" });
+  };
+  const STEP = "steps(1, end)";
+
   /**
-   * Change channel: black and static over the glass, then the next channel
-   * `revealAtMs` after the last change asked for (a second change while the
-   * glass is black waits out the cameras' switch again).
+   * Change channel: the black rolls down over the glass and static comes up
+   * in steps, then the next channel `revealAtMs` after the last change asked
+   * for (a second change while the glass is black waits out the cameras'
+   * switch again).
    */
   function change() {
     const t = target();
@@ -108,31 +120,47 @@
     if (t === shown && !covered) return;
     if (!covered) {
       covered = true;
+      const cover = at3(TV_FLIP.coverMs);
+      hold(blank, [
+        { opacity: 1, clipPath: "inset(0% 0% 100% 0%)" },
+        { opacity: 1, clipPath: "inset(0% 0% 0% 0%)" },
+      ], { duration: cover, easing: "cubic-bezier(0.4, 0, 1, 1)" });
+      Tuner.roll(snow, cover, { from: -1, to: 4.2 });
+      // The static's steps over the hold: up as the black lands, down, up again at the switch.
       snow.classList.add("on");
-      play(blank, [{ opacity: 0 }, { opacity: 1 }], { duration: at3(TV_FLIP.coverMs), easing: "ease-out", fill: "forwards" });
-      play(snow, [{ opacity: 0 }, { opacity: 0.5 }], { duration: at3(TV_FLIP.coverMs), fill: "forwards" });
+      const span = at3(TV_FLIP.revealAtMs);
+      hold(snow, [
+        { opacity: 0, easing: STEP },
+        { opacity: 0.62, offset: TV_FLIP.coverMs / TV_FLIP.revealAtMs, easing: STEP },
+        { opacity: 0.34, offset: 0.48, easing: STEP },
+        { opacity: 0.6, offset: TV_FLIP.switchAtMs / TV_FLIP.revealAtMs + 0.04, easing: STEP },
+        { opacity: 0.6 },
+      ], { duration: span });
       osd.classList.add("off");
     }
     clearTimeout(revealTimer);
     revealTimer = setTimeout(reveal, at3(TV_FLIP.revealAtMs));
   }
 
+  /** The next channel: the black rolls off downwards behind the bar, the static steps away, the picture locks. */
   function reveal() {
     covered = false;
     const t = target();
     draw(t);
     const out = at3(TV_FLIP.doneMs - TV_FLIP.revealAtMs);
-    play(blank, [{ opacity: 1 }, { opacity: 0 }], { duration: out, easing: "ease-in", fill: "forwards" });
-    play(snow, [{ opacity: 0.5 }, { opacity: 0.7, offset: 0.3 }, { opacity: 0 }], { duration: out, fill: "forwards" });
+    const catchMs = Math.round(out * 0.55);
+    hold(blank, [
+      { opacity: 1, clipPath: "inset(0% 0% 0% 0%)" },
+      { opacity: 1, clipPath: "inset(100% 0% 0% 0%)" },
+    ], { duration: catchMs, easing: "cubic-bezier(0.3, 0, 0.2, 1)" });
+    Tuner.roll(snow, catchMs, { from: -1, to: 4.2, easing: "cubic-bezier(0.3, 0, 0.2, 1)" });
+    hold(snow, [
+      { opacity: 0.6, easing: STEP }, { opacity: 0.78, offset: 0.2, easing: STEP }, { opacity: 0.3, offset: 0.45 }, { opacity: 0 },
+    ], { duration: out });
     setTimeout(() => snow.classList.remove("on"), out);
-    if (t === "stats") {
-      play(statsEl, [
-        { transform: "translateY(-12%) skewX(2deg)", filter: "brightness(1.9)", opacity: 0.2 },
-        { transform: "translateY(2%) skewX(0deg)", filter: "brightness(1.1)", opacity: 1, offset: 0.6 },
-        { transform: "translateY(0%) skewX(0deg)", filter: "brightness(1)", opacity: 1 },
-      ], { duration: at3(460), easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
-    }
-    showOsd(t);
+    hold(pump, [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 0.09, offset: 0.68 }, { opacity: 0 }], { duration: out, easing: "ease-in-out" });
+    if (t === "stats") Tuner.tuneIn(statsEl, at3(460));
+    setTimeout(() => { if (!covered) showOsd(t); }, catchMs);   // not if another change has started
   }
 
   let sb = null;
