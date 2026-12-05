@@ -14,7 +14,8 @@
  * change (live.js GlassFlip), and the channel's number on the glass for a few
  * seconds once the picture locks, with ROOM or COMMENTARY. It never shows on
  * a glass that hasn't changed. The names peel off as the room comes up and
- * go back on once the casters are back.
+ * go back on once the casters are back. On the wall they're off unless
+ * this is the channel picked (live.js picked()), and so is the number.
  *
  * Up to two casters, one each side of the speaker; three or four, two a
  * side a size down (geometry.js casters.tapes). A caster with no tag has none.
@@ -60,6 +61,8 @@
   let tapes = [];
   let timers = [];
   let room = false;      // the room is on the glass: the names are off
+  let away = false;      // another channel is picked: the names are off
+  const namesOn = () => !room && !away;
 
   /** The casters as the tapes' scoreboard: each one a side of its own, one "set" so a name edit reprints in place. */
   const board = () => ({ setId: "bair-casters", sides: casters.map((c) => ({ players: [c] })) });
@@ -78,24 +81,25 @@
     build(layoutFor(casters.length));
     tapes.forEach((t, i) => {
       if (still()) { t.update(board()); return; }
-      timers.push(setTimeout(() => { if (!room) t.slapOn(board()); }, after + i * SLAP_GAP_MS));
+      timers.push(setTimeout(() => { if (namesOn()) t.slapOn(board()); }, after + i * SLAP_GAP_MS));
     });
   }
 
   /** The names changed: reprint, slap on or peel what changed; a new layout peels and starts over. */
   function redraw() {
-    if (room) return;   // they go on with the casters' camera
+    if (!namesOn()) return;   // they go on with the casters' camera, or when this channel is picked
     if (layoutFor(casters.length) === layout) { tapes.forEach((t) => t.update(board())); return; }
     stopTimers();
     const gone = Math.max(0, ...tapes.map((t) => t.peelOff()));
     timers.push(setTimeout(() => slapAll(), gone));
   }
 
-  /** The names off for the room (peeled, or at once), and back on after it once the casters are on the glass. */
-  function roomTapes(animate) {
+  /** The names off (peeled, or at once), or back on `after` ms from now, once the room or another channel's turn is over. */
+  function putNames(was, animate, after) {
+    if (namesOn() === was) return;
     stopTimers();
-    if (room) { tapes.forEach((t) => (animate && !still() ? t.peelOff() : t.clear())); return; }
-    if (animate && !still()) slapAll(L.at3(TV_FLIP.doneMs));
+    if (!namesOn()) { tapes.forEach((t) => (animate && !still() ? t.peelOff() : t.clear())); return; }
+    if (animate && !still()) slapAll(after);
     else { build(layoutFor(casters.length)); tapes.forEach((t) => t.update(board())); }
   }
 
@@ -115,9 +119,10 @@
     const fresh = seq !== null && s.seq !== seq;
     seq = s.seq;
     if (s.room === room) return;
+    const was = namesOn();
     room = s.room;
     if (!ready) return;   // the first draw puts the names on or leaves them off
-    roomTapes(fresh);
+    putNames(was, fresh, L.at3(TV_FLIP.doneMs));   // the casters back on the glass
     if (!fresh || still()) return;
     hideOsd();
     flip.change({ reveal: () => {}, locked: showOsd });
@@ -125,9 +130,14 @@
   ov.ready.then(() => {
     ready = true;
     build(layoutFor(casters.length));
-    if (!room) tapes.forEach((t) => t.update(board()));   // the first draw: no slap
+    if (namesOn()) tapes.forEach((t) => t.update(board()));   // the first draw: no slap
+  });
+  L.picked(ov, "casters", (picked, animate) => {
+    const was = namesOn();
+    away = !picked;
+    if (ready) putNames(was, animate, 0);
   });
 
   // For poking at from OBS's devtools.
-  root.BairCasters = { state: () => ({ layout, names: casters.map((c) => c.tag), room, covered: flip.covered }) };
+  root.BairCasters = { state: () => ({ layout, names: casters.map((c) => c.tag), room, away, covered: flip.covered }) };
 })(window);

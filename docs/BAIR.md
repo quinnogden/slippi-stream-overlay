@@ -44,7 +44,7 @@ Each decision with its reason. Items marked † are defaults filled in during pl
 8. **Stickers, singles only.** A side's stickers are what it has played this set: the recorded games' characters plus the live game's. The newest goes on top, up to 3 distinct. A switch slaps a new one on, and a new set peels them all. Doubles has no stickers; the team colour goes on the cam lip.
 9. **Score.** The walnut knobs show games won on a 0–5 face, turning with a small overshoot, and stay at 5 above that. The player TV's readouts are one seven-segment digit, 0–9.
 10. **The channel window** shows the round on line 1 and the best-of on line 2, hidden when the best-of is None. Both come from the scoreboard, overrides included.
-11. **The maker's badge**, "BAIR NECESSITIES Nº n": n is read from the loaded tournament's name. If no number is found, the badge shows without one. Channel numbers ("CH 05") are fixed decoration per scene. **Amended 2026-12-04:** a live screen shows a channel number only for a few seconds after it changes to that channel: the player TV's cameras and stats, the room camera on the player TV, BRUIN and SUNBEAR, and the screen card's rotation. Nothing shows one for arriving on air, and nothing live has one baked on (KODIAK's tape reads BRACKET, BRUIN's readout AV). The den's TVs keep theirs: they're the wall's art.
+11. **The maker's badge**, "BAIR NECESSITIES Nº n": n is read from the loaded tournament's name. If no number is found, the badge shows without one. Channel numbers ("CH 05") are fixed decoration per scene. **Amended 2026-12-04:** a live screen shows a channel number only for a few seconds after it changes to that channel: the player TV's cameras and stats, the room camera on the player TV, BRUIN and SUNBEAR, and the screen card's rotation. Nothing shows one for arriving on air, and nothing live has one baked on (BRUIN's readout reads AV; KODIAK's BRACKET tape is gone since 2026-12-04). The den's TVs keep theirs: they're the wall's art.
 
 ### Scenes
 
@@ -419,7 +419,7 @@ From the canvas's `CastersTV-Bruin` board: the wall's graphite TV/DVD combo, pus
 | `overlays/bair/casters.html`, `casters.js` | `/o/bair/casters`: the names, and the room camera's channel change on the glass. `BairCasters.state()` in devtools. |
 
 - **"Bair Commentary"** is the casters' camera (`--cam-casters`) in the glass, under the page. The wall shows its glass in BRUIN, so the wall's BRUIN is the live camera, with no names.
-- **Phase 7 replaced the next point:** the names are on whenever the Casters tab has them, on the wall as on air. Since 2026-12-04 arriving on air shows no channel number either: only the room camera's change does (below).
+- **Phase 7 replaced the next point:** the names are on whenever the Casters tab has them. On the wall, only while BRUIN is the channel picked (Labels on the wall, below). Since 2026-12-04 arriving on air shows no channel number either: only the room camera's change does (below).
 - **The names go on once BRUIN is on air:** after the push in has come to rest on "Bair Commentary" (the app's `bair-channel`: it's the program scene and nothing is moving), one caster after another with the player TV's tape move, and "CH 06 · COMMENTARY" on the glass for a few seconds. Putting the scene on air in OBS by hand counts too. **They come off at once when it leaves:** by then the picture is the camera on the wall. With no word from OBS (the app isn't connected) they just stay on.
 - **The names** are the Casters tab's: the tag, the prefix above it and the pronouns under it, as on the player TV. One or two casters, one each side of the speaker; three or four, two a side, a size down. A caster with no tag has none. An edit while BRUIN is on air reprints the name in place.
 
@@ -442,7 +442,7 @@ From the canvas's `ReplayTV-Ursa` board: the wall's pearl set with speaker strip
 - **Off air** the source loops the last 20, oldest first, from where it was. The wall's URSA is that picture, characters included, with no names.
 - **Once the camera has come to rest on "Bair Replay"** (the app's `bair-channel`, as BRUIN's names), the source cuts to the bank's first clip and plays the bank oldest first, looping. (The "CH 01 · REPLAY" on arrival went on 2026-12-04: decision 11, amended.) An empty bank: the last 20 go on as they were.
 - **Leaving dumps only what was shown:** the bank's clips that started playing (OBS's `MediaInputPlaybackStarted`). The clip playing finishes on the wall, then the last 20 take over again.
-- **Since phase 7 the names show on the wall too** (the wall nests the whole scene); only PLAY waits for the rest.
+- **On the wall the names and the counter are off** unless URSA is the channel picked (Labels on the wall, below); PLAY waits for the rest.
 - **The page, on air only:** each player's name in tape under their camera (the tag, the prefix above it, the pronouns under it), the combo's player with a gold **COMBO** strip above the tag where the [L] goes elsewhere, peeled and slapped on again for each clip, and "▶ PLAY" top right for a few seconds. The counter ("2 OF 5") is which clip of how many in the list playing. With no word from OBS the names just stay on.
 - **The dock:** the strip's Replay key counts the bank in its corner.
 
@@ -477,7 +477,7 @@ The den remade so every channel's whole scene sits on its set, and a sixth TV, *
 
 ### The wall nests whole scenes
 
-Until phase 6, KODIAK, BRUIN and URSA showed their scene's glass, cropped, in a hole in the den's plate, so their cameras showed the wall's art round the glass and the rest needed a fade. Now every set on the wall is a 16:9 front (`geometry.js den.faces`), and the wall nests the channel's whole scene there, as it did the gameplay console and the player TV. A camera at full zoom is the real scene pixel for pixel, so **every rest is a cut** (`fadeRest` is gone) and what's on the wall is what goes on air: BRUIN's names and URSA's names and COMBO strip show on the wall too.
+Until phase 6, KODIAK, BRUIN and URSA showed their scene's glass, cropped, in a hole in the den's plate, so their cameras showed the wall's art round the glass and the rest needed a fade. Now every set on the wall is a 16:9 front (`geometry.js den.faces`), and the wall nests the channel's whole scene there, as it did the gameplay console and the player TV. A camera at full zoom is the real scene pixel for pixel, so **every rest is a cut** (`fadeRest` is gone) and what's on the wall is what goes on air, but for the labels, which only the picked set wears (Labels on the wall, below).
 
 | Set | Front (x, y, w×h) |
 |---|---|
@@ -543,7 +543,25 @@ One camera on the room (the crowd, the venue), a channel of its own on three TVs
 - **No room camera in OBS** (or OBS away): the glass stays as it was, and the dock's key turns amber with the reason. Leaving the room clears it.
 - **The script:** `--cam-room "<input>"` names the camera (remembered like the others). Without it the room scene is empty and the script says so.
 
+### Labels on the wall
+
+Added 2026-12-04: the wide shot shows no labels. Every set's labels are off but the one picked, and they come and go with the camera.
+
+| What | Where | How |
+|---|---|---|
+| Name tapes (players, teams, casters, URSA's names and COMBO strip) | gameplay, player TV, BRUIN, URSA | peeled and slapped (live.js Tapes) |
+| Character stickers | gameplay, player TV | peeled and stuck (live.js Stickers) |
+| The round's channel window, the maker's badge | gameplay, player TV | fade |
+| SUNBEAR's chin line and clock, URSA's counter, a channel's number | SUNBEAR, URSA, the TVs' glass | fade |
+
+- **Which set is picked** is the app's: `bair_channel` `selected` (`lib/bair/channels.js`). The channel on air, or the one the camera is pushing into; `"den"` while it pulls back, so the set being left peels as the camera leaves it and the next one's go on as the camera pushes in. Each page asks through `live.js picked()`, which also sets `body.away` for the fades (`bair.css`).
+- **Not knowing counts as picked**: no word from the app yet, OBS away, Hundred Acres on, or a scene that isn't Bair's on air. A page on air never loses its labels to a lost connection, at the cost of the wall showing them all while OBS is away.
+- **The player TV and BRUIN** keep their tapes off for the room camera as before: they're on only with the room down *and* the channel picked.
+- **KODIAK's BRACKET tape is gone**, from the geometry and the baked plate.
+
 ### Still to check for phase 7
+
+- **The labels on the wall:** press each channel from the Den and back. The set being left peels as the camera pulls back, the next one's labels go on as it pushes in and are all on at the rest, and nothing is left on any other set on the wall.
 
 - **GPU with the Den on air:** six whole scenes now render inside the wall, including URSA's three crops of the clip feed and SUNBEAR's video.
 - **Each rest is a cut:** at the end of every push the camera and the real scene should be the same picture. A jump means a front or a camera is off.

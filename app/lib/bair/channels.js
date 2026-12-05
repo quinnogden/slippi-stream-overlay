@@ -114,6 +114,9 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
       onAir: (() => { const c = CHANNELS.find((x) => x.scene === program); return c ? c.id : null; })(),
       target: moving?.target ?? null,
       moving: !!moving,
+      // Whose labels show on the wall (the pages, live.js picked()): the set the camera is on or
+      // pushing into, "den" while it pulls back, null with no Bair scene on air.
+      selected: moving ? (moving.phase === "in" ? moving.target : "den") : channelOf(program),
       channels: CHANNELS.map(({ id, label, ch, action }) => ({ id, label, ch, action })),
     };
   }

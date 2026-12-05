@@ -15,6 +15,10 @@
  * which is already whole underneath, so the bezel never dims) and slaps the
  * new tapes on. The app turns the OBS cams over on the same clock
  * (geometry.js LAYOUT_SWAP; lib/bair/gameplay-cams.js).
+ *
+ * On the wall the labels are off unless this is the channel picked
+ * (live.js picked()): the tapes and stickers peel as the camera pulls back
+ * and go on again as it pushes in; the channel window and badge fade.
  */
 (function (root) {
   "use strict";
@@ -51,11 +55,12 @@
   let liveGame = false;   // a game is on: its character is a sticker already
   let on = null;          // the layout showing
   let switching = false;  // a layout change is under way: its end draws the latest
+  let away = false;       // another channel is picked: no tapes or stickers
 
   const layoutOf = (s) => (s?.isDoubles ? "doubles" : "singles");
 
   function drawSets() {
-    if (!on || switching) return;
+    if (!on || switching || away) return;
     const lay = layouts[on];
     lay.tapes.forEach((t) => t.update(sb));
     lay.stickers.forEach((s) => s.update(sb, liveGame));
@@ -73,7 +78,7 @@
 
   function switchTo(name) {
     const from = layouts[on], to = layouts[name];
-    if (still()) {
+    if (still() || away) {
       from.tapes.forEach((t) => t.peelOff());
       cut(name);
       drawSets();
@@ -83,7 +88,7 @@
     let gone = 0;
     for (const t of from.tapes) gone = Math.max(gone, t.peelOff());
     // The incoming layout catches up while it's still hidden under the old one.
-    to.stickers.forEach((s) => s.update(sb, liveGame));
+    if (!away) to.stickers.forEach((s) => s.update(sb, liveGame));
     const fadeAt = Math.max(gone, L.at3(GEO.LAYOUT_SWAP.peelMs));
     const fade = L.at3(GEO.LAYOUT_SWAP.fadeMs);
     setTimeout(() => {
@@ -96,7 +101,7 @@
         from.el.classList.add("off");
         from.el.classList.remove("going");
         from.el.style.opacity = "";
-        to.tapes.forEach((t) => t.slapOn(sb));
+        if (!away) to.tapes.forEach((t) => t.slapOn(sb));
         switching = false;
         const want = layoutOf(sb);
         if (want !== on) switchTo(want);   // flipped back while this one ran
@@ -121,6 +126,21 @@
     else drawSets();
   });
   ov.select("tournament", (t) => all.forEach((lay) => lay.badge.set(P.editionOf(t?.name))));
+  L.picked(ov, "gameplay", (picked, animate) => {
+    away = !picked;
+    if (!on) return;   // the first draw sees `away`
+    if (away) {
+      for (const lay of all) {
+        lay.tapes.forEach((t) => (animate ? t.peelOff() : t.clear()));
+        lay.stickers.forEach((s) => (animate ? s.peelOff() : s.clear()));
+      }
+      return;
+    }
+    if (switching) return;   // its end puts them on
+    const lay = layouts[on];
+    lay.tapes.forEach((t) => (animate ? t.slapOn(sb) : t.update(sb)));
+    lay.stickers.forEach((s) => s.update(sb, liveGame));
+  });
   // game:start is sticky, so a source loaded mid-game hears it too. Each
   // waits a moment for the scoreboard: the event can land before the state
   // patch that carries the game's characters (or, at the end, the recorded

@@ -239,6 +239,18 @@ const tops = (stack) => stack.map((s) => s.codename);
     assert.deepStrictEqual(plain(tv.window.BairPlayerTv.readouts.map(lit)), [2, 0].map((n) => [...P.SEGMENTS[n]].sort().join("")));
     assert.strictEqual(stuck(tv.$$(".bair-sticker img")).length, 3);
 
+    // On the wall only the set picked wears its labels; not knowing counts as picked.
+    const labels = (pg) => pg.$$(".bair-tape, .bair-sticker").length;
+    const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await sleep(5); assert.ok(fn(), what); };
+    relay.emit("bair_channel", { show: true, onAir: "den", moving: false, selected: "den" });
+    await until(() => labels(page) === 0 && labels(tv) === 0, "the Den: no tapes or stickers on either set");
+    assert.ok(page.$("body").classList.contains("away"), "the round window and badge fade");
+    relay.emit("bair_channel", { show: true, onAir: "den", moving: true, selected: "gameplay" });
+    await until(() => labels(page) === 7, "pushing into gameplay: its tapes and stickers go back on");
+    assert.strictEqual(labels(tv), 0, "the player TV's stay off");
+    relay.emit("bair_channel", { show: false, onAir: null, moving: false, selected: null });
+    await until(() => labels(tv) === 7, "OBS away: back on");
+
     const slots = () => bair.screen.cards.rotator._slots;
     assert.ok(slots().includes("last-game"), `no Last Game in ${slots().join(", ")}`);
     store.setStatsShot({ shown: true, mode: "game" });
@@ -492,10 +504,11 @@ const tops = (stack) => stack.map((s) => s.codename);
     const osd = () => page.$(".tv-osd").textContent;
     await until(() => tags().length === 2, "the names");
     relay.emit("bair_casters", { room: false, seq: 0, error: null });
-    relay.emit("bair_channel", { show: true, onAir: "bracket", moving: false });
-    await sleep(20);
-    assert.strictEqual(tags().length, 2, "off air they stay: the wall nests the whole scene");
-    relay.emit("bair_channel", { show: true, onAir: "casters", moving: false });
+    relay.emit("bair_channel", { show: true, onAir: "bracket", moving: false, selected: "bracket" });
+    await until(() => tags().length === 0, "another channel picked: the names are off on the wall");
+    relay.emit("bair_channel", { show: true, onAir: "bracket", moving: true, selected: "casters" });
+    await until(() => tags().length === 2, "pushing in: the names go back on");
+    relay.emit("bair_channel", { show: true, onAir: "casters", moving: false, selected: "casters" });
     await sleep(40);
     assert.ok(!osdOn(), "on air: no channel number, the glass hasn't changed");
     assert.deepStrictEqual(plain(tags()), ["RIVET", "OATMEAL"]);
@@ -752,18 +765,20 @@ const tops = (stack) => stack.map((s) => s.codename);
       { tag: "Rivet", prefix: "HNY", pronoun: "she/her", character: { codename: "fox", skin: 0 }, portraits: por },
       { tag: "Splice", prefix: "", pronoun: "", character: null, portraits: null }] });
 
-    relay.emit("bair_channel", { show: true, onAir: "den", moving: false });
+    relay.emit("bair_channel", { show: true, onAir: "den", moving: false, selected: "den" });
     relay.emit("bair_replay", { playing: "recent", index: 2, count: 5, clip: clip("a", 0), banked: 0 });
     await until(() => page.$$(".ursa-por.l img").length === 1, "the character, off air too (the wall's URSA)");
     assert.strictEqual(page.$$(".ursa-por.r img").length, 0, "no character: none");
     assert.deepStrictEqual(plain(page.$$(".ursa-n").map((n) => n.textContent)), ["2", "5"]);
-    await until(() => tags().join(" ").includes("SPLICE"), "off air too: the names (the wall nests the whole scene)");
-    const all = tags().join(" ");
-    for (const want of ["RIVET", "HNY", "SHE/HER", "COMBO", "SPLICE"]) assert.ok(all.includes(want), `${want} missing: ${all}`);
+    await sleep(40);
+    assert.deepStrictEqual([tags().length, page.$("body").classList.contains("away")], [0, true], "on the wall: no names, the counter faded");
     const playOn = () => !page.$(".ursa-play").classList.contains("off");
     assert.ok(!playOn(), "off air: no PLAY");
 
-    relay.emit("bair_channel", { show: true, onAir: "replay", moving: false });
+    relay.emit("bair_channel", { show: true, onAir: "replay", moving: false, selected: "replay" });
+    await until(() => tags().join(" ").includes("SPLICE"), "picked: the names");
+    const all = tags().join(" ");
+    for (const want of ["RIVET", "HNY", "SHE/HER", "COMBO", "SPLICE"]) assert.ok(all.includes(want), `${want} missing: ${all}`);
     await until(playOn, "come to rest: PLAY");
     relay.emit("bair_channel", { show: true, onAir: "replay", moving: true });
     await until(() => !playOn(), "leaving: PLAY goes");
@@ -850,9 +865,12 @@ const tops = (stack) => stack.map((s) => s.codename);
     await ch.refresh();
     assert.ok(ch.snapshot().ready && ch.snapshot().onAir === "gameplay");
 
+    assert.strictEqual(ch.snapshot().selected, "gameplay");
     assert.ok(ch.change("playerTv").ok);
+    assert.strictEqual(ch.snapshot().selected, "den", "pulling back: no set's labels");
     assert.ok(ch.change("bracket").retargeted, "still pulling back: where it goes changes");
     for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
+    assert.deepStrictEqual([...new Set(sent.map((x) => x.selected))], ["gameplay", "den", "bracket"], "the labels go on as it pushes in, never on the player TV");
     assert.deepStrictEqual(switches, ["Cut→Bair Den · Gameplay camera", `${MOVE}→Bair Den`, `${MOVE}→Bair Den · Bracket camera`, "Cut→Bair Bracket"]);
     assert.deepStrictEqual(current, { name: "Fade", durationMs: 500 }, "the operator's transition put back");
     assert.strictEqual(sent.at(-1).onAir, "bracket");

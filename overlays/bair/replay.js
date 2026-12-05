@@ -14,10 +14,11 @@
  * them, whenever a clip is playing. On the chin, the players' names in tape,
  * the combo's player marked with a gold COMBO strip, peeled and slapped on
  * again for each clip. The wall nests this whole scene as URSA's front
- * (phase 7), so all of that shows there too. On air only (the camera has
- * come to rest on "Bair Replay"): PLAY on arrival and at each new clip. No
- * channel number: the glass never changes to another screen. The counter between the names is which clip of how many
- * is playing.
+ * (phase 7), so the glass shows there too; the names and the counter are
+ * off unless this is the channel picked (live.js picked()). On air only (the
+ * camera has come to rest on "Bair Replay"): PLAY on arrival and at each new
+ * clip. No channel number: the glass never changes to another screen. The
+ * counter between the names is which clip of how many is playing.
  */
 (function (root) {
   "use strict";
@@ -124,6 +125,7 @@
 
   let channel = null;    // the last bair-channel
   let ready = false;     // the first state is in
+  let away = false;      // another channel is picked: no names
   const known = () => !!(channel && channel.show);
   const onAir = () => !known() || (channel.onAir === "replay" && !channel.moving);
 
@@ -133,7 +135,7 @@
     replay = r;
     drawPortraits(r?.clip);
     drawCounter(r);
-    if (ready) tapes.forEach((t) => t.update(board()));
+    if (ready && !away) tapes.forEach((t) => t.update(board()));
     if (onAir() && (r?.clip?.id ?? null) !== was && r?.clip && !still()) flash(play, "play", PLAY_MS);
   });
   ov.on("bair-channel", (s) => {
@@ -145,7 +147,13 @@
   });
   ov.ready.then(() => {
     ready = true;
-    tapes.forEach((t) => t.update(board()));   // the first draw: no slap
+    if (!away) tapes.forEach((t) => t.update(board()));   // the first draw: no slap
+  });
+  L.picked(ov, "replay", (picked, animate) => {
+    away = !picked;
+    if (!ready) return;
+    if (picked) tapes.forEach((t) => (animate ? t.slapOn(board()) : t.update(board())));
+    else tapes.forEach((t) => (animate ? t.peelOff() : t.clear()));
   });
 
   // For poking at from OBS's devtools.

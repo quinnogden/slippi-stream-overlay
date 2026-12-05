@@ -414,7 +414,7 @@
       this.pieces.forEach((name, i) => {
         const want = plan[name], have = this.on[name];
         if (!want) {
-          if (have) this._peel(have.el, 0);
+          if (have) peelTape(have.el, 0);
           delete this.on[name];
           return;
         }
@@ -427,38 +427,17 @@
         if (have) have.el.replaceWith(el);    // reprinted in place, at the same tilt
         else this.layer.appendChild(el);
         this.on[name] = { spec: want, el };
-        if (!have && animate) this._curl(el, false, at3(SIDE_LAG * (this.a.side ?? 0) + LAY_STAGGER[i] + Math.round(P.rnd(want.seed, 5, 9) * 80)));
+        if (!have && animate) curlTape(el, false, at3(SIDE_LAG * (this.a.side ?? 0) + LAY_STAGGER[i] + Math.round(P.rnd(want.seed, 5, 9) * 80)));
       });
       // The strips go on over the tag (and the second tag over the first).
       for (const name of this.pieces) if (this.on[name]) this.layer.appendChild(this.on[name].el);
-    }
-
-    /** Peel a tape off (off) or lay it on, by its own corner (curlStyle); returns when it's done. */
-    _curl(el, off, delay) {
-      if (still()) return 0;
-      const tilt = el.firstChild, band = tilt.firstChild;
-      return curl({
-        el, surface: tilt, host: tilt, fw: parseFloat(el.style.width), fh: parseFloat(el.style.height),
-        style: curlStyle(el.__seed ?? 0, "tape", TAPE_CORNERS), shadow: [0.5, 0.25], off, delay,
-        duration: at3(off ? PEEL_MS : LAY_MS), front: band,
-        // The back: the tape's own colour under a film of dull adhesive, cut like the tape.
-        back: { background: `linear-gradient(rgba(150,140,120,0.2), rgba(150,140,120,0.2)), ${band.style.backgroundColor}`, clipPath: band.style.clipPath },
-      });
-    }
-
-    /** Peel one off and drop it once it's gone; returns when it has. */
-    _peel(el, delay) {
-      if (still()) { el.remove(); return 0; }
-      const gone = this._curl(el, true, delay);
-      setTimeout(() => el.remove(), gone);
-      return gone;
     }
 
     _peelAll() {
       let gone = 0;
       this.pieces.forEach((name, i) => {
         const have = this.on[name];
-        if (have) gone = Math.max(gone, this._peel(have.el, at3(i * PEEL_STAGGER)));
+        if (have) gone = Math.max(gone, peelTape(have.el, at3(i * PEEL_STAGGER)));
       });
       this.on = {};
       return gone;
@@ -466,6 +445,27 @@
   }
 
   const TAPE_CORNERS = [{ left: true, top: true }, { left: false, top: true }, { left: true, top: false }, { left: false, top: false }];
+
+  /** Peel a tape off (off) or lay it on, by its own corner (curlStyle); returns when it's done. */
+  function curlTape(el, off, delay = 0) {
+    if (still()) return 0;
+    const tilt = el.firstChild, band = tilt.firstChild;
+    return curl({
+      el, surface: tilt, host: tilt, fw: parseFloat(el.style.width), fh: parseFloat(el.style.height),
+      style: curlStyle(el.__seed ?? 0, "tape", TAPE_CORNERS), shadow: [0.5, 0.25], off, delay,
+      duration: at3(off ? PEEL_MS : LAY_MS), front: band,
+      // The back: the tape's own colour under a film of dull adhesive, cut like the tape.
+      back: { background: `linear-gradient(rgba(150,140,120,0.2), rgba(150,140,120,0.2)), ${band.style.backgroundColor}`, clipPath: band.style.clipPath },
+    });
+  }
+
+  /** Peel a tape off and drop it once it's gone; returns when it has. */
+  function peelTape(el, delay = 0) {
+    if (still()) { el.remove(); return 0; }
+    const gone = curlTape(el, true, delay);
+    setTimeout(() => el.remove(), gone);
+    return gone;
+  }
 
   // ── Stickers ───────────────────────────────────────────────────────────────
 
@@ -519,6 +519,23 @@
         if (!this.first) this._stick(el, clear);   // on once what's coming off is off
       }
       this.first = false;
+    }
+
+    /** Peel the whole stack off, top first (another channel picked); returns when the last is gone. */
+    peelOff() {
+      let gone = 0, i = 0;
+      for (const [, it] of [...this.on].sort((a, b) => +b[1].el.style.zIndex - +a[1].el.style.zIndex)) {
+        gone = Math.max(gone, this._peel(it.el, at3(STICKER_STAGGER * i++)));
+      }
+      this.on.clear();
+      return gone;
+    }
+
+    /** Take the stack off at once, unseen; the next update puts it back without a move. */
+    clear() {
+      for (const { el } of this.on.values()) el.remove();
+      this.on.clear();
+      this.first = true;
     }
 
     _make(s, seed) {
@@ -960,5 +977,33 @@
     }
   }
 
-  root.BairLive = { Tapes, Stickers, Knob, Readout, TeamLip, Channel, Badge, Tuner, GlassFlip, tapePlan, tapeEl, at3, run, EASE };
+  // ── Picked or on the wall ──────────────────────────────────────────────────
+
+  /**
+   * The wall shows every set at once, and only the one picked wears its
+   * labels: the tapes, the stickers, the channel window, the badge and the
+   * chins' readouts (docs/BAIR.md, "Labels on the wall"). The app says which
+   * set that is (`bair-channel` `selected`, lib/bair/channels.js): the one on
+   * air or being pushed into, "den" while the camera pulls back. Not knowing
+   * (no word yet, OBS away, Hundred Acres on, no Bair scene on air) counts as
+   * picked, so a page on air never loses its labels to a lost connection.
+   *
+   * `fn(picked, animate)` runs on each change, unanimated the first time
+   * (the page's own first draw shows it). `body.away` fades what doesn't peel
+   * (bair.css).
+   */
+  function picked(ov, channel, fn) {
+    let was = true, heard = false;
+    ov.on("bair-channel", (c) => {
+      const now = !c?.show || c.selected == null || c.selected === channel;
+      const animate = heard;
+      heard = true;
+      if (now === was) return;
+      was = now;
+      document.body.classList.toggle("away", !now);
+      fn(now, animate);
+    });
+  }
+
+  root.BairLive = { Tapes, Stickers, Knob, Readout, TeamLip, Channel, Badge, Tuner, GlassFlip, tapePlan, tapeEl, curlTape, peelTape, picked, at3, run, EASE };
 })(window);

@@ -204,9 +204,8 @@
     title: { x: 196, y: 14, w: 1232, h: 44 },
     dots: { right: 46, y: 34 },
     board: { x: 24, y: 66, w: 1576 },
-    /** The chin, from the surround's foot down: the parts are baked; only the label is a tape. */
+    /** The chin, from the surround's foot down: the parts are baked. */
     chin: { y: 1004 },
-    label: { x: 190, y: 1032, text: "BRACKET", seed: 35 },
   };
 
   // ── BRUIN (the casters) ────────────────────────────────────────────────────

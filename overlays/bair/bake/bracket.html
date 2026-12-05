@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Bake source: the KODIAK set's plate (plates/bracket.png): the silver body,
-     the surround, the tube and its dark glass, and the chin with its channel
-     label. No holes: the bracket is all page. app/scripts/bair-bake.js
+     the surround, the tube and its dark glass, and the chin. No holes: the
+     bracket is all page. app/scripts/bair-bake.js
      screenshots it. Never an OBS source. -->
 <html lang="en">
 <head>
@@ -17,13 +17,7 @@
 <body>
 <div id="plate"></div>
 <script>
-  const K = BairKit, k = BairGeometry.bracket, P = BairParts;
-  const plate = document.getElementById("plate");
-  plate.innerHTML = K.kodiakBody(k);
-  // The channel label, slapped on the chin like the others on the wall: a tape, printed by the page's own code.
-  const l = k.label;
-  plate.appendChild(BairLive.tapeEl({ text: l.text, tone: "gold", size: "small", seed: l.seed, maxTilt: 2,
-    x: l.x, y: l.y, w: P.tapeWidth(l.text, "small"), k: 1 }));
+  document.getElementById("plate").innerHTML = BairKit.kodiakBody(BairGeometry.bracket);
 </script>
 </body>
 </html>

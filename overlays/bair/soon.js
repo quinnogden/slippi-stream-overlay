@@ -23,7 +23,8 @@
  * passes), and the dock's lines, one at a time, with the clock at the right.
  * Both clocks read in the tournament's timezone when start.gg gives one.
  * The wall nests this whole scene as its SUNBEAR (geometry.js
- * den.nested.soon).
+ * den.nested.soon), where the chin's window is dark unless this is the
+ * channel picked.
  */
 (function (root) {
   "use strict";
@@ -249,6 +250,7 @@
   const drawGlass = () => screen.classList.toggle("off", soon.glass !== "cards" && !!soon.shown);
 
   const ov = Overlay.connect({ tag: "bair-soon" });
+  root.BairLive.picked(ov, "soon", () => {});   // body.away: the chin line and the number fade on the wall (bair.css)
   for (const key of ["tournament", "bracket", "scoreboard", "casters"]) {
     ov.select(key, (v) => {
       state[key] = v;

@@ -299,7 +299,7 @@ Dock only (`bracket-ops`), sticky; sent on every event change, press and set loa
 
 ### `bair_channel`
 
-The dock and the pages (`bair-channel`; `/o/bair/casters`, `/o/bair/replay` and `/o/bair/soon` read `onAir` and `moving`), sticky; sent when any of it changes (`lib/bair/channels.js` `snapshot()`): on connect to OBS, a program scene change, a scene or transition added, removed or renamed, and each step of a change.
+The dock and the pages (`bair-channel`; `/o/bair/casters`, `/o/bair/replay` and `/o/bair/soon` read `onAir` and `moving`, every Bair page `show` and `selected`), sticky; sent when any of it changes (`lib/bair/channels.js` `snapshot()`): on connect to OBS, a program scene change, a scene or transition added, removed or renamed, and each step of a change.
 
 ```js
 {
@@ -310,6 +310,7 @@ The dock and the pages (`bair-channel`; `/o/bair/casters`, `/o/bair/replay` and 
   onAir: "gameplay" | "playerTv" | "bracket" | "casters" | "replay" | "soon" | "den" | null,   // the program scene, when it's a channel's real scene
   target: null | "bracket",// the channel the camera is heading for
   moving: false,
+  selected: "gameplay" | … | "den" | null,   // whose labels show on the wall: the channel on air (a camera counts) or being pushed into; "den" while the camera pulls back; null with no Bair scene on air. Every Bair page reads it (live.js picked())
   channels: [{ id, label, ch, action }],   // the row's keys in order: ch is the wall's tape number, action the hotkey's
 }
 ```

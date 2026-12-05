@@ -627,3 +627,12 @@ body.no-animate .sb-colon { animation: none; }
   background: linear-gradient(rgba(3,6,5,0) 0%, rgba(3,6,5,0.86) 26%, rgba(3,6,5,0.94) 62%, rgba(3,6,5,0) 100%);
 }
 .tv-pump { position: absolute; inset: 0; background: #d6ece5; opacity: 0; pointer-events: none; }
+
+/* ── On the wall (live.js picked()) ─────────────────────────────────────────
+   Only the set picked wears its labels: the tapes and stickers peel, and what
+   doesn't peel (the channel window, the badge, SUNBEAR's chin line, URSA's
+   counter, a channel's number) fades, as long as a peel takes. */
+
+.bair-channel, .bair-badge, .sb-strip, .ursa-counter, .tv-osd { transition: opacity calc(217ms * var(--motion-tempo)) var(--ease-out); }
+body.away :is(.bair-channel, .bair-badge, .sb-strip, .ursa-counter, .tv-osd) { opacity: 0; }
+body.no-animate :is(.bair-channel, .bair-badge, .sb-strip, .ursa-counter, .tv-osd) { transition: none; }
