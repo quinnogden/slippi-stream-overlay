@@ -22,6 +22,7 @@ One Node app that runs a Melee tournament stream: it reads live Slippi games, ow
 - **[docs/OVERLAYS.md](docs/OVERLAYS.md)** — each overlay page in detail (the side panel's rotation, the bracket's pages and camera, the scoreboard, the highlights frame), the motion helpers, and the theme packs' tokens and flair.
 - **[docs/DOCK.md](docs/DOCK.md)** — the operator dock tab by tab: the strip's modes, folding, and the Crew, Bracket, Stats, Set, Players and Setup tabs.
 - **[docs/REPLAYS.md](docs/REPLAYS.md)** — stream-set replays: the modules, Replay Reporter's `context.json` rules, the LuckyStats upload protocol, the Replays tab, and what's unverified until the first live use.
+- **[docs/MIRROR.md](docs/MIRROR.md)** — the approved plan (on hold, nothing built) for replacing the Slippi Launcher's console mirror and the playback Dolphin with the app's own Wii link and a mirror-only fork of Melee Unlocked, so the stream runs on this app and OBS alone. Read it before touching how the app gets live games or shows the mirror.
 - **[docs/BAIR.md](docs/BAIR.md)** — the Bair Necessities CRT overlay set (`overlays/bair/`): the agreed plan and its decisions, the build order, and each phase's working notes — the plates and the bake, the live parts, the screen card, the OBS script.
 
 ---
