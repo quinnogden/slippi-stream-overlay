@@ -2,6 +2,8 @@
 
 The plan for folding the Slippi Launcher's console mirror and a mirror-only copy of Melee Unlocked into the app, agreed on 2026-12-05 and approved on 2026-12-06. **On hold: nothing is built yet, and development waits until the owner starts it.** The next step then is an implementation plan for phases 0 and 1. Each phase's working notes go under it as it lands, the way [BAIR.md](BAIR.md) does.
 
+**Revised 2026-12-09 from [research/wii-networking-and-slippi-mirroring.md](research/wii-networking-and-slippi-mirroring.md)** (Nintendont's, slippi-js's and the Launcher's source, jmlee337's and sticks-stuff's tools, Wii network homebrew). The changes are marked † for the owner to check, like the plan's other calls. The biggest: Nintendont's one-client limit is confirmed from its source, and slippi-js moves to 9.x.
+
 ## What it is
 
 Today a stream needs three programs besides OBS:
@@ -30,13 +32,13 @@ After this plan, the stream PC runs **this app and OBS, and nothing else the ope
 - Online play, Slippi accounts, the Launcher's replay browser, Broadcast (spectating online Dolphin), and updates of anything.
 - Dolphin as a fallback (decision 1).
 - Detecting a desync automatically (decision 9).
-- Scoring, stats, uploads or the clip feed for off-air Wiis.
+- Scoring, stats, uploads or the clip feed for off-air Wiis. (The research proposes a way to report off-stream sets without touching the scoreboard: a separate setups ledger tied to start.gg stations, with a USB stick in every Wii. It's [a proposal only](research/wii-networking-and-slippi-mirroring.md#off-stream-wiis-a-proposal-not-a-decision), not part of this plan.)
 - Linux and Mac.
 
 **Anti-goals: a failure even if everything else works**
 
 - The mirror shows a different game from the one being played, and the operator can't cut away in one press.
-- **The scoring, replay and stats pipeline comes to depend on the port.** A port crash must never cost a point, a replay file or the stats popup.
+- **The scoring, replay and stats pipeline comes to depend on the port.** A port crash must never cost a point, a replay file or the stats popup. †Nor should a network or app failure cost a replay file: the stream Wii keeps its own copy on a USB stick (decision 6).
 - An off-air Wii's game scores on the scoreboard.
 - The existing OBS scenes, the Bair layout or the clip feed need rework.
 - The fork drifts so far from upstream that a fix can't be merged by hand.
@@ -46,7 +48,8 @@ After this plan, the stream PC runs **this app and OBS, and nothing else the ope
 - **The stream PC** is Windows with OBS 33.0.2+. The port runs on that same PC, so it shares the GPU with OBS's encoder.
 - **The dev PC isn't the stream PC.** The owner's ISO, a port build and a copy of the stream-set replay archive live on the dev PC, so phases 0 to 3 are built and tested here: the port runs here, and the fake Wii (phase 1) stands in for the console. The real Wii, the capture card and OBS are checked on the stream PC from a checklist (phase 4), where the port is built again from the same ISO.
 - **The fork is GPL-3.0** (Melee Unlocked's licence) and lives in its own repo. The app starts its exe, writes the comm file the port reads, and reads the status lines the port prints (decision 21), so the two stay separate programs. **The port is built only from the owner's own NTSC 1.02 ISO, on the owner's own machines.** No build, and nothing derived from the ISO, is committed or shared anywhere.
-- **Assumed, not confirmed:** Slippi Nintendont takes one client per Wii. While the app holds a Wii, nothing else connects to that Wii directly. The relay is how another program listens.
+- **Slippi Nintendont takes exactly one client per Wii** (confirmed from its source, 2026-12-09: one client slot, `listen(…, 1)`, no `accept()` while a client is connected, in `kernel/SlippiNetwork.c`). While the app holds a Wii, nothing else connects to it. A second client gets as far as the TCP connect, then waits in a backlog of one with no handshake reply and times out. So the Launcher must be closed, or never pointed at a Wii the app holds, and the relay is the only way another program listens. The Wii also **stops broadcasting `SLIP_READY` while it has a client**.
+- **The network (†).** The Wiis and the stream PC share a dedicated wired segment with no venue uplink and one source of addresses: ICS or static addresses, never a second DHCP server. For one Wii, use the direct cable (ICS, or static IPs on both ends). For two or three, use an unmanaged switch on that segment. Each Wii has a fixed address (static, or reserved by MAC). The one-client limit and a Wii's address moving are the likeliest causes of the past failures through a switch (an inference from the server code, not reproduced), and Launcher users run 6–12 Wiis this way on USB-LAN adapters. Wi-Fi works but is the fallback (decision 16).
 - **The Wii folders must be on a local disk, not OneDrive.** `game-source.js`'s past-EOF guard exists because a synced file arrived whole.
 - **The capture card is wired to one Wii.**
 - The app's existing rules hold:
@@ -79,11 +82,28 @@ Each decision with its reason. Items marked † are calls made while writing the
 
 ### The Wii link (app side)
 
-4. **The app speaks to the Wii with slippi-js**, which is already a dependency (6.7.0): `ConsoleConnection` (port 51441) and `SlpFileWriter`, the same pieces the Launcher uses. It's a new module family, `lib/console/`, wired in `index.js` like the others.
-5. **Finding Wiis:** listen on UDP 20582 for Nintendont's `SLIP_READY` broadcast, which carries the hardware address and console nickname (the Launcher's `connection_scanner.ts`). Wiis are remembered by hardware address in `app/data/consoles.json`†. A remembered Wii that turns up at a new IP is reconnected by itself. Windows asks to let Node through the firewall the first time; preflight checks for that rule.
+4. **The app speaks to the Wii with slippi-js**: `ConsoleConnection` (port 51441) and `SlpFileWriter`, the same pieces the Launcher uses. It's a new module family, `lib/console/`, wired in `index.js` like the others. **†Upgrade slippi-js first, from the installed 6.7.0 to 9.x**, as phase 1's first step and for the whole app at once:
+   - 6.7.0 predates `SlpFileWriter`'s event-order fix (v7.2.0) and the file-handle fix;
+   - v8 moved the Node APIs to `@slippi/slippi-js/node`;
+   - v9 returns `undefined` where it returned `null`. `game-source.js`, `handwarmer.js` and the stats worker read `SlippiGame`; their checks seen so far are `== null`, which covers both, but every reader gets checked;
+   - `node tests/run.js` passes on the upgrade before any console code is written.
+5. **Finding Wiis:** listen on UDP 20582 for Nintendont's `SLIP_READY` broadcast (48 bytes every 10s: the hardware address and console nickname; the Launcher's `connection_scanner.ts`). Wiis are remembered by hardware address in `app/data/consoles.json`†. A remembered Wii that turns up at a new IP is reconnected by itself.
+   - **†The broadcast only says a Wii is free.** A Wii with a client goes silent, so a Wii the app holds is judged by its TCP session, never by "not seen for 35s". A remembered Wii that has stopped broadcasting and won't give the app a handshake is shown as **held by another program**.
+   - **†Auto-connect remembered Wiis, but a manual disconnect sticks** until the operator reconnects, so the app never silently retakes a Wii someone freed (the Launcher's own auto-connect, PR #603, made the same choice).
+   - **†The firewall rule is inbound UDP 20582 for Node**, on the profile the Wii-facing adapter has: ICS and unidentified networks can land on Public. The TCP connect to the Wii is outbound and needs no rule. Windows asks the first time; preflight checks the rule and the adapter's profile. (General Windows behaviour, not yet tried with ICS.)
+   - **†Whether the broadcast's MAC stays the same on a USB adapter** is likely but unconfirmed: Nintendont reads the Wi-Fi MAC through NCD. The phase 4 checklist confirms it.
 6. **Several Wiis, one on air.** Each connected Wii writes into its own subfolder of one root folder (config, local disk). Off-air Wiis keep their games on disk, where nothing reads them, and show their status in the dock: connected, in a game, the characters. **Scoring, stats, replay upload and the clip feed follow only the on-air Wii.** `game-source.js` keeps polling a folder (†, because it keeps the proven reader and the replay pipeline unchanged): the on-air Wii's subfolder. Without the Wii link (the dev PC, replay testing), `SLP_FOLDER` works as it does today.
+   - **†One `ConsoleConnection` per Wii for the app's whole run**, so a reconnect carries the token and cursor and resumes without a gap. A new connection (an app restart) starts from the current game's beginning, so a restart mid-game still gives a whole file while the game is within the Wii's 3 MiB buffer (roughly a minute at the worst case; arithmetic, not measured). A client that falls further behind is jumped ahead (`forcePos`); the dock and the Replays tab flag that game's replay as corrupt.
+   - **†Each Wii's health comes from the app's own timers** (time since its last bytes; idle Wiis send a keep-alive every 500ms), not from `ConsoleConnection`'s status alone. slippi-js retries forever and admits its status can stay on "Connecting" forever after a drop. After a bound the Wii shows as unreachable.
+   - **†The dock tells refused from timeout.** Refused: Nintendont isn't listening (Melee not booted, Slippi Networking off, or its server gave up after 10 failed starts: restart Melee). Timeout: another program or a stale session holds the Wii, or its address moved.
+   - **†A USB stick (exFAT) stays in the stream Wii** as the replay safety copy. Nintendont writes it from the same buffer, on a thread of its own, while it streams. The Replays tab can Attach a file from it. Whether streaming and USB writing together cost anything is untested (phase 4).
 7. **Switching the on-air Wii:** the mirror switches at once, and the port catches up to the game already in progress. Scoring starts from the next game: files already there when the switch happens are ignored, the way they are at startup (†, because a game half-watched by the scoreboard can't be scored honestly).
-8. **The relay:** for each connected Wii, a TCP server on 53741 + its index (the Launcher's numbering) passes on the console's bytes, so another program can listen. **Off by default**, with a switch in Setup.
+8. **The relay:** for each connected Wii, a TCP server on 53741 + its index (the Launcher's numbering) passes on the console's bytes, so another program can listen. **Off by default**, with a switch in Setup. Since a Wii takes one client, this is the only way anything else (Clippi, slp-realtime, a TO's viewer) gets its data. **†It behaves like the Launcher's** (`console_relay.ts`), so those tools read it unchanged as slippi-js's raw-bytes ("legacy") stream:
+   - raw `.slp` bytes;
+   - a new listener gets the whole current game, then live bytes;
+   - the buffer clears at every game end;
+   - `setNoDelay` and a 20s client timeout;
+   - bound to `127.0.0.1` unless a listener elsewhere on the LAN is wanted (the Launcher binds `0.0.0.0`).
 
 ### On screen and on air
 
@@ -103,6 +123,13 @@ Each decision with its reason. Items marked † are calls made while writing the
 14. **The app starts the port when the app starts** (its first boot compiles graphics pipelines for 15–30s) and keeps it running. The exe and ISO paths are in `config.local.js` (they're per machine).
 15. **A crash or a freeze:** the port exiting, or its heartbeat (decision 21) going silent for a few seconds, means it's down (†): a frozen Direct3D process doesn't exit. The app cuts to the fallback at once, kills and restarts the port, and the port catches up to the live game while hidden. It goes back on air once it reports it's live. A port that won't stay up shows in the dock, and the capture card carries the stream.
 16. **The comm file** is written by the app for the on-air Wii, with a new `commandId` for each new game file and for each switch of the on-air Wii. Its `gameStation` is the Wii's nickname, and `isRealTimeMode` is true.
+    - **†The console link's own real-time flag is a separate, per-Wii setting**: on for a wired Wii, off on Wi-Fi. On the Wii it turns Nagle off, and the Launcher says to use it only when both ends are wired.
+    - **†Borrow Auto Stream's rules for driving a player by comm file** (jmlee337's `auto-slp-player`, proven against Dolphin, not the port):
+      - write a new `commandId` at most once a second;
+      - treat no "loaded" line within 5s of a new `commandId` as a missing or unreadable file;
+      - ignore the game end the app itself causes by switching.
+
+      Starting on a file that's already being written (Auto Stream's open issue #121) is what decision 20's catch-up covers.
 
 ### The fork's mirror mode (`quinnogden/melee-unlocked`†, branch `mirror`)
 
@@ -134,6 +161,7 @@ Each decision with its reason. Items marked † are calls made while writing the
 
 0. **Prove the port on console replays.** On the dev PC, build Melee Unlocked unchanged from the ISO, copy the test set over from the archive, and run it through `replay_compare.py` (mismatches: decision 22). This comes first because a failure ends the port plan (decision 1) before any fork work is spent. It needs no app changes.
 1. **The app's Wii link** (decisions 4–8):
+   - †first, slippi-js 6.7.0 → 9.x across the app, with the tests passing (decision 4);
    - discovery, connections, the per-Wii folders and the on-air pick feeding `game-source.js`;
    - the relay;
    - the Setup tab's Wiis card and the dock's Wii light.
@@ -149,11 +177,27 @@ Each decision with its reason. Items marked † are calls made while writing the
    - `game-obs.js` with its swap in every scene, and `obs-health.js`'s pair.
 4. **The stream PC:** a checklist (in this file):
    - build the port from the ISO;
-   - allow the firewall rule;
+   - allow the firewall rule (inbound UDP 20582, on the Wii adapter's profile);
+   - †**each Wii, set up with a GameCube controller only** (no Wiimote):
+     - first a BootMii NAND backup, kept off the SD card;
+     - the network set with **Wii Network Tools** (loopj, v0.2.0), with "Use" pressed on the slot. It edits all three System Menu connections from a GC pad and saves through IOS's own checked path. WNPV 1.6.1 is the fallback. The slippi-wiiconf on the card can't do this: its network screen never saves anything;
+     - a fixed address on that Wii;
+     - the nickname set with slippi-wiiconf;
+     - "Slippi Networking: Yes" in Slippi Nintendont's settings. **Never run jmlee337's Auto Config over a mirror Wii's card**: it writes its settings with networking off;
+     - an exFAT USB stick in the stream Wii (decision 6);
    - run `game-obs.js`;
    - connect the Wiis;
+   - †confirm on the real Wii:
+     - with the app connected, a second client gets no handshake, and `SLIP_READY` stops until the app lets go;
+     - the broadcast's MAC is the same on the USB adapter as on Wi-Fi;
+     - a cable pulled for 5s, 30s and 90s mid-game: how long the Wii holds the dead session, and whether the reconnect resumes or overflows;
+     - a full set mirrored with the USB stick in, the two files matching and no stutter;
    - practice a session, including saving a clip and checking its sound;
-   - measure how far the mirror runs behind the capture card.
+   - †measure how far the mirror runs behind, by filming:
+     - the CRT, the port and the capture card side by side at 240 fps, over several games;
+     - counting frames at fixed events (a hit, GAME!);
+     - wired with the real-time flag, wired without it, and on Wi-Fi if it will ever be used;
+     - the numbers recorded here, where they set decision 11's margins. Nothing has been published to go on.
 
    Done (decision 22).
 
@@ -167,8 +211,11 @@ Each decision with its reason. Items marked † are calls made while writing the
 
 ## Not confirmed yet
 
-- Whether Nintendont takes more than one client at once (assumed not).
 - That console replays play back exactly in the port (phase 0 answers it).
 - How far the mirror runs behind the console, and the capture card's own delay (measure it in phase 4).
+- Whether network streaming and USB replay writing together cost the Wii anything (phase 4).
+- Whether the `SLIP_READY` MAC stays the same when the Wii is on a USB adapter (phase 4).
+- How long a Wii holds a dead session after its cable drops (phase 4).
+- Whether LuckyStats keeps accepting a pasted `l7u_` upload key. Replay Reporter v2.9 moved to a browser sign-in for the same app id; nothing says pasted keys are going, but check before the next live upload. (Not this plan's: it's the stream-set replays', [REPLAYS.md](REPLAYS.md).)
 - That OBS captures the port's Direct3D 12 window and its sound cleanly while the encoder runs (phase 4).
 - Whether OBS still mixes a hidden scene item's sound, which decides how the sound follows the picture (decision 12).
