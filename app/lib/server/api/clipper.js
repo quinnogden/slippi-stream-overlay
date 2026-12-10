@@ -42,7 +42,7 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
   app.post("/api/bair/tv", (req, res) => {
     res.json(playerTvCams ? playerTvCams.setView(String(req.body?.view ?? "")) : { ok: false, error: "No player TV" });
   });
-  // BRUIN's glass (lib/bair/casters-cam.js): { room: bool }, the room camera or the casters'.
+  // TOSHIBAIR's glass (lib/bair/casters-cam.js): { room: bool }, the room camera or the casters'.
   app.post("/api/bair/casters-tv", (req, res) => {
     res.json(castersCam ? castersCam.setRoom(req.body?.room === true) : { ok: false, error: "No commentary TV" });
   });

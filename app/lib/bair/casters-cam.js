@@ -1,12 +1,12 @@
 /**
- * casters-cam.js — whether BRUIN, the commentary TV ("Bair Commentary", CH 6),
+ * casters-cam.js — whether TOSHIBAIR, the commentary TV ("Bair Commentary", CH 6),
  * shows the casters' camera or the room's.
  *
  * The OBS script (app/scripts/bair-obs.js) puts the room camera (scenes.js
  * ROOM_CAM) over the casters' camera in the glass's hole, off; this turns it
  * on and off. The casters' camera stays on under it. The operator asks from
  * the dock's TV row (POST /api/bair/casters-tv) or with Ctrl+Alt+R while
- * BRUIN is on air.
+ * TOSHIBAIR is on air.
  *
  * A change is the TV changing channel, as on the player TV
  * (overlays/bair/geometry.js TV_FLIP): the page takes the glass to black,
@@ -42,7 +42,7 @@ function createCastersCam({ obs, io, series = null, timers = { setTimeout, clear
     const r = room ? await showOnly(obs, SCENE, ROOM_CAM, []) : await showOnly(obs, SCENE, null, [ROOM_CAM]);
     if (want !== room) return;
     const next = room && !r.ok ? explain(r.error, ROOM_CAM, SCENE) : null;
-    if (next && r.error !== lastWarn) log.warn(`[bair] couldn't put the room on BRUIN: ${r.error}`);
+    if (next && r.error !== lastWarn) log.warn(`[bair] couldn't put the room on TOSHIBAIR: ${r.error}`);
     lastWarn = next ? r.error : null;
     if (next !== error) { error = next; publish(); }
   }
@@ -55,7 +55,7 @@ function createCastersCam({ obs, io, series = null, timers = { setTimeout, clear
     return apply();
   }
 
-  /** The room on BRUIN's glass, or the casters again: the page flips, and OBS switches under its black. */
+  /** The room on TOSHIBAIR's glass, or the casters again: the page flips, and OBS switches under its black. */
   function setRoom(want) {
     if (!on()) return { ok: false, error: OFF };
     want = !!want;

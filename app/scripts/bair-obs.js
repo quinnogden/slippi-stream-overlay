@@ -38,23 +38,23 @@
  * the whole glass, a 16:9 camera uncropped). The app turns on the one the
  * operator asks for (lib/bair/player-tv-cams.js); the script leaves both on.
  *
- * "Bair Commentary" (phase 6) is BRUIN, the casters' TV: their camera
+ * "Bair Commentary" (phase 6) is TOSHIBAIR, the casters' TV: their camera
  * (--cam-casters) in the glass's hole, under the page. Without one the glass
  * stays black.
  *
- * "Bair Replay" (phase 6) is URSA, the replay TV: the clip feed's playback
+ * "Bair Replay" (phase 6) is ZAINITH, the replay TV: the clip feed's playback
  * ("Clip Feed · Playback", which app/scripts/clip-feed-obs.js makes, so run
  * that first; the app plays the clips in it one by one: lib/clips/clip-tv.js)
  * cropped three ways, each a scene of its own (the game, the left and right
- * cameras: lib/clips/feed.js cropsInto URSA's holes); then the page.
+ * cameras: lib/clips/feed.js cropsInto ZAINITH's holes); then the page.
  *
- * "Bair Starting Soon" (phase 7) is SUNBEAR, the break TV: black, then the
+ * "Bair Starting Soon" (phase 7) is SHINEY, the break TV: black, then the
  * break video ("Bair Starting Soon · Video", a media source fitted to the
  * glass, off until the dock's Video key turns it on: lib/bair/soon.js; pick
  * its file in OBS), then the page.
  *
  * The room camera (--cam-room) is a scene of its own, "Bair Room camera",
- * the camera filling the frame; SUNBEAR, BRUIN and the player TV each hold it
+ * the camera filling the frame; SHINEY, TOSHIBAIR and the player TV each hold it
  * over everything else in their glass, cropped to the glass's shape and off.
  * The app turns it on when the operator switches a TV to the room
  * (lib/bair/soon.js, casters-cam.js, player-tv-cams.js). Without one the
@@ -133,7 +133,7 @@ function cropScene(name, { from, to }, what) {
   }] };
 }
 
-/** URSA's holes on its page: the game and the two cameras, glass pixels moved onto the frame. */
+/** ZAINITH's holes on its page: the game and the two cameras, glass pixels moved onto the frame. */
 function replayHoles() {
   const g = replay.glass;
   const onPage = (r) => ({ x: g.x + r.x, y: g.y + r.y, w: r.w, h: r.h });
@@ -141,7 +141,7 @@ function replayHoles() {
 }
 
 /**
- * URSA's scenes, bottom up: the feed's playback cropped three ways into the
+ * ZAINITH's scenes, bottom up: the feed's playback cropped three ways into the
  * page's holes, then "Bair Replay" holding them under the page.
  */
 function replayScenes({ port }) {
@@ -178,7 +178,7 @@ const BLACK = { source: DEN_BLACK, make: { kind: "color_source_v3", settings: { 
   transform: exactTransform({ x: 0, y: 0 }), note: "black, the frame's size" };
 
 /**
- * SUNBEAR, bottom to top: black, the break video fitted inside the glass
+ * SHINEY, bottom to top: black, the break video fitted inside the glass
  * (its own settings are the operator's: only a new one starts looping, and
  * restarting each time the dock turns it on), then the page.
  */
@@ -320,9 +320,9 @@ async function main() {
       if (!names.has(pick[k])) throw new Error(`OBS has no input "${pick[k]}" (--list shows them)`);
     }
     if (pick.cropFrom && !layout.scenes.includes(pick.cropFrom)) throw new Error(`OBS has no scene "${pick.cropFrom}"`);
-    if (!layout.scenes.includes(FEED_NAMES.playback)) throw new Error(`OBS has no scene "${FEED_NAMES.playback}": run app/scripts/clip-feed-obs.js first (URSA plays the clip feed)`);
+    if (!layout.scenes.includes(FEED_NAMES.playback)) throw new Error(`OBS has no scene "${FEED_NAMES.playback}": run app/scripts/clip-feed-obs.js first (ZAINITH plays the clip feed)`);
     if (pick.camCasters && !names.has(pick.camCasters)) throw new Error(`OBS has no input "${pick.camCasters}" (--list shows them)`);
-    if (!pick.camCasters) console.warn("No casters' camera (--cam-casters): BRUIN, the commentary TV, stays a black screen");
+    if (!pick.camCasters) console.warn("No casters' camera (--cam-casters): TOSHIBAIR, the commentary TV, stays a black screen");
     if (pick.camRoom && !names.has(pick.camRoom)) throw new Error(`OBS has no input "${pick.camRoom}" (--list shows them)`);
     if (!pick.camRoom) console.warn("No room camera (--cam-room): the dock's Room keys say so");
     const room = !!pick.camRoom;
@@ -334,7 +334,7 @@ async function main() {
     // Each scene bottom to top: what goes in its holes, then its page over them.
     // The gameplay's two camera scenes first: "Bair Gameplay" holds them.
     const scenes = [
-      // The room camera, filling the frame: SUNBEAR, BRUIN and the player TV nest it in their glass.
+      // The room camera, filling the frame: SHINEY, TOSHIBAIR and the player TV nest it in their glass.
       ...(room ? [{ name: ROOM_CAM, plan: [{ source: pick.camRoom, hole: whole }] }] : []),
       { name: CAMS.singles, plan: [
         { source: pick.camLeft, hole: camL },
@@ -363,13 +363,13 @@ async function main() {
         page("Bair · Player TV page", "/o/bair/player-tv", port),
       ], enabled: { [TV_CAMS.both]: true, [TV_CAMS.left]: false, [TV_CAMS.right]: false, ...(room ? { [ROOM_CAM]: false } : {}) } },
       { name: "Bair Bracket", plan: [page("Bair · Bracket page", "/o/bair/bracket", port)] },
-      // BRUIN: the casters' camera in the glass, under the page.
+      // TOSHIBAIR: the casters' camera in the glass, under the page.
       { name: "Bair Commentary", plan: [
         ...(pick.camCasters ? [{ source: pick.camCasters, hole: casters.glass }] : []),
         ...(room ? [roomIn(casters.glass, "the casters' camera")] : []),
         page("Bair · Commentary page", "/o/bair/casters", port),
       ], ...(room ? { enabled: { [ROOM_CAM]: false } } : {}) },
-      // URSA: the feed's playback cropped three ways, and the scene holding them.
+      // ZAINITH: the feed's playback cropped three ways, and the scene holding them.
       ...replayScenes({ port }),
       soonScene({ port, room }),
       // The Den last: its wall nests the six above.

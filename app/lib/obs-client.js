@@ -384,7 +384,7 @@ class ObsClient {
   //
   // lib/bair/channels.js changes the program scene in steps, each with its own
   // transition, and waits for OBS to say each one ended; lib/bair/replay-tv.js
-  // plays URSA's clips one by one in a media source. These say it to OBS.
+  // plays ZAINITH's clips one by one in a media source. These say it to OBS.
 
   /**
    * Hear one of OBS's own events, for the life of the client (the socket is

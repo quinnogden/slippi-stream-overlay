@@ -6,18 +6,18 @@
     <link rel="stylesheet" href="/o/shared/overlay.css" />
     <link rel="stylesheet" href="/o/bair/bair.css" />
   </head>
-  <!-- 1920 × 1080, the whole frame: URSA, the replay TV. The clip sits under
+  <!-- 1920 × 1080, the whole frame: ZAINITH, the replay TV. The clip sits under
        this source in OBS three times, cropped: the game in the middle of the
        glass and each player's camera in its band (geometry.js replayCrops;
        the OBS script places them), and the wall nests the whole scene as its
-       URSA. ?animate=false stills every move. Under the plate, on the glass:
+       ZAINITH. ?animate=false stills every move. Under the plate, on the glass:
        the bands round the game and the cameras, each side's character under
        its camera, and on air the channel's number on arrival and PLAY at each
        clip. On the chin: which clip of how many, and the players' names in
        tape. -->
   <body>
     <div class="bair-frame">
-      <div class="tv-glass ursa-glass">
+      <div class="tv-glass zainith-glass">
         <svg class="tv-defs" width="0" height="0" aria-hidden="true">
           <!-- The portraits' phosphor: each pixel's brightness, in the screen's teal (the stats channel's). -->
           <filter id="tv-teal" color-interpolation-filters="sRGB">
@@ -25,15 +25,15 @@
             <feComponentTransfer><feFuncR type="gamma" exponent="1.2" amplitude="1.25" /><feFuncG type="gamma" exponent="1.2" amplitude="1.25" /><feFuncB type="gamma" exponent="1.2" amplitude="1.25" /></feComponentTransfer>
           </filter>
         </svg>
-        <div class="ursa-bands"></div>
-        <div class="ursa-por l"></div>
-        <div class="ursa-por r"></div>
-        <div class="ursa-cam l"></div>
-        <div class="ursa-cam r"></div>
-        <div class="ursa-play off">▶ PLAY</div>
+        <div class="zainith-bands"></div>
+        <div class="zainith-por l"></div>
+        <div class="zainith-por r"></div>
+        <div class="zainith-cam l"></div>
+        <div class="zainith-cam r"></div>
+        <div class="zainith-play off">▶ PLAY</div>
       </div>
       <img class="bair-plate" src="/o/bair/plates/replay-tv.png" alt="" />
-      <div class="ursa-counter"><span class="ursa-n">–</span><span class="ursa-of">OF</span><span class="ursa-n">–</span></div>
+      <div class="zainith-counter"><span class="zainith-n">–</span><span class="zainith-of">OF</span><span class="zainith-n">–</span></div>
       <div class="bair-layer tapes"></div>
     </div>
 

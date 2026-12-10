@@ -20,6 +20,21 @@
         ],
         "createdAt": "2026-12-04T04:14:36.809Z",
         "reason": "Claude: gitignored .scratch rig for checking the den floor bake, never served on stream or to users"
+      },
+      {
+        "rule": "overused-font",
+        "value": "roboto",
+        "createdAt": "2026-12-06T19:12:29.680Z",
+        "reason": "user confirmed: picked Roboto Slab for SHINEY's Sony-style slab wordmark (baked plate only)"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "overlays/bair/bake/kit.js"
+        ],
+        "createdAt": "2026-12-06T19:12:29.792Z",
+        "reason": "user confirmed: asked for SAMUSUNG, TOSHIBAIR and ZAINITH in silver lettering like their photos; the gradient imitates printed metallic ink on baked TV art"
       }
     ]
   }

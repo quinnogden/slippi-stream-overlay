@@ -8,12 +8,14 @@
  */
 
 @font-face { font-family: "VT323"; src: url("./fonts/VT323-Regular.ttf") format("truetype"); font-display: block; }
-/* Archivo and Permanent Marker: only baked art uses them (the KODIAK chin's
-   wordmark, the den's labels), so no live page downloads them. */
+/* Archivo and Permanent Marker: only baked art uses them (the makers' wordmarks,
+   the den's labels and tapes), so no live page downloads them. */
 @font-face { font-family: "Archivo"; src: url("./fonts/Archivo-Italic-Variable.ttf") format("truetype"); font-style: italic; font-weight: 100 900; font-display: block; }
 @font-face { font-family: "Archivo"; src: url("./fonts/Archivo-Variable.ttf") format("truetype"); font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: block; }
 @font-face { font-family: "Permanent Marker"; src: url("./fonts/PermanentMarker-Regular.ttf") format("truetype"); font-display: block; }
 @font-face { font-family: "Oswald"; src: url("./fonts/Oswald-Variable.ttf") format("truetype"); font-weight: 200 700; font-display: block; }
+/* Roboto Slab (Apache 2.0, fonts/LICENSE-RobotoSlab.txt): baked only, SHINEY's slab wordmark. */
+@font-face { font-family: "Roboto Slab"; src: url("./fonts/RobotoSlab-Variable.ttf") format("truetype"); font-weight: 100 900; font-display: block; }
 /* Impact Label: free to embed; its licence (fonts/Impact Label Licence-400d.txt) travels with it, unrenamed. */
 @font-face { font-family: "Impact Label Reversed"; src: url("./fonts/ImpactLabelReversed-nDMR.ttf") format("truetype"); font-display: block; }
 
@@ -351,21 +353,22 @@
 .bair-screen.compact .js-scores { flex: none; align-items: flex-end; }
 .bair-screen.compact .js-score.dim { color: var(--dim); text-shadow: none; }
 
-/* ── KODIAK: the bracket ───────────────────────────────────────────────────
+/* ── SAMUSUNG: the bracket ───────────────────────────────────────────────────
    Teal and gold phosphor on the silver set's glass. The board is drawn at
    layout.js's sizes (a card is 320 × 88) inside the app's 1824 × 912
    viewport, which the page scales evenly into the glass under the title
    line; every size in the board is at that scale. The plate has the set
-   and the dark glass; kodiak-glass.png (scanlines, dust, the tube's dark
+   and the dark glass; samusung-glass.png (scanlines, dust, the tube's dark
    edge) lies over the picture. */
 
 .kd-screen { position: absolute; overflow: hidden; font-family: "VT323", monospace; line-height: 1; }
 .kd-picture { position: absolute; inset: 0; }
-.kd-glass { position: absolute; left: 0; top: 0; width: 1624px; height: 896px; }
+/* samusung-glass.png is baked at the glass's own size (geometry.js bracket.glass): it fills the screen box. */
+.kd-glass { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-/* The slim title line: the view in gold, then the tournament · event. */
+/* The slim title line, centred on the glass: the view in gold, then the tournament · event. */
 .kd-title {
-  position: absolute; left: 196px; top: 14px; width: 1232px; height: 44px;
+  position: absolute; left: 0; right: 0; margin: 0 auto; top: 14px; width: 1232px; height: 44px;
   display: flex; justify-content: center; align-items: center; white-space: nowrap;
 }
 .kd-view {
@@ -506,8 +509,9 @@ body.no-animate .kd-head { transition: none; }
 
 /* The stats channel: the canvas's PlayerTV-Stats board, at its numbers. */
 .tv-stats { position: absolute; inset: 0; }
+/* At its design size (tv-stats.js DESIGN), scaled from the corner to the glass by the script. */
 .ts-screen {
-  position: absolute; inset: 0; overflow: hidden; color: var(--ph-teal);
+  position: absolute; left: 0; top: 0; width: 1540px; height: 866px; transform-origin: 0 0; overflow: hidden; color: var(--ph-teal);
   background: radial-gradient(ellipse at 50% 42%, #13221e 0%, #0a1311 62%, #050908 100%);
 }
 /* A portrait: the character in phosphor (tv-teal), faded toward the middle. */
@@ -571,7 +575,7 @@ body.no-animate .kd-head { transition: none; }
   color: #dff6f0; text-shadow: 0 0 5px rgb(from var(--ph-teal-glow) r g b / 0.4);
 }
 
-/* ── SUNBEAR, the Starting Soon TV (/o/bair/soon) ─────────────────────────────
+/* ── SHINEY, the Starting Soon TV (/o/bair/soon) ─────────────────────────────
    Under the plate's glass: a title card in gold over the tournament's name in
    teal, a picture, or the credits rolling up. With the break video on the
    screen is hidden and OBS's media source shows through. Over the plate, in
@@ -601,22 +605,22 @@ body.no-animate .kd-head { transition: none; }
 body.no-animate .sb-colon { animation: none; }
 @keyframes sb-blink { 50% { opacity: 0.15; } }
 
-/* URSA, the replay TV: the canvas's ReplayTV-Ursa board, at its numbers (geometry.js replay). */
-.ursa-bands { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, #13221e 0%, #0a1311 60%, #050908 100%); }
-.ursa-por { position: absolute; overflow: hidden; opacity: 0.62; mask-image: linear-gradient(180deg, rgba(0,0,0,0) 0%, #000 34%); }
-.ursa-por img { position: absolute; filter: url(#tv-teal); }
-.ursa-cam { position: absolute; box-shadow: 0 0 0 2px rgba(234,251,246,0.38), 0 0 10px rgba(0,0,0,0.6); }
-.ursa-play {
+/* ZAINITH, the replay TV: the canvas's ReplayTV-Ursa board, at its numbers (geometry.js replay). */
+.zainith-bands { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, #13221e 0%, #0a1311 60%, #050908 100%); }
+.zainith-por { position: absolute; overflow: hidden; opacity: 0.62; mask-image: linear-gradient(180deg, rgba(0,0,0,0) 0%, #000 34%); }
+.zainith-por img { position: absolute; filter: url(#tv-teal); }
+.zainith-cam { position: absolute; box-shadow: 0 0 0 2px rgba(234,251,246,0.38), 0 0 10px rgba(0,0,0,0.6); }
+.zainith-play {
   position: absolute; font-size: 44px; letter-spacing: 0.08em; color: #eafbf6;
   text-shadow: 0 0 2px rgba(0,0,0,0.9), 0 1px 3px rgba(0,0,0,0.8), 0 0 6px rgb(from var(--ph-teal-glow) r g b / 0.45);
 }
-.ursa-play.off { display: none; }
-.ursa-counter {
+.zainith-play.off { display: none; }
+.zainith-counter {
   position: absolute; display: flex; align-items: center; justify-content: center; gap: 14px;
   font-family: "VT323", monospace; line-height: 1; color: var(--ph-teal); text-shadow: 0 0 6px rgb(from var(--ph-teal-glow) r g b / 0.55);
 }
-.ursa-n { font-size: 64px; }
-.ursa-of { font-size: 26px; letter-spacing: 0.12em; color: var(--ph-dim); }
+.zainith-n { font-size: 64px; }
+.zainith-of { font-size: 26px; letter-spacing: 0.12em; color: var(--ph-dim); }
 
 /* ── The tuner change (live.js Tuner) ───────────────────────────────────────
    The black roll bar of a picture losing vertical hold, made once over each
@@ -630,9 +634,9 @@ body.no-animate .sb-colon { animation: none; }
 
 /* ── On the wall (live.js picked()) ─────────────────────────────────────────
    Only the set picked wears its labels: the tapes and stickers peel, and what
-   doesn't peel (the channel window, the badge, SUNBEAR's chin line, URSA's
+   doesn't peel (the channel window, the badge, SHINEY's chin line, ZAINITH's
    counter, a channel's number) fades, as long as a peel takes. */
 
-.bair-channel, .bair-badge, .sb-strip, .ursa-counter, .tv-osd { transition: opacity calc(217ms * var(--motion-tempo)) var(--ease-out); }
-body.away :is(.bair-channel, .bair-badge, .sb-strip, .ursa-counter, .tv-osd) { opacity: 0; }
-body.no-animate :is(.bair-channel, .bair-badge, .sb-strip, .ursa-counter, .tv-osd) { transition: none; }
+.bair-channel, .bair-badge, .sb-strip, .zainith-counter, .tv-osd { transition: opacity calc(217ms * var(--motion-tempo)) var(--ease-out); }
+body.away :is(.bair-channel, .bair-badge, .sb-strip, .zainith-counter, .tv-osd) { opacity: 0; }
+body.no-animate :is(.bair-channel, .bair-badge, .sb-strip, .zainith-counter, .tv-osd) { transition: none; }

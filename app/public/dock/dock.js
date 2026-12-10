@@ -1274,7 +1274,7 @@
   let bair = null;    // the bair_channel snapshot
   let bairTv = null;  // the bair_tv snapshot: { view, seq, error }
   let bairCasters = null;  // the bair_casters snapshot: { room, seq, error }
-  let bairReplay = null;  // the bair_replay snapshot: URSA's clip, and how many are banked
+  let bairReplay = null;  // the bair_replay snapshot: ZAINITH's clip, and how many are banked
   async function changeChannel(c) {
     const r = await act("/api/bair/channel", { channel: c.id }, null, `Channel ${c.ch}`);
     if (r.ok && r.already) toast(`${c.label} is already on air`, true);
@@ -1297,7 +1297,7 @@
       b.classList.toggle("lit", s.onAir === c.id && !s.moving);
       b.classList.toggle("heading", s.moving && s.target === c.id);
       b.disabled = !s.ready;
-      // URSA's key counts its bank in its corner: the clips it will play when it's next on air.
+      // ZAINITH's key counts its bank in its corner: the clips it will play when it's next on air.
       const banked = c.id === "replay" && bairReplay ? bairReplay.banked : 0;
       let badge = b.querySelector(".kc");
       if (banked && !badge) badge = b.appendChild(h("span", "kc"));
@@ -1311,8 +1311,8 @@
     renderBairTv();
   });
 
-  // What the on-air TV's glass shows, while the player TV, BRUIN or SUNBEAR is on air (or the camera is
-  // heading for it): the player TV's cameras or the room; the casters' camera or the room; SUNBEAR's cards,
+  // What the on-air TV's glass shows, while the player TV, TOSHIBAIR or SHINEY is on air (or the camera is
+  // heading for it): the player TV's cameras or the room; the casters' camera or the room; SHINEY's cards,
   // break video or room. Ctrl+Alt+R (bairRoom) puts the room up on whichever it is, and takes it down again.
   const tvName = (side) => {
     const p = sb && sb.sides[side] && sb.sides[side].players[0];
@@ -1330,7 +1330,7 @@
         send: () => act("/api/bair/tv", { view: "room" }, null, "Room camera") },
     ],
     casters: () => [
-      { view: "casters", label: () => "Casters", title: "The casters' camera on BRUIN, their names on the tape",
+      { view: "casters", label: () => "Casters", title: "The casters' camera on TOSHIBAIR, their names on the tape",
         send: () => act("/api/bair/casters-tv", { room: false }, null, "Casters' camera") },
       { view: "room", action: "bairRoom", label: () => "Room", title: `${ROOM_TITLE}; the casters' names peel off until it comes down`,
         send: () => act("/api/bair/casters-tv", { room: true }, null, "Room camera") },
@@ -1376,7 +1376,7 @@
   }
   const renderBairTvGuarded = guard("bair-tv", renderBairTv);
 
-  // ── SUNBEAR, the Starting Soon TV (Casters tab, Bair only) ─────────────────
+  // ── SHINEY, the Starting Soon TV (Casters tab, Bair only) ─────────────────
 
   let soon = null;  // the bair_soon snapshot
   const SOON_MODES = [
@@ -1428,7 +1428,7 @@
       b.classList.toggle("lit", on);
       b.classList.toggle("soon-fail", on && failed);
       b.setAttribute("aria-pressed", String(on));
-      const chord = g.glass === "room" && chords.bairRoom ? ` (${chords.bairRoom} while SUNBEAR is on air)` : "";
+      const chord = g.glass === "room" && chords.bairRoom ? ` (${chords.bairRoom} while SHINEY is on air)` : "";
       b.title = g.title + chord;
     });
     const why = $("soon-glass-why");

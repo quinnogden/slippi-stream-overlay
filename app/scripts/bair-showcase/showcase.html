@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Bair showcase</title>
+    <link rel="stylesheet" href="/showcase/page.css" />
+  </head>
+  <!-- The program monitor (the wall, framed by the camera OBS is on) and the
+       numbered moves. Served by showcase.js; page.js composes the wall. -->
+  <body>
+    <main class="monitor"><div class="stage"><div class="wall"></div></div></main>
+
+    <aside class="desk">
+      <header>
+        <h1>Bair showcase</h1>
+        <p class="status">Connecting…</p>
+      </header>
+
+      <section>
+        <h2>Change channel</h2>
+        <p class="hint">The real move: the camera pulls back to the wall and pushes in.</p>
+        <div class="moves channels"></div>
+      </section>
+
+      <section>
+        <h2>Cut to a scene</h2>
+        <div class="tabs"></div>
+      </section>
+
+      <section>
+        <h2 class="scene-moves-title">Moves</h2>
+        <div class="moves scene-moves"></div>
+      </section>
+
+      <section class="loop">
+        <label><input type="checkbox" class="loop-on" /> Loop these moves</label>
+        <select class="loop-every" aria-label="Every">
+          <option value="3000">every 3s</option>
+          <option value="5000" selected>every 5s</option>
+          <option value="8000">every 8s</option>
+        </select>
+      </section>
+    </aside>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/o/bair/geometry.js"></script>
+    <script src="/showcase/page.js"></script>
+  </body>
+</html>

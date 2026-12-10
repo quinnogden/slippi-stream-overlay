@@ -30,18 +30,18 @@
   const gameplay = {
     frame: FRAME,
     /** The game capture: Melee's 73:60 frame. */
-    game: { x: 16, y: 16, w: 1277, h: 1048 },
+    game: { x: 8, y: 12, w: 1285, h: 1056 },
     /** The bezel: its corner radius, and how far each side bows out (fractions of the glass). */
-    bezel: { w: 1309, r: 46, bowX: 0.009, bowY: 0.012 },
+    bezel: { w: 1309, r: 40, bowX: 0.009, bowY: 0.012 },
     seamX: 1301,
     panel: { x: PANEL_X, y: 0, w: 611, h: 1080 },
 
     /** The rotating screen card: its outer box, the lip, and the glass inside. */
-    card: { ...P(24, 22), w: 563, h: 420, lip: 12, outerR: 34, innerR: 24 },
+    card: { ...P(18, 18), w: 575, h: 424, lip: 12, outerR: 34, innerR: 24 },
 
     /** Both cameras in one screen, split down the middle (glass rect; the lip is outside it). */
     cams: {
-      glass: { ...P(30, 540), w: 551, h: 322 }, lip: 12, radius: 28, divider: 4,
+      glass: { ...P(22, 540), w: 567, h: 322 }, lip: 12, radius: 28, divider: 4,
     },
 
     /**
@@ -81,7 +81,7 @@
   // layout that's off out of the scene (lib/bair/gameplay-cams.js): the
   // bottom team's hole overlaps the singles split screen's.
 
-  const teamCam = (y) => ({ glass: { ...P(44, y), w: 523, h: 294 }, lip: 12, radius: 28, divider: 0 });
+  const teamCam = (y) => ({ glass: { ...P(32, y), w: 547, h: 294 }, lip: 12, radius: 28, divider: 0 });
   const gameplayDoubles = {
     frame: FRAME,
     game: gameplay.game,
@@ -98,8 +98,8 @@
      * widest, clear of the knob. The (L) goes above the first tag's outer end.
      */
     tapes: [
-      { side: 0, team: true, edge: "left", x: PANEL_X + 44, y: 352, dy2: 8,  overlap: 10, maxW: 380, bounds: [PANEL_X + 6, FRAME.w - 6] },
-      { side: 1, team: true, edge: "left", x: PANEL_X + 44, y: 678, dy2: -6, overlap: 10, maxW: 380, bounds: [PANEL_X + 6, FRAME.w - 6] },
+      { side: 0, team: true, edge: "left", x: PANEL_X + 32, y: 352, dy2: 8,  overlap: 10, maxW: 392, bounds: [PANEL_X + 6, FRAME.w - 6] },
+      { side: 1, team: true, edge: "left", x: PANEL_X + 32, y: 678, dy2: -6, overlap: 10, maxW: 392, bounds: [PANEL_X + 6, FRAME.w - 6] },
     ],
     knobs: [
       { side: 0, ...P(435, 340), size: 92 },
@@ -135,23 +135,23 @@
   // channel window between the two.
 
   const TV_TAPES = { tag: ["xl", "tag", "small"], squeeze: 0.88, strip: "small", pronoun: "small" };
-  /** BRUIN's band with three or four casters: two names a side, so the tag a size down (the strips stay at 18px: smaller is lost at 720p). */
+  /** TOSHIBAIR's band with three or four casters: two names a side, so the tag a size down (the strips stay at 18px: smaller is lost at 720p). */
   const CASTER_TAPES4 = { tag: ["tag", "small"], squeeze: 0.88, strip: "small", pronoun: "small" };
   const playerTv = {
     frame: FRAME,
     /** The bevel's outer box and its width; the glass sits inside it, edge to edge. */
-    bevel: { x: 166, y: 28, w: 1588, h: 914, edge: 24 },
+    bevel: { x: 134, y: 12, w: 1652, h: 943, edge: 16 },
     /**
      * The two cameras, split down the middle. No lip: the bevel is the surround.
      * The divider is the page's, not the plate's: one camera on the whole
      * glass (the player TV's channels) has none.
      */
-    cams: { glass: { x: 190, y: 52, w: 1540, h: 866 }, lip: 0, radius: 44, divider: 4 },
+    cams: { glass: { x: 150, y: 28, w: 1620, h: 911 }, lip: 0, radius: 44, divider: 4 },
     /** The chrome trim under the bevel. */
-    trim: { x: 166, y: 944, w: 1588, h: 4 },
+    trim: { x: 134, y: 955, w: 1652, h: 4 },
     grilles: [
-      { x: 26, y: 64, w: 114, h: 982 },
-      { x: 1780, y: 64, w: 114, h: 982 },
+      { x: 22, y: 24, w: 96, h: 1032 },
+      { x: 1802, y: 24, w: 96, h: 1032 },
     ],
     /**
      * The tags print a size up here (xl, condensed to 88% before it steps
@@ -160,71 +160,71 @@
      * readout, and limit is the x no strip crosses towards it.
      */
     tapes: [
-      { side: 0, edge: "left",  x: 477,  y: 990, maxW: 194, limit: 684,  sizes: TV_TAPES },
-      { side: 1, edge: "right", x: 1443, y: 994, maxW: 194, limit: 1236, sizes: TV_TAPES },
+      { side: 0, edge: "left",  x: 477,  y: 996,  maxW: 194, limit: 684,  sizes: TV_TAPES },
+      { side: 1, edge: "right", x: 1443, y: 1000, maxW: 194, limit: 1236, sizes: TV_TAPES },
     ],
     stickers: [
-      { side: 0, x: 382,  y: 990, size: 70 },
-      { side: 1, x: 1468, y: 984, size: 70 },
+      { side: 0, x: 382,  y: 996, size: 70 },
+      { side: 1, x: 1468, y: 990, size: 70 },
     ],
     /** The score readouts (h = the window's height), their buttons on the outside edge. */
     readouts: [
-      { side: 0, x: 692,  y: 968, h: 76, buttons: "left" },
-      { side: 1, x: 1130, y: 968, h: 76, buttons: "right" },
+      { side: 0, x: 692,  y: 974, h: 76, buttons: "left" },
+      { side: 1, x: 1130, y: 974, h: 76, buttons: "right" },
     ],
-    channel: { x: 810, y: 968, w: 300, h: 76 },
-    badge: { cx: 960, y: 1050, fs: 14 },
-    power: { x: 1690, y: 1018 },
+    channel: { x: 810, y: 974, w: 300, h: 76 },
+    badge: { cx: 960, y: 1056, fs: 14 },
+    power: { x: 1690, y: 1024 },
   };
 
-  // ── KODIAK (the bracket) ───────────────────────────────────────────────────
+  // ── SAMUSUNG (the bracket) ───────────────────────────────────────────────────
   //
   // The silver widescreen from the TV wall, pushed in: its sloped surround on
   // the frame's edges and its chin along the bottom. No holes: the bracket is
-  // all page. The wall nests the whole scene as KODIAK's front (phase 7).
+  // all page. The wall nests the whole scene as SAMUSUNG's front (phase 7).
 
-  const KODIAK_TUBE = { x: 128, y: 36, w: 1664, h: 936 };
-  const KODIAK_LIP = 20;
+  const SAMUSUNG_TUBE = { x: 62, y: 28, w: 1796, h: 954 };
+  const SAMUSUNG_LIP = 12;
+  const SAMUSUNG_GLASS = { w: SAMUSUNG_TUBE.w - SAMUSUNG_LIP * 2, h: SAMUSUNG_TUBE.h - SAMUSUNG_LIP * 2 };
+  /** The board's width on the glass: as wide as its height allows under the title, 16px clear of the bottom. */
+  const SAMUSUNG_BOARD = { y: 62, w: 1704 };
   const bracket = {
     frame: FRAME,
     /** The tube: its corner radius and how far each side bows out (fractions of its size). */
-    tube: { ...KODIAK_TUBE, r: 56, bowX: 0.008, bowY: 0.012 },
+    tube: { ...SAMUSUNG_TUBE, r: 56, bowX: 0.008, bowY: 0.012 },
     /** The sloped surround outside the tube, and the black lip round the picture inside it. */
-    surround: 32,
-    lip: KODIAK_LIP,
-    glass: {
-      x: KODIAK_TUBE.x + KODIAK_LIP, y: KODIAK_TUBE.y + KODIAK_LIP,
-      w: KODIAK_TUBE.w - KODIAK_LIP * 2, h: KODIAK_TUBE.h - KODIAK_LIP * 2, r: 36,
-    },
+    surround: 22,
+    lip: SAMUSUNG_LIP,
+    glass: { x: SAMUSUNG_TUBE.x + SAMUSUNG_LIP, y: SAMUSUNG_TUBE.y + SAMUSUNG_LIP, ...SAMUSUNG_GLASS, r: 44 },
     /**
      * In the glass's own pixels: the slim title line, and the app's board
      * viewport (overlays/bracket/layout.js VIEWPORT, 1824×912) scaled evenly
      * to `w` under it, so the dock's pages show here as they are cut.
      */
-    title: { x: 196, y: 14, w: 1232, h: 44 },
-    dots: { right: 46, y: 34 },
-    board: { x: 24, y: 66, w: 1576 },
+    title: { x: (SAMUSUNG_GLASS.w - 1232) / 2, y: 12, w: 1232, h: 44 },
+    dots: { right: 46, y: 32 },
+    board: { x: (SAMUSUNG_GLASS.w - SAMUSUNG_BOARD.w) / 2, ...SAMUSUNG_BOARD },
     /** The chin, from the surround's foot down: the parts are baked. */
     chin: { y: 1004 },
   };
 
-  // ── BRUIN (the casters) ────────────────────────────────────────────────────
+  // ── TOSHIBAIR (the casters) ────────────────────────────────────────────────────
   //
   // The wall's graphite TV/DVD combo, pushed in: the smoked frame round the
   // tube, the maker's name under it, and the brushed band with the disc
   // slot, the channel readout, the speaker and the keys. The casters' camera
-  // goes in the glass's hole, and the wall nests the whole scene as BRUIN's
+  // goes in the glass's hole, and the wall nests the whole scene as TOSHIBAIR's
   // front (phase 7). The casters' names go on the band in tape, on air only.
 
-  const BRUIN_LIP = 10;
+  const TOSHIBAIR_LIP = 10;
   const casters = {
     frame: FRAME,
     /** The smoked frame round the tube. */
-    smoked: { x: 24, y: 8, w: 1872, h: 954, r: 14 },
-    lip: BRUIN_LIP,
+    smoked: { x: 16, y: 4, w: 1888, h: 958, r: 14 },
+    lip: TOSHIBAIR_LIP,
     /** The camera's hole: its corner radius and how far each side bows out (fractions of its size). */
-    glass: { x: 162, y: 28, w: 1597, h: 880, r: 46, bowX: 0.003, bowY: 0.004 },
-    badge: { y: 922, fs: 28 },
+    glass: { x: 174, y: 22, w: 1572, h: 884, r: 46, bowX: 0.003, bowY: 0.004 },
+    badge: { y: 927, fs: 26 },
     band: { y: 970 },
     slot: { x: 640, y: 984, w: 640, h: 10 },
     model: { x: 1640, y: 983 },
@@ -252,63 +252,63 @@
     },
   };
 
-  // ── URSA (the replays) ─────────────────────────────────────────────────────
+  // ── ZAINITH (the replays) ─────────────────────────────────────────────────────
   //
   // The wall's pearl set with speaker strips, pushed in: a perforated strip
   // each side of the tube, a sloped bevel round it, a slim chin. The wall
-  // nests the whole scene as URSA's front (phase 7).
+  // nests the whole scene as ZAINITH's front (phase 7).
   //
   // Each clip is "Bair Gameplay" as it was on air, so OBS shows it three
   // times, cropped (`crops`): the game in the middle of the glass at its full
   // height, and each player's camera in a side band, with the character that
   // side played under it. The names go on the chin in tape, on air only.
 
-  const URSA_GLASS = { x: 210, y: 52, w: 1500, h: 826 };
-  const URSA_LIP = 10, URSA_BEVEL = 26;
-  const URSA_FRAME = {
-    x: URSA_GLASS.x - URSA_LIP - URSA_BEVEL, y: URSA_GLASS.y - URSA_LIP - URSA_BEVEL,
-    w: URSA_GLASS.w + (URSA_LIP + URSA_BEVEL) * 2, h: URSA_GLASS.h + (URSA_LIP + URSA_BEVEL) * 2,
+  const ZAINITH_GLASS = { x: 170, y: 34, w: 1580, h: 858 };
+  const ZAINITH_LIP = 8, ZAINITH_BEVEL = 18;
+  const ZAINITH_FRAME = {
+    x: ZAINITH_GLASS.x - ZAINITH_LIP - ZAINITH_BEVEL, y: ZAINITH_GLASS.y - ZAINITH_LIP - ZAINITH_BEVEL,
+    w: ZAINITH_GLASS.w + (ZAINITH_LIP + ZAINITH_BEVEL) * 2, h: ZAINITH_GLASS.h + (ZAINITH_LIP + ZAINITH_BEVEL) * 2,
   };
-  const URSA_SPEAKER = { margin: 24, gap: 14 };
-  const ursaSpeakerW = URSA_FRAME.x - URSA_SPEAKER.gap - URSA_SPEAKER.margin;
+  const ZAINITH_SPEAKER = { margin: 24, gap: 12 };
+  const zainithSpeakerW = ZAINITH_FRAME.x - ZAINITH_SPEAKER.gap - ZAINITH_SPEAKER.margin;
   /** The game at the glass's full height, Melee's 73:60, in the middle; a band each side. */
-  const ursaGameW = Math.round(URSA_GLASS.h * 73 / 60);
-  const ursaBand = (URSA_GLASS.w - ursaGameW) / 2;
+  const zainithGameW = Math.round(ZAINITH_GLASS.h * 73 / 60);
+  const zainithBand = (ZAINITH_GLASS.w - zainithGameW) / 2;
   /** Each camera in its band: inset 8, at the recorded camera's shape. */
-  const ursaCamW = Math.floor(ursaBand) - 16;
-  const ursaCamH = Math.round(ursaCamW * 322 / 273);
+  const zainithCamW = Math.floor(zainithBand) - 16;
+  const zainithCamH = Math.round(zainithCamW * 322 / 273);
   const replay = {
     frame: FRAME,
     /** The glass: its corner radius and how far each side bows out (fractions of its size). */
-    glass: { ...URSA_GLASS, r: 40, bowX: 0.004, bowY: 0.0064 },
-    lip: URSA_LIP,
+    glass: { ...ZAINITH_GLASS, r: 40, bowX: 0.004, bowY: 0.0064 },
+    lip: ZAINITH_LIP,
     /** The sloped bevel round the lip, and its outer box. */
-    bevel: URSA_BEVEL,
-    surround: URSA_FRAME,
+    bevel: ZAINITH_BEVEL,
+    surround: ZAINITH_FRAME,
     speakers: [
-      { x: URSA_SPEAKER.margin, y: URSA_FRAME.y, w: ursaSpeakerW, h: URSA_FRAME.h },
-      { x: FRAME.w - URSA_SPEAKER.margin - ursaSpeakerW, y: URSA_FRAME.y, w: ursaSpeakerW, h: URSA_FRAME.h },
+      { x: ZAINITH_SPEAKER.margin, y: ZAINITH_FRAME.y, w: zainithSpeakerW, h: ZAINITH_FRAME.h },
+      { x: FRAME.w - ZAINITH_SPEAKER.margin - zainithSpeakerW, y: ZAINITH_FRAME.y, w: zainithSpeakerW, h: ZAINITH_FRAME.h },
     ],
-    chin: { y: URSA_FRAME.y + URSA_FRAME.h },
-    badge: { y: 930, fs: 28 },
+    chin: { y: ZAINITH_FRAME.y + ZAINITH_FRAME.h },
+    badge: { y: 932, fs: 28 },
     /** Which clip of how many: the seven-segment window between the names, its caption under it. */
     counter: { x: 850, y: 974, w: 220, h: 70 },
     caption: { y: 1050 },
-    power: { x: URSA_SPEAKER.margin + ursaSpeakerW / 2 - 30, y: 978 },
-    keys: { x: FRAME.w - URSA_SPEAKER.margin - ursaSpeakerW / 2 - 60, y: 984 },
-    model: { x: FRAME.w - URSA_SPEAKER.margin - ursaSpeakerW, y: 1026, w: ursaSpeakerW },
+    power: { x: ZAINITH_SPEAKER.margin + zainithSpeakerW / 2 - 30, y: 978 },
+    keys: { x: FRAME.w - ZAINITH_SPEAKER.margin - zainithSpeakerW / 2 - 62, y: 984 },
+    model: { x: FRAME.w - ZAINITH_SPEAKER.margin - zainithSpeakerW, y: 1026, w: zainithSpeakerW },
 
     // In the glass's own pixels:
     /** The game, and each player's camera [left, right]. */
-    game: { x: Math.floor(ursaBand), y: 0, w: ursaGameW, h: URSA_GLASS.h },
+    game: { x: Math.floor(zainithBand), y: 0, w: zainithGameW, h: ZAINITH_GLASS.h },
     cams: [
-      { x: 8, y: 150, w: ursaCamW, h: ursaCamH },
-      { x: URSA_GLASS.w - 8 - ursaCamW, y: 150, w: ursaCamW, h: ursaCamH },
+      { x: 8, y: 150, w: zainithCamW, h: zainithCamH },
+      { x: ZAINITH_GLASS.w - 8 - zainithCamW, y: 150, w: zainithCamW, h: zainithCamH },
     ],
     /** The bands either side of the game: [left, right], each the camera's and its character's. */
     bands: [
-      { x: 0, w: Math.floor(ursaBand) },
-      { x: Math.floor(ursaBand) + ursaGameW, w: URSA_GLASS.w - Math.floor(ursaBand) - ursaGameW },
+      { x: 0, w: Math.floor(zainithBand) },
+      { x: Math.floor(zainithBand) + zainithGameW, w: ZAINITH_GLASS.w - Math.floor(zainithBand) - zainithGameW },
     ],
     /**
      * Each side's character under its camera, as the stats channel draws them
@@ -316,7 +316,7 @@
      * the face under the camera's middle at `faceY`, the render `zoom` × its
      * pack's own size.
      */
-    portraits: { top: 150 + ursaCamH + 14, faceY: 600, zoom: 0.66 },
+    portraits: { top: 150 + zainithCamH + 14, faceY: 150 + zainithCamH + 178, zoom: 0.66 },
     /** PLAY on arrival and at each new clip (top right). */
     play: { right: 40, y: 40 },
     /**
@@ -330,7 +330,7 @@
     ],
   };
 
-  // ── SUNBEAR (Starting Soon) ────────────────────────────────────────────────
+  // ── SHINEY (Starting Soon) ────────────────────────────────────────────────
   //
   // The wall's black tape-deck set, made widescreen: a speaker grille each
   // side of a 16:9 glass, and in the chin a long display window that runs
@@ -338,21 +338,21 @@
   // page's (title cards, pictures, the credits) or, for a break video, OBS's
   // media source under it, fitted to the glass exactly.
 
-  const SOON_GLASS = { x: 208, y: 40, w: 1504, h: 846 };
+  const SOON_GLASS = { x: 182, y: 18, w: 1556, h: 875 };
   const soon = {
     frame: FRAME,
     glass: { ...SOON_GLASS, r: 40, bowX: 0.003, bowY: 0.004 },
-    lip: 12,
+    lip: 10,
     grilles: [
-      { x: 36, y: 64, w: 140, h: 798 },
-      { x: FRAME.w - 36 - 140, y: 64, w: 140, h: 798 },
+      { x: 32, y: 40, w: 120, h: 830 },
+      { x: FRAME.w - 32 - 120, y: 40, w: 120, h: 830 },
     ],
     /** The display window in the chin, and the clock's part of it at its right end. */
-    strip: { x: SOON_GLASS.x, y: 910, w: SOON_GLASS.w, h: 88 },
+    strip: { x: SOON_GLASS.x, y: 916, w: SOON_GLASS.w, h: 80 },
     clock: { w: 236 },
-    keys: { x: SOON_GLASS.x, y: 1024 },
-    badge: { y: 1030, fs: 26 },
-    meter: { x: 1532, y: 1020, w: 180, h: 42 },
+    keys: { x: SOON_GLASS.x, y: 1022 },
+    badge: { y: 1028, fs: 26 },
+    meter: { x: SOON_GLASS.x + SOON_GLASS.w - 180, y: 1018, w: 180, h: 42 },
     /** The channel's number and name on the glass after the glass changes (cards, video, room), in the glass's own pixels. */
     osd: { x: 64, y: 48 },
   };

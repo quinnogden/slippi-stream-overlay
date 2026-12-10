@@ -449,7 +449,7 @@ class EventService extends EventEmitter {
       eventName: ev.name ?? "",
       eventSlug: normalizeEventUrl(ev.slug) ?? clean,
       kind: kind === undefined ? this._store.tournament().kind ?? null : kind,
-      // Where and when, for SUNBEAR's strip (overlays/bair/soon.js): the event's own start, else the tournament's.
+      // Where and when, for SHINEY's strip (overlays/bair/soon.js): the event's own start, else the tournament's.
       venueName: t.venueName ?? "", city: t.city ?? "", addrState: t.addrState ?? "", online: !!t.isOnline,
       startAt: ev.startAt ?? t.startAt ?? null, timezone: t.timezone ?? "",
     });

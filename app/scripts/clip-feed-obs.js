@@ -27,7 +27,7 @@
  *                           in the break scene, and name the break scene on
  *                           the Clips tab.
  *
- * Bair's URSA crops the same playback (app/scripts/bair-obs.js, run after this).
+ * Bair's ZAINITH crops the same playback (app/scripts/bair-obs.js, run after this).
  *
  * The game and cameras default to the ones app/scripts/bair-obs.js was given
  * (app/data/bair-obs.json); the names given here are kept in

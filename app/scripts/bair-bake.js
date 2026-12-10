@@ -5,7 +5,7 @@
  *   node scripts/bair-bake.js              everything
  *   node scripts/bair-bake.js textures     the stickers, the glass's dust and the grain tiles
  *   node scripts/bair-bake.js plates       the plates (they use the textures: bake those first)
- *   node scripts/bair-bake.js plates kodiak bracket   only the plates whose file names have one of these in them
+ *   node scripts/bair-bake.js plates samusung bracket   only the plates whose file names have one of these in them
  *
  * The sources are overlays/bair/bake/*.html, drawn from overlays/bair/geometry.js
  * and parts.js. Each is opened in headless Edge (or Chrome) from a small server
@@ -23,6 +23,7 @@ const os = require("os");
 const path = require("path");
 const http = require("http");
 const { spawn, spawnSync } = require("child_process");
+const { QUIET, closeBrowser, removeDir } = require("./headless");
 
 const REPO = path.resolve(__dirname, "../..");
 const OVERLAYS = path.join(REPO, "overlays");
@@ -42,7 +43,7 @@ const PLATES = [
   { page: "soon-tv.html", out: "plates/soon-tv.png", w: 1920, h: 1080 },
   // The Den checks its screens against geometry.js first: a mismatch stops the bake (check).
   { page: "den.html", out: "plates/den.png", w: 1920, h: 1080, check: true },
-  { page: "part.html?part=kodiak-glass", out: "plates/kodiak-glass.png", w: bracket.glass.w, h: bracket.glass.h },
+  { page: "part.html?part=samusung-glass", out: "plates/samusung-glass.png", w: bracket.glass.w, h: bracket.glass.h },
   { page: "part.html?part=card-glass-dark", out: "plates/card-glass-dark.png", w: card.w - card.lip * 2, h: card.h - card.lip * 2 },
   { page: "part.html?part=card-glass-bright", out: "plates/card-glass-bright.png", w: card.w - card.lip * 2, h: card.h - card.lip * 2 },
   { page: "part.html?part=card-glass-dark-doubles", out: "plates/card-glass-dark-doubles.png", w: dcard.w - dcard.lip * 2, h: dcard.h - dcard.lip * 2 },
@@ -62,7 +63,7 @@ const BROWSERS = [
 
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
-  ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".ttf": "font/ttf", ".woff2": "font/woff2",
+  ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".ttf": "font/ttf", ".woff2": "font/woff2",
 };
 
 /** /o/… and /assets/… as the app serves them, plus the icon list textures.html asks for. */
@@ -99,7 +100,7 @@ function headless(exe, url, flags) {
   try {
     // spawnSync blocks the event loop, and the server answering the browser
     // lives on it, so the browser runs from a child Node that waits on it.
-    const args = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
+    const args = ["--headless=new", "--disable-gpu", "--hide-scrollbars", ...QUIET,
       "--force-device-scale-factor=1", `--user-data-dir=${profile}`, ...flags, url];
     return spawnSync(exe, args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: 120000 });
   } finally {
@@ -158,7 +159,7 @@ function bakeTextures(exe, base) {
 async function withPage(exe, url, w, h, fn) {
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "bair-bake-"));
-  const proc = spawn(exe, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
+  const proc = spawn(exe, ["--headless=new", "--disable-gpu", "--hide-scrollbars", ...QUIET,
     "--force-device-scale-factor=1", `--user-data-dir=${profile}`, `--window-size=${w},${h}`,
     "--remote-debugging-port=0", "about:blank"], { stdio: "ignore" });
   let ws;
@@ -198,9 +199,8 @@ async function withPage(exe, url, w, h, fn) {
     return await fn(send);
   } finally {
     try { ws?.close(); } catch {}
-    proc.kill();
-    await sleep(300);
-    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {}
+    await closeBrowser(proc, profile);
+    await removeDir(profile);
   }
 }
 

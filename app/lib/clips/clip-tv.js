@@ -6,17 +6,17 @@
  * "Clip Feed · Playback" at the feed's size. Scenes crop that three ways (the
  * game and each player's camera: lib/clips/feed.js) into their holes:
  *
- *   - Bair: URSA, the replay TV ("Bair Replay"; the wall nests its glass).
+ *   - Bair: ZAINITH, the replay TV ("Bair Replay"; the wall nests its glass).
  *   - Hundred Acres: the break scene, under the highlights frame
  *     ("Clip Feed · Break", nested in the operator's break scene).
  *
  * Only one series is on at a time, so one engine drives the source. It plays
  * from two lists, both made of the clip library's clips (lib/clips/library.js):
  *
- *   - the last 20, which loop while the clips aren't on air (the wall's URSA);
+ *   - the last 20, which loop while the clips aren't on air (the wall's ZAINITH);
  *   - the bank: every clip saved since the clips were last shown.
  *
- * Shown means URSA's camera has come to rest on it (`bair_channel`: on air,
+ * Shown means ZAINITH's camera has come to rest on it (`bair_channel`: on air,
  * not moving), or with Hundred Acres on, the program scene is the Clips tab's
  * break scene. Shown, it plays the bank, oldest first, looping; with an empty
  * bank it goes on with the last 20. When it stops being shown, the bank's
@@ -24,7 +24,7 @@
  * the last 20 take over again. The bank (which of the library's clips, and
  * whether each started) is kept in app/data/clip-tv.json.
  *
- * With Bair on it tells URSA's page and the dock which clip is playing, as
+ * With Bair on it tells ZAINITH's page and the dock which clip is playing, as
  * `bair_replay`. No such source in OBS (the script not run yet) does nothing.
  */
 "use strict";

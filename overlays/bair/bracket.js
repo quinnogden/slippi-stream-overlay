@@ -1,6 +1,6 @@
 /**
  * bracket.js — /o/bair/bracket: the bracket as teal and gold phosphor on the
- * KODIAK set's glass.
+ * SAMUSUNG set's glass.
  *
  * Bair's own renderer over the shared engine (docs/BAIR.md, decisions 12–14):
  * overlays/bracket/layout.js places every card and connector, cuts the pages

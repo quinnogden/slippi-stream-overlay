@@ -305,11 +305,11 @@
     return n.length <= 4 ? n : "";
   }
 
-  /** SUNBEAR's title cards, by the dock's screen mode (lib/bair/soon.js MODES). */
+  /** SHINEY's title cards, by the dock's screen mode (lib/bair/soon.js MODES). */
   const SOON_TITLES = { soon: "STARTING SOON", brb: "BE RIGHT BACK", thanks: "THANKS FOR WATCHING" };
 
   /**
-   * SUNBEAR's title card: in Auto, STARTING SOON until the event's first set
+   * SHINEY's title card: in Auto, STARTING SOON until the event's first set
    * has started (a set in the bracket under way or done, or a game on the
    * scoreboard), then BE RIGHT BACK; any other mode, its own title. Under
    * it the tournament's name, its "#n" printed "Nº n" as on the posters.

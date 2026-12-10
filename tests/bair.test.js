@@ -25,7 +25,7 @@
  * over with it (lib/bair/gameplay-cams.js): the incoming layout's on as the
  * page's crossfade starts, the outgoing off as it ends.
  *
- * **A KODIAK screen that disagrees with the dock, or goes blank.** The
+ * **A SAMUSUNG screen that disagrees with the dock, or goes blank.** The
  * bracket draws the app's own pages (decision 13), so the cards on the glass
  * are the page the dock shows, in every mode the dock can put up (decision
  * 14), and a channel flip leaves the new page and nothing of the old.
@@ -37,7 +37,7 @@
  * press while it pulls back changes where it goes, one while it pushes in is
  * refused, and the operator's transition is put back after.
  *
- * **A replay that isn't the clip, or a bank that never empties.** URSA
+ * **A replay that isn't the clip, or a bank that never empties.** ZAINITH
  * plays the clips saved on the gameplay channel, banked until it's shown:
  * the bank once the camera has come to rest on it, oldest first, and on
  * leaving only the clips that started playing are dumped. Each clip is
@@ -141,10 +141,10 @@ const tops = (stack) => stack.map((s) => s.codename);
   await test("tapes: seeded by the set and the side, so a corrected name keeps its tilt", () => {
     const sb = { setId: "92837465" };
     const look = (name, set = sb, side = 0) => P.tapeLook(name, "tag", P.seedFor(set, side, "tag"), 3);
-    assert.deepStrictEqual(look("KODIAK"), look("KODIAK"), "the same tape printed two ways");
-    assert.strictEqual(look("KODIAK").tilt, look("KODIAK2").tilt, "a corrected name tilted anew");
-    assert.notStrictEqual(look("KODIAK").tilt, look("KODIAK", { setId: "11111111" }).tilt, "a new set kept the old tilt");
-    assert.notStrictEqual(look("KODIAK").tilt, look("KODIAK", sb, 1).tilt, "both sides tilt the same");
+    assert.deepStrictEqual(look("SAMUSUNG"), look("SAMUSUNG"), "the same tape printed two ways");
+    assert.strictEqual(look("SAMUSUNG").tilt, look("SAMUSUNG2").tilt, "a corrected name tilted anew");
+    assert.notStrictEqual(look("SAMUSUNG").tilt, look("SAMUSUNG", { setId: "11111111" }).tilt, "a new set kept the old tilt");
+    assert.notStrictEqual(look("SAMUSUNG").tilt, look("SAMUSUNG", sb, 1).tilt, "both sides tilt the same");
     for (const set of ["1", "2", "3", "42", "preview_9_1_1"]) {
       assert.ok(Math.abs(look("X", { setId: set }).tilt) <= 3, "a tag past ±3°");
     }
@@ -417,7 +417,7 @@ const tops = (stack) => stack.map((s) => s.codename);
 
   // ── The bracket ────────────────────────────────────────────────────────────
 
-  await test("the KODIAK bracket: the dock's own pages in every mode, scaled whole into the glass; a flip leaves only the new page", async () => {
+  await test("the SAMUSUNG bracket: the dock's own pages in every mode, scaled whole into the glass; a flip leaves only the new page", async () => {
     const G = require("../overlays/bair/geometry").bracket;
     const k = G.board.w / Layout.VIEWPORT.w;
     assert.ok(G.board.x + Layout.VIEWPORT.w * k <= G.glass.w && G.board.y + Layout.VIEWPORT.h * k <= G.glass.h, "the board overflows the glass");
@@ -457,7 +457,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     store.setBracketView("upnext");
     await settled(store.bracket().pages.upnext[0]?.setIds.length ?? 0, "Up Next");
 
-    // SUNBEAR's Auto title reads the same sections: a bracket under way is a break.
+    // SHINEY's Auto title reads the same sections: a bracket under way is a break.
     const sign = P.soonSign({ tournament: store.tournament(), bracket: store.bracket(), scoreboard: store.scoreboard() });
     assert.strictEqual(sign.top, "BE RIGHT BACK");
     assert.match(sign.name, /^HUNDRED ACRES Nº 50 /, `the name, its # printed Nº (${sign.name})`);
@@ -465,9 +465,9 @@ const tops = (stack) => stack.map((s) => s.codename);
     assert.strictEqual(P.soonSign({ bracket: null, scoreboard: { games: [] } }, "thanks").top, "THANKS FOR WATCHING", "a mode the dock picked wins");
   });
 
-  await test("BRUIN: the casters' names stay on, on the wall as on air; the room camera flips the glass and peels them off", async () => {
+  await test("TOSHIBAIR: the casters' names stay on, on the wall as on air; the room camera flips the glass and peels them off", async () => {
     // The app's side: the room over the casters' camera, switched under the page's black.
-    const { createCastersCam, SCENE: BRUIN } = require("../app/lib/bair/casters-cam");
+    const { createCastersCam, SCENE: TOSHIBAIR } = require("../app/lib/bair/casters-cam");
     const { ROOM_CAM } = require("../app/lib/bair/scenes");
     const { TV_FLIP } = require("../overlays/bair/geometry");
     const timers = [], calls = [], sent = [];
@@ -483,13 +483,13 @@ const tops = (stack) => stack.map((s) => s.codename);
     roomAnswer = { ok: false, error: "No scene items were found in the specified scene by that name or offset." };
     timers.splice(0).forEach((t) => t.fn());
     await sleep(1);
-    assert.deepStrictEqual(calls.at(-1), [BRUIN, { [ROOM_CAM]: true }]);
+    assert.deepStrictEqual(calls.at(-1), [TOSHIBAIR, { [ROOM_CAM]: true }]);
     assert.match(sent.at(-1)[1].error, /No "Bair Room camera" in OBS/, "no room camera in OBS: the dock is told");
     assert.ok(cam.setRoom(true).already);
     cam.toggleRoom();
     timers.splice(0).forEach((t) => t.fn());
     await sleep(1);
-    assert.deepStrictEqual([calls.at(-1), sent.at(-1)[1].error], [[BRUIN, { [ROOM_CAM]: false }], null]);
+    assert.deepStrictEqual([calls.at(-1), sent.at(-1)[1].error], [[TOSHIBAIR, { [ROOM_CAM]: false }], null]);
     assert.match(createCastersCam({ obs: camObs, io: { emit() {} }, series: { isBair: () => false } }).setRoom(true).error, /Bair is off/);
 
     const store = new ScoreboardStore({ setText: { topN: 8, topLabel: "Bo5", defaultLabel: "Flex" } });
@@ -537,7 +537,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     });
   });
 
-  await test("SUNBEAR: pictures are known by their bytes and kept in order; the credits group by role; the video or the room clears the glass only once OBS shows it", async () => {
+  await test("SHINEY: pictures are known by their bytes and kept in order; the credits group by role; the video or the room clears the glass only once OBS shows it", async () => {
     const { createSoon, SCENE } = require("../app/lib/bair/soon");
     const { SOON_VIDEO, ROOM_CAM } = require("../app/lib/bair/scenes");
     const { TV_FLIP } = require("../overlays/bair/geometry");
@@ -636,7 +636,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     assert.ok(page.$(".sb-screen").classList.contains("off"));
   });
 
-  await test("The clip feed: Source Record's path joins the library; shown, the bank plays oldest first, and only what started is dumped (URSA, then the break)", async () => {
+  await test("The clip feed: Source Record's path joins the library; shown, the bank plays oldest first, and only what started is dumped (ZAINITH, then the break)", async () => {
     const { ObsClient } = require("../app/lib/obs-client");
     const { createClipRecorder } = require("../app/lib/clip-recorder");
     const { createClipLibrary } = require("../app/lib/clips/library");
@@ -753,7 +753,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     assert.strictEqual(filter.filterSettings.replay_buffer, true, "the buffer turned on");
   });
 
-  await test("URSA: the page names the clip's players under their cameras, the combo's marked; PLAY on air only", async () => {
+  await test("ZAINITH: the page names the clip's players under their cameras, the combo's marked; PLAY on air only", async () => {
     const store = new ScoreboardStore({ setText: { topN: 8, topLabel: "Bo5", defaultLabel: "Flex" } });
     const { io, nsps } = fakeIo();
     const relay = createOverlayChannel({ io, store });
@@ -767,12 +767,12 @@ const tops = (stack) => stack.map((s) => s.codename);
 
     relay.emit("bair_channel", { show: true, onAir: "den", moving: false, selected: "den" });
     relay.emit("bair_replay", { playing: "recent", index: 2, count: 5, clip: clip("a", 0), banked: 0 });
-    await until(() => page.$$(".ursa-por.l img").length === 1, "the character, off air too (the wall's URSA)");
-    assert.strictEqual(page.$$(".ursa-por.r img").length, 0, "no character: none");
-    assert.deepStrictEqual(plain(page.$$(".ursa-n").map((n) => n.textContent)), ["2", "5"]);
+    await until(() => page.$$(".zainith-por.l img").length === 1, "the character, off air too (the wall's ZAINITH)");
+    assert.strictEqual(page.$$(".zainith-por.r img").length, 0, "no character: none");
+    assert.deepStrictEqual(plain(page.$$(".zainith-n").map((n) => n.textContent)), ["2", "5"]);
     await sleep(40);
     assert.deepStrictEqual([tags().length, page.$("body").classList.contains("away")], [0, true], "on the wall: no names, the counter faded");
-    const playOn = () => !page.$(".ursa-play").classList.contains("off");
+    const playOn = () => !page.$(".zainith-play").classList.contains("off");
     assert.ok(!playOn(), "off air: no PLAY");
 
     relay.emit("bair_channel", { show: true, onAir: "replay", moving: false, selected: "replay" });
@@ -811,13 +811,13 @@ const tops = (stack) => stack.map((s) => s.codename);
     assert.deepStrictEqual(wall.map((p) => p.source).slice(0, 2), ["Bair Den · Screen black", "Bair · Den page"], "the plate at the bottom, every set over it");
 
 
-    // The clip feed's crops (URSA's and the Hundred Acres break's): each shows only its part of the
+    // The clip feed's crops (ZAINITH's and the Hundred Acres break's): each shows only its part of the
     // feed — the game, or that player's camera — in its hole, unstretched.
     const { replayScenes, replayHoles } = require("../app/scripts/bair-obs");
     const { feedScenes } = require("../app/scripts/clip-feed-obs");
     const { FEED, NAMES, highlightsHoles } = require("../app/lib/clips/feed");
     const inside = (r, o) => r.x >= o.x && r.y >= o.y && r.x + r.w <= o.x + o.w && r.y + r.h <= o.y + o.h;
-    for (const [what, scenes, holes] of [["URSA", replayScenes({ port: 5001 }).slice(0, 3), replayHoles()],
+    for (const [what, scenes, holes] of [["ZAINITH", replayScenes({ port: 5001 }).slice(0, 3), replayHoles()],
       ["the break", feedScenes({ game: "g", camLeft: "l", camRight: "r" }).slice(2, 5), highlightsHoles()]]) {
       for (const [i, part] of [FEED.game, ...FEED.cams].entries()) {
         const { source, transform: t } = scenes[i].plan[0];

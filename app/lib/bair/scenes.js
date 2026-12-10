@@ -32,18 +32,18 @@ const PLAYER_TV_CAMS = { both: "Bair Player TV · Both cams", left: "Bair Player
 const WALL = "Bair Den · Wall";
 /** The wall's own sources. */
 const DEN_PAGE = "Bair · Den page";
-/** Black the frame's size: under the wall's plate, and under SUNBEAR's break video. */
+/** Black the frame's size: under the wall's plate, and under SHINEY's break video. */
 const DEN_BLACK = "Bair Den · Screen black";
 /**
  * The room: one camera, a scene of its own at the frame's size, nested in
- * SUNBEAR's, BRUIN's and the player TV's glass over what they show, off
+ * SHINEY's, TOSHIBAIR's and the player TV's glass over what they show, off
  * until a TV is switched to it (player-tv-cams.js, casters-cam.js, soon.js).
  */
 const ROOM_CAM = "Bair Room camera";
-/** SUNBEAR's break video, a media source in its glass that the dock turns on and off (lib/bair/soon.js). */
+/** SHINEY's break video, a media source in its glass that the dock turns on and off (lib/bair/soon.js). */
 const SOON_VIDEO = "Bair Starting Soon · Video";
 /**
- * URSA's three crops of the clip feed's playback ("Clip Feed · Playback":
+ * ZAINITH's three crops of the clip feed's playback ("Clip Feed · Playback":
  * lib/clips/feed.js, the clips the app plays in it: lib/clips/clip-tv.js),
  * each a scene of its own ("Bair Replay" nests them whole): one source can't
  * be told apart in a scene three times.

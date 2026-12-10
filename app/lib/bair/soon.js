@@ -1,5 +1,5 @@
 /**
- * soon.js — SUNBEAR, the Starting Soon TV ("Bair Starting Soon", CH 2): what
+ * soon.js — SHINEY, the Starting Soon TV ("Bair Starting Soon", CH 2): what
  * its glass shows (its own screen, OBS's break video or the room camera),
  * the lines its chin runs, the credits and the pictures it cycles.
  *
@@ -137,7 +137,7 @@ function createSoon({ obs, io, series = null, file, slidesDir, seed = [], timers
     const r = await showOnly(obs, SCENE, SOURCE[want] ?? null, Object.values(SOURCE));
     if (want !== glass || want === "cards") return;   // a newer press is on its way, or the screen covers whatever OBS did
     const why = r.ok ? null : explain(r.error, SOURCE[want], SCENE);
-    if (why && why !== error) log.warn(`[bair] couldn't put the ${want === "video" ? "break video" : "room"} on SUNBEAR: ${r.error}`);
+    if (why && why !== error) log.warn(`[bair] couldn't put the ${want === "video" ? "break video" : "room"} on SHINEY: ${r.error}`);
     if (shown === r.ok && error === why) return;
     shown = r.ok;
     error = why;
@@ -184,7 +184,7 @@ function createSoon({ obs, io, series = null, file, slidesDir, seed = [], timers
     publish,
     /** Say the glass to OBS again (a series switch to Bair). */
     sync,
-    /** The room up, or the screen again (Ctrl+Alt+R while SUNBEAR is on air). */
+    /** The room up, or the screen again (Ctrl+Alt+R while SHINEY is on air). */
     toggleRoom() { return this.set({ glass: glass === "room" ? "cards" : "room" }); },
 
     /** { mode?, glass?, lines?, credits? }: each one given is changed. */

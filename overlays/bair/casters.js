@@ -1,9 +1,9 @@
 /**
- * casters.js — /o/bair/casters: BRUIN, the commentary TV.
+ * casters.js — /o/bair/casters: TOSHIBAIR, the commentary TV.
  *
  * The graphite TV/DVD combo is one baked plate (plates/casters-tv.png) with
  * a hole for the casters' camera, which OBS puts under this page. The wall
- * nests this whole scene as its BRUIN (geometry.js den.nested.casters, phase 7).
+ * nests this whole scene as its TOSHIBAIR (geometry.js den.nested.casters, phase 7).
  *
  * The names go on the band in tape, the player TV's way (live.js Tapes: the
  * tag, the prefix over its corner, the pronouns under it), on the wall as on

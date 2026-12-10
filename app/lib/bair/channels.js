@@ -32,7 +32,7 @@
  *
  * Talks to OBS through obs-client.js, which needs the connection open (Watch
  * OBS or the clipper on). Tells the dock what's on air and what's missing
- * as `bair_channel`, and anything in the app that asks (`onChange`: URSA's
+ * as `bair_channel`, and anything in the app that asks (`onChange`: ZAINITH's
  * clips change list when the camera comes to rest on it).
  */
 "use strict";

@@ -1,5 +1,5 @@
 /**
- * replay.js — /o/bair/replay: URSA, the replay TV.
+ * replay.js — /o/bair/replay: ZAINITH, the replay TV.
  *
  * The pearl set is one baked plate (plates/replay-tv.png) with a hole for
  * the glass. Under it OBS shows the clip three times, cropped from the clip
@@ -13,7 +13,7 @@
  * and each side's character under its camera as the stats channel draws
  * them, whenever a clip is playing. On the chin, the players' names in tape,
  * the combo's player marked with a gold COMBO strip, peeled and slapped on
- * again for each clip. The wall nests this whole scene as URSA's front
+ * again for each clip. The wall nests this whole scene as ZAINITH's front
  * (phase 7), so the glass shows there too; the names and the counter are
  * off unless this is the channel picked (live.js picked()). On air only (the
  * camera has come to rest on "Bair Replay"): PLAY on arrival and at each new
@@ -44,15 +44,15 @@
   });
   // The bands: the glass less the game and the two cameras (the feed's are clean rectangles).
   const rect = (r) => `M${r.x} ${r.y} H${r.x + r.w} V${r.y + r.h} H${r.x} Z`;
-  $(".ursa-bands").style.clipPath = `path(evenodd, '${[{ x: 0, y: 0, w: g.w, h: g.h }, G.game, ...G.cams].map(rect).join(" ")}')`;
+  $(".zainith-bands").style.clipPath = `path(evenodd, '${[{ x: 0, y: 0, w: g.w, h: g.h }, G.game, ...G.cams].map(rect).join(" ")}')`;
   ["l", "r"].forEach((s, i) => {
     const c = G.cams[i], b = G.bands[i];
-    Object.assign($(`.ursa-cam.${s}`).style, { left: px(c.x), top: px(c.y), width: px(c.w), height: px(c.h) });
-    Object.assign($(`.ursa-por.${s}`).style, { left: px(b.x), top: px(G.portraits.top), width: px(b.w), height: px(g.h - G.portraits.top) });
+    Object.assign($(`.zainith-cam.${s}`).style, { left: px(c.x), top: px(c.y), width: px(c.w), height: px(c.h) });
+    Object.assign($(`.zainith-por.${s}`).style, { left: px(b.x), top: px(G.portraits.top), width: px(b.w), height: px(g.h - G.portraits.top) });
   });
-  const play = $(".ursa-play");
+  const play = $(".zainith-play");
   Object.assign(play.style, { right: px(G.play.right), top: px(G.play.y) });
-  Object.assign($(".ursa-counter").style, { left: px(G.counter.x), top: px(G.counter.y), width: px(G.counter.w), height: px(G.counter.h) });
+  Object.assign($(".zainith-counter").style, { left: px(G.counter.x), top: px(G.counter.y), width: px(G.counter.w), height: px(G.counter.h) });
 
   const timers = { play: null };
   function flash(el, key, ms) {
@@ -88,7 +88,7 @@
     });
   }
 
-  const boxes = [$(".ursa-por.l"), $(".ursa-por.r")];
+  const boxes = [$(".zainith-por.l"), $(".zainith-por.r")];
   function drawPortraits(clip) {
     boxes.forEach((box, i) => {
       const p = pick(clip?.sides?.[i]?.portraits);
@@ -98,7 +98,7 @@
 
   // ── The counter ────────────────────────────────────────────────────────────
 
-  const [nEl, ofEl] = document.querySelectorAll(".ursa-n");
+  const [nEl, ofEl] = document.querySelectorAll(".zainith-n");
   function drawCounter(r) {
     const known = r?.clip && r.index > 0;
     nEl.textContent = known ? String(r.index) : "–";

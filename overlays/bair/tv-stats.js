@@ -4,8 +4,9 @@
  *
  * The same numbers as the Hundred Acres popup (setStats, docs/BRIDGE-API.md),
  * in the reading the popup is in (statsShot.mode): the game just played, or
- * the set so far and, once it's won, the wrap-up. Top to bottom on the
- * 1540×866 glass: the channel number and the title; both tags over eight
+ * the set so far and, once it's won, the wrap-up. Laid out for a 1540×866
+ * glass (DESIGN) and scaled evenly to the player TV's. Top to bottom: the
+ * channel number and the title; both tags over eight
  * rows, each with a bar of blocks out from the middle, the side ahead lit;
  * the two best callouts; and the summaries as a recap ticker. Each
  * character's portrait (the VS screen pack when it's there) stands at its
@@ -26,6 +27,8 @@
   const PREFER = ["kills", "damage", "opk", "dpo", "neutral", "counter", "punish", "lcancel"];
   /** The portrait pack, when it's installed: full-body VS screen renders (committed to the repo). */
   const PACKS = ["full", "CSProject_MeleeFull", "CSProject_AltFull"];
+  /** The screen's own pixels: every position in it, here and in bair.css's .ts-*, is on this box. */
+  const DESIGN = { w: 1540, h: 866 };
   /** The portraits' size on the glass (× each pack's k) and where each face lands. */
   const POR = { zoom: 1.22, face: [[220, 300], [1320, 300]], box: [[0, 480], [1060, 480]] };
   const TICKER_PX_S = 90;   // the recap's speed when it runs past the box (a reading speed: no tempo)
@@ -103,6 +106,7 @@
     const last = d.games[d.games.length - 1];
 
     const el = h("div", "ts-screen");
+    el.style.scale = String(root.BairGeometry.playerTv.cams.glass.w / DESIGN.w);
     [0, 1].forEach((i) => { const p = pickPortrait(d.sides?.[i]); if (p) el.appendChild(portrait(i, p)); });
 
     const head = el.appendChild(h("div", "ts-head"));

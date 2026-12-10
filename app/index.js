@@ -134,11 +134,11 @@ const clipRecorder  = createClipRecorder(ctx, controlStatus.refresh, clipLibrary
 const gameplayCams  = createGameplayCams(ctx);
 // Which cameras OBS's "Bair Player TV" shows: both, or one player's on the whole glass.
 const playerTvCams  = createPlayerTvCams(ctx);
-// Whether BRUIN, the commentary TV, shows the casters' camera or the room's.
+// Whether TOSHIBAIR, the commentary TV, shows the casters' camera or the room's.
 const castersCam    = createCastersCam(ctx);
 // The Bair channel change (the pull back to the wall and the push into the next set).
 const bairChannels  = createChannels({ obs: ctx.obs, io: ctx.io, config, series });
-// SUNBEAR, the Starting Soon TV: its screen, break video, chin lines, credits and pictures.
+// SHINEY, the Starting Soon TV: its screen, break video, chin lines, credits and pictures.
 const bairSlidesDir = path.join(__dirname, "data", "bair-slides");
 const bairSoon      = createSoon({
   obs: ctx.obs, io: ctx.io, series, slidesDir: bairSlidesDir,
@@ -159,7 +159,7 @@ const playerStats   = createPlayerStats(ctx);
 const replays       = createReplays(ctx);
 // The stats popup: each game's replay read into the set's stats, and when it's up.
 const setStats      = createSetStats(ctx, { playerStats });
-// The clips on air, one by one: URSA (Bair) or the break scene (Hundred Acres), banked until they're shown.
+// The clips on air, one by one: ZAINITH (Bair) or the break scene (Hundred Acres), banked until they're shown.
 const clipTv        = createClipTv({
   obs: ctx.obs, io: ctx.io, library: clipLibrary, channels: bairChannels, series,
   breakScene: () => ctx.clipperSettings.get().breakScene,

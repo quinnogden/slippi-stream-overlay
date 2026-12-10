@@ -45,7 +45,7 @@ const DEFAULTS = {
   bairTvBoth:   "Ctrl+Alt+7",
   bairTvLeft:   "Ctrl+Alt+8",
   bairTvRight:  "Ctrl+Alt+9",
-  // The room camera on the TV on air (SUNBEAR, BRUIN or the player TV), and off it again.
+  // The room camera on the TV on air (SHINEY, TOSHIBAIR or the player TV), and off it again.
   bairRoom:     "Ctrl+Alt+R",
 };
 

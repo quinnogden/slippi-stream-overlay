@@ -37,8 +37,8 @@
   // The VHS spine's tape.
   for (const el of room.querySelectorAll("[data-tape]")) {
     const text = el.dataset.tape;
-    el.appendChild(BairLive.tapeEl({ text, tone: "teal", size: "mini", seed: 22, maxTilt: 3, x: 0, y: 0, w: P.tapeWidth(text, "mini"), k: 1 }));
-    el.style.transform = "scale(0.8)";
+    el.appendChild(BairLive.tapeEl({ text, tone: "teal", size: "small", seed: 22, maxTilt: 3, x: 0, y: 0, w: P.tapeWidth(text, "small"), k: 1 }));
+    el.style.transform = "scale(0.6)";
     el.style.transformOrigin = "0 0";
   }
   if (PROBE) document.body.insertAdjacentHTML("beforeend", `<pre id="probe">${JSON.stringify(probe)}</pre>`);

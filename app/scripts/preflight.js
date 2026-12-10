@@ -449,7 +449,7 @@ function checkClipper(config) {
     info("OBS target", `${settings.obsUrl} (password ${settings.obsPassword ? "set" : "not set"})`);
   }
   if (settings.breakScene) info("Break scene", `${settings.breakScene} plays the clips (Hundred Acres)`);
-  else info("Break scene", "not set (Clips tab) — Hundred Acres' break plays no clips; Bair's URSA doesn't need it");
+  else info("Break scene", "not set (Clips tab) — Hundred Acres' break plays no clips; Bair's ZAINITH doesn't need it");
 
   return settings;
 }

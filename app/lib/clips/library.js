@@ -12,7 +12,7 @@
  * `combo` is the side (0 left, 1 right) whose combo the clipper saved, else
  * null. A doubles side is its team's name (or its players' tags) with no
  * character. Everything that shows clips hears `onSaved` (lib/clips/clip-tv.js:
- * URSA's and the break's bank). A file gone from disk is dropped the next
+ * ZAINITH's and the break's bank). A file gone from disk is dropped the next
  * time the list is read.
  */
 "use strict";

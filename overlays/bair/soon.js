@@ -1,5 +1,5 @@
 /**
- * soon.js — /o/bair/soon: SUNBEAR, the Starting Soon TV.
+ * soon.js — /o/bair/soon: SHINEY, the Starting Soon TV.
  *
  * The black tape-deck set is one baked plate (plates/soon-tv.png). Under it,
  * on the glass, the screen the dock's card picks (the app's `bair-soon`,
@@ -22,7 +22,7 @@
  * In the chin's window, over the plate: the venue, the start time (until it
  * passes), and the dock's lines, one at a time, with the clock at the right.
  * Both clocks read in the tournament's timezone when start.gg gives one.
- * The wall nests this whole scene as its SUNBEAR (geometry.js
+ * The wall nests this whole scene as its SHINEY (geometry.js
  * den.nested.soon), where the chin's window is dark unless this is the
  * channel picked.
  */

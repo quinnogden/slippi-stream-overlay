@@ -46,3 +46,6 @@ overlays/assets/packs/full/.installed.json
 
 # Texture photos for the overlay mockups (ambientCG CC0 and your own downloads); kept out of git.
 overlays/assets/textures/
+
+# The Bair showcase's stand-in game and camera pictures: real people, never committed.
+app/scripts/bair-showcase/pictures/

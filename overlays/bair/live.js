@@ -285,7 +285,7 @@
     const prefix = sb?.isDoubles ? "" : String(p?.prefix ?? "").trim().toUpperCase();
     const above = (what) => top - P.TAPE_SIZES[sizes.strip].h - gap(what, 2);
     if (prefix) out.prefix = strip("prefix", prefix, "teal", sizes.strip, outerEnd, above("prefix"));
-    // The gold strip: the [L], or a page's own mark in its place (URSA's COMBO).
+    // The gold strip: the [L], or a page's own mark in its place (ZAINITH's COMBO).
     const mark = side?.mark || (side?.losers ? "[L]" : "");
     if (mark) {
       const L = strip("losers", mark, "gold", sizes.strip, prefix ? innerEnd : outerEnd, above("losers"));
@@ -393,7 +393,7 @@
       return this._peelAll();
     }
 
-    /** Take everything off at once, unseen (BRUIN going off air); forgets the set. */
+    /** Take everything off at once, unseen (TOSHIBAIR going off air); forgets the set. */
     clear() {
       clearTimeout(this.timer);
       this.timer = null;
@@ -770,7 +770,7 @@
   // a torn line) and dims out under a black bar rolling down the glass;
   // static comes up in two or three hard steps; at the swap the next channel
   // comes up in place, tearing less each time, and locks with a small lift
-  // of brightness. Nothing travels up or down but the bar. The screen card, KODIAK and the player TV use these parts on
+  // of brightness. Nothing travels up or down but the bar. The screen card, SAMUSUNG and the player TV use these parts on
   // their own clocks (a screen with no picture of its own, the player TV's
   // cameras, gets the bar and the static only).
 
@@ -849,7 +849,7 @@
 
   /**
    * A TV's glass changing channel over what OBS shows under the page (the
-   * player TV's cameras, the room camera on BRUIN and SUNBEAR): the black
+   * player TV's cameras, the room camera on TOSHIBAIR and SHINEY): the black
    * rolls down over the glass behind the roll bar and static comes up in
    * steps; OBS switches under the black (geometry.js TV_FLIP, the app's clock
    * too); then the black rolls off downwards, the static steps away and the

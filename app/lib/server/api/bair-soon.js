@@ -1,5 +1,5 @@
 /**
- * SUNBEAR, the Starting Soon TV (lib/bair/soon.js): its glass (screen, break video or room),
+ * SHINEY, the Starting Soon TV (lib/bair/soon.js): its glass (screen, break video or room),
  * chin lines, credits and pictures, from the dock's card.
  */
 "use strict";

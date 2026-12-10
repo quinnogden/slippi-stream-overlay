@@ -7,7 +7,7 @@
  * of that scene whether it's on air or not. Every clip is that picture, so
  * everything that shows a clip crops it from here: the OBS scripts
  * (app/scripts/clip-feed-obs.js for the feed and the Hundred Acres break,
- * app/scripts/bair-obs.js for URSA) read these rects, and `cropsInto` says
+ * app/scripts/bair-obs.js for ZAINITH) read these rects, and `cropsInto` says
  * which part of a clip goes in which hole.
  *
  * Pure: no OBS, no browser.

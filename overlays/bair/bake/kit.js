@@ -320,10 +320,10 @@
 </div>`;
   }
 
-  // ── KODIAK (the bracket) ───────────────────────────────────────────────────
+  // ── SAMUSUNG (the bracket) ───────────────────────────────────────────────────
 
   /** The glass's bowed outline, in its own pixels. The page clips its picture to the same path. */
-  function kodiakGlassPath(k) {
+  function samusungGlassPath(k) {
     const g = k.glass;
     return tube(0, 0, g.w, g.h, g.r, g.w * k.tube.bowX, g.h * k.tube.bowY);
   }
@@ -333,7 +333,7 @@
    * lit from above, the tube's black lip and the dark glass the phosphor
    * lights. The board, the title and the glass's top layer are the page's.
    */
-  function kodiakBody(k) {
+  function samusungBody(k) {
     const F = k.frame, t = k.tube, g = k.glass, b = k.surround;
     const bx = t.w * t.bowX, by = t.h * t.bowY;
     const fw = t.w + b * 2, fh = t.h + b * 2;
@@ -341,29 +341,23 @@
     const frame = tube(0, 0, fw, fh, t.r + b, bx, by);
     const edge = tube(0, 0, fw + 4, fh + 4, t.r + b + 2, bx, by);
     const rim = tube(0, 0, t.w + 6, t.h + 6, t.r + 3, bx, by);
-    const facet = (poly, bg) => `<div style="position:absolute;inset:0;clip-path:polygon(${poly});background:${bg};"></div>`;
     const matte = (l, tp) => `<img src="${TEX}plastic-matte.jpg" alt="" style="position:absolute;left:${l}px;top:${tp}px;width:2600px;height:2600px;mix-blend-mode:soft-light;opacity:0.45;">`;
     return `
 <div style="position:absolute;left:0;top:0;width:${F.w}px;height:${F.h}px;overflow:hidden;background:linear-gradient(180deg,#c8c6c0 0%,#bdbbb5 55%,#a7a59f 100%);">
   ${matte(-260, -760)}
   <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,0.12),rgba(0,0,0,0) 5%,rgba(0,0,0,0) 95%,rgba(0,0,0,0.12));"></div>
   <div style="position:absolute;left:${t.x - b - 2}px;top:${t.y - b - 2}px;width:${fw + 4}px;height:${fh + 4}px;clip-path:path('${edge}');background:linear-gradient(180deg,rgba(0,0,0,0.4),rgba(255,255,255,0.45));"></div>
-  <div style="position:absolute;left:${t.x - b}px;top:${t.y - b}px;width:${fw}px;height:${fh}px;clip-path:path('${frame}');">
-    ${facet(`0 0,100% 0,calc(100% - ${b}px) ${b}px,${b}px ${b}px`, "linear-gradient(180deg,#6f6d68,#878580)")}
-    ${facet(`0 0,${b}px ${b}px,${b}px calc(100% - ${b}px),0 100%`, "linear-gradient(90deg,#8b8984,#9d9b96)")}
-    ${facet(`100% 0,100% 100%,calc(100% - ${b}px) calc(100% - ${b}px),calc(100% - ${b}px) ${b}px`, "linear-gradient(270deg,#7e7c77,#918f8a)")}
-    ${facet(`0 100%,100% 100%,calc(100% - ${b}px) calc(100% - ${b}px),${b}px calc(100% - ${b}px)`, "linear-gradient(0deg,#c4c2bc,#b0aea8)")}
-    ${matte(-400, -300)}
-  </div>
+  <!-- The surround slopes in to the tube: one smooth shade round the bowed corners (top in shadow, bottom catching the light), no texture. -->
+  <div style="position:absolute;left:${t.x - b}px;top:${t.y - b}px;width:${fw}px;height:${fh}px;clip-path:path('${frame}');background:linear-gradient(90deg,rgba(0,0,0,0.08),rgba(0,0,0,0) 4%,rgba(0,0,0,0) 96%,rgba(0,0,0,0.08)),linear-gradient(180deg,#706e69 0%,#86847f 3%,#9c9a95 50%,#b5b3ad 97%,#c3c1bb 100%);"></div>
   <div style="position:absolute;left:${t.x - 3}px;top:${t.y - 3}px;width:${t.w + 6}px;height:${t.h + 6}px;clip-path:path('${rim}');background:rgba(0,0,0,0.45);"></div>
   <div style="position:absolute;left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;clip-path:path('${tubePath}');background:#0b0a09;"></div>
-  <div style="${box(g)}clip-path:path('${kodiakGlassPath(k)}');background:radial-gradient(ellipse at 50% 42%,#13221e 0%,#0a1311 62%,#050908 100%);"></div>
-  ${kodiakChin(k)}
+  <div style="${box(g)}clip-path:path('${samusungGlassPath(k)}');background:radial-gradient(ellipse at 50% 42%,#13221e 0%,#0a1311 62%,#050908 100%);"></div>
+  ${samusungChin(k)}
 </div>`;
   }
 
   /** The chin: the seam, the maker's wordmark, the pill speaker, the VOL and CH keys, power, its light and the AV jacks. */
-  function kodiakChin(k) {
+  function samusungChin(k) {
     const F = k.frame, y = k.chin.y;
     const ink = "#4a4844";
     const btn = "linear-gradient(180deg,#d4d2cc,#a8a6a0)";
@@ -373,7 +367,8 @@
     const caption = `font-family:'Oswald',sans-serif;font-weight:600;font-size:11px;line-height:1;color:${ink};white-space:nowrap;`;
     return `
   <div style="position:absolute;left:0;top:${y + 1}px;width:${F.w}px;height:3px;background:linear-gradient(180deg,rgba(0,0,0,0.28),rgba(255,255,255,0.22));"></div>
-  <div style="position:absolute;left:0;top:${y + 12}px;width:${F.w}px;text-align:center;font-family:'Archivo',sans-serif;font-weight:800;font-style:italic;font-size:24px;line-height:1;letter-spacing:0.2em;text-indent:0.2em;color:${ink};text-shadow:0 1px 0 rgba(255,255,255,0.3);">KODIAK</div>
+  <div style="position:absolute;left:0;top:${y + 9}px;width:${F.w}px;display:flex;justify-content:center;">${wordmark.samusung(26)}</div>
+  <div style="position:absolute;left:150px;top:${y + 18}px;${caption}letter-spacing:0.16em;opacity:0.8;">NTSC 1.02</div>
   <div style="position:absolute;left:690px;top:${y + 43}px;width:540px;height:30px;border-radius:15px;background:${dot} 0 0/8px 8px,${dot} 4px 4px/8px 8px,#8f8d88;box-shadow:inset 0 1px 3px rgba(0,0,0,0.5),0 1px 0 rgba(255,255,255,0.3);"></div>
   <div style="position:absolute;left:452px;top:${y + 44}px;display:flex;flex-direction:column;align-items:center;gap:5px;">
     <div style="display:flex;gap:6px;">${keys}</div>
@@ -383,28 +378,102 @@
     <div style="width:26px;height:26px;border-radius:50%;background:${btn};box-shadow:0 1px 2px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(0,0,0,0.15);"></div>
     <div style="width:7px;height:7px;border-radius:50%;background:#7fd36c;box-shadow:0 0 5px rgba(127,211,108,0.55);"></div>
     <div style="display:flex;gap:6px;margin-left:8px;">${jacks}</div>
-  </div>
-  <div style="position:absolute;left:1666px;top:${y + 18}px;${caption}letter-spacing:0.16em;opacity:0.8;">WIDESCREEN</div>`;
+  </div>`;
   }
+
+  // ── The makers' wordmarks ──────────────────────────────────────────────────
+
+  /**
+   * Each set's maker, lettered the way the brand it plays on lettered its
+   * sets, so the joke reads from the couch: ZAINITH's lightning-bolt Z with
+   * its tail swept under the name, SAMUSUNG and TOSHIBAIR in silver print,
+   * SHINEY in a wide slab. `px` is the capital's height in pixels, near
+   * enough (ZAINITH's `h`: the whole mark's).
+   */
+  const SILVER = "linear-gradient(180deg,#f1f0ec 0%,#cfcec9 44%,#a2a19c 54%,#dad9d4 100%)";
+  // On a pale chin the bright-and-dark bands of SILVER break the letters up: there the silver is nearly flat and the
+  // dark edge and the shade under it carry the shapes.
+  const SILVER_SOFT = "linear-gradient(180deg,#f3f2ee 0%,#e2e1dc 55%,#d6d5d0 100%)";
+  /** Silver print with a dark edge, as on a real set's chin; `lift` is the light (or shade) under it. */
+  const silverText = (text, font, edge, lift, fill = SILVER, stroke = 0.7) =>
+    `<div style="${font}line-height:1.1;white-space:nowrap;background:${fill};-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:${stroke}px ${edge};filter:drop-shadow(0 1px 0 ${lift});">${text}</div>`;
+  const wordmark = {
+    /**
+     * Sanyo's badge: pale heavy capitals on a black slab that hugs them, the
+     * first N's two stems slanted and ribbed, one dropping under the slab and
+     * the other standing over it. Drawn in a 428 × 84 box, capitals 52 high;
+     * `px` is the capitals' height. `ink` is the letters'.
+     */
+    sanyons(px, ink = "#deded9") {
+      const id = `sy-${Math.round(px * 10)}`;
+      // A stem: a parallelogram leaning right, bottom (x0, y0) to top (x0 + lean, y1), cut into ribs.
+      const stem = (x0, y0, y1) => [0, 10.5].map((d) => {
+        const lean = (y0 - y1) * 0.28;
+        return `<path d="M${x0 + d} ${y0} L${x0 + d + 6.5} ${y0} L${x0 + d + 6.5 + lean} ${y1} L${x0 + d + lean} ${y1} Z"/>`;
+      }).join("");
+      const text = "font-family:'Archivo',sans-serif;font-weight:900;font-size:73px;";
+      return `<svg width="${Math.round(px * 428 / 52)}" height="${Math.round(px * 84 / 52)}" viewBox="0 0 428 84" style="display:block;overflow:visible;filter:drop-shadow(0 1px 0.7px rgba(0,0,0,0.5));">
+  <defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f2f2ef"/><stop offset="1" stop-color="${ink}"/></linearGradient></defs>
+  <rect x="3" y="9" width="421" height="66" rx="24" fill="#151515"/>
+  <g fill="url(#${id})">
+    <text x="14" y="66" textLength="106" lengthAdjust="spacingAndGlyphs" style="${text}">SA</text>
+    <path d="M141 14 L162 14 L189 66 L168 66 Z"/>
+    ${stem(122, 80, 14)}
+    ${stem(168, 66, 0)}
+    <text x="194" y="66" textLength="216" lengthAdjust="spacingAndGlyphs" style="${text}">YONS</text>
+  </g>
+</svg>`;
+    },
+    puznasonic(px, ink = "#efe9df") {
+      return `<div style="font-family:'Archivo',sans-serif;font-weight:800;font-stretch:100%;font-size:${Math.round(px * 1.38)}px;line-height:1;letter-spacing:-0.01em;color:${ink};text-shadow:0 -1px 0 rgba(0,0,0,0.35);">Puznasonic</div>`;
+    },
+    /**
+     * Zenith's mark in silver: the Z a bolt, its foot swept into a tail that
+     * runs under the name and thins to a point, the name heavy italic over
+     * it. Drawn in a 300 × 110 box; `h` is the height it's printed at.
+     */
+    zainith(h, edge = "#2f2d2a", lift = "rgba(0,0,0,0.35)") {
+      const id = `zn-${Math.round(h * 10)}`;
+      const mark = "M40 4 L124 4 L118 16 L96 40 L106 40 L74 72 L84 72 L58 92 Q196 76 300 72 Q172 90 6 108 L52 68 L42 68 L76 40 L66 40 L92 16 L34 16 L44 10 Z";
+      return `<svg width="${Math.round(h * 300 / 110)}" height="${h}" viewBox="0 0 300 110" style="display:block;overflow:visible;filter:drop-shadow(0 1px 0.6px ${lift});">
+  <defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f3f2ee"/><stop offset="0.55" stop-color="#e2e1dc"/><stop offset="1" stop-color="#d6d5d0"/></linearGradient></defs>
+  <g fill="url(#${id})" stroke="${edge}" stroke-width="2.6" stroke-linejoin="round" paint-order="stroke">
+    <path d="${mark}"/>
+    <text x="124" y="64" textLength="174" lengthAdjust="spacingAndGlyphs" style="font-family:'Archivo',sans-serif;font-style:italic;font-weight:900;font-size:62px;">AINITH</text>
+  </g>
+</svg>`;
+    },
+    // Silver print with a dark edge, as on the owner's photo of a Toshiba; on the graphite, shaded from above.
+    toshibair(px) {
+      return silverText("TOSHIBAIR", `font-family:'Archivo',sans-serif;font-weight:800;font-stretch:112%;font-size:${Math.round(px * 1.38)}px;letter-spacing:0.03em;`, "#141312", "rgba(0,0,0,0.6)");
+    },
+    // Silver print, as on the owner's own Samsung: wide, bold, spaced, nothing round it.
+    samusung(px) {
+      return silverText("SAMUSUNG", `font-family:'Archivo',sans-serif;font-weight:800;font-stretch:125%;font-size:${Math.round(px)}px;letter-spacing:0.14em;text-indent:0.14em;`, "#2f2d2a", "rgba(0,0,0,0.35)", SILVER_SOFT, 1);
+    },
+    shiney(px, ink = "#bdbab2") {
+      return `<div style="font-family:'Roboto Slab',serif;font-weight:700;font-size:${Math.round(px * 1.4)}px;line-height:1;letter-spacing:0.02em;scale:1.18 1;color:${ink};text-shadow:0 -1px 0 rgba(0,0,0,0.6),0 1px 0 rgba(255,255,255,0.08);">SHINEY</div>`;
+    },
+  };
 
   /**
    * What lies over the picture: scanlines, dust, the tube's dark edge and a
    * soft reflection top left. At the glass's size, at (0, 0).
    */
-  function kodiakGlassTop(k) {
+  function samusungGlassTop(k) {
     const g = k.glass;
     return `
-<div style="position:absolute;left:0;top:0;width:${g.w}px;height:${g.h}px;clip-path:path('${kodiakGlassPath(k)}');overflow:hidden;">
+<div style="position:absolute;left:0;top:0;width:${g.w}px;height:${g.h}px;clip-path:path('${samusungGlassPath(k)}');overflow:hidden;">
   <div style="position:absolute;inset:0;background:repeating-linear-gradient(180deg,rgba(0,0,0,0.22) 0px,rgba(0,0,0,0.22) 1.5px,rgba(0,0,0,0) 1.5px,rgba(0,0,0,0) 4px);"></div>
   ${dust()}
   <div style="position:absolute;inset:0;box-shadow:inset 0 0 120px rgba(0,0,0,0.6),inset 0 0 24px rgba(0,0,0,0.5);background:radial-gradient(ellipse at 18% 8%,rgba(255,255,255,0.035),rgba(255,255,255,0) 42%);"></div>
 </div>`;
   }
 
-  // ── BRUIN (the casters) ────────────────────────────────────────────────────
+  // ── TOSHIBAIR (the casters) ────────────────────────────────────────────────────
 
-  /** BRUIN's glass, in its own pixels. */
-  function bruinGlassPath(c) {
+  /** TOSHIBAIR's glass, in its own pixels. */
+  function toshibairGlassPath(c) {
     const g = c.glass;
     return tube(0, 0, g.w, g.h, g.r, g.w * g.bowX, g.h * g.bowY);
   }
@@ -416,7 +485,7 @@
    * camera shows through it), the maker's name, and the band's slot,
    * readout, speaker and keys. The names are the page's.
    */
-  function bruinBody(c) {
+  function toshibairBody(c) {
     const F = c.frame, s = c.smoked, g = c.glass, L = c.lip;
     const frame = tube(0, 0, s.w, s.h, s.r, 0, 0);
     const edge = tube(0, 0, s.w + 2, s.h + 2, s.r + 1, 0, 0);
@@ -425,7 +494,7 @@
     const btn = "linear-gradient(180deg,#c6c8ca,#8e9093)";
     const keys = ["▶", "■", "⏏"].map((k) => `<div style="width:44px;height:44px;border-radius:50%;background:${btn};box-shadow:0 2px 3px rgba(0,0,0,0.5),inset 0 1px 0 rgba(255,255,255,0.35);display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1;color:#1b1c1e;">${k}</div>`).join("");
     // Everything opaque is clipped to the frame less the glass, which is a hole: the camera shows through it.
-    const hole = `M0 0 H${F.w} V${F.h} H0 Z ${shift(bruinGlassPath(c), g.x, g.y)}`;
+    const hole = `M0 0 H${F.w} V${F.h} H0 Z ${shift(toshibairGlassPath(c), g.x, g.y)}`;
     return `
 <div style="position:absolute;left:0;top:0;width:${F.w}px;height:${F.h}px;overflow:hidden;font-family:'Archivo',sans-serif;">
  <div style="position:absolute;inset:0;clip-path:path(evenodd,'${hole}');background:linear-gradient(180deg,#4b4d50 0%,#3b3d40 55%,#2d2f31 100%);">
@@ -434,16 +503,17 @@
   <div style="position:absolute;left:0;top:${c.band.y}px;width:${F.w}px;height:${F.h - c.band.y}px;background:repeating-linear-gradient(0deg,rgba(255,255,255,0.045) 0 1px,rgba(0,0,0,0.04) 1px 2px),linear-gradient(180deg,#b0b2b4 0%,#9b9d9f 60%,#86888b 100%);box-shadow:inset 0 2px 0 rgba(0,0,0,0.45),inset 0 4px 0 rgba(255,255,255,0.18);"></div>
   <div style="position:absolute;left:${s.x - 1}px;top:${s.y - 1}px;width:${s.w + 2}px;height:${s.h + 2}px;clip-path:path('${edge}');background:linear-gradient(180deg,rgba(0,0,0,0.5),rgba(255,255,255,0.12));"></div>
   <div style="position:absolute;left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;clip-path:path('${frame}');background:linear-gradient(180deg,#0f1011 0%,#18191b 55%,#222325 100%);"></div>
-  <div style="position:absolute;left:${g.x - L}px;top:${g.y - L}px;width:${lw}px;height:${lh}px;clip-path:path(evenodd,'${lipPath} ${shift(bruinGlassPath(c), L, L)}');background:#0b0a09;"></div>
+  <div style="position:absolute;left:${g.x - L}px;top:${g.y - L}px;width:${lw}px;height:${lh}px;clip-path:path(evenodd,'${lipPath} ${shift(toshibairGlassPath(c), L, L)}');background:#0b0a09;"></div>
  </div>
-  <div style="${box(g)}clip-path:path('${bruinGlassPath(c)}');overflow:hidden;">
+  <div style="${box(g)}clip-path:path('${toshibairGlassPath(c)}');overflow:hidden;">
     <div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,0.16) 0px,rgba(0,0,0,0.16) 1px,rgba(0,0,0,0) 1px,rgba(0,0,0,0) 3px);"></div>
     ${dust()}
     <div style="position:absolute;inset:0;box-shadow:inset 0 0 90px rgba(0,0,0,0.6);background:radial-gradient(ellipse at 20% 10%,rgba(255,255,255,0.03),rgba(255,255,255,0) 40%);"></div>
   </div>
-  <div style="position:absolute;left:660px;top:${c.badge.y}px;width:600px;text-align:center;font-weight:800;font-style:italic;font-size:${c.badge.fs}px;line-height:1;letter-spacing:0.2em;text-indent:0.2em;color:#8d8f92;">BRUIN</div>
+  <div style="position:absolute;left:660px;top:${c.badge.y - 4}px;width:600px;display:flex;justify-content:center;">${wordmark.toshibair(c.badge.fs)}</div>
   <div style="${box(c.slot)}border-radius:3px;background:linear-gradient(180deg,#0c0c0d,#2a2b2d);box-shadow:0 1px 0 rgba(255,255,255,0.4),inset 0 2px 2px rgba(0,0,0,0.8);"></div>
-  <div style="position:absolute;left:${c.model.x}px;top:${c.model.y}px;font-weight:600;font-size:14px;line-height:1;letter-spacing:0.16em;color:#3d3f41;opacity:0.85;">TV · DVD</div>
+  <div style="position:absolute;left:${c.model.x}px;top:${c.model.y}px;font-weight:600;font-size:14px;line-height:1;letter-spacing:0.16em;color:#3d3f41;opacity:0.85;">TV · DVD · GALE01</div>
+  <div style="position:absolute;left:${c.readout.x}px;top:${c.model.y}px;font-weight:600;font-size:14px;line-height:1;letter-spacing:0.16em;color:#3d3f41;opacity:0.85;">SERIAL 20XX</div>
   <div style="${box(c.readout)}border-radius:4px;background:#0d1110;box-shadow:inset 0 2px 4px rgba(0,0,0,0.9),0 1px 0 rgba(255,255,255,0.35);display:flex;align-items:center;justify-content:center;font-family:'VT323',monospace;font-size:48px;line-height:1;letter-spacing:0.08em;color:#66DACB;text-shadow:0 0 5px rgba(91,224,207,0.5);">AV</div>
   <div style="${box(c.speaker)}border-radius:4px;background:repeating-linear-gradient(180deg,rgba(10,10,11,0.85) 0 4px,rgba(0,0,0,0) 4px 8px),#7a7c7f;box-shadow:inset 0 1px 2px rgba(0,0,0,0.5),0 1px 0 rgba(255,255,255,0.3);"></div>
   <div style="position:absolute;left:${c.keys.x}px;top:${c.keys.y}px;display:flex;align-items:center;gap:10px;">
@@ -453,10 +523,10 @@
 </div>`;
   }
 
-  // ── URSA (the replays) ─────────────────────────────────────────────────────
+  // ── ZAINITH (the replays) ─────────────────────────────────────────────────────
 
-  /** URSA's glass, in its own pixels. */
-  function ursaGlassPath(c) {
+  /** ZAINITH's glass, in its own pixels. */
+  function zainithGlassPath(c) {
     const g = c.glass;
     return tube(0, 0, g.w, g.h, g.r, g.w * g.bowX, g.h * g.bowY);
   }
@@ -470,13 +540,13 @@
    * lamp, the keys and the model line. The counter's digits and the names
    * are the page's.
    */
-  function ursaBody(c) {
+  function zainithBody(c) {
     const F = c.frame, g = c.glass, L = c.lip, S = c.surround;
     const sc = { x: g.x - L, y: g.y - L, w: g.w + L * 2, h: g.h + L * 2 };
     const bow = (w, h, r) => tube(0, 0, w, h, r, w * g.bowX, h * g.bowY);
     const grille = "radial-gradient(circle,rgba(70,66,60,0.78) 0 1.9px,rgba(0,0,0,0) 2.6px) 0 0 / 9px 9px,linear-gradient(180deg,#c9c5bc,#bdb9b0)";
     const btn = "linear-gradient(180deg,#f3f1eb,#cdc9c0)";
-    const hole = `M0 0 H${F.w} V${F.h} H0 Z ${shift(ursaGlassPath(c), g.x, g.y)}`;
+    const hole = `M0 0 H${F.w} V${F.h} H0 Z ${shift(zainithGlassPath(c), g.x, g.y)}`;
     const key = `<div style="width:36px;height:22px;border-radius:4px;background:${btn};box-shadow:0 2px 2px rgba(0,0,0,0.35),inset 0 0 0 1px rgba(0,0,0,0.1);"></div>`;
     const caption = "font-weight:600;font-size:12px;line-height:1;color:#8f8a7f;text-align:center;";
     return `
@@ -490,12 +560,12 @@
   <div style="${box(sc)}clip-path:path('${bow(sc.w, sc.h, 48)}');background:#0b0a09;"></div>
   <div style="position:absolute;left:0;top:${c.chin.y}px;width:${F.w}px;height:1px;background:rgba(0,0,0,0.12);box-shadow:0 1px 0 rgba(255,255,255,0.45);"></div>
  </div>
-  <div style="${box(g)}clip-path:path('${ursaGlassPath(c)}');overflow:hidden;">
+  <div style="${box(g)}clip-path:path('${zainithGlassPath(c)}');overflow:hidden;">
     <div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,0.16) 0px,rgba(0,0,0,0.16) 1px,rgba(0,0,0,0) 1px,rgba(0,0,0,0) 3px);"></div>
     ${dust()}
     <div style="position:absolute;inset:0;box-shadow:inset 0 0 90px rgba(0,0,0,0.6);background:radial-gradient(ellipse at 20% 10%,rgba(255,255,255,0.03),rgba(255,255,255,0) 40%);"></div>
   </div>
-  <div style="position:absolute;left:660px;top:${c.badge.y}px;width:600px;text-align:center;font-weight:800;font-style:italic;font-size:${c.badge.fs}px;line-height:1;letter-spacing:0.2em;text-indent:0.2em;color:#7a756b;">URSA</div>
+  <div style="position:absolute;left:560px;top:${c.badge.y - 10}px;width:800px;display:flex;justify-content:center;">${wordmark.zainith(50)}</div>
   <div style="${box(c.counter)}border-radius:6px;background:#0d1110;box-shadow:inset 0 2px 5px rgba(0,0,0,0.9),0 1px 0 rgba(255,255,255,0.6);"></div>
   <div style="position:absolute;left:${c.counter.x}px;top:${c.caption.y}px;width:${c.counter.w}px;${caption}letter-spacing:0.24em;">CLIP</div>
   <div style="position:absolute;left:${c.power.x}px;top:${c.power.y}px;display:flex;align-items:center;gap:12px;">
@@ -503,13 +573,13 @@
     <div style="width:9px;height:9px;border-radius:50%;background:#e0563c;box-shadow:0 0 6px rgba(224,86,60,0.55);"></div>
   </div>
   <div style="position:absolute;left:${c.keys.x}px;top:${c.keys.y}px;display:flex;gap:8px;">${key}${key}${key}</div>
-  <div style="position:absolute;left:${c.model.x}px;top:${c.model.y}px;width:${c.model.w}px;${caption}letter-spacing:0.18em;">WIDE · FLAT</div>
+  ${[[c.model.x, "WOMBO · COMBO"], [c.speakers[0].x, "MODEL DOL-001"]].map(([x, t]) => `<div style="position:absolute;left:${x}px;top:${c.model.y}px;width:${c.model.w}px;display:flex;justify-content:center;"><div style="${caption}white-space:nowrap;letter-spacing:0.18em;">${t}</div></div>`).join("")}
 </div>`;
   }
 
-  // ── SUNBEAR (Starting Soon) ────────────────────────────────────────────────
+  // ── SHINEY (Starting Soon) ────────────────────────────────────────────────
 
-  /** SUNBEAR's glass, in its own pixels. */
+  /** SHINEY's glass, in its own pixels. */
   function soonGlassPath(c) {
     const g = c.glass;
     return tube(0, 0, g.w, g.h, g.r, g.w * g.bowX, g.h * g.bowY);
@@ -542,7 +612,8 @@
   <div style="${box(S)}border-radius:6px;background:linear-gradient(180deg,#040606,#0a100f);box-shadow:inset 0 3px 6px rgba(0,0,0,0.95),0 1px 0 rgba(255,255,255,0.08),0 0 0 2px #0c0b0a;"></div>
   <div style="position:absolute;left:${S.x + S.w - c.clock.w}px;top:${S.y + 14}px;width:2px;height:${S.h - 28}px;background:rgba(102,218,203,0.12);"></div>
   <div style="position:absolute;left:${c.keys.x}px;top:${c.keys.y}px;display:flex;gap:6px;">${key(true)}${key()}${key()}${key()}${key()}${key()}</div>
-  <div style="position:absolute;left:660px;top:${c.badge.y}px;width:600px;text-align:center;font-weight:800;font-style:italic;font-size:${c.badge.fs}px;line-height:1;letter-spacing:0.2em;text-indent:0.2em;color:#77746e;">SUNBEAR</div>
+  <div style="position:absolute;left:660px;top:${c.badge.y - 6}px;width:600px;display:flex;justify-content:center;">${wordmark.shiney(c.badge.fs)}</div>
+  <div style="position:absolute;left:${M.x - 210}px;top:${c.badge.y + 6}px;font-weight:700;font-style:italic;font-size:14px;line-height:1;letter-spacing:0.3em;color:#6f6c66;">SHINITRON</div>
   <div style="${box(M)}border-radius:4px;overflow:hidden;background:#d6ccae;box-shadow:inset 0 1px 3px rgba(0,0,0,0.55),0 0 0 2px #0c0b0a;">
     <div style="position:absolute;left:12%;right:12%;bottom:28%;height:1px;background:rgba(40,30,15,0.5);"></div>
     <div style="position:absolute;right:14%;bottom:28%;width:18%;height:2px;background:#b23a2a;"></div>
@@ -555,6 +626,60 @@
     <div style="position:absolute;inset:0;box-shadow:inset 0 0 90px rgba(0,0,0,0.6);background:radial-gradient(ellipse at 20% 10%,rgba(255,255,255,0.03),rgba(255,255,255,0) 40%);"></div>
   </div>
 </div>`;
+  }
+
+  // ── Wear ───────────────────────────────────────────────────────────────────
+
+  /** A seeded random, so a bake comes out the same every time. */
+  function rng(seed) {
+    let s = (seed >>> 0) || 1;
+    return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+  }
+
+  /**
+   * Years of use on one of the room's things, as an SVG over its box (w × h):
+   * a few fine scratches, a ding or two, the edges rubbed pale in patches.
+   * Nothing lands in `avoid` (a tube's glass: [x, y, w, h]). `light` and
+   * `dark` are the rgb of a scratch's catch-light and its groove.
+   */
+  function wear(w, h, seed, { scratches = 3, dings = 1, light = "255,244,228", dark = "0,0,0", edge = 0.07, radius = 0, avoid = null } = {}) {
+    const r = rng(seed), f = (n) => n.toFixed(1), out = [];
+    const clear = (x, y) => !avoid || x < avoid[0] - 4 || x > avoid[0] + avoid[2] + 4 || y < avoid[1] - 4 || y > avoid[1] + avoid[3] + 4;
+    const spot = () => { for (let i = 0; i < 40; i++) { const x = 5 + r() * (w - 10), y = 5 + r() * (h - 10); if (clear(x, y)) return [x, y]; } return null; };
+    for (let i = 0; i < scratches; i++) {
+      const p = spot(); if (!p) continue;
+      const [x, y] = p, len = 4 + r() * 14, a = (r() - 0.5) * 1.3 + (r() < 0.3 ? Math.PI / 2 : 0);
+      const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
+      if (!clear(x2, y2)) continue;
+      const d = `M${f(x)} ${f(y)} Q${f((x + x2) / 2 + (r() - 0.5) * 3)} ${f((y + y2) / 2 + (r() - 0.5) * 3)} ${f(x2)} ${f(y2)}`;
+      out.push(`<path d="${d}" transform="translate(0 0.6)" stroke="rgba(${dark},0.14)" stroke-width="0.5"/>`);
+      out.push(`<path d="${d}" stroke="rgba(${light},${(0.14 + r() * 0.14).toFixed(2)})" stroke-width="${(0.45 + r() * 0.4).toFixed(2)}"/>`);
+    }
+    for (let i = 0; i < dings; i++) {
+      const p = spot(); if (!p) continue;
+      const [x, y] = p, s = 0.9 + r() * 1.3;
+      out.push(`<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(s)}" ry="${f(s * 0.8)}" fill="rgba(${dark},0.3)" stroke="none"/>`);
+      out.push(`<path d="M${f(x - s)} ${f(y + 0.3)} A${f(s)} ${f(s * 0.8)} 0 0 0 ${f(x + s)} ${f(y + 0.3)}" stroke="rgba(${light},0.28)" stroke-width="0.6"/>`);
+    }
+    if (edge) {
+      const dash = Array.from({ length: 6 }, () => `${Math.round(4 + r() * 18)} ${Math.round(18 + r() * 60)}`).join(" ");
+      out.push(`<rect x="0.8" y="0.8" width="${w - 1.6}" height="${h - 1.6}" rx="${radius}" stroke="rgba(${light},${edge})" stroke-width="1.4" stroke-dasharray="${dash}" stroke-dashoffset="${Math.round(r() * 80)}"/>`);
+    }
+    return `<svg width="${w}" height="${h}" aria-hidden="true" style="position:absolute;left:0;top:0;overflow:visible;pointer-events:none;"><g fill="none" stroke-linecap="round">${out.join("")}</g></svg>`;
+  }
+
+  /**
+   * A shelf of record sleeves worn at the spine: the tops rubbed pale, a few
+   * scuffs down their length, the odd split. `spines` are [x, y, w, h].
+   */
+  function spineWear(spines, seed) {
+    const r = rng(seed), f = (n) => n.toFixed(1), out = [];
+    for (const [x, y, w, h] of spines) {
+      out.push(`<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(2 + r() * 7)}" fill="rgba(255,244,226,${(0.06 + r() * 0.12).toFixed(2)})"/>`);
+      if (r() < 0.55) out.push(`<rect x="${f(x + r() * w * 0.4)}" y="${f(y + 12 + r() * (h - 30))}" width="${f(w * (0.4 + r() * 0.5))}" height="${f(1 + r() * 3)}" fill="rgba(255,244,226,${(0.06 + r() * 0.08).toFixed(2)})"/>`);
+      if (r() < 0.18) out.push(`<rect x="${f(x + w * 0.45)}" y="${f(y)}" width="0.5" height="${f(6 + r() * 16)}" fill="rgba(0,0,0,0.45)"/>`);
+    }
+    return out.join("");
   }
 
   // ── The badge's grain ──────────────────────────────────────────────────────
@@ -574,7 +699,7 @@
   }
 
   root.BairKit = {
-    G, bezel, walnut, cardBody, cardGlassTop, camScreen, knobBody, knobTop, channelBody, badgeGrain,
-    tvBody, powerLed, readoutBody, kodiakBody, kodiakGlassTop, bruinBody, bruinGlassPath, ursaBody, ursaGlassPath, soonBody, soonGlassPath, shift,
+    G, wordmark, wear, spineWear, bezel, walnut, cardBody, cardGlassTop, camScreen, knobBody, knobTop, channelBody, badgeGrain,
+    tvBody, powerLed, readoutBody, samusungBody, samusungGlassTop, toshibairBody, toshibairGlassPath, zainithBody, zainithGlassPath, soonBody, soonGlassPath, shift,
   };
 })(window);
