@@ -380,6 +380,22 @@ class ObsClient {
     });
   }
 
+  /** A scene's items: [{ sourceName, sceneItemId, enabled }] (lib/console/mirror.js finds "Game"'s capture card). */
+  sceneItems(sceneName) {
+    return this._ask(async () => {
+      const { sceneItems } = await this._obs.call("GetSceneItemList", { sceneName });
+      return { items: sceneItems.map((i) => ({ sourceName: i.sourceName, sceneItemId: i.sceneItemId, enabled: i.sceneItemEnabled })) };
+    });
+  }
+
+  /** The choices an input's list property offers ([{ name, value }]): a window capture's windows (app/scripts/game-obs.js). */
+  inputPropertyItems(inputName, propertyName) {
+    return this._ask(async () => {
+      const { propertyItems } = await this._obs.call("GetInputPropertiesListPropertyItems", { inputName, propertyName });
+      return { items: propertyItems.map((i) => ({ name: i.itemName, value: i.itemValue, enabled: i.itemEnabled !== false })) };
+    });
+  }
+
   // ── Switching scenes (the Bair channels) ────────────────────────────────────
   //
   // lib/bair/channels.js changes the program scene in steps, each with its own
@@ -607,6 +623,31 @@ class ObsClient {
       await this._obs.call("SetSceneItemTransform", { sceneName, sceneItemId, sceneItemTransform: transform });
       if (Number.isInteger(index)) await this._obs.call("SetSceneItemIndex", { sceneName, sceneItemId, sceneItemIndex: index });
       await this._obs.call("SetSceneItemEnabled", { sceneName, sceneItemId, sceneItemEnabled: true });
+      return {};
+    });
+  }
+
+  /**
+   * Put `sourceName` in an item's place in a scene: the new item gets
+   * `transform`, the old one's index and shown/hidden, and the old one goes
+   * (app/scripts/game-obs.js: "Game" in the capture card's place).
+   */
+  replaceSceneItem(sceneName, sceneItemId, sourceName, transform) {
+    return this._ask(async () => {
+      const { sceneItemIndex } = await this._obs.call("GetSceneItemIndex", { sceneName, sceneItemId });
+      const { sceneItemEnabled } = await this._obs.call("GetSceneItemEnabled", { sceneName, sceneItemId });
+      const { sceneItemId: id } = await this._obs.call("CreateSceneItem", { sceneName, sourceName, sceneItemEnabled });
+      await this._obs.call("SetSceneItemTransform", { sceneName, sceneItemId: id, sceneItemTransform: transform });
+      await this._obs.call("RemoveSceneItem", { sceneName, sceneItemId });
+      await this._obs.call("SetSceneItemIndex", { sceneName, sceneItemId: id, sceneItemIndex });
+      return { sceneItemId: id };
+    });
+  }
+
+  /** Take an item out of a scene (the source itself stays). */
+  removeSceneItem(sceneName, sceneItemId) {
+    return this._ask(async () => {
+      await this._obs.call("RemoveSceneItem", { sceneName, sceneItemId });
       return {};
     });
   }

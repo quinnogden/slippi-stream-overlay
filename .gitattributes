@@ -1,0 +1,2 @@
+# Patches stay byte-exact: git apply normalises the files it patches, not the patch.
+*.patch -text

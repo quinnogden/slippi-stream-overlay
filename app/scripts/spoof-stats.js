@@ -74,7 +74,7 @@ function slpFiles(dir) {
 /** A replay's netplay names by port, where it has them. */
 function namesOf(file) {
   try {
-    const { SlippiGame } = require(path.join(APP, "node_modules", "@slippi", "slippi-js"));
+    const { SlippiGame } = require(path.join(APP, "lib", "slippi")).slippi();
     const g = new SlippiGame(file);
     const meta = g.getMetadata() || {};
     const out = {};

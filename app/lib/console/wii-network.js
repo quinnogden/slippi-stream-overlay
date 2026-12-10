@@ -63,6 +63,7 @@ function createWiiNetwork({ file, emit, probe, launcherConsoles, log = console, 
   let listen = { ok: false, error: "Not listening yet" };
   let view = null;
   let socket = null;
+  const beaconListeners = new Set();
 
   function save() {
     try {
@@ -148,6 +149,9 @@ function createWiiNetwork({ file, emit, probe, launcherConsoles, log = console, 
     const moved = !prev || prev.ip !== rinfo.address || prev.nick !== b.nick;
     const wasQuiet = !prev || now() - prev.seenAt >= QUIET_MS;
     saved.wiis[b.mac] = { nick: b.nick, ip: rinfo.address, seenAt: now() };
+    for (const fn of beaconListeners) {
+      try { fn({ mac: b.mac, nick: b.nick, ip: rinfo.address }); } catch (err) { log.error("[wii-net] beacon listener failed:", err); }
+    }
     if (moved) {
       log.log(`[wii-net] Wii "${b.nick}" (${b.mac}) at ${rinfo.address}`);
       save();
@@ -188,6 +192,13 @@ function createWiiNetwork({ file, emit, probe, launcherConsoles, log = console, 
       return view ?? publish();
     },
     rescan,
+    /** The Wiis heard, newest first (`heard`: announcing now, so free for a client). */
+    wiis: heardWiis,
+    /** Every SLIP_READY, as { mac, nick, ip }: the Wii link connects on these. */
+    onBeacon(fn) {
+      beaconListeners.add(fn);
+      return () => beaconListeners.delete(fn);
+    },
     /** @returns {{ ok: boolean, error?: string }} */
     setMode(mode) {
       if (!MODES.includes(mode)) return { ok: false, error: `No setup "${mode}" (${MODES.join(", ")})` };

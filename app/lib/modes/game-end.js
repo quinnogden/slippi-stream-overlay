@@ -82,7 +82,7 @@ function createGameEnd(ctx) {
       return;
     }
     if (winnerPlayerIndex == null || winnerPlayerIndex < 0) {
-      console.log("[bridge] Game ended with no winner (LRA-start or no contest).");
+      console.log("[bridge] Game ended with no winner (a tie, a double KO, or no contest).");
       crewNotice("Game ended with no winner — no stocks changed");
       io.emit("slippi_game_end", { winner: null });
       return;

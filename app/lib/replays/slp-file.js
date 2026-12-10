@@ -61,14 +61,19 @@ function isFinished(file) {
 /**
  * A finished replay's facts. slippi-js is required lazily (it's heavy, and the
  * tests that never read a file needn't load it).
+ *
+ * Read without parsing the frames: the settings sit at the start of the file
+ * and the metadata (start time, last frame) at its end, so a file of any
+ * length costs a few small reads. Only a file with no metadata (one Slippi
+ * never closed) is parsed through for its last frame.
  * @param {string} file
  * @returns {{ ok: true, startMs: number|null, lastFrame: number|null, stageId: number|null,
  *             players: Array<{ port: number, characterId: number, costume: number, teamId: number|null }>,
- *             isTeams: boolean, winnerPort: number|null } | { ok: false, error: string }}
+ *             isTeams: boolean } | { ok: false, error: string }}
  */
 function readReplay(file) {
   try {
-    const { SlippiGame } = require("@slippi/slippi-js");
+    const { SlippiGame } = require("../slippi").slippi();
     const game = new SlippiGame(file);
     const settings = game.getSettings();
     if (!settings?.players) return { ok: false, error: `${path.basename(file)} isn't a readable replay` };
@@ -77,8 +82,6 @@ function readReplay(file) {
       .filter((p) => p && p.characterId != null)
       .map((p) => ({ port: p.playerIndex, characterId: p.characterId, costume: p.characterColor ?? 0, teamId: p.teamId ?? null }))
       .sort((a, b) => a.port - b.port);
-    const end = game.getGameEnd();
-    const winner = end?.placements?.find((x) => x.position === 0)?.playerIndex ?? null;
     const started = meta.startAt ? Date.parse(meta.startAt) : NaN;
     // The file was created on this PC when the game started (Slippi writes it live).
     let createdMs = null;
@@ -90,7 +93,6 @@ function readReplay(file) {
       stageId: settings.stageId ?? null,
       players,
       isTeams: !!settings.isTeams,
-      winnerPort: winner,
     };
   } catch (err) {
     return { ok: false, error: `Couldn't read ${path.basename(file)}: ${err.message}` };

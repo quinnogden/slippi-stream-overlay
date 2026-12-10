@@ -16,6 +16,7 @@
  * scoreboard's (the game's `replay.players`), and Switch Sides moves it.
  */
 
+const { pickWinner } = require("../game-source");
 const { funStats } = require("./fun-stats");
 
 /** Frames before Slippi's frame 0 (the countdown). */
@@ -39,7 +40,7 @@ const convDamage = (c) => (c.endPercent ?? c.currentPercent ?? c.startPercent) -
  *          | { ok: false, error: string, notSingles?: true }}
  */
 function readGameStats(file) {
-  const { SlippiGame } = require("@slippi/slippi-js");
+  const { SlippiGame } = require("../slippi").slippi();
   const game = new SlippiGame(file);
   const settings = game.getSettings();
   const players = (settings?.players ?? []).filter((p) => p && p.characterId != null);
@@ -124,7 +125,10 @@ function readGameStats(file) {
   }
   for (const p of players) out[p.playerIndex].fun = extra ? extra.ports[p.playerIndex] : null;
 
-  const winner = end?.placements?.find((x) => x.position === 0)?.playerIndex;
+  // The scoreboard's own rule (game-source.js pickWinner): a timeout by stocks
+  // then percent, a double KO nobody's, an LRAS to the other player. A game
+  // with no end yet has no winner: its last frame is mid-game.
+  const winner = end ? pickWinner(end, settings, false, () => latest, () => {}) : null;
   return {
     ok: true,
     players: out,

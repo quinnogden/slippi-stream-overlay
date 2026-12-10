@@ -7,7 +7,7 @@
  * this module has no notion of wall-clock time and stays trivially testable
  * against a saved .slp.
  *
- * How slippi-js models a conversion (verified against @slippi/slippi-js 6.5):
+ * How slippi-js models a conversion (verified against @slippi/slippi-js 6.5, unchanged in 9.1):
  *
  *   - A conversion object is pushed into stats.conversions the frame it STARTS,
  *     with `endFrame: null`, and is then MUTATED IN PLACE as it develops. So a

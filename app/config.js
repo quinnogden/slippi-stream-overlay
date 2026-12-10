@@ -51,6 +51,20 @@ const config = {
   // moved or deleted either way. Usually set per machine in config.local.js.
   REPLAY_ARCHIVE_FOLDER: null,
 
+  // Where the app's own Wii link (Setup → Wiis, off until turned on) writes
+  // each Wii's games, one folder per Wii. null = "Slippi Wii" in your home
+  // folder. Keep it out of OneDrive: a live replay synced mid-game can stall
+  // the scoreboard.
+  WII_FOLDER: null,
+
+  // The port that draws the on-air Wii's game in OBS (docs/MIRROR.md; Setup →
+  // Wiis → Mirror, off until turned on). Per machine, in config.local.js:
+  // { exe: the fork's melee_source.exe, iso: your own NTSC 1.02 ISO }, plus
+  // optional window ("1460x1200"), volume, music (the music's volume, 0-100;
+  // unset, the port's settings.ini decides), shaderCache and dir (its own
+  // folder; default "<WII_FOLDER>/.mirror-port"). null = no mirror.
+  MIRROR_PORT: null,
+
   // ── Secrets (do NOT put real values here — this file is committed to git) ────
   // The start.gg personal access token lives in config.local.js (gitignored),
   // which is merged over this object below. See config.local.example.js.

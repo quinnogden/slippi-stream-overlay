@@ -314,7 +314,8 @@ async function main() {
     const pick = { ...Object.fromEntries(["game", "camLeft", "camRight", "cropFrom"].filter((k) => feed[k]).map((k) => [k, feed[k]])), ...saved, ...Object.fromEntries(["game", "camLeft", "camRight", "camTop", "camBottom", "camCasters", "camRoom", "cropFrom"].filter((k) => opts[k]).map((k) => [k, opts[k]])) };
     pick.camTop = pick.camTop || pick.camLeft;
     pick.camBottom = pick.camBottom || pick.camRight;
-    const names = new Set(layout.inputs.map((i) => i.name));
+    // A scene counts as a source too: "Game" (app/scripts/game-obs.js) stands in for the capture card.
+    const names = new Set([...layout.inputs.map((i) => i.name), ...layout.scenes]);
     for (const k of ["game", "camLeft", "camRight", "camTop", "camBottom"]) {
       if (!pick[k]) throw new Error(`which input is ${k}? (--${k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase())}; --list shows them)`);
       if (!names.has(pick[k])) throw new Error(`OBS has no input "${pick[k]}" (--list shows them)`);

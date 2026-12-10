@@ -30,6 +30,8 @@
       <div class="meters">
         <span class="led" id="led-startgg">start.gg</span>
         <span class="led" id="led-slippi">Slippi</span>
+        <!-- The on-air Wii and the mirror, only with the app's own Wii link on (Setup → Wiis). -->
+        <span class="led off" id="led-wii">Wii</span>
         <span class="led" id="led-obs">OBS</span>
         <!-- OBS's health (lib/obs-health.js): the stream, the recording, the audio. -->
         <span class="led off" id="led-live">Live</span>
@@ -64,6 +66,7 @@
           <button class="key mini" type="button" data-proxy="btn-ports" aria-label="Swap ports">⇄<span class="kl"> Ports</span></button>
           <button class="key mini arm gone" type="button" data-proxy="btn-report">Report</button>
           <button class="key mini" type="button" data-proxy="btn-stats">Stats</button>
+          <button class="key mini gone" type="button" data-proxy="btn-mirror-cut">Cut</button>
         </span>
       </div>
 
@@ -93,6 +96,8 @@
           <button class="key arm gone" id="btn-report" type="button" title="Report the result to start.gg (asks first)">Report</button>
           <!-- The stats popup up or down (the Stats tab has the rest). -->
           <button class="key" id="btn-stats" type="button" title="Put the set stats popup on stream, or take it down">Stats</button>
+          <!-- The mirror's cut: only with the mirror on (Setup → Wiis). -->
+          <button class="key gone" id="btn-mirror-cut" type="button" aria-pressed="false" title="Keep the port's mirror off air (the capture card, or the still card), game after game, until pressed again (Ctrl+Shift+M)">Cut</button>
         </div>
         <div class="strip-tools">
           <button class="key ghost mini" id="btn-clear-score" type="button" title="Back to 0–0 on this set. The names stay">Clear score</button>
@@ -691,6 +696,27 @@
             <button class="key ghost" id="btn-wii-another" type="button" title="Suggest a different address on this network">Another address</button>
           </div>
           <div class="hint">In Wii Network Tools, keep one slot for the direct cable and one for the switch, each set to its static address, and press Use on today's. The direct cable's address is the same everywhere. The switch's is remembered for each network, so a venue you've been to before gets the same one.</div>
+        </div>
+        <div class="card" data-fold="setup.wiis">
+          <div class="card-head">
+            <span class="label">Wiis</span>
+            <span class="fold-sum" id="sum-wiis"></span>
+            <label class="switch" title="The app connects to the Wiis itself, in place of the Slippi Launcher's console mirror">
+              <input type="checkbox" id="wii-link-on" /> <span>Link</span>
+            </label>
+          </div>
+          <div class="hint" id="wii-link-status">—</div>
+          <div class="wii-list" id="wii-list"></div>
+          <div class="obs-checks" id="wii-link-notes"></div>
+          <div class="url-load" id="wii-add">
+            <input type="text" id="wii-add-ip" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="A Wii by address, e.g. 192.168.0.225" />
+            <button class="key" id="btn-wii-add" type="button" title="Connect to the Wii at this address: for one whose announcements don't reach this PC">Connect</button>
+          </div>
+          <label class="field check" title="Pass each Wii's game on, at port 53741 and up, to programs that read a Slippi relay"><input type="checkbox" id="wii-relay" /><span>Relay each Wii's game to other programs</span></label>
+          <label class="field check" title="The relay answers other PCs on the network, not only this one"><input type="checkbox" id="wii-relay-lan" /><span>…and to other PCs on the network</span></label>
+          <label class="field check" title="The app runs the port (MIRROR_PORT in config.local.js) and OBS's Game scene shows it during each game, the still card (or a capture card, if a Wii is marked as on one) the rest of the time"><input type="checkbox" id="mirror-on" /><span>Mirror the on-air Wii in the port</span></label>
+          <div class="hint" id="mirror-status">—</div>
+          <div class="hint">Off, the Slippi Launcher's console mirror works as it always has. On, the app is each Wii's one client: quit the Launcher's mirror first. A Wii is connected when it's heard; Disconnect lets it go until Connect. Scoring follows the Wii on air from its next game.</div>
         </div>
         <div class="card" data-fold="setup.sources">
           <div class="card-head">

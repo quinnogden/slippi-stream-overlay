@@ -26,27 +26,40 @@
 const fs           = require("fs");
 const path         = require("path");
 const { SafeEmitter } = require("./safe-emitter");
-const { SlippiGame, GameEndMethod } = require("@slippi/slippi-js");
+const { SlippiGame, GameEndMethod } = require("./slippi").slippi();
 const { wasHandwarmer } = require("./handwarmer");
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /**
- * Fallback winner detection using last-frame stock counts.
- * Used when placements are absent or don't contain a position-0 entry
- * (can happen in doubles where the game ends via RESOLVED method).
- * Returns the playerIndex of any surviving player (port with stocks > 0),
- * or null if the last frame is unavailable.
- * @param {import("@slippi/slippi-js").SlippiGame} game
+ * The winner by the last frame: most stocks, then lowest percent; in teams,
+ * the team's stocks and percent added up. This is how slippi-js 9 decides a
+ * timeout or a file with no game end, and the tournament rule for a timeout.
+ * Null when it's a tie, nobody is left (a double KO on the last stock), or
+ * the frame is missing. In teams, the winning team's lowest port.
+ * @param {object|null} frame — game.getLatestFrame()
+ * @param {object|null} settings — game.getSettings()
  * @returns {number | null}
  */
-function winnerByStocks(game) {
-  const lastFrame = game.getLatestFrame();
-  if (!lastFrame?.players) return null;
-  const surviving = Object.entries(lastFrame.players)
-    .filter(([, pf]) => (pf?.post?.stocksRemaining ?? 0) > 0)
-    .map(([portStr]) => Number(portStr));
-  return surviving[0] ?? null;
+function winnerByFrame(frame, settings) {
+  const standing = Object.entries(frame?.players ?? {})
+    .filter(([, pf]) => pf?.post)
+    .map(([port, pf]) => ({ port: Number(port), stocks: pf.post.stocksRemaining ?? 0, percent: pf.post.percent ?? 0 }));
+  if (standing.length === 0 || standing.every((p) => p.stocks === 0)) return null;
+  const teamOf = (port) => settings?.players?.find((p) => p?.playerIndex === port)?.teamId ?? port;
+  const groups = new Map();
+  for (const p of standing) {
+    const key = settings?.isTeams ? teamOf(p.port) : p.port;
+    const g = groups.get(key) ?? { ports: [], stocks: 0, percent: 0 };
+    g.ports.push(p.port);
+    g.stocks += p.stocks;
+    g.percent += p.percent;
+    groups.set(key, g);
+  }
+  const ranked = [...groups.values()].sort((a, b) => b.stocks - a.stocks || a.percent - b.percent);
+  const [top, next] = ranked;
+  if (next && next.stocks === top.stocks && next.percent === top.percent) return null;
+  return Math.min(...top.ports);
 }
 
 /**
@@ -68,24 +81,28 @@ function stocksByPort(frame) {
 /**
  * Which port won, given how the game ended.
  *
- * Pure apart from the last-frame read in winnerByStocks, so it can be tested
- * against a stub game. Two cases:
- *   - A rage quit — LRAS that wasn't a handwarmer, by a known initiator — goes
+ * Pure apart from the last-frame read, so it can be tested against a stub.
+ *   - A rage quit (LRAS that wasn't a handwarmer, by a known initiator) goes
  *     to someone on the OTHER team by teamId, never the quitter's doubles
- *     partner.
- *   - Everything else (a normal GAME!, or RESOLVED in doubles when a team is
- *     eliminated) takes the position-0 placement, falling back to last-frame
- *     stock counts when placements are missing.
+ *     partner. slippi-js's own getWinners() only handles this in singles.
+ *   - A timeout, or a file with no end method, goes by the last frame
+ *     (winnerByFrame): Melee's placements there aren't the tournament rule.
+ *   - Everyone out on the last frame is a double KO: no winner, whatever the
+ *     placements say. The dock says so and the operator scores it.
+ *   - Everything else (GAME!, or RESOLVED when a doubles team is eliminated)
+ *     takes the position-0 placement, else the last frame.
  *
  * @param {object} gameEnd — game.getGameEnd()
  * @param {object|null} settings — game.getSettings()
  * @param {boolean} isHandwarmer
- * @param {() => number|null} byStocks — the last-frame fallback
+ * @param {() => object|null} lastFrame — game.getLatestFrame, read only when needed
+ * @param {(msg: string) => void} [log] — where the rage-quit and double-KO lines go
  * @returns {number|null} winning playerIndex
  */
-function pickWinner(gameEnd, settings, isHandwarmer, byStocks) {
+function pickWinner(gameEnd, settings, isHandwarmer, lastFrame, log = console.log) {
   const quitter = gameEnd.lrasInitiatorIndex;
-  const rageQuit = gameEnd.gameEndMethod !== GameEndMethod.GAME
+  const method = gameEnd.gameEndMethod;
+  const rageQuit = method !== GameEndMethod.GAME
     && !isHandwarmer && quitter != null && quitter >= 0;
 
   if (rageQuit) {
@@ -93,12 +110,19 @@ function pickWinner(gameEnd, settings, isHandwarmer, byStocks) {
     const quitterTeam = players.find((p) => p?.playerIndex === quitter)?.teamId;
     const other = players.find((p) =>
       p != null && p.playerIndex !== quitter && (quitterTeam == null || p.teamId !== quitterTeam));
-    console.log(`[bridge] Rage quit detected — port ${quitter} quit out`);
+    log(`[bridge] Rage quit detected — port ${quitter} quit out`);
     return other?.playerIndex ?? null;
   }
 
+  const frame = lastFrame();
+  if (method == null || method === GameEndMethod.TIME) return winnerByFrame(frame, settings);
+  const out = Object.values(frame?.players ?? {}).filter((pf) => pf?.post);
+  if (out.length && out.every((pf) => (pf.post.stocksRemaining ?? 0) === 0)) {
+    log("[bridge] Double KO on the last stock — no winner");
+    return null;
+  }
   const winner = gameEnd.placements?.find((p) => p.position === 0);
-  return winner?.playerIndex ?? byStocks();
+  return winner?.playerIndex ?? winnerByFrame(frame, settings);
 }
 
 /**
@@ -110,6 +134,8 @@ function listSlp(folder) {
     .filter((f) => f.endsWith(".slp"))
     .map((f) => path.join(folder, f));
 }
+
+const ABANDONED_MS = 5000;
 
 // ── Folder watcher ────────────────────────────────────────────────────────────
 
@@ -126,18 +152,26 @@ function createFolderSource(config, detector) {
   const emitter = new SafeEmitter("bridge");
 
   // Files already in a folder when it's first watched are old games, never a
-  // new one. The folder is read from config on every tick, so one changed on
-  // the Setup tab is followed at once; a game still being played finishes from
-  // the folder it started in. A missing folder is waited for (the dock flags
-  // it), not fatal: the Setup tab is where it gets fixed.
+  // new one. The folder is read on every tick, so one changed on the Setup tab
+  // is followed at once; a game still being played finishes from the folder it
+  // started in. A missing folder is waited for (the dock flags it), not fatal:
+  // the Setup tab is where it gets fixed.
+  //
+  // The Wii link (lib/console/wii-link.js) points the source at the on-air
+  // Wii's own folder with setFolder(); null goes back to SLP_FOLDER. A game
+  // already under way on the Wii switched to is in a file that's already there,
+  // so it's ignored like any other: scoring starts with its next game.
   const knownFiles = new Set();
   let watching = null;
+  let override = null;
+  const folder = () => override ?? config.SLP_FOLDER;
   function follow() {
-    if (watching === config.SLP_FOLDER) return true;
-    if (!config.SLP_FOLDER || !fs.existsSync(config.SLP_FOLDER)) return false;
+    const dir = folder();
+    if (watching === dir) return true;
+    if (!dir || !fs.existsSync(dir)) return false;
     const before = knownFiles.size;
-    for (const f of listSlp(config.SLP_FOLDER)) knownFiles.add(f);
-    watching = config.SLP_FOLDER;
+    for (const f of listSlp(dir)) knownFiles.add(f);
+    watching = dir;
     console.log(`[bridge] Watching ${watching} — ignoring ${knownFiles.size - before} pre-existing .slp file(s)`);
     return true;
   }
@@ -158,6 +192,10 @@ function createFolderSource(config, detector) {
   // When the game was first seen — the replay's start time. A live file has no
   // metadata yet (Slippi writes startAt when it closes the file).
   let startedAt   = 0;
+  // When the file last grew. A file that stopped short of its game end while a
+  // newer game has started beside it was abandoned (the Wii was reset or its
+  // link dropped mid-game): waiting on it would leave every later game unread.
+  let grewAt      = 0;
 
   setInterval(() => {
     try {
@@ -174,6 +212,7 @@ function createFolderSource(config, detector) {
           gameEnded   = false;
           game        = null;
           errorStreak = 0;
+          grewAt      = Date.now();
           detector?.reset();
           console.log(`[bridge] New game file: ${path.basename(newFile)}`);
         }
@@ -182,8 +221,21 @@ function createFolderSource(config, detector) {
       if (!currentFile) return;
 
       const stat = fs.statSync(currentFile);
-      if (stat.size === lastSize) return;
+      // An unchanged file is skipped only once the parser has read all of it.
+      // After the past-EOF rebuild below, the new parser can stop short of the
+      // game end on a file that has stopped growing; skipping it then would
+      // leave the game unscored for good.
+      if (stat.size === lastSize && game && game.readPosition >= stat.size) {
+        if (Date.now() - grewAt > ABANDONED_MS && follow() && listSlp(watching).some((f) => f !== currentFile && !knownFiles.has(f))) {
+          console.warn(`[bridge] ${path.basename(currentFile)} stopped without a game end and a newer game has started: leaving it unscored`);
+          knownFiles.add(currentFile);
+          currentFile = null;
+          game        = null;
+        }
+        return;
+      }
       lastSize = stat.size;
+      grewAt   = Date.now();
 
       if (!game) game = new SlippiGame(currentFile, { processOnTheFly: true });
 
@@ -229,7 +281,7 @@ function createFolderSource(config, detector) {
           gameEnded = true;
           const isHandwarmer = wasHandwarmer(game);
           const winnerPlayerIndex = pickWinner(
-            gameEnd, game.getSettings(), isHandwarmer, () => winnerByStocks(game));
+            gameEnd, game.getSettings(), isHandwarmer, () => game.getLatestFrame());
 
           const stocks = stocksByPort(game.getLatestFrame());
 
@@ -266,11 +318,23 @@ function createFolderSource(config, detector) {
   // Health probe for the dock: "connected" as long as the watched
   // folder is still readable (OneDrive paths can vanish mid-session).
   emitter.getStatus = () => ({
-    connected: fs.existsSync(config.SLP_FOLDER),
-    detail: config.SLP_FOLDER,
+    connected: !!folder() && fs.existsSync(folder()),
+    detail: folder(),
   });
+
+  /**
+   * The folder to watch instead of SLP_FOLDER; null = SLP_FOLDER again. Taken
+   * at once, not on the next tick, so the files ignored are exactly those
+   * there at the switch.
+   * @param {string|null} dir
+   */
+  emitter.setFolder = (dir) => {
+    override = dir || null;
+    if (!currentFile) follow();
+  };
+  emitter.folder = folder;
 
   return emitter;
 }
 
-module.exports = { createFolderSource, pickWinner, winnerByStocks, stocksByPort };
+module.exports = { createFolderSource, pickWinner, winnerByFrame, stocksByPort };

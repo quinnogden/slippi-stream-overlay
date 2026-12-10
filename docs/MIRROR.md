@@ -1,6 +1,6 @@
 # The console mirror: one app and OBS
 
-The plan for folding the Slippi Launcher's console mirror and a mirror-only copy of Melee Unlocked into the app, agreed on 2026-12-05 and approved on 2026-12-06. **On hold: nothing is built yet, and development waits until the owner starts it.** The next step then is an implementation plan for phases 0 and 1. Each phase's working notes go under it as it lands, the way [BAIR.md](BAIR.md) does.
+The plan for folding the Slippi Launcher's console mirror and a mirror-only copy of Melee Unlocked into the app, agreed on 2026-12-05 and approved on 2026-12-06. **Phases 0–3 were built on the dev PC on 2026-12-09/10** ([What was built](#what-was-built), below the build order). Phase 4 is the stream PC's: [the stream-PC checklist](#the-stream-pc-checklist). Both switches are off until the operator turns them on, so a pulled repo runs exactly as before: the Launcher's mirror feeds the scoreboard and the capture card carries the game.
 
 **Revised 2026-12-09 from [research/wii-networking-and-slippi-mirroring.md](research/wii-networking-and-slippi-mirroring.md)** (Nintendont's, slippi-js's and the Launcher's source, jmlee337's and sticks-stuff's tools, Wii network homebrew). The changes are marked † for the owner to check, like the plan's other calls. The biggest: Nintendont's one-client limit is confirmed from its source, and slippi-js moves to 9.x.
 
@@ -25,7 +25,7 @@ After this plan, the stream PC runs **this app and OBS, and nothing else the ope
 - The stream runs with only this app and OBS open.
 - The app finds every Wii running Slippi Nintendont on the network, connects to the ones the operator picks, and remembers each by its hardware address, so a Wii whose IP changes is still found.
 - One Wii is **on air**, and the operator changes which one from the dock.
-- The on-air game is drawn by the port in OBS's **"Game"** scene, and the capture card shows through between games.
+- The on-air game is drawn by the port in OBS's **"Game"** scene, and the still card shows between games. **The capture card is never needed** (the owner, 2026-12-10: it only adds the character select and results screens, and between games the stream usually cuts to the full-screen player cam). One can sit under "Game" for a Wii marked as on it, shown between games, the cut and a crash.
 
 **Non-goals**
 
@@ -51,7 +51,7 @@ After this plan, the stream PC runs **this app and OBS, and nothing else the ope
 - **Slippi Nintendont takes exactly one client per Wii** (confirmed from its source, 2026-12-09: one client slot, `listen(…, 1)`, no `accept()` while a client is connected, in `kernel/SlippiNetwork.c`). While the app holds a Wii, nothing else connects to it. A second client gets as far as the TCP connect, then waits in a backlog of one with no handshake reply and times out. So the Launcher must be closed, or never pointed at a Wii the app holds, and the relay is the only way another program listens. The Wii also **stops broadcasting `SLIP_READY` while it has a client**.
 - **The network (†).** The Wiis and the stream PC share a dedicated wired segment with no venue uplink and one source of addresses: ICS or static addresses, never a second DHCP server. For one Wii, use the direct cable (ICS, or static IPs on both ends). For two or three, use an unmanaged switch on that segment. Each Wii has a fixed address (static, or reserved by MAC). The one-client limit and a Wii's address moving are the likeliest causes of the past failures through a switch (an inference from the server code, not reproduced), and Launcher users run 6–12 Wiis this way on USB-LAN adapters. Wi-Fi works but is the fallback (decision 16).
 - **The Wii folders must be on a local disk, not OneDrive.** `game-source.js`'s past-EOF guard exists because a synced file arrived whole.
-- **The capture card is wired to one Wii.**
+- **A capture card, if there is one, is wired to one Wii.** Most streams have none.
 - The app's existing rules hold:
   - `obs-client.js` is the only module that talks to OBS.
   - **`game-source.js` is the only thing that scores games.** The Wii link (`lib/console/`) may read the console's live data for timing and for the dock's per-Wii status (†), but nothing it reads reaches the scoreboard.
@@ -111,18 +111,20 @@ Each decision with its reason. Items marked † are calls made while writing the
 9. **Cutting away is manual and sticky.** A strip key and **Ctrl+Shift+M** (free today) put the "Game" scene on the fallback and keep it there, game after game, until pressed again. The dock shows that the cut is on. It's saved with the live state, so a restart doesn't put a mirror the operator distrusted back on air (†). There's no automatic desync detection (the owner's choice).
 10. **One "Game" scene in OBS**, built by a new script (`app/scripts/game-obs.js`†). From top to bottom it holds:
     - the port's window;
-    - the capture card;
-    - a **still card** (a browser source: the event's logo and the two players' names, in the active series' look) for when the on-air Wii has no capture card, or the cut is on and there's nothing else.
+    - a **still card** (a browser source: the event's logo and the two players' names, in the active series' look) for whenever the port isn't showing: between games, the cut, a crash;
+    - a capture card, only if there is one (`--capture`; otherwise `--replace` names the source that shows the game today, such as the Launcher's playback Dolphin, and "Game" takes its place without keeping it). It shows instead of the still card only for a Wii marked as on it (Setup → Wiis, off by default).
+
+    (Revised 2026-12-10: the capture card was first the between-games picture and the still card its stand-in. "Game" with nothing under the still card shows the still card, never nothing.)
 
     **"Game" is a drop-in for the capture card (†).** It's the capture card's full frame, bars and all, with the port laid exactly over the capture card's picture area and the still card filling that same area. So a swap never moves the picture, and every crop and position already set on the capture card in other scenes still fits. `game-obs.js` swaps the capture card's input for "Game" **in every scene that uses it**, keeping each item's position, size and crop. That covers Hundred Acres' hand-made scenes and the break scene, Bair's gameplay page and the clip feed, so nothing is redone by hand. `bair-obs.js` and `clip-feed-obs.js` then take `--game "Game"` on any later run.
-11. **When the port shows:** from frame −60 of a game until 700ms after GAME! (immediately after an LRAS). That's the Launcher's auto-switcher timing, **measured on the port's own playback, from its status lines (decision 21), not on the console's clock** (†). The port runs an unmeasured few frames behind the Wii. On the console's clock, it could be cut away before it has drawn GAME!, or shown before it has loaded the game. If the port hasn't reported the new game by the time the console starts it, the capture card stays up until the port does. The rest of the time the capture card shows, or the still card when the on-air Wii has no capture card. The cut (9) overrides all of this.
-12. **The sound follows the picture.** The port's sound is on only while the port is showing, and the capture card's sound the rest of the time. **Clips get the same sound the stream does** (†), in sync with their picture. Today the clip feed's Source Record filter records one audio input (the capture card), and that has to become whatever "Game" is playing. The mechanism is the builder's: muting, hiding the item, or giving Source Record a mix. The phase 4 checklist confirms it with a saved clip. `obs-health.js` treats the pair as the game's sound, so a muted half isn't flagged and silence across both is.
+11. **When the port shows:** from frame −60 of a game until 700ms after GAME! (immediately after an LRAS). That's the Launcher's auto-switcher timing, **measured on the port's own playback, from its status lines (decision 21), not on the console's clock** (†). The port runs an unmeasured few frames behind the Wii. On the console's clock, it could be cut away before it has drawn GAME!, or shown before it has loaded the game. If the port hasn't reported the new game by the time the console starts it, the still card stays up until the port does. The rest of the time the still card shows, or the capture card for a Wii marked as on one. The cut (9) overrides all of this.
+12. **The sound follows the picture.** The port's sound is on whenever the port is showing, so during a game the stream's sound is always the port's, matching what it draws. A capture card's sound plays only while the capture card itself is on air **and the port has no game** (character select, results), or under the cut. From the moment the port is sent a game until it shows, neither plays: the capture card's sound would run ahead of the port's picture (the owner's rule, 2026-12-10; `sound()` in `mirror-plan.js`). With the still card up, the game has no sound. **Clips get the same sound the stream does** (†), in sync with their picture. Today the clip feed's Source Record filter records one audio input (the capture card), and that has to become whatever "Game" is playing. The mechanism is the builder's: muting, hiding the item, or giving Source Record a mix. The phase 4 checklist confirms it with a saved clip. `obs-health.js` treats the pair as the game's sound, so a muted half isn't flagged and silence across both is; with the still card up it judges nothing, the port being muted on purpose.
 13. **The port is capped at the stream's framerate** (60) (†). OBS sends 60 fps, so frames above that only take GPU from the encoder. The port's in-between animation stays on.
 
 ### The port, run by the app
 
 14. **The app starts the port when the app starts** (its first boot compiles graphics pipelines for 15–30s) and keeps it running. The exe and ISO paths are in `config.local.js` (they're per machine).
-15. **A crash or a freeze:** the port exiting, or its heartbeat (decision 21) going silent for a few seconds, means it's down (†): a frozen Direct3D process doesn't exit. The app cuts to the fallback at once, kills and restarts the port, and the port catches up to the live game while hidden. It goes back on air once it reports it's live. A port that won't stay up shows in the dock, and the capture card carries the stream.
+15. **A crash or a freeze:** the port exiting, or its heartbeat (decision 21) going silent for a few seconds, means it's down (†): a frozen Direct3D process doesn't exit. The app cuts to the fallback at once, kills and restarts the port, and the port catches up to the live game while hidden. It goes back on air once it reports it's live. A port that won't stay up shows in the dock, and the still card (or a capture card) holds the picture.
 16. **The comm file** is written by the app for the on-air Wii, with a new `commandId` for each new game file and for each switch of the on-air Wii. Its `gameStation` is the Wii's nickname, and `isRealTimeMode` is true.
     - **†The console link's own real-time flag is a separate, per-Wii setting**: on for a wired Wii, off on Wi-Fi. On the Wii it turns Nagle off, and the Launcher says to use it only when both ends are wired.
     - **†Borrow Auto Stream's rules for driving a player by comm file** (jmlee337's `auto-slp-player`, proven against Dolphin, not the port):
@@ -201,6 +203,103 @@ Each decision with its reason. Items marked † are calls made while writing the
 
    Done (decision 22).
 
+## What was built
+
+### Phase 0: the port on console replays (2026-12-09)
+
+50 console replays from the owner's Wii (Slippi 3.17) through Melee Unlocked 1.0.57's `melee_source.exe` with its `tools/replay_batch.py` (`--engine source`). **44 of 50 were exact from frame 0 on; all 50 are with the fork's DLL.** The 6 that weren't were Fountain of Dreams (6 of the 9 Fountain games), and the cause was the port's own replay code, not the stage: on the first frame it copied Slippi playback's spawn correction (`RestoreGameFrame`), which writes the player's position into the collision's current and last positions. The console never does that: its spawn check leaves them 10 below and 10 above the spawn, and the entrance's first collision step sweeps the box from there. With the copy the sweep started about 10 units higher, and a player spawned under the left side platform (top at 16.125) was swept up through it and landed on it. On the console that player stays in the air and lands on the floor. The fork's patch makes the copy only when the recording moved the player off the port's own spawn (`sourceport/game/shim/mu_replay.c`, in `melee_game.dll`). Re-run 2026-12-10 with the rebuilt DLL: **50 of 50 exact, frame by frame, in strict mode**, so the 1-ulp differences during the entrance (frames −123 to −1) that the first run showed on 35 games came from the same copy and are gone too. So a Fountain game mirrors like any other, and the capture card is only the manual cut and the crash fallback. The release's own `melee_game.dll` still has the bug: the stream PC needs the rebuilt one (checklist step 2). Slippi Dolphin's own playback makes the same copy, so it likely shows the same thing; not checked.
+
+### Phase 1: the app's Wii link
+
+- slippi-js is 9.1.3, loaded through one module (`lib/slippi.js`, its Node entry).
+- `lib/console/wii-client.js` is one connection to one Wii. It tells **refused** (Melee isn't running under Slippi Nintendont), **unreachable**, **busy** (another program holds it: the Wii connects but never greets) and **quiet** apart, and resumes from its cursor after a drop.
+- `lib/console/wii-link.js` runs the Wiis: a remembered Wii is connected when it's heard, Disconnect sticks, one Wii is on air, each Wii's games go to `<WII_FOLDER>/<its name>/` and the game source follows the on-air Wii's folder. Saved in `app/data/consoles.json`. Each Wii also carries a **Capture card** flag: on air with no port, a Wii that isn't on the capture card shows the still card.
+- `lib/console/wii-relay.js` is the relay, as decision 8 says.
+- The dock: **Setup → Wiis** (the link's switch, each Wii's row, add by address, the relay's two switches) and a **Wii** light in the header, shown only with the link on.
+- `app/scripts/fake-wii.js` plays a `.slp` out over Nintendont's protocol, one client at a time, with `SLIP_READY`. `tests/wii-link.test.js` runs the link against it.
+
+### Phase 2: the fork's mirror mode
+
+The fork's change is one file, `port/app/main.cpp`, on top of Melee Unlocked **v1.0.57**. It's kept here as [mirror/melee-unlocked-mirror.patch](mirror/melee-unlocked-mirror.patch) (GPL-3.0, like the source it patches), so the stream PC needs no public fork. It adds `--mirror <comm file>`:
+
+- the window comes up and the port waits, printing `[MIRROR_WAITING]` once a second;
+- when the comm file names a replay that exists, it prints `[MIRROR_LOADED] <commandId>` and plays it as the port's own live `--replay`, which already catches up with a file still being written (decision 20);
+- with `--cout` it prints `[CURRENT_FRAME] N` each frame and `[GAME_END_FRAME] N` at GAME!;
+- it exits at the game's end, or when the app's end of its stdin goes away.
+
+**One process per game, not one that stays open (departs from decisions 14 and 19).** The port's replay player is built to end the process at the end of a replay, and reloading inside one process would mean changing a lot of its code. Instead the app starts the next port as soon as the last one exits, so it's up and waiting about 3s after a game ends, long before the next one starts. The first boot of the day still compiles the graphics pipelines (15–30s); after that the shader cache makes it about 1.3s.
+
+### Phase 3: the app drives the port
+
+- `lib/console/mirror-plan.js` (pure): the OBS names, the command line, the stdout lines, `judge()` (when the port is on air) and `picture()`.
+- `lib/console/mirror.js`: starts the port, writes the comm file once the on-air game passes frame −100 and removes it once it's opened, watches the port (no line for 90s while booting, 5s while waiting, 3s while playing behind the console; a comm file not opened in 5s; a game opened and not played in 20s), restarts it after 1s, 5s, 15s then every 60s, and turns "Game" over. Saved in `app/data/mirror.json` (`{ on, cut }`).
+- **The cut is saved in `app/data/mirror.json`, not the live state** (departs from decision 9's wording, same effect): it belongs to the machine's OBS, not to the set.
+- **Hysteresis on top of decision 11:** the port goes on air once it's within 2 frames of the console and stays on until it falls more than 30 behind.
+- **The sound (decision 12) is done by muting:** both halves stay in "Game", the one not showing is hidden and muted. `state.mirrorAudio` tells `obs-health.js` which input is live, so the muted half isn't flagged and silence across both is. The clip feed's Source Record filter records the **"Game" scene** as its audio source (`clip-feed-obs.js --audio "Game"`), which gets whichever half is on.
+- The still card is `/o/game-still`: the event's logo, the two names and the round, in the active pack's look.
+- `app/scripts/game-obs.js` makes "Game" and swaps it in everywhere for the source that showed the game (decision 10): `--replace` that source, or `--capture` a capture card that's kept under "Game".
+- The dock: **Mirror the on-air Wii in the port** in Setup → Wiis, refused until `MIRROR_PORT` is set; the strip's **Cut** key and **Ctrl+Shift+M**; the Wii light turns amber when the port is in trouble.
+
+**Measured on the dev PC** (fake Wii → app → fork, warm shader cache): the port up and waiting 1.34s after it's started; the comm file written 0.56s after the game file appeared; playing 0.12s later; on air at frame −60, caught up, 2.76s after the file appeared; off 0.7s after GAME!; the next port waiting about 3s after the end. `tests/wii-link.test.js` pins the timing rules with a fake port.
+
+## The stream-PC checklist
+
+In order. Steps 1–5 are one-time; the rest are each event day until it's routine. Nothing here is on air until step 7's two switches are on.
+
+1. **Pull the repo and run `start.bat` once** (installs slippi-js 9). Then `node app/scripts/preflight.js`: the **wii link** section says what's set up.
+2. **Build the port from the ISO** (Windows; Python 3, Git, CMake, the Visual Studio 2022 Build Tools with C++ for the exe, and [WinLibs](https://winlibs.com/) GCC 15.3.0 (UCRT, POSIX threads, SEH; the zip, unpacked to `C:\toolchains\mingw64`; it carries Ninja) for the game DLL; about 15 minutes):
+   ```powershell
+   git clone https://github.com/hero88go/melee-unlocked.git C:\Code\melee-unlocked
+   cd C:\Code\melee-unlocked
+   git checkout -b mirror v1.0.57
+   git apply "<this repo>\docs\mirror\melee-unlocked-mirror.patch"
+   python tools/extract_dol.py "C:/path/to/melee.iso" build/main.dol
+   python port/recomp/recomp.py --dol build/main.dol --gct-base 0x8065CC80
+   cmake -S . -B build-review -G "Visual Studio 17 2022" -A x64 -DMELEE_BUILD_EXPERIMENTAL_PORT=ON
+   cmake --build build-review --config Release --target melee_source --parallel
+   git submodule update --init sourceport/extern/melee
+   python tools/prepare_native_sources.py
+   $env:PATH = "C:\toolchains\mingw64\bin;$env:PATH"
+   cmake -S sourceport/game -B build-sourceport-gcc -G Ninja "-DCMAKE_TOOLCHAIN_FILE=../cmake/mingw-w64-x86_64.cmake" "-DMELEE_MINGW_ROOT=C:/toolchains/mingw64"
+   cmake --build build-sourceport-gcc --target melee_game --parallel
+   ```
+   The exe is `build-review\port\Release\melee_source.exe`, and the game is `build-sourceport-gcc\melee_game.dll` with its `melee_game.snapexcl`. **Install Melee Unlocked 1.0.57**, copy its folder to `C:\Melee Mirror` (the DLLs, `Sys`, `SysPlayback`, `Shaders` and the rest; not `Replays`, `User` or `shadercache`), and put the new `melee_source.exe`, `melee_game.dll` and `melee_game.snapexcl` in it, over the release's. **The release's own `melee_game.dll` draws Fountain of Dreams wrong** (phase 0): the patch's fix is in the DLL, not the exe. The DLL and the exe must be the same version. Copying the three files from another of the owner's own PCs that built them is the same thing. Nothing from the build is committed or shared.
+3. **`config.local.js`:**
+   ```js
+   WII_FOLDER: "C:/Slippi Wii",   // not under OneDrive
+   MIRROR_PORT: { exe: "C:/Melee Mirror/melee_source.exe", iso: "C:/path/to/melee.iso" },
+   ```
+   Optional: `window` (default `"1460x1200"`), `volume`, `music` (the music's own volume, 0–100; unset, the port's settings decide, and the music plays), `shaderCache`, `dir`. Restart the app.
+4. **The firewall:** allow Node.js on Private *and* Public networks (preflight checks it), or no Wii is heard on a venue network.
+5. **Each Wii**, as in the build order's phase 4 list above (BootMii backup, Wii Network Tools, the address from Setup → Wii network, the nickname, Slippi Networking on, a USB stick in the stream Wii).
+6. **Connect:** quit the Launcher's console mirror, turn on **Setup → Wiis → Link**, and Connect each Wii. Put the stream Wii on air. **Capture card** is off for every Wii: light it only on a Wii whose capture card you want shown between games.
+7. **The port:** turn on **Mirror the on-air Wii in the port**. Its window comes up and waits (the first time, 15–30s of pipeline compiling).
+
+   **The port's look** (internal resolution, anti-aliasing, the CRT filter, sharpness, brightness and the rest) is the port's own `settings.ini`, in its folder: `<WII_FOLDER>\.mirror-port\settings.ini` (`MIRROR_PORT.dir` moves the folder). Each game starts a fresh port, so a change shows from the next game. To change it with the port's own menu (Esc, Video), turn the mirror off and open the port by itself on that file:
+   ```powershell
+   & "C:\Melee Mirror\melee_source.exe" --iso "C:\path\to\melee.iso" --settings-path "C:\Slippi Wii\.mirror-port\settings.ini"
+   ```
+   The app sets the window size (`MIRROR_PORT.window`), the frame rate (60), the volume (`MIRROR_PORT.volume`) and, if set, the music's volume (`MIRROR_PORT.music`) on the command line, which wins over the file. The game's music plays with the rest of its sound. Keep the picture 4:3 (no widescreen) unless "Game"'s picture area is reshaped to match: the port is laid over that area.
+8. **OBS** (OBS running, the app up and the port's window up):
+   ```powershell
+   cd app
+   node scripts/game-obs.js --list
+   node scripts/game-obs.js --replace "<the source showing the game now>" --crop-from "<a scene that crops its bars>" --dry-run
+   node scripts/game-obs.js --replace "<the source showing the game now>" --crop-from "<a scene that crops its bars>"
+   node scripts/clip-feed-obs.js --game "Game" --audio "Game"
+   ```
+   The source showing the game now is the Launcher's playback Dolphin (a window or game capture). With a capture card you want kept for between games, give `--capture "<its input>"` instead of `--replace`. With Bair on, also `node scripts/bair-obs.js --game "Game"`. Check every scene that had that source now has "Game" in the same place. Once replaced, the Launcher's Dolphin isn't in any scene: with the mirror off, "Game" shows the still card.
+9. **Confirm on the real Wii and OBS** (record the answers in this file):
+   - a game goes on air in the port at the start, off at GAME!, and the next game's port is waiting in between;
+   - OBS's window capture finds each new port process by itself (`game-obs.js` sets its Window Match Priority to the executable, `melee_source.exe`; if a new process still shows black, that's the item to report back here);
+   - a saved clip has the port's sound during the game; with a capture card, its sound only on character select and results, never while the port loads a game;
+   - Ctrl+Shift+M cuts to the still card and back;
+   - kill `melee_source.exe` in Task Manager mid-game: the still card at once, a new port within a few seconds, back on air once it's caught up;
+   - a 1v1 Fountain of Dreams game mirrors like any other: nobody is standing on a side platform at GO;
+   - with the app connected, the Launcher's mirror can't get the Wii (it sits on connecting), and with the Launcher holding it, Setup → Wiis says **busy**;
+   - the port window's size against the picture area "Game" took over: the port is laid over it, so a different aspect shows as bars or a stretch. `MIRROR_PORT.window` sets it;
+   - and the rest of the phase 4 list above (the cable pulls, the USB stick, the delay measurements).
+
 ## Left to the builder
 
 - The dock's layout for the Wiis card, the on-air pick, the lights and the cut key, following [DOCK.md](DOCK.md)'s rules (folded keys, container queries, `guard()`).
@@ -211,7 +310,8 @@ Each decision with its reason. Items marked † are calls made while writing the
 
 ## Not confirmed yet
 
-- That console replays play back exactly in the port (phase 0 answers it).
+- ~~That console replays play back exactly in the port~~: they do, Fountain of Dreams too once the patched `melee_game.dll` is in (phase 0).
+- That OBS's window capture re-hooks each new port process by itself, one per game (phase 2's departure).
 - How far the mirror runs behind the console, and the capture card's own delay (measure it in phase 4).
 - Whether network streaming and USB replay writing together cost the Wii anything (phase 4).
 - How long a Wii holds a dead session after its cable drops (phase 4).

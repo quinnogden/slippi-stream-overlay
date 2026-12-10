@@ -22,7 +22,7 @@ One Node app that runs a Melee tournament stream: it reads live Slippi games, ow
 - **[docs/OVERLAYS.md](docs/OVERLAYS.md)** — each overlay page in detail (the side panel's rotation, the bracket's pages and camera, the scoreboard, the highlights frame), the motion helpers, and the theme packs' tokens and flair.
 - **[docs/DOCK.md](docs/DOCK.md)** — the operator dock tab by tab: the strip's modes, folding, and the Crew, Bracket, Stats, Set, Players and Setup tabs.
 - **[docs/REPLAYS.md](docs/REPLAYS.md)** — stream-set replays: the modules, Replay Reporter's `context.json` rules, the LuckyStats upload protocol, the Replays tab, and what's unverified until the first live use.
-- **[docs/MIRROR.md](docs/MIRROR.md)** — the approved plan (on hold, nothing built) for replacing the Slippi Launcher's console mirror and the playback Dolphin with the app's own Wii link and a mirror-only fork of Melee Unlocked, so the stream runs on this app and OBS alone. Read it before touching how the app gets live games or shows the mirror.
+- **[docs/MIRROR.md](docs/MIRROR.md)** — replacing the Slippi Launcher's console mirror and the playback Dolphin with the app's own Wii link and a mirror-only fork of Melee Unlocked, so the stream runs on this app and OBS alone: the plan, what was built (phases 0–3, 2026-12-10), where it departs from the plan, and **the stream-PC checklist** (building the port from the ISO, `game-obs.js`, what to confirm). Both switches are off until turned on. Read it before touching how the app gets live games or shows the mirror.
 - **[docs/BAIR.md](docs/BAIR.md)** — the Bair Necessities CRT overlay set (`overlays/bair/`): the agreed plan and its decisions, the build order, and each phase's working notes — the plates and the bake, the live parts, the screen card, the OBS script.
 
 ---
@@ -41,6 +41,8 @@ Config is [app/config.js](app/config.js) (committed defaults), with the gitignor
 - `LUCKYSTATS_KEY` — **never in `config.js`**. A luckystats.gg API key (from a claimed account's settings). Missing key: no Lucky Rank, Elo or win projection on the side panel; nothing else changes.
 - `LUCKYSTATS_UPLOAD_KEY` — **never in `config.js`**. A luckystats.gg *upload* key (`l7u_…`, Account → API → App uploads; a player-data key can't upload). Missing key: stream sets are still kept (and archived), just not uploaded.
 - `REPLAY_ARCHIVE_FOLDER` — where each stream set's replays + context.json are copied, one folder per set. `null` = no copy.
+- `WII_FOLDER` — where the app's own Wii link writes each Wii's games, one folder per Wii. `null` = `~/Slippi Wii`. Not under OneDrive.
+- `MIRROR_PORT` — `{ exe, iso }` (+ optional `window`, `volume`, `shaderCache`, `dir`): the fork's `melee_source.exe` and the owner's own ISO, per machine. `null` = no mirror (the switch on Setup → Wiis refuses).
 
 Three keys have their defaults in their module, not `config.js`, and are only set from `config.local.js`, merged per key: `HOTKEYS` (`lib/hotkey.js`), `CLIPPER` (`lib/clipper-settings.js`; starting values only — the Clips tab's gitignored `clipper-settings.json` wins) and `SET_TEXT` (`lib/scoreboard/set-text.js`: "Bo5" once the set's loser is guaranteed top 6, "Flex" before; starting values only — the Set tab's **Best-of** card saves `setRules` in `live-state.json`, which wins). `BRACKETS` overridden in `config.local.js` replaces the whole object, so `event-target.js`'s `normalizeBrackets` fills missing keys. A `config.local.js` that fails to load throws rather than being skipped.
 
@@ -49,7 +51,7 @@ Three keys have their defaults in their module, not `config.js`, and are only se
 ## Architecture
 
 ```
-Slippi Desktop App → live .slp in SLP_FOLDER
+Slippi Desktop App → live .slp in SLP_FOLDER    (or, link on: Wiis → wii-link.js → <WII_FOLDER>/<on-air Wii>/)
         ↓  (polled every 500ms — game-source.js)
 modes/ ─ port-map ─→ ScoreboardStore ←── dock commands (/api/*), hotkeys, event service (loadSet)
                           │  change
@@ -75,6 +77,7 @@ data/                      gitignored: live-state.json, crews.json, stream-sets.
 stats-cache/               gitignored, one start.gg set history per player
 public/dock/               the operator dock (index.html, dock.js, dock.css, fonts/)
 scripts/                   preflight.js  capture-startgg.js  spoof-stats.js  screenshots/ (the README images)
+                           fake-wii.js (a Wii stand-in)  game-obs.js (OBS's "Game" scene for the mirror)
                            bair-bake.js (the Bair plates)  bair-obs.js (the Bair OBS scenes)
 lib/
   scoreboard/              store.js  persist.js  set-text.js
@@ -87,15 +90,16 @@ lib/
   modes/                   index.js  singles.js  doubles.js  game-end.js
   server/                  app.js  routes.js  overlays.js  control-status.js  report-set.js
                            start-set.js  set-gate.js
-    api/                   status  scoreboard  crew  event  players  casters  clipper  replays  set-stats  setup  wii-network
+    api/                   status  scoreboard  crew  event  players  casters  clipper  replays  set-stats  setup  wii-network  wii-link  mirror
   stats/                   index.js  set-history.js  normalize.js  queries.js  luckystats.js
   set-stats/               index.js  game-stats.js  worker.js  set-view.js  director.js  portraits.js
                            art-packs.js  catalog.js  stages.js  fun-stats.js  accolades.js  stories.js  history.js
   replays/                 index.js  stream-sets.js  context.js  bundle.js  archive.js  uploader.js  slp-file.js
   bair/                    scenes.js  gameplay-cams.js  player-tv-cams.js  channels.js
   clips/                   feed.js  library.js  clip-tv.js
-  console/                 net-plan.js  net-probe.js  wii-network.js
-  game-source.js  combo-detector.js  clip-recorder.js  obs-client.js  obs-health.js  clipper-settings.js  safe-emitter.js  series.js
+  console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-relay.js
+                           mirror-plan.js  mirror.js
+  game-source.js  combo-detector.js  clip-recorder.js  obs-client.js  obs-health.js  clipper-settings.js  safe-emitter.js  series.js  slippi.js
   startgg-client.js  hotkey.js  lan-urls.js  port-guard.js  handwarmer.js  char_map.js  slippi-launcher.js
   players.js  state.js
 ```
@@ -226,7 +230,7 @@ A pinned **live strip** (both sides' names, characters, score ±, round / best-o
 
 ### Hotkeys — `lib/hotkey.js`
 
-Global via `uiohook-napi` (native, required lazily). Defaults: `Ctrl+Shift+S` swap ports, `Ctrl+Shift+X` switch sides, `Ctrl+Shift+1`/`2` a game to left/right, `+Alt` takes one away, `Ctrl+Shift+0` clears the score, `Ctrl+Shift+G` puts the stats popup up or down, `Ctrl+Alt+3`/`4`/`5`/`6`/`1`/`0` change the Bair channel (Gameplay, Player TV, Bracket, Casters, Replay, Den), `Ctrl+Alt+7`/`8`/`9` the player TV's cameras (both, left, right). Three rules, each a way a global key goes wrong at a desk: **modifiers match exactly** (`Ctrl+Shift+Alt+1` isn't also `Ctrl+Shift+1`); **a held key fires once** (Windows auto-repeats keydown with no keyup); **no chord without Ctrl, Alt or Win** (the hook sees every keystroke on the machine and still passes it to the focused app). A bad or clashing `HOTKEYS` entry is reported and left unbound, never thrown. If the module won't load, single keys in the app's own terminal (`s x 1 2 q w 0 g`, `3 4 5 6 r d` for the Bair channels and `7 8 9` for the player TV's cameras). Each press logs `[hotkey] …` with the resulting score — the operator is looking at OBS, not the dock. In a crew battle ± is a stock for that side's player in (the log names them) and clear-score does nothing. `installHotkeys` returns `{ mode, bindings, errors }` for the Setup tab and the dock's key hints.
+Global via `uiohook-napi` (native, required lazily). Defaults: `Ctrl+Shift+S` swap ports, `Ctrl+Shift+X` switch sides, `Ctrl+Shift+1`/`2` a game to left/right, `+Alt` takes one away, `Ctrl+Shift+0` clears the score, `Ctrl+Shift+G` puts the stats popup up or down, `Ctrl+Shift+M` the mirror's cut, `Ctrl+Alt+3`/`4`/`5`/`6`/`1`/`0` change the Bair channel (Gameplay, Player TV, Bracket, Casters, Replay, Den), `Ctrl+Alt+7`/`8`/`9` the player TV's cameras (both, left, right). Three rules, each a way a global key goes wrong at a desk: **modifiers match exactly** (`Ctrl+Shift+Alt+1` isn't also `Ctrl+Shift+1`); **a held key fires once** (Windows auto-repeats keydown with no keyup); **no chord without Ctrl, Alt or Win** (the hook sees every keystroke on the machine and still passes it to the focused app). A bad or clashing `HOTKEYS` entry is reported and left unbound, never thrown. If the module won't load, single keys in the app's own terminal (`s x 1 2 q w 0 g c m`, `3 4 5 6 r d` for the Bair channels and `7 8 9` for the player TV's cameras). Each press logs `[hotkey] …` with the resulting score — the operator is looking at OBS, not the dock. In a crew battle ± is a stock for that side's player in (the log names them) and clear-score does nothing. `installHotkeys` returns `{ mode, bindings, errors }` for the Setup tab and the dock's key hints.
 
 ### Control status — `lib/server/control-status.js`
 
@@ -238,18 +242,25 @@ The dock's **OBS · Live · Rec · Audio** lights and the problems bar under its
 
 - **What's flagged:** OBS unreachable; not streaming with a set loaded (warn) or a game on (error); reconnecting, sending nothing, dropping frames (>1% warn, >5% error over 60s), congestion; not recording when **Expect a recording** is on, paused, low disk; render or encoder lag, low fps; **the game's sound** muted, at volume 0, silent through a game, or not in the scene on air; the stream silent; an input clipping; **an overlay that didn't load**.
 - **Every timed rule waits out a grace** (`GRACE`): each condition is normal for a moment.
-- **The game's sound is an OBS input** picked on the Clips tab's OBS card (`obsGameAudio`), else guessed by name (`GAME_AUDIO`: Elgato, capture, game…).
+- **The game's sound is an OBS input** picked on the Clips tab's OBS card (`obsGameAudio`), else guessed by name (`GAME_AUDIO`: Elgato, capture, game…). With the mirror's "Game" scene in OBS it's a **pair** (`state.mirrorAudio`, from `mirror.js`): the half not showing is muted on purpose and isn't flagged; the live half is judged, and loudness from either counts.
 - **An overlay that didn't load:** every page tells the channel which it is (`overlay-client.js` sends `auth.page`; `channel.pages()`), and an OBS browser source with no page connected after 15s is flagged, with **Refresh** (`POST /api/obs/refresh-source` → OBS's own "Refresh cache of current page"). A source set to shut down while hidden counts only while it shows.
 - **Meters are levels before the mute**, so mute and volume are checked on their own.
 
 ### The Wii network card — `lib/console/`
 
-**Setup → Wii network**: which setup the stream Wii is on today, **Direct cable** (this PC shares its connection over the cable with Windows ICS, always 192.168.137.1) or **Through a switch** (the venue's router), and the static address to type into that setup's connection slot in Wii Network Tools. The cable's is always 192.168.137.50. The switch's is picked from a scan of that day's network and remembered per network (`app/data/wii-network.json`). It also warns when the Wii is somewhere this PC can't reach, when another device has taken its address, or when the Slippi Launcher's console mirror points at an old address. The plan for the Wii link proper is [docs/MIRROR.md](docs/MIRROR.md); this card is its only piece built so far.
+**Setup → Wii network**: which setup the stream Wii is on today, **Direct cable** (this PC shares its connection over the cable with Windows ICS, always 192.168.137.1) or **Through a switch** (the venue's router), and the static address to type into that setup's connection slot in Wii Network Tools. The cable's is always 192.168.137.50. The switch's is picked from a scan of that day's network and remembered per network (`app/data/wii-network.json`). It also warns when the Wii is somewhere this PC can't reach, when another device has taken its address, or when the Slippi Launcher's console mirror points at an old address. The Wii link and the mirror below are [docs/MIRROR.md](docs/MIRROR.md)'s.
 
 - **It never connects to a Wii.** It only listens for Nintendont's `SLIP_READY` broadcast (UDP 20582, `reuseAddr`, like the Launcher's scanner). A Wii takes one client, and the Launcher is that client. A Wii that goes quiet has a client or is off.
 - **`net-plan.js` is pure** (the pick, the network's key, the notes) and `tests/wii-network.test.js` pins it. `net-probe.js` reads the adapters through WMI (`Win32_NetworkAdapterConfiguration`, because Node has no router or DNS) and finds the addresses in use with an ARP sweep (a UDP datagram to each address, then `arp -a -N`). That catches devices that ignore pings.
 - **A network is keyed by its subnet and its router's hardware address**, so two venues both on 192.168.1.x get their own addresses. **A pick needs that network's own sweep**: until it has finished, the card shows no address.
 - **SLIP_READY carries the Wii's built-in Wi-Fi hardware address, even on a USB adapter.** On the wire the adapter's own address answers (seen 2026-12-09: d8:6b:f7:… announced, 8c:ae:4c:… on the wire). So the Wii's address on the network is whatever answers at the address it announced from, and a router reservation needs the adapter's address.
+
+### The Wii link and the mirror — `lib/console/`
+
+Two switches on **Setup → Wiis**, both off until the operator turns them on: off, the Slippi Launcher's mirror feeds the scoreboard and the capture card or the Launcher's Dolphin carries the game, exactly as before. [docs/MIRROR.md](docs/MIRROR.md) has the decisions, what was measured and the stream-PC checklist.
+
+- **The link** (`wii-link.js`, `data/consoles.json`, dock event `wii-link`): the app is each Wii's one client (`wii-client.js`, TCP 51441: refused / unreachable / busy / quiet told apart, a drop resumed from the cursor). A remembered Wii is connected when heard; Disconnect sticks. Each Wii's games go to `<WII_FOLDER>/<name>/`, and **`game-source.js` follows the on-air Wii's folder** (`setFolder`; files already there at a switch are ignored, so scoring starts with its next game). The relay (`wii-relay.js`, 53741 + index, off by default) is the only way anything else hears a Wii the app holds. **Quit the Launcher's mirror first**: a Wii takes one client, and the card warns when the Launcher is pointed at one. `app/scripts/fake-wii.js` stands in for a Wii; `tests/wii-link.test.js` runs against it.
+- **The mirror** (`mirror.js` runs `mirror-plan.js`'s rules; `data/mirror.json`; dock event `mirror`): the fork's `melee_source.exe --mirror` draws the on-air Wii's game, **one process per game**: started, it waits; the comm file names the replay once the game is past frame −100; it exits at the game's end and the next is started at once. OBS's **"Game"** scene (`app/scripts/game-obs.js`, swapped in for whatever showed the game in every scene) shows the port from its frame −60 once it's caught up, until 700ms after GAME!, else the still card (`/o/game-still`). **The capture card is never needed**: one kept under "Game" (`--capture`) shows instead of the still card only for a Wii marked as on it (off by default), and a "Game" with none is never left blank. The sound is the port's whenever the port is on air; a capture card's only while it's on air and the port has no game (or under the cut), never while the port loads one (`sound()`); with neither on, OBS health judges no game sound. The port's look is its own `settings.ini` in `<WII_FOLDER>/.mirror-port/` (MIRROR.md, step 7). A crash or freeze takes the port off at once and restarts it (1s, 5s, 15s, then 60s). **Fountain of Dreams needs the fork's own `melee_game.dll`**: the release's lands a player spawned under a side platform on it (MIRROR.md, phase 0). The cut (Ctrl+Shift+M, the strip's **Cut**) keeps the port off air until pressed again, and is saved. **Nothing built from the ISO is ever committed**; the fork's change (the exe's mirror mode and the DLL's spawn fix) is `docs/mirror/melee-unlocked-mirror.patch`.
 
 ### Port reclaim — `lib/port-guard.js`
 
@@ -272,7 +283,7 @@ Gotchas (do not regress): use `totalDamage`, not `totalDamageDealt`; read stocks
 
 ### Reading the live game — `lib/game-source.js`
 
-`createFolderSource(config, detector?)` polls `SLP_FOLDER` every 500ms (a `knownFiles` set ignores files present at startup — **`fs.watch` is not used**, it misses new files on Windows/OneDrive paths) and emits `game-start` (`rawPlayers, stageId`), `game-end` (`{ winnerPlayerIndex, isHandwarmer, stocks }` — `stocks` is each port's last-frame count, `stocksByPort()`, for crew battles) and `highlight`. Which port won is the pure `pickWinner()` (GAME!, RESOLVED — how most doubles games end — then a last-frame stock fallback), pinned by `tests/game-winner.test.js`.
+`createFolderSource(config, detector?)` polls `SLP_FOLDER` (or the on-air Wii's folder, `setFolder()`) every 500ms (a `knownFiles` set ignores files present at startup — **`fs.watch` is not used**, it misses new files on Windows/OneDrive paths) and emits `game-start` (`rawPlayers, stageId`), `game-end` (`{ winnerPlayerIndex, isHandwarmer, stocks }` — `stocks` is each port's last-frame count, `stocksByPort()`, for crew battles) and `highlight`. Which port won is the pure `pickWinner()` (GAME!, RESOLVED — how most doubles games end — then a last-frame stock fallback), pinned by `tests/game-winner.test.js`.
 
 - **A finished file is let go before `game-end` is emitted**, and the emitter is a `SafeEmitter`: nothing a listener does can keep the watcher on that file.
 - **One `SlippiGame` per file, not per tick**, so `processOnTheFly` parses only appended bytes (~4× cheaper across a game) — what makes a 500ms conversion scan affordable.
@@ -330,6 +341,7 @@ All pages load `/o/shared/overlay.css` and `/o/shared/overlay-client.js`; the br
 - **Scoreboard** (`/o/scoreboard`, `/o/scoreboard/players`) — names, prefixes, pronouns, live characters, scores, round, best-of, [L]; the best-of pill is on `/o/scoreboard` only. The players bar's logo rises out of the round card, and sinks back into it while the stats popup is up. Its layers, the crew chip and the round card are in [docs/OVERLAYS.md](docs/OVERLAYS.md).
 - **Casters** (`/o/casters[?i=N]`) — mic, prefix, tag, pronouns, styled to the pack. A cleared caster's card leaves through `presence()`; one added after load animates in.
 - **Bracket** (`/o/bracket[?view=]`) — laid out by `bracket/layout.js` (pure, and loaded by the page, the dock and Node alike, so all three agree on the pages). **Nothing pans**: a view that doesn't fit at the legibility floor (`layout.VIEWPORT`, pinned to `bracket.css`) is pruned, then cut into pages. Three modes from `bracketShot` (tour, page, board); **Up Next** is `?view=upnext`; `?view=` pins a source to a view, which then tours its own pages. Paging, the Board camera and the cascade are in [docs/OVERLAYS.md](docs/OVERLAYS.md).
+- **Game still** (`/o/game-still`) — the mirror's still card, in "Game" over the capture card's picture area: the event's logo, the two names and the round, in the pack's look. Shown only when the on-air Wii isn't on the capture card and the port isn't up.
 - **Highlights** (`/o/highlights`) — the replay-scene frame, **decoration only** (the clip under it is the app's, "Clip Feed · Break": the clip feed's game and cameras cropped into its holes); reads no state. Its geometry is `:root` variables that must equal the OBS source transforms, settable from the url (`?clip=`, `?cam=`, `?camx=`, `?pad=`); **`?guides=1`** outlines each hole with its *measured* rect, which is the alignment check. How the plates, bleeds and scrim are built, and why, is in [docs/OVERLAYS.md](docs/OVERLAYS.md).
 - **Side panel** (`/o/side-panel[?panel=<id>]`) — 611×1080 beside the cam: the tournament name in the header, and a bottom card that rotates (20s, the stats cards 25s) through the logos, each player's card, the head-to-head, Last Game, Set Recap and Just Finished; doubles drops the player cards and head-to-head, and a crew battle rotates the logos and each crew's roster. **Its rotation, the stats cards, the luckystats rows, text fitting, the clip toast and the flair slots are in [docs/OVERLAYS.md](docs/OVERLAYS.md): read it before touching `side-panel.js`** (`tests/side-panel.test.js` pins the rotation). What bites from anywhere:
   - **The cards' rules are shared**: the views, which cards have content, the order, the dwell and the rotation are `overlays/shared/side-cards.js`, which Bair's screen card runs on too. A rule changed there changes both; `side-panel.js` is the panels' markup and motion.

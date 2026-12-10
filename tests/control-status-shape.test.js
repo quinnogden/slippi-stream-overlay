@@ -159,6 +159,9 @@ function ctxFor() {
     const muted = game(T0 + 3000);
     assert.ok(ids(muted).includes("error game-muted") && muted.lights.audio === "down");
     assert.ok(ids(evaluate(obs.health(T0 + 3000), { setLoaded: true }, T0 + 3000)).includes("warn game-muted"), "between games, a warning");
+    // The mirror's still card up and no capture card: the port is muted on purpose.
+    const still = { pair: ["Elgato Game Capture"], live: null };
+    assert.ok(!ids(evaluate(obs.health(T0 + 3000), { setLoaded: true, gameLive: true, gamePair: still }, T0 + 3000)).some((x) => x.includes("game-")));
   });
 
   await test("an overlay OBS shows that never connected is flagged, with a Refresh, once it's had time to load", async () => {

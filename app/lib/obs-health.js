@@ -30,8 +30,24 @@ const GAME_AUDIO = /game|capture|elgato|avermedia|hdmi|melee|slippi|dolphin|\bgc
 
 const LEVELS = { error: 3, warn: 2, note: 1 };
 
-/** The input picked as the game's audio, else the first whose name looks like one. */
-function pickGameAudio(inputs, setting) {
+/**
+ * The input picked as the game's audio, else the first whose name looks like one.
+ * With the mirror's "Game" scene (`pair`: the port and the capture card, `live`
+ * the one sounding now), the game's sound is the pair: the half on air is
+ * judged for mute and volume (the other is muted on purpose), and it's silent
+ * only when both are. With neither on (`live` null: the still card up, or
+ * the port loading a game while the capture card shows), the game has no
+ * sound on purpose and nothing is judged.
+ */
+function pickGameAudio(inputs, setting, pair = null) {
+  if (pair && !pair.live && pair.pair?.length) return { name: pair.pair[0], auto: false, input: null, quiet: true };
+  if (pair && pair.live && pair.pair?.length) {
+    const halves = pair.pair.map((n) => inputs.find((i) => i.name === n)).filter(Boolean);
+    const on = inputs.find((i) => i.name === pair.live) || null;
+    if (!on) return { name: pair.live, auto: false, input: null };
+    const loud = Math.max(...halves.map((i) => i.lastLoudAt || 0));
+    return { name: on.name, auto: false, input: { ...on, inMix: halves.some((i) => i.inMix), lastLoudAt: loud || on.lastLoudAt } };
+  }
   if (setting) return { name: setting, auto: false, input: inputs.find((i) => i.name === setting) || null };
   const input = inputs.find((i) => GAME_AUDIO.test(i.name)) || null;
   return { name: input ? input.name : null, auto: true, input };
@@ -62,7 +78,8 @@ const pct = (n) => `${Number(n).toFixed(n >= 10 ? 0 : 1)}%`;
 
 /**
  * @param {object|null} f — ObsClient.health()
- * @param {{ setLoaded?: boolean, gameLive?: boolean, gameSince?: number|null, pages?: string[] }} app
+ * @param {{ setLoaded?: boolean, gameLive?: boolean, gameSince?: number|null, pages?: string[],
+ *           gamePair?: { pair: string[], live: string|null }|null }} app
  * @param {number} now
  */
 function evaluate(f, app = {}, now = Date.now()) {
@@ -156,12 +173,14 @@ function evaluate(f, app = {}, now = Date.now()) {
   // ── The audio ───────────────────────────────────────────────────────────────
   const inputs = f.inputs || [];
   const inMix = inputs.filter((i) => i.inMix);
-  const game = pickGameAudio(inputs, f.gameAudio);
+  const game = pickGameAudio(inputs, f.gameAudio, app.gamePair);
   lights.audio = inMix.length ? "up" : "idle";
   const quietFor = (i, since = 0) => now - Math.max(i.lastLoudAt || 0, i.firstSeenAt || 0, since);
 
   if (!game.name) {
     add("audio", "note", "game-audio-unknown", "Pick which OBS input is the game's sound (Clips → OBS)");
+  } else if (game.quiet) {
+    // the mirror's still card, or the port loading a game: both halves muted on purpose
   } else if (game.input && game.input.inMix) {
     const gi = game.input;
     const level = gameLive ? "error" : "warn";

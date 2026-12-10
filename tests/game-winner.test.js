@@ -14,7 +14,7 @@ const path   = require("path");
 // Resolved from the app's node_modules — tests/ has none of its own.
 const { GameEndMethod } = require(require.resolve("@slippi/slippi-js",
   { paths: [path.join(__dirname, "..", "app")] }));
-const { pickWinner, winnerByStocks, stocksByPort } = require("../app/lib/game-source");
+const { pickWinner, winnerByFrame, stocksByPort } = require("../app/lib/game-source");
 
 let failed = 0;
 function test(name, fn) {
@@ -37,7 +37,11 @@ const DOUBLES = {
     { playerIndex: 3, teamId: 1 },
   ],
 };
-const noStocks = () => { throw new Error("stock fallback should not run"); };
+// A last frame as slippi-js gives it: the stock count and percent are on `post`
+// (`pre` has none), and in doubles a player who is out has a null entry.
+const p = (stocks, percent = 0) => ({ pre: { playerIndex: 0 }, post: { stocksRemaining: stocks, percent } });
+const frameOf = (players) => () => ({ players });
+const noFrame = () => null;
 
 // The rage-quit path logs a line; keep the test output readable.
 console.log = () => {};
@@ -48,22 +52,45 @@ say("game-winner");
 test("GAME! takes the position-0 placement", () => {
   const end = { gameEndMethod: GameEndMethod.GAME, lrasInitiatorIndex: -1,
                 placements: [{ playerIndex: 0, position: 1 }, { playerIndex: 2, position: 0 }] };
-  assert.strictEqual(pickWinner(end, SINGLES, false, noStocks), 2);
+  assert.strictEqual(pickWinner(end, SINGLES, false, noFrame), 2);
 });
 
-test("GAME! with no placements falls back to last-frame stocks", () => {
+test("GAME! with no placements falls back to the last frame", () => {
   const end = { gameEndMethod: GameEndMethod.GAME, lrasInitiatorIndex: -1, placements: [] };
-  assert.strictEqual(pickWinner(end, SINGLES, false, () => 0), 0);
+  assert.strictEqual(pickWinner(end, SINGLES, false, frameOf({ 0: p(1), 2: p(0) })), 0);
+});
+
+// Melee's placements on a timeout aren't the tournament rule: more stocks,
+// then lower percent, and a dead heat is the operator's to settle.
+test("a timeout goes to more stocks, then lower percent", () => {
+  const end = { gameEndMethod: GameEndMethod.TIME, lrasInitiatorIndex: -1,
+                placements: [{ playerIndex: 0, position: 0 }, { playerIndex: 2, position: 1 }] };
+  assert.strictEqual(pickWinner(end, SINGLES, false, frameOf({ 0: p(1, 80), 2: p(2, 140) })), 2);
+  assert.strictEqual(pickWinner(end, SINGLES, false, frameOf({ 0: p(2, 80), 2: p(2, 40) })), 2);
+  assert.strictEqual(pickWinner(end, SINGLES, false, frameOf({ 0: p(2, 40), 2: p(2, 40) })), null);
+});
+
+test("a doubles timeout adds up each team's stocks", () => {
+  const end = { gameEndMethod: GameEndMethod.TIME, lrasInitiatorIndex: -1, placements: [] };
+  const teams = { ...DOUBLES, isTeams: true };
+  // Team 1 (ports 0+3): 1 + 2 = 3 stocks; team 0 (1+2): 2, its port 2 out.
+  assert.strictEqual(pickWinner(end, teams, false, frameOf({ 0: p(1), 1: p(2), 2: null, 3: p(2) })), 0);
+});
+
+test("a double KO on the last stock has no winner, whatever the placements say", () => {
+  const end = { gameEndMethod: GameEndMethod.GAME, lrasInitiatorIndex: -1,
+                placements: [{ playerIndex: 2, position: 0 }, { playerIndex: 0, position: 1 }] };
+  assert.strictEqual(pickWinner(end, SINGLES, false, frameOf({ 0: p(0, 120), 2: p(0, 90) })), null);
 });
 
 test("a singles rage quit goes to the other player", () => {
   const end = { gameEndMethod: GameEndMethod.NO_CONTEST, lrasInitiatorIndex: 0, placements: [] };
-  assert.strictEqual(pickWinner(end, SINGLES, false, noStocks), 2);
+  assert.strictEqual(pickWinner(end, SINGLES, false, noFrame), 2);
 });
 
 test("a doubles rage quit never goes to the quitter's partner", () => {
   const end = { gameEndMethod: GameEndMethod.NO_CONTEST, lrasInitiatorIndex: 0, placements: [] };
-  const winner = pickWinner(end, DOUBLES, false, noStocks);
+  const winner = pickWinner(end, DOUBLES, false, noFrame);
   assert.ok([1, 2].includes(winner), `port ${winner} is on the quitter's team`);
 });
 
@@ -75,21 +102,18 @@ test("an LRAS handwarmer is not treated as a rage quit", () => {
 test("RESOLVED (doubles elimination) uses placements, then stocks", () => {
   const withPlacements = { gameEndMethod: GameEndMethod.RESOLVED, lrasInitiatorIndex: -1,
                            placements: [{ playerIndex: 3, position: 0 }] };
-  assert.strictEqual(pickWinner(withPlacements, DOUBLES, false, noStocks), 3);
+  assert.strictEqual(pickWinner(withPlacements, DOUBLES, false, noFrame), 3);
 
   const without = { gameEndMethod: GameEndMethod.RESOLVED, lrasInitiatorIndex: -1, placements: null };
-  assert.strictEqual(pickWinner(without, DOUBLES, false, () => 1), 1);
+  assert.strictEqual(pickWinner(without, { ...DOUBLES, isTeams: true }, false, frameOf({ 0: null, 1: p(1), 2: null, 3: null })), 1);
 });
 
-// The fallback itself, on a last frame shaped as slippi-js gives it: the
-// stock count is on `post` — `pre` has none, and reading it found no winner.
-test("the stock fallback reads the last frame's post-frame stocks", () => {
-  const frame = (players) => ({ getLatestFrame: () => ({ players }) });
-  const p = (stocks) => ({ pre: { playerIndex: 0 }, post: { stocksRemaining: stocks } });
-  assert.strictEqual(winnerByStocks(frame({ 0: p(0), 3: p(2) })), 3);
+// The ranking itself, on frames shaped as slippi-js gives them.
+test("the last-frame ranking reads post-frame stocks and skips the dead", () => {
+  assert.strictEqual(winnerByFrame({ players: { 0: p(0), 3: p(2) } }, SINGLES), 3);
   // Doubles: the dead players' entries are null.
-  assert.strictEqual(winnerByStocks(frame({ 0: null, 1: p(1), 2: null, 3: p(0) })), 1);
-  assert.strictEqual(winnerByStocks({ getLatestFrame: () => null }), null);
+  assert.strictEqual(winnerByFrame({ players: { 0: null, 1: p(1), 2: null, 3: p(0) } }, { ...DOUBLES, isTeams: true }), 1);
+  assert.strictEqual(winnerByFrame(null, SINGLES), null);
 });
 
 // A crew battle carries what each port had left (game-source's game-end `stocks`).
@@ -104,7 +128,7 @@ test("the game end's stocks are read per port, null players (doubles' dead) skip
 test("a missing initiator index is not a rage quit", () => {
   const end = { gameEndMethod: GameEndMethod.RESOLVED, lrasInitiatorIndex: null,
                 placements: [{ playerIndex: 2, position: 0 }] };
-  assert.strictEqual(pickWinner(end, SINGLES, false, noStocks), 2);
+  assert.strictEqual(pickWinner(end, SINGLES, false, noFrame), 2);
 });
 
 say(failed === 0 ? "game-winner: all passed" : `game-winner: ${failed} failed`);

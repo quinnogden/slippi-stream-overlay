@@ -54,7 +54,7 @@ function createControlStatus(ctx, portInfo) {
     const setLoaded = Boolean(sb.setId) || sb.sides.some((s) => (s.players || []).some((p) => (p.tag || "").trim()));
     const f = obs.health ? obs.health(now) : null;
     const pages = io.pages ? io.pages() : [];
-    const j = judgeObs(f, { setLoaded, gameLive, gameSince, pages }, now);
+    const j = judgeObs(f, { setLoaded, gameLive, gameSince, pages, gamePair: state.mirrorAudio }, now);
     const inputs = (f?.inputs || [])
       .map((i) => ({
         name: i.name,

@@ -454,6 +454,85 @@ function checkClipper(config) {
   return settings;
 }
 
+/** The app's own link to the Wiis (Setup → Wiis, data/consoles.json): off, or which Wiis and where their games go. */
+function checkWiiLink(config) {
+  at("wii link");
+  const file = path.join(APP_DIR, "data", "consoles.json");
+  if (!exists(file)) {
+    info("Wiis", "off (Setup → Wiis): the Slippi Launcher's console mirror feeds the scoreboard");
+    return;
+  }
+  const saved = parseJson(fs.readFileSync(file, "utf8"));
+  if (!saved) {
+    warn("consoles.json", "not valid JSON: the app starts with the link off and no Wiis", "Delete app/data/consoles.json and add the Wiis again on Setup → Wiis");
+    return;
+  }
+  const wiis = Object.values(saved.wiis || {});
+  if (!saved.enabled) {
+    info("Wiis", `off (Setup → Wiis)${wiis.length ? `; ${wiis.length} remembered for when it's on` : ""}`);
+    return;
+  }
+  const folder = config.WII_FOLDER || path.join(require("os").homedir(), "Slippi Wii");
+  pass("Wiis", `on: ${wiis.length ? wiis.map((w) => w.nick || w.ip).join(", ") : "none added yet"}; games go to ${folder}`);
+  if (/onedrive/i.test(folder)) {
+    warn("Wii folder", `${folder} is under OneDrive: a live replay synced mid-game can stall the scoreboard`,
+      "Set WII_FOLDER in app/config.local.js to a folder outside OneDrive");
+  }
+}
+
+/**
+ * The mirror (Setup → Wiis → Mirror, data/mirror.json; docs/MIRROR.md): the
+ * port's exe and the ISO it's built from, where config.local.js says they are,
+ * and whether OBS's "Game" scene has been made (app/scripts/game-obs.js).
+ */
+function checkMirror(config) {
+  at("wii link");
+  const saved = exists(path.join(APP_DIR, "data", "mirror.json"))
+    ? parseJson(fs.readFileSync(path.join(APP_DIR, "data", "mirror.json"), "utf8")) || {}
+    : {};
+  const cfg = config.MIRROR_PORT;
+  if (!cfg) {
+    if (saved.on) return warn("Mirror", "on, but config.local.js has no MIRROR_PORT: nothing is started", "Set MIRROR_PORT: { exe, iso } in app/config.local.js (docs/MIRROR.md, the stream-PC checklist)");
+    return info("Mirror", "not set up (MIRROR_PORT): the Launcher's mirror carries the game");
+  }
+  const bad = (saved.on ? fail : warn);
+  if (!cfg.exe || !exists(cfg.exe)) return bad("Mirror port", `MIRROR_PORT.exe ${cfg.exe ? `${cfg.exe} isn't there` : "isn't set"}`, "Build the port and copy its folder (docs/MIRROR.md, the stream-PC checklist)");
+  if (!cfg.iso || !exists(cfg.iso)) return bad("Mirror ISO", `MIRROR_PORT.iso ${cfg.iso ? `${cfg.iso} isn't there` : "isn't set"}`, "Point MIRROR_PORT.iso at your NTSC 1.02 ISO");
+  pass("Mirror", `${saved.on ? "on" : "off (Setup → Wiis → Mirror)"}: ${path.basename(cfg.exe)}${saved.cut ? "; the cut is on, so the port stays off air" : ""}`);
+  if (!exists(path.join(APP_DIR, "data", "game-obs.json"))) {
+    warn("Game scene", "OBS's \"Game\" scene hasn't been made on this PC", "cd app && node scripts/game-obs.js --replace \"<the source showing the game now>\"");
+  }
+}
+
+/**
+ * Whether Windows lets node.exe hear the Wiis. Nintendont's SLIP_READY is an
+ * inbound broadcast (UDP 20582), and the first-run firewall prompt allows only
+ * Private networks: a venue's network usually comes up Public, and then no
+ * Wii is ever heard. Read-only; the fix is the operator's.
+ */
+function probeFirewall() {
+  at("wii link");
+  if (process.platform !== "win32") return skip("Firewall", "not Windows");
+  const ps = "$n=(Get-Command node).Source;"
+    + "@(Get-NetFirewallApplicationFilter -Program $n -ErrorAction SilentlyContinue | Get-NetFirewallRule |"
+    + " Where-Object { $_.Direction -eq 'Inbound' -and $_.Enabled -eq 'True' } |"
+    + " ForEach-Object { @{ action = $_.Action.ToString(); profile = $_.Profile.ToString() } }) | ConvertTo-Json -Compress";
+  let rules;
+  try {
+    const out = require("child_process").execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps],
+      { encoding: "utf8", timeout: 20000, windowsHide: true }).trim();
+    rules = out ? [].concat(JSON.parse(out)) : [];
+  } catch (e) {
+    return skip("Firewall", `couldn't read the rules (${errText(e)})`);
+  }
+  const fix = "Windows Security → Firewall & network protection → Allow an app through firewall → Node.js: tick Private and Public";
+  if (rules.some((r) => r.action === "Block")) return warn("Firewall", "a rule blocks node.exe inbound: the app won't hear a Wii announce itself", fix);
+  const allowed = rules.filter((r) => r.action === "Allow").map((r) => r.profile).join(",");
+  if (!allowed) return warn("Firewall", "no rule lets node.exe in: Windows asks on the app's first run, and until then no Wii is heard", fix);
+  if (!/Any|Public/.test(allowed)) return warn("Firewall", "node.exe is allowed on Private networks only: a venue network is usually Public, and no Wii would be heard there", fix);
+  pass("Firewall", "node.exe may hear the Wiis on Private and Public networks");
+}
+
 /** An old TSH install left beside the repo; say so, so nobody starts it by habit. */
 function checkLeftovers() {
   const old = tshFolders();
@@ -723,6 +802,8 @@ function report() {
   checkThemePack();
   checkArtPacks();
   const clipper = config ? checkClipper(config) : null;
+  if (config) checkWiiLink(config);
+  if (config) checkMirror(config);
   checkLeftovers();
 
   if (OFFLINE) {
@@ -734,6 +815,7 @@ function report() {
     await probeLuckystats(config);
     await probeLuckystatsUploads(config);
     await probeObs(clipper);
+    probeFirewall();
   }
 
   const counts = report();

@@ -113,6 +113,16 @@ src.getStatus = () => ({ connected: true, detail: "mock" });
 
 `tests/port-map.test.js` and `tests/mains-learning.test.js` do exactly this through the real modes, store and port map; copy their setup rather than starting from scratch.
 
+### A Wii, without a Wii
+
+`app/scripts/fake-wii.js` plays a `.slp` out over Slippi Nintendont's own protocol (TCP 51441, 60 frames a second, one client at a time, a returning client resumed from its cursor) and announces itself with `SLIP_READY` every 10s while it's free:
+
+```powershell
+node app/scripts/fake-wii.js "C:/path/to/Game.slp" --nick "Fake Wii" --loop
+```
+
+With the app up, turn on **Setup → Wiis → Link**: the fake Wii is heard on this PC, Connect it, put it on air, and its games score like a real Wii's. A second at once needs its own `--port 51442 --mac 02:00:00:00:00:02`, and is added by address (`127.0.0.1:51442`): an announcement doesn't say which port, so Connect on a heard one tries 51441. With `MIRROR_PORT` set and the mirror on, the port plays each of its games: the whole Wii → app → port → OBS chain on one PC. `tests/wii-link.test.js` drives the link against it, and the mirror against a fake port.
+
 ---
 
 ## Layer 3 — The app, offline from the bracket
@@ -221,4 +231,6 @@ Run these after touching `game-source.js`, `lib/modes/`, `lib/ports/port-map.js`
 | **The OBS save chain** | Needs OBS with Source Record and the clip feed (`app/scripts/clip-feed-obs.js`). `POST /api/clipper/save` (the Clips tab's Save clip) is the smoke test; do it before a bracket, not during. `tests/bair.test.js` runs the chain against a faked socket only. |
 | **Buffer length adequacy** | `preflight.js` reads the feed filter's length via obs-websocket, but whether 30s is *enough* only shows up in a real clip. |
 | **`uiohook-napi` hotkeys** | Native module; behaves differently per machine. Press them by hand; the Setup tab and the startup log say whether they bound globally or fell back to the app's own window. |
+| **The mirror in OBS** | Needs the port built from the owner's ISO, OBS and "Game" (`app/scripts/game-obs.js`): whether the window capture finds each new port process, the clip's sound, a killed port. The fake Wii covers everything up to OBS. [MIRROR.md](MIRROR.md)'s stream-PC checklist, step 9. |
+| **A real Wii's link** | A cable pulled mid-game, a busy Wii, Nintendont's buffer outrun: the fake Wii does what Nintendont's source says it does, so confirm each once on the real one. |
 | **start.gg Start / Report** | Write to a real bracket. Test on a throwaway tournament, never a live one. |

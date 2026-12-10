@@ -1641,6 +1641,21 @@ kbd {
 .wii-slot-row .v { font: 600 17px/1.3 var(--d-mono); font-variant-numeric: tabular-nums; color: var(--d-accent); overflow-wrap: anywhere; }
 #wii-notes:empty, #wii-heard:empty, #wii-pc:empty { display: none; }
 #wii-heard { margin-top: 8px; }
+.wii-list { margin: 6px 0 8px; }
+.wii-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 7px 0 7px 9px; border-left: 3px solid var(--d-line-2); border-bottom: 1px solid var(--d-line); }
+.wii-row:last-child { border-bottom: 0; }
+.wii-row.ok { border-left-color: var(--d-green); }
+.wii-row.warn { border-left-color: var(--d-amber); }
+.wii-row-text { display: grid; min-width: 0; }
+.wii-name { font: 600 14px/1.3 var(--d-sign); }
+.wii-line { font: 500 11px/1.5 var(--d-mono); color: var(--d-ink-dim); overflow-wrap: anywhere; }
+.wii-row-keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+#wii-link-notes:empty { display: none; }
+#wii-add { margin-bottom: 4px; }
+@container desk (max-width: 420px) {
+  .wii-row { grid-template-columns: minmax(0, 1fr); }
+  .wii-row-keys { justify-content: flex-start; }
+}
 
 /* The OBS card on the Clips tab. */
 .obs-checks { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }

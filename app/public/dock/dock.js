@@ -1752,7 +1752,7 @@
     if (name === "players" && !playersFetched) fetchPlayers();
     // The roster each time: a main set elsewhere or a bracket refresh may have changed it.
     if (name === "players" && rosterOpen()) fetchRoster();
-    if (name === "setup") { fetchSetup(); fetchArt(); fetchWiiNet(); }
+    if (name === "setup") { fetchSetup(); fetchArt(); fetchWiiNet(); fetchWiiLink(); fetchMirror(); }
     if (name === "crew" && !savedCrews) fetchSavedCrews();
     fitNames();
   }
@@ -4114,6 +4114,173 @@
   });
   $("btn-wii-another").addEventListener("click", () => wiiAct("/api/wii-network/another", {}));
 
+  // ── Wiis (Setup) ────────────────────────────────────────────────────────────
+  //
+  // The app's own link to the Wiis (lib/console/wii-link.js): off, or each
+  // Wii's connection and the one on air.
+
+  let wiiLink = null; // the `wii-link` event / GET /api/wii-link
+  const WII_STATES = { connected: "Connected", connecting: "Connecting…", waiting: "Trying again", off: "Not connected" };
+
+  async function fetchWiiLink() {
+    const r = await api("/api/wii-link");
+    if (r.ok) { wiiLink = r; renderWiiLink(); }
+  }
+
+  async function linkAct(path, body) {
+    const r = await act(path, body, null, "Wiis");
+    if (r.ok) { wiiLink = r; renderWiiLink(); }
+    return r;
+  }
+
+  const renderWiiLink = guard("wii-link", () => {
+    if (!wiiLink) return;
+    const v = wiiLink;
+    const on = !!v.enabled;
+    $("wii-link-on").checked = on;
+    $("wii-link-status").textContent = on
+      ? `Games are written to ${v.folder}, one folder per Wii.`
+      : "Off: the Slippi Launcher's console mirror feeds the scoreboard.";
+
+    const key = (label, path, body, opts = {}) => {
+      const b = h("button", "key mini" + (opts.ghost ? " ghost" : "") + (opts.lit ? " lit" : ""), label);
+      b.type = "button";
+      if (opts.title) b.title = opts.title;
+      b.disabled = !!opts.disabled;
+      b.addEventListener("click", () => linkAct(path, body));
+      return b;
+    };
+    const row = (name, line, level, keys) => {
+      const r = h("div", "wii-row" + (level ? " " + level : ""));
+      const text = h("div", "wii-row-text");
+      text.append(h("span", "wii-name fit", name), h("span", "wii-line", line));
+      const k = h("div", "wii-row-keys");
+      k.append(...keys);
+      r.append(text, k);
+      return r;
+    };
+    const ago = (ms) => { const s = Math.round((Date.now() - ms) / 1000); return s < 90 ? `${s}s` : `${Math.round(s / 60)} min`; };
+
+    const rows = (v.wiis || []).map((w) => {
+      const live = w.state !== "off";
+      const bits = [`${w.ip}${w.port !== 51441 ? `:${w.port}` : ""}`, WII_STATES[w.state] || w.state];
+      if (w.reason) bits.push(w.reason);
+      if (w.state === "connected" && w.version) bits.push(`Nintendont ${w.version}`);
+      if (w.game) bits.push(`in a game, ${ago(w.game.since)}`);
+      if (w.relay) bits.push(w.relay.error || `relay :${w.relay.port}${w.relay.clients ? ` (${w.relay.clients} reading)` : ""}`);
+      const level = w.state === "connected" ? "ok" : w.state === "waiting" ? "warn" : "";
+      return row(w.nick || w.ip, bits.join(" · "), level, [
+        key(w.onAir ? "On air" : "Put on air", "/api/wii-link/on-air", { key: w.key }, { lit: w.onAir, disabled: !on || w.onAir, title: "Score the games from this Wii, from its next one" }),
+        live
+          ? key("Disconnect", "/api/wii-link/disconnect", { key: w.key }, { ghost: true, disabled: !on, title: "Let this Wii go, and leave it until Connect" })
+          : key("Connect", "/api/wii-link/connect", { key: w.key }, { disabled: !on }),
+        key("Capture card", "/api/wii-link/capture", { key: w.key, on: !w.capture }, { ghost: !w.capture, lit: w.capture, title: w.capture ? "This Wii is on the capture card: between games, OBS's Game scene shows the capture card. Press to show the still card instead" : "Between games, OBS's Game scene shows the still card. Press if this Wii is on a capture card you want shown instead (it needs one under Game: game-obs.js --capture)" }),
+        key("Forget", "/api/wii-link/forget", { key: w.key }, { ghost: true, title: "Disconnect and forget this Wii. Its replays stay." }),
+      ]);
+    });
+    const fresh = (v.fresh || []).map((w) => row(w.nick || "Wii", `${w.ip} · announcing, nothing connected`, "", [
+      key("Connect", "/api/wii-link/connect", { mac: w.mac }, { disabled: !on }),
+    ]));
+    $("wii-list").replaceChildren(...rows, ...fresh,
+      ...(rows.length + fresh.length ? [] : [h("div", "empty-note", "No Wiis yet. A Wii running Slippi Nintendont on this network shows here when it's heard.")]));
+
+    $("wii-link-notes").replaceChildren(...(v.notes || []).map((note) => {
+      const r = h("div", "obs-check " + (WII_LEVELS[note.level] || "note"));
+      r.append(h("span", "issue-text", note.text));
+      return r;
+    }));
+    $("btn-wii-add").disabled = !on;
+    $("wii-relay").checked = !!v.relay?.on;
+    $("wii-relay-lan").checked = !!v.relay?.lan;
+    $("wii-relay-lan").disabled = !v.relay?.on;
+
+    const air = (v.wiis || []).find((w) => w.onAir);
+    const linked = (v.wiis || []).filter((w) => w.state === "connected").length;
+    setSum("sum-wiis", on ? `${linked} connected${air ? ` · ${air.nick || air.ip} on air` : ""}` : "Off");
+  });
+
+  $("wii-link-on").addEventListener("change", (e) => linkAct("/api/wii-link/enabled", { on: e.target.checked }));
+  $("wii-relay").addEventListener("change", (e) => linkAct("/api/wii-link/relay", { on: e.target.checked }));
+  $("wii-relay-lan").addEventListener("change", (e) => linkAct("/api/wii-link/relay", { lan: e.target.checked }));
+  const addWii = async () => {
+    const [ip, port] = $("wii-add-ip").value.trim().split(":");
+    if (!ip) return;
+    const r = await linkAct("/api/wii-link/connect", { ip, port: port || undefined });
+    if (r.ok) $("wii-add-ip").value = "";
+  };
+  $("btn-wii-add").addEventListener("click", addWii);
+  $("wii-add-ip").addEventListener("keydown", (e) => { if (e.key === "Enter") addWii(); });
+
+  // The header's Wii light, only with the link on: green with the on-air Wii
+  // connected and the mirror (if on) well; amber with none on air or the port
+  // in trouble; red with the on-air Wii not connected (its games aren't read).
+  const renderWiiLed = guard("wii-led", () => {
+    const el = $("led-wii");
+    if (!wiiLink?.enabled) { el.className = "led off"; return; }
+    const air = (wiiLink.wiis || []).find((w) => w.onAir);
+    const lines = [];
+    let light = "up";
+    if (!air) {
+      light = "warn";
+      lines.push("No Wii on air: games are read from the Slippi folder");
+    } else {
+      lines.push(`${air.nick || air.ip} on air: ${WII_STATES[air.state] || air.state}${air.reason ? ` (${air.reason})` : ""}`);
+      if (air.state !== "connected") light = "down";
+    }
+    if (mirror?.on && mirror.configured) {
+      if (mirror.problem) {
+        lines.push(mirror.problem);
+        if (light === "up") light = "warn";
+      } else if (mirror.cut) lines.push("Mirror: the cut is on");
+    }
+    el.className = "led " + light;
+    el.title = lines.join("\n");
+  });
+
+  // The mirror (lib/console/mirror.js): the port on or off here, the cut on the strip.
+  let mirror = null; // the `mirror` event / GET /api/mirror
+  const MIRROR_STATES = {
+    booting: "starting up", waiting: "up, waiting for the next game", loading: "opening the game",
+    playing: "playing the game", ended: "finishing the game", restarting: "down",
+  };
+  const MIRROR_PICTURES = { port: "the port", capture: "the capture card", still: "the still card" };
+
+  async function fetchMirror() {
+    const r = await api("/api/mirror");
+    if (r.ok) { mirror = r; renderMirror(); }
+  }
+  async function mirrorAct(path, body) {
+    const r = await act(path, body, null, "Mirror");
+    if (r.ok) { mirror = r; renderMirror(); }
+    return r;
+  }
+
+  const renderMirror = guard("mirror", () => {
+    if (!mirror) return;
+    const m = mirror;
+    $("mirror-on").checked = !!m.on;
+    $("mirror-on").disabled = !m.configured && !m.on;
+    let text;
+    if (!m.configured) text = "Needs MIRROR_PORT: { exe, iso } in config.local.js (docs/MIRROR.md), then a restart.";
+    else if (!m.on) text = "Off: the port isn't run, and OBS's Game scene shows the capture card if it has one, else the still card.";
+    else {
+      text = `The port is ${MIRROR_STATES[m.state] || m.state}${m.game && m.state !== "waiting" ? ` (${m.game})` : ""}.`;
+      if (m.picture) text += ` On air: ${MIRROR_PICTURES[m.picture]}.`;
+      if (m.scene === false) text += " OBS has no Game scene: run app/scripts/game-obs.js.";
+      if (m.cut) text += " The cut is on.";
+      if (m.problem) text += ` ${m.problem}.`;
+    }
+    $("mirror-status").textContent = text;
+    $("mirror-status").classList.toggle("warn", !!(m.on && (m.problem || m.scene === false)));
+    const cut = $("btn-mirror-cut");
+    cut.classList.toggle("gone", !m.on);
+    cut.classList.toggle("lit", !!m.cut);
+    cut.setAttribute("aria-pressed", m.cut ? "true" : "false");
+  });
+
+  $("mirror-on").addEventListener("change", (e) => mirrorAct("/api/mirror/on", { on: e.target.checked }));
+  $("btn-mirror-cut").addEventListener("click", () => mirrorAct("/api/mirror/cut", { on: !mirror?.cut }));
+
   // ── Accounts & folders (Setup) ──────────────────────────────────────────────
   //
   // The keys and folders saved from here (lib/settings.js). A key goes one
@@ -4842,6 +5009,8 @@
   ov.on("crew:notice", (n) => toast((n && n.text) || "Crew battle: check the stocks", !!(n && n.ok)));
   ov.on("settings", (st) => { settingsState = st; renderSettings(); });
   ov.on("wii-network", (v) => { wiiNet = v; renderWiiNet(); });
+  ov.on("wii-link", (v) => { wiiLink = v; renderWiiLink(); renderWiiLed(); });
+  ov.on("mirror", (v) => { mirror = v; renderMirror(); renderWiiLed(); });
   ov.on("replays", (r) => { replays = r; renderReplays(); });
   ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); });
   ov.on("bair-channel", (b) => { bair = b; renderBair(); });

@@ -17,7 +17,7 @@
  *     Duration < 60s                     → +1  (if startStocks > 2)
  */
 
-const { GameEndMethod } = require("@slippi/slippi-js");
+const { GameEndMethod } = require("./slippi").slippi();
 const { activePlayers } = require("./players");
 
 // LRAS (L+R+A+Start) ends a game as NO_CONTEST — value 7.

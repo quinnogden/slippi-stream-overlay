@@ -1072,7 +1072,7 @@ async function rig() {
     } finally { r.close(); }
   });
 
-  await test("the strip folds to one line: names, score, and ⇆ Sides, ⇄ Ports, Report and Stats, each the real key", async () => {
+  await test("the strip folds to one line: names, score, and ⇆ Sides, ⇄ Ports, Report, Stats and the mirror's Cut, each the real key", async () => {
     const r = await rig();
     const proxy = (id) => r.page.$$(".strip-fold-keys [data-proxy]").find((b) => b.dataset.proxy === id);
     try {
@@ -1087,7 +1087,7 @@ async function rig() {
       assert.deepStrictEqual(texts(r.page.$("#strip-summary")), ["Player2", "1–0", "Player3"], "tags alone: the line is narrow");
       assert.strictEqual(r.page.$("#strip-summary").title, "Team1 Player2 1–0 Player3", "the full names in its tooltip");
       assert.strictEqual(r.page.window.localStorage.getItem("dock.stripFolded"), "1", "remembered for the next load");
-      assert.deepStrictEqual(r.page.$$(".strip-fold-keys [data-proxy]").map((b) => b.dataset.proxy), ["btn-sides", "btn-ports", "btn-report", "btn-stats"]);
+      assert.deepStrictEqual(r.page.$$(".strip-fold-keys [data-proxy]").map((b) => b.dataset.proxy), ["btn-sides", "btn-ports", "btn-report", "btn-stats", "btn-mirror-cut"]);
 
       // Report mirrors the real key: off, with start.gg's reason as its tooltip.
       await until(() => proxy("btn-report").disabled, "Report is off while it can't report");

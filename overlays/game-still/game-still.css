@@ -1,0 +1,73 @@
+/* The still card: the pack's slate, its logo large, the names under it in
+   the pack's face. Sized from the page (vmin), so one file fits whatever the
+   game's picture area is. */
+
+html, body { height: 100%; }
+
+body {
+  font-family: var(--font);
+  font-weight: bold;
+  color: var(--text-color);
+  background: var(--score-bg-color);
+  --enter-stagger: 120ms;
+}
+
+.still {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  justify-items: center;
+  align-items: center;
+  padding: 8vmin 6vmin 10vmin;
+  box-sizing: border-box;
+  /* A pool of the panel colour behind the logo, darker to the edges. */
+  background: radial-gradient(ellipse 70% 55% at 50% 40%, var(--bg-color), transparent);
+}
+
+/* A url() in a custom property resolves against this stylesheet, one level under /o/. */
+.logo {
+  width: 70%;
+  height: 100%;
+  max-height: 46vmin;
+  background: var(--logo-url) center / contain no-repeat;
+  filter: var(--logo-filter, none) drop-shadow(0 1vmin 3vmin rgba(0, 0, 0, 0.6));
+  --enter-order: 0;
+}
+
+.match {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 3vmin;
+  max-width: 100%;
+  font-size: 7vmin;
+  line-height: 1.1;
+  --enter-order: 1;
+}
+.match.empty { visibility: hidden; }
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vs {
+  font-family: var(--label-font, var(--font));
+  font-size: 0.5em;
+  color: var(--darkened-text);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.round {
+  margin-top: 2vmin;
+  font-family: var(--label-font, var(--font));
+  font-size: 3.4vmin;
+  color: var(--trim-color, var(--darkened-text));
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  --enter-order: 2;
+}
+.round.empty { visibility: hidden; }
