@@ -1752,7 +1752,7 @@
     if (name === "players" && !playersFetched) fetchPlayers();
     // The roster each time: a main set elsewhere or a bracket refresh may have changed it.
     if (name === "players" && rosterOpen()) fetchRoster();
-    if (name === "setup") { fetchSetup(); fetchArt(); }
+    if (name === "setup") { fetchSetup(); fetchArt(); fetchWiiNet(); }
     if (name === "crew" && !savedCrews) fetchSavedCrews();
     fitNames();
   }
@@ -4019,6 +4019,101 @@
     );
   });
 
+  // ── Wii network (Setup) ─────────────────────────────────────────────────────
+  //
+  // Which setup the Wii is on today and the address to give its slot there
+  // (lib/console/wii-network.js). The app only listens for the Wii, so this
+  // card never gets in the Slippi Launcher's way.
+
+  let wiiNet = null; // the `wii-network` event / GET /api/wii-network
+  const WII_MODES = { direct: "Direct cable", switch: "Through a switch" };
+  const WII_LEVELS = { error: "error", warn: "warn", ok: "ok", info: "note" };
+
+  async function fetchWiiNet() {
+    const r = await api("/api/wii-network");
+    if (r.ok) { wiiNet = r; renderWiiNet(); }
+  }
+
+  async function wiiAct(path, body) {
+    const r = await act(path, body, null, "Wii network");
+    if (r.ok) { wiiNet = r; renderWiiNet(); }
+  }
+
+  const renderWiiNet = guard("wii-net", () => {
+    if (!wiiNet) return;
+    const v = wiiNet;
+    const fact = (k, val) => {
+      const row = h("div", "fact");
+      row.append(h("span", "k", k), h("span", "v fit", val));
+      return row;
+    };
+    $("wii-mode").querySelectorAll(".key").forEach((b) => b.classList.toggle("lit", b.dataset.value === v.mode));
+
+    const choices = v.choices || [];
+    $("wii-adapter-field").classList.toggle("gone", choices.length < 2);
+    const sel = $("wii-adapter");
+    if (document.activeElement !== sel) {
+      sel.replaceChildren(...choices.map((name) => {
+        const o = h("option", null, name);
+        o.value = name;
+        return o;
+      }));
+      if (v.network) sel.value = v.network.name;
+    }
+
+    const n = v.network;
+    $("wii-pc").replaceChildren(...(n
+      ? [fact("This PC", `${n.name} · ${n.address}` + (n.gateway ? ` · router ${n.gateway}` : "")),
+        fact("In use", `${n.devices} other device${n.devices === 1 ? "" : "s"} answered the scan`)]
+      : v.scannedAt == null ? [h("div", "empty-note", v.scanning ? "Scanning this PC's network…" : "Not scanned yet.")] : []));
+
+    const s = v.settings;
+    const slot = $("wii-slot");
+    slot.replaceChildren(...(s ? [
+      h("div", "wii-slot-head", `Set the Wii's ${v.mode === "direct" ? "direct cable" : "switch"} slot to`),
+      ...[["IP Address", s.address], ["Subnet Mask", s.mask], ["Gateway", s.gateway], ["Primary DNS", s.dns1], ["Secondary DNS", s.dns2]]
+        .filter(([, val]) => val)
+        .map(([k, val]) => {
+          const row = h("div", "wii-slot-row");
+          row.append(h("span", "k", k), h("span", "v", val));
+          return row;
+        }),
+    ] : []));
+    slot.classList.toggle("gone", !s);
+
+    $("wii-notes").replaceChildren(...(v.notes || []).map((note) => {
+      const row = h("div", "obs-check " + (WII_LEVELS[note.level] || "note"));
+      row.append(h("span", "issue-text", note.text));
+      return row;
+    }));
+
+    const time = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    $("wii-heard").replaceChildren(
+      ...(v.wiis || []).slice(0, 4).map((w) => fact(w.nick || "Wii",
+        `${w.ip} · ${w.heard ? "announcing, nothing connected" : `quiet since ${time(w.seenAt)}: connected to the Launcher, or off`}`)),
+      ...((v.launcher || []).length ? [fact("Launcher", v.launcher.map((c) => c.ip).join(", "))] : []),
+    );
+
+    $("btn-wii-scan").disabled = !!v.scanning;
+    $("btn-wii-scan").textContent = v.scanning ? "Scanning…" : "Scan";
+    $("btn-wii-another").disabled = !!v.scanning || !s;
+
+    const fix = (v.notes || []).filter((x) => x.level === "error" || x.level === "warn").length;
+    setSum("sum-wii", `${WII_MODES[v.mode] || v.mode} · ${s ? `Wii ${s.address}` : "no address"}` + (fix ? ` · ${fix} to fix` : ""));
+  });
+
+  $("wii-mode").addEventListener("click", (e) => {
+    const b = e.target.closest(".key[data-value]");
+    if (b && !(wiiNet && wiiNet.mode === b.dataset.value)) wiiAct("/api/wii-network/mode", { mode: b.dataset.value });
+  });
+  $("wii-adapter").addEventListener("change", (e) => wiiAct("/api/wii-network/adapter", { name: e.target.value }));
+  $("btn-wii-scan").addEventListener("click", () => {
+    $("btn-wii-scan").disabled = true;
+    $("btn-wii-scan").textContent = "Scanning…";
+    wiiAct("/api/wii-network/scan", {});
+  });
+  $("btn-wii-another").addEventListener("click", () => wiiAct("/api/wii-network/another", {}));
+
   // ── Accounts & folders (Setup) ──────────────────────────────────────────────
   //
   // The keys and folders saved from here (lib/settings.js). A key goes one
@@ -4746,6 +4841,7 @@
   // A crew game that changed no stocks, or started with a side nobody sent in for.
   ov.on("crew:notice", (n) => toast((n && n.text) || "Crew battle: check the stocks", !!(n && n.ok)));
   ov.on("settings", (st) => { settingsState = st; renderSettings(); });
+  ov.on("wii-network", (v) => { wiiNet = v; renderWiiNet(); });
   ov.on("replays", (r) => { replays = r; renderReplays(); });
   ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); });
   ov.on("bair-channel", (b) => { bair = b; renderBair(); });

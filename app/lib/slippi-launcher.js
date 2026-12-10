@@ -10,6 +10,10 @@
  * Launcher doesn't store, so every subfolder is offered, the one with the
  * newest replay first. Netplay's own folder (rootSlpPath, by default
  * Documents\Slippi) comes last.
+ *
+ * The console addresses it mirrors are read too, for the Setup tab's Wii
+ * network card: a Launcher still pointed at a Wii's old address is the usual
+ * "it won't connect".
  */
 
 const fs   = require("fs");
@@ -23,16 +27,9 @@ const MAX_FILE_BYTES = 1024 * 1024;
  * @returns {{ ok: boolean, error?: string, folders: Array<{ path: string, label: string, newestMs: number|null }> }}
  */
 function launcherFolders(where = {}) {
-  const appData = where.appData ?? process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming");
   const documents = where.documents ?? path.join(os.homedir(), "Documents");
-  const file = path.join(appData, "Slippi Launcher", "Settings");
-  let config;
-  try {
-    if (fs.statSync(file).size > MAX_FILE_BYTES) return { ok: false, error: "Slippi Launcher's settings file is unexpectedly large", folders: [] };
-    config = JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch (err) {
-    return { ok: false, error: err.code === "ENOENT" ? "Slippi Launcher isn't set up on this PC" : `Couldn't read Slippi Launcher's settings: ${err.message}`, folders: [] };
-  }
+  const { config, error } = readSettings(where);
+  if (error) return { ok: false, error, folders: [] };
 
   const found = [];
   const add = (p, label) => {
@@ -54,6 +51,32 @@ function launcherFolders(where = {}) {
   }
   add(config.settings?.rootSlpPath || path.join(documents, "Slippi"), "Netplay replays");
   return { ok: true, folders: found };
+}
+
+/**
+ * The consoles the Launcher's mirror connects to, by address.
+ * @param {{ appData?: string }} [where] — for tests
+ * @returns {{ ok: boolean, error?: string, consoles: Array<{ ip: string, port: number }> }}
+ */
+function launcherConsoles(where = {}) {
+  const { config, error } = readSettings(where);
+  if (error) return { ok: false, error, consoles: [] };
+  const consoles = (Array.isArray(config.connections) ? config.connections.slice(0, 32) : [])
+    .filter((c) => typeof c?.ipAddress === "string" && /^\d{1,3}(\.\d{1,3}){3}$/.test(c.ipAddress))
+    .map((c) => ({ ip: c.ipAddress, port: Number.isInteger(c.port) ? c.port : 51441 }));
+  return { ok: true, consoles };
+}
+
+/** @returns {{ config?: object, error?: string }} */
+function readSettings(where) {
+  const appData = where.appData ?? process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming");
+  const file = path.join(appData, "Slippi Launcher", "Settings");
+  try {
+    if (fs.statSync(file).size > MAX_FILE_BYTES) return { error: "Slippi Launcher's settings file is unexpectedly large" };
+    return { config: JSON.parse(fs.readFileSync(file, "utf8")) };
+  } catch (err) {
+    return { error: err.code === "ENOENT" ? "Slippi Launcher isn't set up on this PC" : `Couldn't read Slippi Launcher's settings: ${err.message}` };
+  }
 }
 
 function isDirectory(p) {
@@ -85,4 +108,4 @@ function newestSlp(dir) {
   return newest;
 }
 
-module.exports = { launcherFolders };
+module.exports = { launcherFolders, launcherConsoles };

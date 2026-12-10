@@ -87,15 +87,16 @@ lib/
   modes/                   index.js  singles.js  doubles.js  game-end.js
   server/                  app.js  routes.js  overlays.js  control-status.js  report-set.js
                            start-set.js  set-gate.js
-    api/                   status  scoreboard  crew  event  players  casters  clipper  replays  set-stats  setup
+    api/                   status  scoreboard  crew  event  players  casters  clipper  replays  set-stats  setup  wii-network
   stats/                   index.js  set-history.js  normalize.js  queries.js  luckystats.js
   set-stats/               index.js  game-stats.js  worker.js  set-view.js  director.js  portraits.js
                            art-packs.js  catalog.js  stages.js  fun-stats.js  accolades.js  stories.js  history.js
   replays/                 index.js  stream-sets.js  context.js  bundle.js  archive.js  uploader.js  slp-file.js
   bair/                    scenes.js  gameplay-cams.js  player-tv-cams.js  channels.js
   clips/                   feed.js  library.js  clip-tv.js
+  console/                 net-plan.js  net-probe.js  wii-network.js
   game-source.js  combo-detector.js  clip-recorder.js  obs-client.js  obs-health.js  clipper-settings.js  safe-emitter.js  series.js
-  startgg-client.js  hotkey.js  lan-urls.js  port-guard.js  handwarmer.js  char_map.js
+  startgg-client.js  hotkey.js  lan-urls.js  port-guard.js  handwarmer.js  char_map.js  slippi-launcher.js
   players.js  state.js
 ```
 
@@ -240,6 +241,15 @@ The dock's **OBS · Live · Rec · Audio** lights and the problems bar under its
 - **The game's sound is an OBS input** picked on the Clips tab's OBS card (`obsGameAudio`), else guessed by name (`GAME_AUDIO`: Elgato, capture, game…).
 - **An overlay that didn't load:** every page tells the channel which it is (`overlay-client.js` sends `auth.page`; `channel.pages()`), and an OBS browser source with no page connected after 15s is flagged, with **Refresh** (`POST /api/obs/refresh-source` → OBS's own "Refresh cache of current page"). A source set to shut down while hidden counts only while it shows.
 - **Meters are levels before the mute**, so mute and volume are checked on their own.
+
+### The Wii network card — `lib/console/`
+
+**Setup → Wii network**: which setup the stream Wii is on today, **Direct cable** (this PC shares its connection over the cable with Windows ICS, always 192.168.137.1) or **Through a switch** (the venue's router), and the static address to type into that setup's connection slot in Wii Network Tools. The cable's is always 192.168.137.50. The switch's is picked from a scan of that day's network and remembered per network (`app/data/wii-network.json`). It also warns when the Wii is somewhere this PC can't reach, when another device has taken its address, or when the Slippi Launcher's console mirror points at an old address. The plan for the Wii link proper is [docs/MIRROR.md](docs/MIRROR.md); this card is its only piece built so far.
+
+- **It never connects to a Wii.** It only listens for Nintendont's `SLIP_READY` broadcast (UDP 20582, `reuseAddr`, like the Launcher's scanner). A Wii takes one client, and the Launcher is that client. A Wii that goes quiet has a client or is off.
+- **`net-plan.js` is pure** (the pick, the network's key, the notes) and `tests/wii-network.test.js` pins it. `net-probe.js` reads the adapters through WMI (`Win32_NetworkAdapterConfiguration`, because Node has no router or DNS) and finds the addresses in use with an ARP sweep (a UDP datagram to each address, then `arp -a -N`). That catches devices that ignore pings.
+- **A network is keyed by its subnet and its router's hardware address**, so two venues both on 192.168.1.x get their own addresses. **A pick needs that network's own sweep**: until it has finished, the card shows no address.
+- **SLIP_READY carries the Wii's built-in Wi-Fi hardware address, even on a USB adapter.** On the wire the adapter's own address answers (seen 2026-12-09: d8:6b:f7:… announced, 8c:ae:4c:… on the wire). So the Wii's address on the network is whatever answers at the address it announced from, and a router reservation needs the adapter's address.
 
 ### Port reclaim — `lib/port-guard.js`
 

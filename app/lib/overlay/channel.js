@@ -62,6 +62,8 @@ const RELAY = {
   bair_soon:         { overlay: "bair-soon",  dock: "bair-soon",  sticky: true },
   // Hundred Acres or Bair (lib/series.js): what the dock shows and hides.
   series_changed:    {                        dock: "series",     sticky: true },
+  // The Setup tab's Wii network card (lib/console/wii-network.js): the setup, the address, the Wiis heard.
+  wii_network:       {                        dock: "wii-network", sticky: true },
 };
 
 const NAMESPACES = ["overlay", "dock"];

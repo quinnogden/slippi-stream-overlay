@@ -76,6 +76,7 @@ One line per file. **The file's own header comment says exactly what it pins and
 | `combo-detector.test.js` | The clipper's thresholds and combo window. |
 | `control-status-shape.test.js` | The dock's status has the same shape from the first tick, and never rejects; OBS's health: the stream's bitrate and drops, not streaming with a set loaded or a game on, the game's sound silent or muted, an overlay that didn't load. |
 | `preflight.test.js` | The pre-event check runs to the end offline, and the repo's own files (theme pack, icons, overlay pages) pass it. |
+| `wii-network.test.js` | The Wii's suggested address is free and stays the same on a network visited again, but moves (and says so) when another device takes it. The direct cable's address never changes. No address is picked before that network's own scan finishes. A Wii this PC can't reach, and a Launcher pointed at an old address, are flagged. |
 | `replays.test.js` | A stream set's context.json is Replay Reporter's, its history survives captures, and its upload resumes rather than doubles. |
 
 ### 🧰 Helpers and fixtures *(not tests)*

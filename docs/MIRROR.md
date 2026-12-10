@@ -91,7 +91,8 @@ Each decision with its reason. Items marked † are calls made while writing the
    - **†The broadcast only says a Wii is free.** A Wii with a client goes silent, so a Wii the app holds is judged by its TCP session, never by "not seen for 35s". A remembered Wii that has stopped broadcasting and won't give the app a handshake is shown as **held by another program**.
    - **†Auto-connect remembered Wiis, but a manual disconnect sticks** until the operator reconnects, so the app never silently retakes a Wii someone freed (the Launcher's own auto-connect, PR #603, made the same choice).
    - **†The firewall rule is inbound UDP 20582 for Node**, on the profile the Wii-facing adapter has: ICS and unidentified networks can land on Public. The TCP connect to the Wii is outbound and needs no rule. Windows asks the first time; preflight checks the rule and the adapter's profile. (General Windows behaviour, not yet tried with ICS.)
-   - **†Whether the broadcast's MAC stays the same on a USB adapter** is likely but unconfirmed: Nintendont reads the Wi-Fi MAC through NCD. The phase 4 checklist confirms it.
+   - **The broadcast's MAC is the Wii's built-in Wi-Fi address, even on a USB adapter** (confirmed 2026-12-09: d8:6b:f7:… announced while the adapter answered the network as 8c:ae:4c:…). So it's a stable name for the Wii across adapters, but it isn't the address on the wire: a router reservation, or matching the Wii in an ARP table, needs the adapter's.
+   - **The listening already exists**, passively, in the Setup tab's Wii network card (`lib/console/wii-network.js`, 2026-12-09; CLAUDE.md "The Wii network card"). It also picks each Wii's fixed address for the day's setup. The Wii link builds on it rather than opening a second socket.
 6. **Several Wiis, one on air.** Each connected Wii writes into its own subfolder of one root folder (config, local disk). Off-air Wiis keep their games on disk, where nothing reads them, and show their status in the dock: connected, in a game, the characters. **Scoring, stats, replay upload and the clip feed follow only the on-air Wii.** `game-source.js` keeps polling a folder (†, because it keeps the proven reader and the replay pipeline unchanged): the on-air Wii's subfolder. Without the Wii link (the dev PC, replay testing), `SLP_FOLDER` works as it does today.
    - **†One `ConsoleConnection` per Wii for the app's whole run**, so a reconnect carries the token and cursor and resumes without a gap. A new connection (an app restart) starts from the current game's beginning, so a restart mid-game still gives a whole file while the game is within the Wii's 3 MiB buffer (roughly a minute at the worst case; arithmetic, not measured). A client that falls further behind is jumped ahead (`forcePos`); the dock and the Replays tab flag that game's replay as corrupt.
    - **†Each Wii's health comes from the app's own timers** (time since its last bytes; idle Wiis send a keep-alive every 500ms), not from `ConsoleConnection`'s status alone. slippi-js retries forever and admits its status can stay on "Connecting" forever after a drop. After a bound the Wii shows as unreachable.
@@ -180,8 +181,8 @@ Each decision with its reason. Items marked † are calls made while writing the
    - allow the firewall rule (inbound UDP 20582, on the Wii adapter's profile);
    - †**each Wii, set up with a GameCube controller only** (no Wiimote):
      - first a BootMii NAND backup, kept off the SD card;
-     - the network set with **Wii Network Tools** (loopj, v0.2.0), with "Use" pressed on the slot. It edits all three System Menu connections from a GC pad and saves through IOS's own checked path. WNPV 1.6.1 is the fallback. The slippi-wiiconf on the card can't do this: its network screen never saves anything;
-     - a fixed address on that Wii;
+     - the network set with **Wii Network Tools** (loopj, v0.2.0), with "Use" pressed on the slot. It ran on the owner's Wii with only a GameCube controller (2026-12-09): a slot saved, Slippi Nintendont booted on it, and the PC connected and read live data at once. It edits all three System Menu connections from a GC pad and saves through IOS's own checked path. WNPV 1.6.1 is the fallback. The slippi-wiiconf on the card can't do this: its network screen never saves anything;
+     - a fixed address on that Wii, from the dock's **Setup → Wii network** card: one slot for the direct cable (always 192.168.137.50) and one for the switch (the card's pick for that network), and "Use" on today's;
      - the nickname set with slippi-wiiconf;
      - "Slippi Networking: Yes" in Slippi Nintendont's settings. **Never run jmlee337's Auto Config over a mirror Wii's card**: it writes its settings with networking off;
      - an exFAT USB stick in the stream Wii (decision 6);
@@ -189,7 +190,6 @@ Each decision with its reason. Items marked † are calls made while writing the
    - connect the Wiis;
    - †confirm on the real Wii:
      - with the app connected, a second client gets no handshake, and `SLIP_READY` stops until the app lets go;
-     - the broadcast's MAC is the same on the USB adapter as on Wi-Fi;
      - a cable pulled for 5s, 30s and 90s mid-game: how long the Wii holds the dead session, and whether the reconnect resumes or overflows;
      - a full set mirrored with the USB stick in, the two files matching and no stutter;
    - practice a session, including saving a clip and checking its sound;
@@ -214,7 +214,6 @@ Each decision with its reason. Items marked † are calls made while writing the
 - That console replays play back exactly in the port (phase 0 answers it).
 - How far the mirror runs behind the console, and the capture card's own delay (measure it in phase 4).
 - Whether network streaming and USB replay writing together cost the Wii anything (phase 4).
-- Whether the `SLIP_READY` MAC stays the same when the Wii is on a USB adapter (phase 4).
 - How long a Wii holds a dead session after its cable drops (phase 4).
 - Whether LuckyStats keeps accepting a pasted `l7u_` upload key. Replay Reporter v2.9 moved to a browser sign-in for the same app id; nothing says pasted keys are going, but check before the next live upload. (Not this plan's: it's the stream-set replays', [REPLAYS.md](REPLAYS.md).)
 - That OBS captures the port's Direct3D 12 window and its sound cleanly while the encoder runs (phase 4).

@@ -669,6 +669,29 @@
         </div>
         </div>
         <div class="col">
+        <div class="card" data-fold="setup.wii">
+          <div class="card-head">
+            <span class="label">Wii network</span>
+            <span class="fold-sum" id="sum-wii"></span>
+          </div>
+          <div class="field">
+            <span>Today's setup</span>
+            <div class="seg" id="wii-mode">
+              <button class="key" type="button" data-value="direct" title="The Wii's adapter plugged into this PC, which shares its connection">Direct cable</button>
+              <button class="key" type="button" data-value="switch" title="The Wii and this PC on the venue's router, or on a switch plugged into it">Through a switch</button>
+            </div>
+          </div>
+          <label class="field gone" id="wii-adapter-field"><span>This PC's network</span><select id="wii-adapter"></select></label>
+          <div class="facts" id="wii-pc"></div>
+          <div class="wii-slot" id="wii-slot"></div>
+          <div class="obs-checks" id="wii-notes"></div>
+          <div class="facts" id="wii-heard"></div>
+          <div class="key-row">
+            <button class="key" id="btn-wii-scan" type="button" title="Read this PC's network again and check which addresses are in use">Scan</button>
+            <button class="key ghost" id="btn-wii-another" type="button" title="Suggest a different address on this network">Another address</button>
+          </div>
+          <div class="hint">In Wii Network Tools, keep one slot for the direct cable and one for the switch, each set to its static address, and press Use on today's. The direct cable's address is the same everywhere. The switch's is remembered for each network, so a venue you've been to before gets the same one.</div>
+        </div>
         <div class="card" data-fold="setup.sources">
           <div class="card-head">
             <span class="label">OBS browser sources</span>

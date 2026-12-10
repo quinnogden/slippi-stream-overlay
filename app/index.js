@@ -47,6 +47,9 @@ const { createClipTv }       = require("./lib/clips/clip-tv");
 const { installHotkeys }     = require("./lib/hotkey");
 const { CHANNELS }           = require("./lib/bair/scenes");
 const { lanDockUrls }        = require("./lib/lan-urls");
+const { createWiiNetwork }   = require("./lib/console/wii-network");
+const netProbe               = require("./lib/console/net-probe");
+const { launcherConsoles }   = require("./lib/slippi-launcher");
 const { createMainsLearning } = require("./lib/players/mains-learning");
 const { SavedCrews }          = require("./lib/crew/saved-crews");
 const { OVERLAYS, activeThemePack, themePacks } = require("./lib/server/api/setup");
@@ -165,6 +168,11 @@ const clipTv        = createClipTv({
   breakScene: () => ctx.clipperSettings.get().breakScene,
   file: path.join(__dirname, "data", "clip-tv.json"),
   portraitsOf: (c) => { try { return setStats.portraits.portraitsOf(c); } catch { return null; } },
+});
+// The Setup tab's Wii network card: the Wii's address for today's setup, and the Wiis heard.
+const wiiNetwork    = createWiiNetwork({
+  file: path.join(__dirname, "data", "wii-network.json"),
+  emit: channel.emit, probe: netProbe, launcherConsoles,
 });
 const reportSet     = createReportSet(ctx, controlStatus.refresh);
 const startSet      = createStartSet(ctx, controlStatus.refresh);
@@ -309,6 +317,7 @@ registerRoutes(app, {
   overlaysDir,
   emit: channel.emit,
   series,
+  wiiNetwork,
   settings: ctx.settings,
   settingsView,
   setupInfo: () => ({
@@ -419,6 +428,7 @@ bracketDirector.start();
 playerStats.start();
 replays.start();
 setStats.start();
+wiiNetwork.start();
 
 // Flush pending debounced writes on the way out, so the last score and the last
 // player-DB edit aren't lost to the debounce window. "exit" covers Ctrl+C in
