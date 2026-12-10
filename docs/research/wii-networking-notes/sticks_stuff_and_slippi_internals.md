@@ -175,5 +175,4 @@ No public tool was found that mirrors several local Wiis into one stream app and
 
 ### Gaps
 - No public "setup monitor" (a TO dashboard of every setup's live game) was found beyond the FTP server's per-console web page and SpectatorMode's stream list. GitHub repo search is weak for this, and Reddit and Discord weren't searched.
-- Melee Unlocked (the planned basis for the native mirror) wasn't researched here; it's outside this scope or covered elsewhere.
 - Whether SlippiTV's server takes console streams directly, or only from its own client, wasn't confirmed: its README is just a title.

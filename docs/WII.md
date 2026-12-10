@@ -1,0 +1,53 @@
+# The Wiis: the network card and the app's Wii link
+
+**The stream's mirror is the Slippi Launcher's console mirror** (the owner, 2026-12-10). It connects to the stream Wii, writes the live `.slp` files into `SLP_FOLDER`, and its playback Dolphin (or a capture card) carries the game in OBS. The app reads those files, as it always has.
+
+Two things in **Setup** deal with the Wiis themselves:
+
+- **Wii network**: which setup the stream Wii is on today and the fixed address to give it. It's how to troubleshoot a Wii the Launcher can't reach. It never connects to a Wii.
+- **Wiis** (the app's own Wii link): the app connects to the Wiis itself, writes each one's games into a folder of its own, and scores the one on air. **Off until it's turned on**, and off it changes nothing. It's kept for running two Wii streams at once later. While it's on, the Launcher can't reach a Wii the app holds.
+
+The research behind both is [research/wii-networking-and-slippi-mirroring.md](research/wii-networking-and-slippi-mirroring.md): Nintendont's, slippi-js's and the Launcher's source, jmlee337's and sticks-stuff's tools, and Wii network homebrew.
+
+## Facts that hold whichever program connects
+
+- **Slippi Nintendont takes exactly one client per Wii** (confirmed from its source, 2026-12-09: one client slot, `listen(…, 1)`, no `accept()` while a client is connected, in `kernel/SlippiNetwork.c`). A second client gets as far as the TCP connect, then waits in a backlog of one with no handshake reply and times out. So the Launcher and the app's link never point at the same Wii, and a relay is the only way a second program hears one.
+- **A Wii stops broadcasting `SLIP_READY` while it has a client.** The broadcast (UDP 20582, 48 bytes every 10s: the hardware address and the console's nickname) only says a Wii is free.
+- **The broadcast's hardware address is the Wii's built-in Wi-Fi address, even on a USB adapter** (seen 2026-12-09: d8:6b:f7:… announced while the adapter answered the network as 8c:ae:4c:…). It's a stable name for the Wii, but a router reservation, or finding the Wii in an ARP table, needs the adapter's address.
+- **The network.** The Wiis and the stream PC share a wired segment with one source of addresses: Windows ICS or static addresses, never a second DHCP server. For one Wii, the direct cable (ICS). For two or three, an unmanaged switch. Each Wii has a fixed address. The one-client limit and a Wii's address moving are the likeliest causes of the past failures through a switch (inferred from the server code, not reproduced). Wi-Fi works, but only as the fallback.
+- **The firewall.** Hearing a Wii's broadcast needs Node.js allowed inbound on the profile the Wii's adapter has, and ICS or unidentified networks can come up Public. Allow Node.js on Private *and* Public; preflight checks it. Connecting to a Wii is outbound and needs no rule.
+
+## Setting up a Wii with a GameCube controller only
+
+- First a BootMii NAND backup, kept off the SD card.
+- The network set with **Wii Network Tools** (loopj, v0.2.0), with "Use" pressed on the slot. It ran on the owner's Wii with only a GameCube controller (2026-12-09): a slot saved, Slippi Nintendont booted on it, and the PC connected and read live data at once. It edits all three System Menu connections from a GC pad and saves through IOS's own checked path. WNPV 1.6.1 is the fallback. slippi-wiiconf can't do this: its network screen never saves anything.
+- A fixed address from **Setup → Wii network**: one connection slot for the direct cable (always 192.168.137.50) and one for the switch (the card's pick for that network), and "Use" on today's.
+- The nickname set with slippi-wiiconf.
+- "Slippi Networking: Yes" in Slippi Nintendont's settings. **Never run jmlee337's Auto Config over the card**: it writes its settings with networking off.
+- An exFAT USB stick in the stream Wii keeps a second copy of every replay. Nintendont writes it from the same buffer while it streams.
+
+## The Wii network card (`lib/console/wii-network.js`)
+
+How it picks addresses, what it warns about and why it never connects are in CLAUDE.md, "The Wii network card". `net-plan.js` is pure and `tests/wii-network.test.js` pins it.
+
+## The Wii link (`lib/console/`)
+
+Built 2026-12-09/10. On a real Wii (quinn, Nintendont 1.13.3, 2026-12-10) it connected, wrote each game whole and scored it.
+
+- **slippi-js 9.1.3**, loaded through one module (`lib/slippi.js`, its Node entry): `ConsoleConnection` (port 51441) and `SlpFileWriter`, the pieces the Launcher uses.
+- **`wii-client.js`** is one connection to one Wii. It tells **refused** (Nintendont isn't listening: Melee not booted, Slippi Networking off, or its server gave up after 10 failed starts, so restart Melee), **unreachable**, **busy** (another program holds it: the connect succeeds but nothing greets) and **quiet** apart. Its health comes from the app's own timers, not `ConsoleConnection`'s status, which can stay on "Connecting" forever after a drop. **One connection per Wii for the app's whole run**, so a reconnect resumes from its cursor with no gap. A new connection (an app restart) starts from the current game's beginning, so a restart mid-game still gives a whole file while the game fits in the Wii's 3 MiB buffer (roughly a minute at the worst; arithmetic, not measured). A client that falls further behind is jumped ahead, and the Wii's row says that game's replay has a gap.
+- **`wii-link.js`** runs the Wiis, saved in `app/data/consoles.json`. A remembered Wii is found by its broadcast's hardware address, so one whose IP moved is still found, and connected when it's heard. **Disconnect sticks** until Connect, so the app never quietly retakes a Wii someone freed. Each Wii's games go to `<WII_FOLDER>/<its name>/` (`WII_FOLDER` defaults to "Slippi Wii" in the home folder; keep it off OneDrive). **One Wii is on air**: `game-source.js` follows its folder (`setFolder`), and files already there at a switch are ignored, so scoring starts with its next game. Off-air Wiis' games stay on disk, where nothing reads them. Link off, the game source goes back to `SLP_FOLDER`.
+- **`wii-relay.js`**, off by default (Setup → Wiis): for each connected Wii, a TCP server on 53741 + its index passes the console's bytes on, the way the Launcher's `console_relay.ts` does, so Clippi, slp-realtime or a TO's viewer read it unchanged: raw `.slp` bytes, the whole current game for a new listener then live bytes, cleared at each game end, `setNoDelay` and a 20s client timeout, bound to `127.0.0.1` unless "…and to other PCs" is on.
+- **The dock**: Setup → Wiis (the link's switch, each Wii's row with On air, Connect or Disconnect and Forget, add by address, the relay's two switches) and a **Wii** light in the header, shown only with the link on.
+- **Testing**: `app/scripts/fake-wii.js` plays a `.slp` out over Nintendont's protocol, one client at a time, with `SLIP_READY`. `tests/wii-link.test.js` runs the link against it.
+- **Preflight's "wii link" section** says whether the link is on, which Wiis, where their games go, and whether the firewall lets the Wiis be heard.
+
+## Two Wii streams later
+
+The link already keeps several Wiis connected with one on air. A second stream needs a second "on air": a second scoreboard and game source to follow it. Nothing of that is built.
+
+## Not confirmed yet
+
+- How long a Wii holds a dead session after its cable drops, and whether a reconnect resumes or overflows (cable pulls of 5s, 30s and 90s mid-game).
+- Whether streaming and the USB stick's replay writing together cost the Wii anything.
+- The firewall rule on an ICS adapter (general Windows behaviour, not yet tried there).

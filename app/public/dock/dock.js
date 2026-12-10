@@ -1752,7 +1752,7 @@
     if (name === "players" && !playersFetched) fetchPlayers();
     // The roster each time: a main set elsewhere or a bracket refresh may have changed it.
     if (name === "players" && rosterOpen()) fetchRoster();
-    if (name === "setup") { fetchSetup(); fetchArt(); fetchWiiNet(); fetchWiiLink(); fetchMirror(); }
+    if (name === "setup") { fetchSetup(); fetchArt(); fetchWiiNet(); fetchWiiLink(); }
     if (name === "crew" && !savedCrews) fetchSavedCrews();
     fitNames();
   }
@@ -4174,7 +4174,6 @@
         live
           ? key("Disconnect", "/api/wii-link/disconnect", { key: w.key }, { ghost: true, disabled: !on, title: "Let this Wii go, and leave it until Connect" })
           : key("Connect", "/api/wii-link/connect", { key: w.key }, { disabled: !on }),
-        key("Capture card", "/api/wii-link/capture", { key: w.key, on: !w.capture }, { ghost: !w.capture, lit: w.capture, title: w.capture ? "This Wii is on the capture card: between games, OBS's Game scene shows the capture card. Press to show the still card instead" : "Between games, OBS's Game scene shows the still card. Press if this Wii is on a capture card you want shown instead (it needs one under Game: game-obs.js --capture)" }),
         key("Forget", "/api/wii-link/forget", { key: w.key }, { ghost: true, title: "Disconnect and forget this Wii. Its replays stay." }),
       ]);
     });
@@ -4212,8 +4211,8 @@
   $("wii-add-ip").addEventListener("keydown", (e) => { if (e.key === "Enter") addWii(); });
 
   // The header's Wii light, only with the link on: green with the on-air Wii
-  // connected and the mirror (if on) well; amber with none on air or the port
-  // in trouble; red with the on-air Wii not connected (its games aren't read).
+  // connected; amber with none on air; red with the on-air Wii not connected
+  // (its games aren't read).
   const renderWiiLed = guard("wii-led", () => {
     const el = $("led-wii");
     if (!wiiLink?.enabled) { el.className = "led off"; return; }
@@ -4227,59 +4226,9 @@
       lines.push(`${air.nick || air.ip} on air: ${WII_STATES[air.state] || air.state}${air.reason ? ` (${air.reason})` : ""}`);
       if (air.state !== "connected") light = "down";
     }
-    if (mirror?.on && mirror.configured) {
-      if (mirror.problem) {
-        lines.push(mirror.problem);
-        if (light === "up") light = "warn";
-      } else if (mirror.cut) lines.push("Mirror: the cut is on");
-    }
     el.className = "led " + light;
     el.title = lines.join("\n");
   });
-
-  // The mirror (lib/console/mirror.js): the port on or off here, the cut on the strip.
-  let mirror = null; // the `mirror` event / GET /api/mirror
-  const MIRROR_STATES = {
-    booting: "starting up", waiting: "up, waiting for the next game", loading: "opening the game",
-    playing: "playing the game", ended: "finishing the game", restarting: "down",
-  };
-  const MIRROR_PICTURES = { port: "the port", capture: "the capture card", still: "the still card" };
-
-  async function fetchMirror() {
-    const r = await api("/api/mirror");
-    if (r.ok) { mirror = r; renderMirror(); }
-  }
-  async function mirrorAct(path, body) {
-    const r = await act(path, body, null, "Mirror");
-    if (r.ok) { mirror = r; renderMirror(); }
-    return r;
-  }
-
-  const renderMirror = guard("mirror", () => {
-    if (!mirror) return;
-    const m = mirror;
-    $("mirror-on").checked = !!m.on;
-    $("mirror-on").disabled = !m.configured && !m.on;
-    let text;
-    if (!m.configured) text = "Needs MIRROR_PORT: { exe, iso } in config.local.js (docs/MIRROR.md), then a restart.";
-    else if (!m.on) text = "Off: the port isn't run, and OBS's Game scene shows the capture card if it has one, else the still card.";
-    else {
-      text = `The port is ${MIRROR_STATES[m.state] || m.state}${m.game && m.state !== "waiting" ? ` (${m.game})` : ""}.`;
-      if (m.picture) text += ` On air: ${MIRROR_PICTURES[m.picture]}.`;
-      if (m.scene === false) text += " OBS has no Game scene: run app/scripts/game-obs.js.";
-      if (m.cut) text += " The cut is on.";
-      if (m.problem) text += ` ${m.problem}.`;
-    }
-    $("mirror-status").textContent = text;
-    $("mirror-status").classList.toggle("warn", !!(m.on && (m.problem || m.scene === false)));
-    const cut = $("btn-mirror-cut");
-    cut.classList.toggle("gone", !m.on);
-    cut.classList.toggle("lit", !!m.cut);
-    cut.setAttribute("aria-pressed", m.cut ? "true" : "false");
-  });
-
-  $("mirror-on").addEventListener("change", (e) => mirrorAct("/api/mirror/on", { on: e.target.checked }));
-  $("btn-mirror-cut").addEventListener("click", () => mirrorAct("/api/mirror/cut", { on: !mirror?.cut }));
 
   // ── Accounts & folders (Setup) ──────────────────────────────────────────────
   //
@@ -5010,7 +4959,6 @@
   ov.on("settings", (st) => { settingsState = st; renderSettings(); });
   ov.on("wii-network", (v) => { wiiNet = v; renderWiiNet(); });
   ov.on("wii-link", (v) => { wiiLink = v; renderWiiLink(); renderWiiLed(); });
-  ov.on("mirror", (v) => { mirror = v; renderMirror(); renderWiiLed(); });
   ov.on("replays", (r) => { replays = r; renderReplays(); });
   ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); });
   ov.on("bair-channel", (b) => { bair = b; renderBair(); });

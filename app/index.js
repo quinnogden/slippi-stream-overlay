@@ -49,7 +49,6 @@ const { CHANNELS }           = require("./lib/bair/scenes");
 const { lanDockUrls }        = require("./lib/lan-urls");
 const { createWiiNetwork }   = require("./lib/console/wii-network");
 const { createWiiLink }      = require("./lib/console/wii-link");
-const { createMirror }       = require("./lib/console/mirror");
 const netProbe               = require("./lib/console/net-probe");
 const { launcherConsoles }   = require("./lib/slippi-launcher");
 const { createMainsLearning } = require("./lib/players/mains-learning");
@@ -183,14 +182,6 @@ const wiiLink       = createWiiLink({
   file: path.join(__dirname, "data", "consoles.json"),
   root: config.WII_FOLDER, source: ctx.state.source, wiiNetwork, launcherConsoles, emit: channel.emit,
 });
-// The port drawing the on-air Wii's game, and OBS's "Game" scene turned over
-// between it, the capture card and the still card (Setup → Wiis → Mirror; off
-// until it's turned on, and only with MIRROR_PORT in config.local.js).
-const mirror        = createMirror({
-  config, wiiLink, obs: ctx.obs, emit: channel.emit, state: ctx.state,
-  file: path.join(__dirname, "data", "mirror.json"),
-  root: config.WII_FOLDER || path.join(require("os").homedir(), "Slippi Wii"),
-});
 const reportSet     = createReportSet(ctx, controlStatus.refresh);
 const startSet      = createStartSet(ctx, controlStatus.refresh);
 // The bracket card's presses (call, start, stream, report, reset) on any set,
@@ -273,10 +264,6 @@ const hotkeys = installHotkeys(config.HOTKEYS, {
     if (!r.ok) return console.log(`[hotkey] Stats popup — ${r.error}`);
     console.log(`[hotkey] Stats popup ${store.statsShot().shown ? `up (${d.counted} of ${d.total} games)` : "down"}`);
   },
-  mirrorCut: () => {
-    const r = mirror.toggleCut();
-    console.log(`[hotkey] Mirror cut ${r.cut ? "on: the capture card stays up" : "off: the port shows again"}`);
-  },
   saveClip: () => {
     console.log("[hotkey] Save clip");
     clipRecorder.saveNow().catch((e) => console.warn(`[hotkey] Save clip — ${e.message}`));
@@ -340,7 +327,6 @@ registerRoutes(app, {
   series,
   wiiNetwork,
   wiiLink,
-  mirror,
   settings: ctx.settings,
   settingsView,
   setupInfo: () => ({
@@ -451,7 +437,6 @@ replays.start();
 setStats.start();
 wiiNetwork.start();
 wiiLink.start();
-mirror.start();
 
 // Flush pending debounced writes on the way out, so the last score and the last
 // player-DB edit aren't lost to the debounce window. "exit" covers Ctrl+C in
@@ -462,6 +447,5 @@ process.on("exit", () => {
   if (persist.pending) persist.saveNow();
   ctx.playerDb.flush();
   replays.flush();
-  mirror.stop();
 });
 process.on("SIGINT", () => process.exit(0));

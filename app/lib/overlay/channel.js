@@ -66,8 +66,6 @@ const RELAY = {
   wii_network:       {                        dock: "wii-network", sticky: true },
   // The Setup tab's Wiis card (lib/console/wii-link.js): the link on or off, each Wii's connection, the one on air.
   wii_link:          {                        dock: "wii-link",    sticky: true },
-  // The mirror (lib/console/mirror.js): on or off, the cut, the port's state, what "Game" shows.
-  mirror:            {                        dock: "mirror",      sticky: true },
 };
 
 const NAMESPACES = ["overlay", "dock"];

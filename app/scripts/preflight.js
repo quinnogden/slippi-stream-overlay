@@ -481,30 +481,6 @@ function checkWiiLink(config) {
 }
 
 /**
- * The mirror (Setup → Wiis → Mirror, data/mirror.json; docs/MIRROR.md): the
- * port's exe and the ISO it's built from, where config.local.js says they are,
- * and whether OBS's "Game" scene has been made (app/scripts/game-obs.js).
- */
-function checkMirror(config) {
-  at("wii link");
-  const saved = exists(path.join(APP_DIR, "data", "mirror.json"))
-    ? parseJson(fs.readFileSync(path.join(APP_DIR, "data", "mirror.json"), "utf8")) || {}
-    : {};
-  const cfg = config.MIRROR_PORT;
-  if (!cfg) {
-    if (saved.on) return warn("Mirror", "on, but config.local.js has no MIRROR_PORT: nothing is started", "Set MIRROR_PORT: { exe, iso } in app/config.local.js (docs/MIRROR.md, the stream-PC checklist)");
-    return info("Mirror", "not set up (MIRROR_PORT): the Launcher's mirror carries the game");
-  }
-  const bad = (saved.on ? fail : warn);
-  if (!cfg.exe || !exists(cfg.exe)) return bad("Mirror port", `MIRROR_PORT.exe ${cfg.exe ? `${cfg.exe} isn't there` : "isn't set"}`, "Build the port and copy its folder (docs/MIRROR.md, the stream-PC checklist)");
-  if (!cfg.iso || !exists(cfg.iso)) return bad("Mirror ISO", `MIRROR_PORT.iso ${cfg.iso ? `${cfg.iso} isn't there` : "isn't set"}`, "Point MIRROR_PORT.iso at your NTSC 1.02 ISO");
-  pass("Mirror", `${saved.on ? "on" : "off (Setup → Wiis → Mirror)"}: ${path.basename(cfg.exe)}${saved.cut ? "; the cut is on, so the port stays off air" : ""}`);
-  if (!exists(path.join(APP_DIR, "data", "game-obs.json"))) {
-    warn("Game scene", "OBS's \"Game\" scene hasn't been made on this PC", "cd app && node scripts/game-obs.js --replace \"<the source showing the game now>\"");
-  }
-}
-
-/**
  * Whether Windows lets node.exe hear the Wiis. Nintendont's SLIP_READY is an
  * inbound broadcast (UDP 20582), and the first-run firewall prompt allows only
  * Private networks: a venue's network usually comes up Public, and then no
@@ -803,7 +779,6 @@ function report() {
   checkArtPacks();
   const clipper = config ? checkClipper(config) : null;
   if (config) checkWiiLink(config);
-  if (config) checkMirror(config);
   checkLeftovers();
 
   if (OFFLINE) {

@@ -22,7 +22,6 @@ function register(app, { wiiLink }) {
   });
   app.post("/api/wii-link/disconnect", (req, res) => view(res, wiiLink.disconnect(key(req))));
   app.post("/api/wii-link/on-air", (req, res) => view(res, wiiLink.setOnAir(key(req))));
-  app.post("/api/wii-link/capture", (req, res) => view(res, wiiLink.setCapture(key(req), req.body?.on === true)));
   app.post("/api/wii-link/forget", (req, res) => view(res, wiiLink.forget(key(req))));
   app.post("/api/wii-link/relay", (req, res) => {
     const b = req.body ?? {};

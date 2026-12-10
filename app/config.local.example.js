@@ -38,13 +38,6 @@ module.exports = {
   // Default: "Slippi Wii" in your home folder. Not under OneDrive.
   // WII_FOLDER: "D:/Slippi Wii",
 
-  // Optional: the port that mirrors the on-air Wii (docs/MIRROR.md, built from
-  // your own ISO; never shared). Then Setup → Wiis → Mirror turns it on.
-  // MIRROR_PORT: {
-  //   exe: "C:/Melee Mirror/melee_source.exe",
-  //   iso: "C:/Melee/Super Smash Bros. Melee (USA) (En,Ja) (v1.02).iso",
-  // },
-
   // Optional: point the dock's Singles/Doubles buttons at a different series.
   // The merge is shallow, so this replaces the WHOLE object from config.js —
   // copy both event kinds across, not just the one you're changing.

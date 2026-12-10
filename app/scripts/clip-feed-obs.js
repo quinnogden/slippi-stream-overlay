@@ -133,8 +133,7 @@ async function main() {
     const bair = read(BAIR_SAVED), saved = read(SAVED);
     const from = (k) => opts[k] ?? saved[k] ?? bair[k] ?? null;
     const pick = { game: from("game"), camLeft: from("camLeft"), camRight: from("camRight"), cropFrom: from("cropFrom") };
-    // A scene counts as a source too: "Game" (app/scripts/game-obs.js) stands in for the capture card.
-    const names = new Set([...layout.inputs.map((i) => i.name), ...layout.scenes]);
+    const names = new Set(layout.inputs.map((i) => i.name));
     for (const k of ["game", "camLeft", "camRight"]) {
       if (!pick[k]) throw new Error(`which input is ${k}? (--${k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase())}; --list shows them)`);
       if (!names.has(pick[k])) throw new Error(`OBS has no input "${pick[k]}" (--list shows them)`);

@@ -26,7 +26,6 @@ Moved out of [CLAUDE.md](../CLAUDE.md) so it loads only when you work on this ar
 
 ## Game still
 
-- **Game still** (`/o/game-still`) — the mirror's still card ([MIRROR.md](MIRROR.md) decision 10): "Game · Still" in OBS's "Game" scene, laid over the picture area "Game" took over, so it's whatever size that is. The event's logo (the pack's `--logo-url`, CSS only), the two names and the round, sized in `vmin` so any picture area fits, in the active pack's tokens and fonts. Names change through `Overlay.swap()`. It reads only `scoreboard`. On air whenever the port isn't showing (between games, the cut, a crash), unless the on-air Wii is marked as on a capture card that "Game" has; the app enables and disables the source, the page never hides itself.
 
 ## Highlights
 

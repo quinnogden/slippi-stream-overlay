@@ -383,9 +383,9 @@ Overlay and dock (`bair-soon`), sticky; sent at the start and on each change (`l
 
 - **The glass clears on `shown`, never on `glass`.** Asked for and refused (OBS down, the source missing), the cards stay up rather than going black over nothing; the dock's key turns amber with `error`. A reconnect to OBS asks again.
 - **The page reads the rest from state:** the tournament (`venueName`, `city`, `addrState`, `online`, `startAt`, `timezone`, `name`) for the chin and the title, `casters` for the credits, and the bracket and scoreboard for Auto.
-### `wii_link` and `mirror` (Setup → Wiis)
+### `wii_link` (Setup → Wiis)
 
-Dock only (`wii-link`, `mirror`), sticky; sent on each change, and the same objects are every answer from `/api/wii-link/*` and `/api/mirror/*` (plus `ok`).
+Dock only (`wii-link`), sticky; sent on each change, and the same object is every answer from `/api/wii-link/*` (plus `ok`).
 
 ```js
 // wii_link (lib/console/wii-link.js compose())
@@ -398,7 +398,6 @@ Dock only (`wii-link`, `mirror`), sticky; sent on each change, and the same obje
     mac, nick: "quinn", ip: "192.168.137.50", port: 51441,
     autoConnect: true,                // false after Disconnect, until Connect
     folder, onAir: true,
-    capture: false,                   // false (the default): the still card when the port isn't up; true: the capture card under "Game", if it has one
     heard: true,                      // announcing now (so free)
     state: "connected",               // off | connecting | waiting | connected
     reason: null,                     // why it isn't: refused, unreachable, busy, quiet (words for the dock)
@@ -408,19 +407,6 @@ Dock only (`wii-link`, `mirror`), sticky; sent on each change, and the same obje
   }],
   fresh: [{ mac, nick, ip }],         // heard, never connected: offered
   notes: [{ level: "warn" | "info", text }],
-}
-
-// mirror (lib/console/mirror.js compose())
-{
-  on: true, cut: false,
-  configured: true,                   // MIRROR_PORT has exe and iso
-  exe: "C:/Melee Mirror/melee_source.exe",
-  state: "waiting",                   // off | restarting | booting | waiting | loading | playing | ended
-  game: "Game_….slp" | null,          // the replay this port was told to open
-  picture: "port" | "capture" | "still" | null,   // what "Game" was last told to show
-  live: false,                        // the port is caught up and on air
-  scene: true | false | null,         // "Game" found in OBS; null not looked yet
-  problem: null,                      // a crash or freeze, and when it restarts
 }
 ```
 
@@ -668,18 +654,13 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/wii-link/enabled` | `{ on }` — the link on or off (off: every Wii let go, the game source back on `SLP_FOLDER`) |
 | `POST` | `/api/wii-link/connect` | `{ key }` a remembered Wii, `{ mac }` one heard, or `{ ip, port? }` one by address. Remembers it and connects; refused with the link off |
 | `POST` | `/api/wii-link/disconnect` | `{ key }` — let it go until Connect |
-| `POST` | `/api/wii-link/on-air` | `{ key }` — score its games, from its next one; the mirror follows it at once |
-| `POST` | `/api/wii-link/capture` | `{ key, on }` — whether this Wii is on a capture card to show between games (off by default) |
+| `POST` | `/api/wii-link/on-air` | `{ key }` — score its games, from its next one |
 | `POST` | `/api/wii-link/forget` | `{ key }` — disconnect and forget it; its replays stay |
 | `POST` | `/api/wii-link/relay` | `{ on?, lan? }` — the relay (53741 + each Wii's place), and whether it answers other PCs |
-| `GET` | `/api/mirror` | The `mirror` object above |
-| `POST` | `/api/mirror/on` | `{ on }` — the app runs the port. Refused (400) until `MIRROR_PORT` is set |
-| `POST` | `/api/mirror/cut` | `{ on }` — keep the port off air: the still card, or a capture card (Ctrl+Shift+M toggles) |
 | `POST` | `/api/obs/refresh-source` | `{ inputName }` — press that browser source's "Refresh cache of current page" in OBS (an overlay that failed to load never retries) |
 | `GET` | `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters[?i=N]` | OBS browser sources. `?animate=false` skips the entrances. `/o/scoreboard/players` draws the stats popup too; `?stats=0` leaves it out |
 | `GET` | `/o/side-panel[?panel=<id>]` | The 611×1080 panel beside the cam. `?panel=` holds one panel (for styling); `&look=story\|reel\|box` with `?panel=last-game` holds one Last Game look |
 | `GET` | `/o/bracket[?view=…]` | The bracket (and Up Next). Follows the dock's view and shot unless `?view=` pins a view, which then tours its own pages |
-| `GET` | `/o/game-still` | The mirror's still card (the event's logo, the names, the round), in "Game" over the picture area it took over |
 | `GET` | `/o/highlights` | The replay-scene frame. `?clip= ?cam= ?camx= ?pad= ?guides=1` |
 | `GET` | `/o/set-stats[?layout=][&style=][&pack=][&stages=][&show=1]` | The stats popup as its own 1920×1080 source. Each parameter pins what the dock would pick (`?stages=none` drops the stage pictures); `?show=1` keeps it up |
 | `GET` | `/assets/icons/chara_2_<codename>_<NN>.png` | The stock character icons |

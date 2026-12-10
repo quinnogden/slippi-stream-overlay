@@ -48,13 +48,6 @@ function createState() {
     // Assigned at the entry point once the folder watcher exists; read by the
     // control-status loop for the Slippi health dot.
     source: null,
-
-    // ── The mirror ─────────────────────────────────────────────────────────────
-    // Written by lib/console/mirror.js whenever it turns "Game" over: the port's
-    // and the capture card's OBS inputs and the one sounding now
-    // ({ pair, live }), or null without the "Game" scene. Read by
-    // control-status.js, for obs-health.js's game-sound checks.
-    mirrorAudio: null,
   };
 }
 

@@ -1,5 +1,5 @@
 /**
- * wii-link.js — the app's own link to the Wiis (docs/MIRROR.md, phase 1): it
+ * wii-link.js — the app's own link to the Wiis (docs/WII.md): it
  * takes the Slippi Launcher's place as each Wii's one client and writes each
  * Wii's games into a folder of its own, and the game source watches the
  * on-air Wii's folder in place of SLP_FOLDER.
@@ -85,15 +85,8 @@ function createWiiLink({ file, root, source, wiiNetwork, launcherConsoles, emit,
     if (err.code !== "ENOENT") log.warn(`[wii-link] couldn't read ${path.basename(file)} (${err.message}): starting fresh`);
   }
 
-  /** key → { client, writer, relay, game, now, overflow } for each Wii worked with since boot. */
+  /** key → { client, writer, relay, game, overflow } for each Wii worked with since boot. */
   const live = new Map();
-  /** Who hears each Wii's game as it's written (lib/console/mirror.js): see watch(). */
-  const watchers = [];
-  const tell = (evt) => {
-    for (const fn of watchers) {
-      try { fn(evt); } catch (err) { log.error("[wii-link] a watcher threw:", err); }
-    }
-  };
   let publishTimer = null;
   let lastOffer = "[]"; // the heard-but-unknown Wiis the dock was last shown
 
@@ -116,7 +109,6 @@ function createWiiLink({ file, root, source, wiiNetwork, launcherConsoles, emit,
     const key = saved.enabled && saved.onAir && saved.wiis[saved.onAir] ? saved.onAir : null;
     if (key) fs.mkdirSync(folderOf(key), { recursive: true });
     source.setFolder(key ? folderOf(key) : null);
-    tell({ type: "on-air", key });
   }
 
   function compose() {
@@ -129,7 +121,6 @@ function createWiiLink({ file, root, source, wiiNetwork, launcherConsoles, emit,
       return {
         key, mac: w.mac ?? null, nick: c?.nick || w.nick || null, ip: w.ip, port: w.port ?? DEFAULT_PORT,
         autoConnect: w.autoConnect !== false, folder: folderOf(key), onAir: key === saved.onAir,
-        capture: w.capture === true,
         heard: !!(w.mac && heard.get(w.mac)?.heard),
         state: saved.enabled && c ? c.state : "off",
         reason: saved.enabled && c?.reason ? REASONS[c.reason] ?? c.reason : null,
@@ -181,38 +172,20 @@ function createWiiLink({ file, root, source, wiiNetwork, launcherConsoles, emit,
     const w = saved.wiis[key];
     const client = new Client({ ip: w.ip, port: w.port ?? DEFAULT_PORT, log });
     const writer = makeWriter(folderOf(key), w.nick || "unknown");
-    // `now`: the game being written, for the mirror: its full path, the newest
-    // frame the Wii has sent, its stage, and how it ended (null until it has).
-    l = { client, writer, relay: null, game: null, now: null, overflow: 0 };
+    l = { client, writer, relay: null, game: null, overflow: 0 };
     live.set(key, l);
     writer.on("error", (err) => log.warn(`[wii-link] ${w.nick || w.ip}: writing the replay failed: ${err.message}`));
     writer.on("new-file", (f) => {
       l.game = { file: path.basename(f), since: Date.now() };
-      l.now = { path: f, frame: null, stage: null, end: null };
       l.overflow = 0;
       log.log(`[wii-link] ${w.nick || w.ip}: game started → ${path.basename(f)}`);
       publish();
-      tell({ type: "game", key });
     });
     writer.on("file-complete", () => {
       l.game = null;
-      l.now = null;
       publish();
-      tell({ type: "closed", key });
     });
-    const { SlpStreamEvent, Command } = slippi();
-    writer.getProcessor().on(SlpStreamEvent.COMMAND, ({ command, payload }) => {
-      if (!l.now) return;
-      if (command === Command.FRAME_BOOKEND) {
-        l.now.frame = payload.frame;
-        tell({ type: "frame", key, frame: payload.frame });
-      } else if (command === Command.GAME_START) {
-        l.now.stage = payload.stageId ?? null;
-      } else if (command === Command.GAME_END) {
-        l.now.end = payload.gameEndMethod ?? 0;
-        tell({ type: "end", key, method: l.now.end });
-      }
-    });
+    const { SlpStreamEvent } = slippi();
     writer.getProcessor().on(SlpStreamEvent.RAW, ({ command, payload }) => l.relay?.command(command, payload));
     client.on("data", (buf) => writer.write(buf));
     client.on("overflow", () => {
@@ -260,7 +233,6 @@ function createWiiLink({ file, root, source, wiiNetwork, launcherConsoles, emit,
     l.relay?.close();
     l.relay = null;
     l.game = null;
-    if (l.now) { l.now = null; tell({ type: "closed", key }); }
   }
 
   function onBeacon({ mac, nick, ip }) {
@@ -312,26 +284,6 @@ function createWiiLink({ file, root, source, wiiNetwork, launcherConsoles, emit,
     snapshot: compose,
     /** Who the game source is following: { key, folder } or null. */
     onAir: () => (saved.enabled && saved.onAir && saved.wiis[saved.onAir] ? { key: saved.onAir, folder: folderOf(saved.onAir) } : null),
-    /**
-     * The on-air Wii and the game it's writing, for the mirror:
-     * { key, nick, capture, game: { path, frame, stage, end } | null }, or null
-     * with the link off or no Wii on air. `capture`: the Wii is on the capture
-     * card (the Wiis card's tick; on unless unticked).
-     */
-    onAirGame() {
-      const key = saved.enabled && saved.onAir && saved.wiis[saved.onAir] ? saved.onAir : null;
-      if (!key) return null;
-      const w = saved.wiis[key];
-      const l = live.get(key);
-      return { key, nick: l?.client?.nick || w.nick || w.ip, capture: w.capture === true, game: l?.now ? { ...l.now } : null };
-    },
-    /**
-     * Hear every Wii's game as it's written: { type: "game" | "closed", key },
-     * { type: "frame", key, frame } (sixty a second), { type: "end", key, method },
-     * and { type: "on-air", key } when the on-air Wii changes or the link goes
-     * on or off. A watcher that throws is logged and skipped.
-     */
-    watch(fn) { watchers.push(fn); },
 
     setEnabled(on) {
       on = !!on;
@@ -389,14 +341,6 @@ function createWiiLink({ file, root, source, wiiNetwork, launcherConsoles, emit,
         follow();
         log.log(`[wii-link] On air: ${saved.wiis[key].nick || saved.wiis[key].ip}`);
       }
-      return done();
-    },
-    /** Whether this Wii is on the capture card (off by default: between games the mirror shows the still card for one that isn't). */
-    setCapture(key, on) {
-      if (!saved.wiis[key]) return fail("No such Wii");
-      saved.wiis[key].capture = !!on;
-      save();
-      tell({ type: "on-air", key: saved.onAir });
       return done();
     },
     setRelay({ on, lan }) {
