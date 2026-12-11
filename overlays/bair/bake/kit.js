@@ -369,12 +369,12 @@
   <div style="position:absolute;left:0;top:${y + 1}px;width:${F.w}px;height:3px;background:linear-gradient(180deg,rgba(0,0,0,0.28),rgba(255,255,255,0.22));"></div>
   <div style="position:absolute;left:0;top:${y + 9}px;width:${F.w}px;display:flex;justify-content:center;">${wordmark.samusung(26)}</div>
   <div style="position:absolute;left:150px;top:${y + 18}px;${caption}letter-spacing:0.16em;opacity:0.8;">NTSC 1.02</div>
-  <div style="position:absolute;left:690px;top:${y + 43}px;width:540px;height:30px;border-radius:15px;background:${dot} 0 0/8px 8px,${dot} 4px 4px/8px 8px,#8f8d88;box-shadow:inset 0 1px 3px rgba(0,0,0,0.5),0 1px 0 rgba(255,255,255,0.3);"></div>
-  <div style="position:absolute;left:452px;top:${y + 44}px;display:flex;flex-direction:column;align-items:center;gap:5px;">
+  <div style="position:absolute;left:690px;top:${y + 40}px;width:540px;height:30px;border-radius:15px;background:${dot} 0 0/8px 8px,${dot} 4px 4px/8px 8px,#8f8d88;box-shadow:inset 0 1px 3px rgba(0,0,0,0.5),0 1px 0 rgba(255,255,255,0.3);"></div>
+  <div style="position:absolute;left:452px;top:${y + 41}px;display:flex;flex-direction:column;align-items:center;gap:5px;">
     <div style="display:flex;gap:6px;">${keys}</div>
     <div style="${caption}letter-spacing:0.12em;">– VOL +&#160;&#160;&#160;&#160;&#160;&#160;&#160;– CH +</div>
   </div>
-  <div style="position:absolute;left:1290px;top:${y + 45}px;display:flex;align-items:center;gap:10px;">
+  <div style="position:absolute;left:1290px;top:${y + 42}px;display:flex;align-items:center;gap:10px;">
     <div style="width:26px;height:26px;border-radius:50%;background:${btn};box-shadow:0 1px 2px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(0,0,0,0.15);"></div>
     <div style="width:7px;height:7px;border-radius:50%;background:#7fd36c;box-shadow:0 0 5px rgba(127,211,108,0.55);"></div>
     <div style="display:flex;gap:6px;margin-left:8px;">${jacks}</div>
