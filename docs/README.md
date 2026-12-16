@@ -15,6 +15,7 @@ The [main README](../README.md) covers what the app does and how to run a stream
 | 📼 | [**REPLAYS.md**](REPLAYS.md) | **Working on stream-set replays**: Replay Reporter's `context.json` rules, the LuckyStats upload protocol and the Replays tab. |
 | 📺 | [**BAIR.md**](BAIR.md) | **Working on the Bair Necessities CRT overlay set**: the agreed plan, each decision and its reason, the build order, and each built phase's working notes (the bake, the live parts, the screen card, the OBS script). |
 | 📈 | [**research/melee-stat-accolades.md**](research/melee-stat-accolades.md) | **Adding an accolade or a summary line** to the stats popup: what the Melee community calls things, and what a replay can measure. |
+| 🧩 | [**research/obs-plugins-for-melee-streams.md**](research/obs-plugins-for-melee-streams.md) | **Adding or updating an OBS plugin**: what's installed, what OBS 34 will stop loading, and which plugins the app could drive. |
 
 ## Elsewhere in the repo
 
