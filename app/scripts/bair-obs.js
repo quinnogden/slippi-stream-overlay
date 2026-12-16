@@ -110,6 +110,21 @@ function holeTransform(hole, crop) {
   };
 }
 
+/**
+ * Half of a camera that has both players side by side: the crop that leaves
+ * its left or right half. Always from the source's whole picture, so a re-run
+ * doesn't halve it again.
+ */
+function halfCrop(src, half) {
+  const cut = half === "left" ? Math.ceil(src.w / 2) : Math.floor(src.w / 2);
+  return half === "left" ? { left: 0, right: cut, top: 0, bottom: 0 } : { left: cut, right: 0, top: 0, bottom: 0 };
+}
+
+/** An item's transform for a hole, fitted whole and centred in it, unstretched: a half camera, not trimmed to the hole's shape. */
+function fitTransform(hole, crop) {
+  return { ...holeTransform(hole, crop), boundsType: "OBS_BOUNDS_SCALE_INNER", boundsAlignment: 0 };
+}
+
 /** An item's transform at a fixed place and scale (its top-left), with an optional crop of its own pixels. */
 function exactTransform(at, scale = 1, crop = {}) {
   return {
@@ -242,6 +257,12 @@ async function buildScene(obs, { name, plan, enabled }) {
         console.warn(`  ${p.source}: OBS reports no picture size (is it active?) — left where it is; run again once it shows`);
         continue;
       }
+      if (p.half) {
+        const crop = halfCrop({ w: t.sourceWidth, h: t.sourceHeight }, p.half);
+        must(await obs.placeSceneItem(name, item.sceneItemId, fitTransform(p.hole, crop), index), `placing "${p.source}"`);
+        console.log(`  ${p.source}, its ${p.half} half → fitted in ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y}), crop ${crop.left}/${crop.right}/0/0`);
+        continue;
+      }
       let start = item.created ? {} : cropOf(t);
       if (p.borrow) {
         // Read only: a scene that isn't Bair's is never changed.
@@ -263,7 +284,7 @@ async function buildScene(obs, { name, plan, enabled }) {
 /** What an entry will do, for --dry-run. */
 function describe(p) {
   if (p.note) return `${p.source} → ${p.note}`;
-  return `${p.source} → ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y})${p.borrow ? `, its crop from "${p.borrow}"` : ""}`;
+  return `${p.source}${p.half ? `, its ${p.half} half,` : ""} → ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y})${p.borrow ? `, its crop from "${p.borrow}"` : ""}`;
 }
 
 function args(argv) {
@@ -404,4 +425,4 @@ if (require.main === module) {
   main().then(() => process.exit(0), (err) => { console.error(`[bair-obs] ${err.message}`); process.exit(1); });
 }
 
-module.exports = { coverCrop, holeTransform, exactTransform, cropScene, buildScene, denScenes, replayScenes, replayHoles, soonScene, roomIn };
+module.exports = { coverCrop, halfCrop, fitTransform, describe, holeTransform, exactTransform, cropScene, buildScene, denScenes, replayScenes, replayHoles, soonScene, roomIn };

@@ -455,7 +455,7 @@ The two sets are kept apart by one setting, the **series** (`app/lib/series.js`)
 - **Hundred Acres on:** nothing of Bair's runs. The app asks OBS nothing about the Bair scenes (the gameplay and player TV cameras, the channel change, ZAINITH's clips), the strip's Channel and Glass rows are gone, and the Bair hotkeys (Ctrl+Alt+3/4/5/6/1/2/0/7/8/9/R) answer only with a log line saying Bair is off. The global hook never swallows a key, so the chords still reach whatever window has focus.
 - **Bair on:** all of that runs, and switching to it tells OBS the cameras the set needs at once. The dock hides what only the Hundred Acres popup reads: the Stats tab's Layout, Look, Style, Portraits, ★ Save and the Layouts card. Show, Hide, Auto, Reads, Wait and Hold stay: they drive the player TV's stats channel.
 - **`overlays/theme.css` isn't touched by Bair**: the Hundred Acres pages keep their pack, and picking that same pack again only switches the series back (no overlay reloads).
-- **OBS isn't switched** (the owner's choice): both sets of scenes can live in one scene collection, and you pick the scenes in OBS.
+- **OBS isn't switched** (the owner's choice): you pick the scenes in OBS. Both sets of scenes could live in one scene collection, but on the stream PC each event has its own (2026-12-16): Bair's is **BairSceneCollection**. How the two differ in OBS is [OBS.md → The two events](OBS.md#the-two-events-in-obs).
 - Every page is still served either way; the switch is about the app and the dock.
 
 ### The OBS script (v6)
@@ -632,7 +632,7 @@ What the stream PC's OBS had on 2026-12-16 (OBS 33.0.1, Move 3.2.1, no Source Re
 
 ### E. The clip feed and the scenes
 
-12. **The clip feed** (both series; the Bair script stops without it), from `app/`:
+12. **The clip feed** (both series; the Bair script stops without it), from `app/`, with **BairSceneCollection** loaded (each event's collection gets its own feed: [OBS.md](OBS.md#the-two-events-in-obs)):
     - `node scripts/clip-feed-obs.js --list` for the capture's and the cameras' input names.
     - `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" --dry-run` (add `--crop-from "<scene>"` to borrow the capture's crop, `--audio "<input>"` if the game's sound is another input). Read the plan, then the same without `--dry-run`.
     - In the "Clip Feed · Buffer" filter's properties, pick the stream's encoder.

@@ -787,7 +787,7 @@ const tops = (stack) => stack.map((s) => s.codename);
 
   // ── The Den ────────────────────────────────────────────────────────────────
 
-  await test("the Den: every channel's scene nested whole; each camera puts it back where it is on air, at 1:1", () => {
+  await test("the Den: every channel's scene nested whole; each camera puts it back where it is on air, at 1:1", async () => {
     const { den, FRAME } = require("../overlays/bair/geometry");
     const { denScenes } = require("../app/scripts/bair-obs");
     const { CHANNELS, WALL } = require("../app/lib/bair/scenes");
@@ -815,7 +815,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     // feed — the game, or that player's camera — in its hole, unstretched.
     const { replayScenes, replayHoles } = require("../app/scripts/bair-obs");
     const { feedScenes } = require("../app/scripts/clip-feed-obs");
-    const { FEED, NAMES, highlightsHoles } = require("../app/lib/clips/feed");
+    const { FEED, NAMES, highlightsHoles, cropsInto } = require("../app/lib/clips/feed");
     const inside = (r, o) => r.x >= o.x && r.y >= o.y && r.x + r.w <= o.x + o.w && r.y + r.h <= o.y + o.h;
     for (const [what, scenes, holes] of [["ZAINITH", replayScenes({ port: 5001 }).slice(0, 3), replayHoles()],
       ["the break", feedScenes({ game: "g", camLeft: "l", camRight: "r" }).slice(2, 5), highlightsHoles()]]) {
@@ -828,6 +828,39 @@ const tops = (stack) => stack.map((s) => s.codename);
         assert.deepStrictEqual([t.positionX, t.positionY, t.boundsWidth, t.boundsHeight], [hole.x, hole.y, hole.w, hole.h]);
         assert.ok(Math.abs(from.w / from.h / (hole.w / hole.h) - 1) < 0.005, `${what} crop ${i} stretched`);
       }
+    }
+
+    // Hundred Acres' one camera (--cam-split): each half in a scene of its own at its camera's place,
+    // fitted whole; the break's crop of that place stays inside the half's picture, so no empty edge
+    // shows in the frame's hole. Built through the real buildScene against a stand-in OBS.
+    const { buildScene, halfCrop } = require("../app/scripts/bair-obs");
+    const split = feedScenes({ game: "g", camSplit: "PlayerCam" });
+    const two = feedScenes({ game: "g", camLeft: "l", camRight: "r" });
+    assert.deepStrictEqual(split.slice(0, 2).map((sc) => sc.name), [NAMES.camHalves.left, NAMES.camHalves.right]);
+    assert.deepStrictEqual(split[2].plan.map((x) => x.source), ["g", NAMES.camHalves.left, NAMES.camHalves.right], "the feed holds the game and both halves");
+    assert.deepStrictEqual(split.slice(4).map((sc) => sc.plan), two.slice(2).map((sc) => sc.plan), "the break crops the feed the same either way");
+    for (const w of [1920, 1281]) {
+      const l = halfCrop({ w, h: 1080 }, "left"), r = halfCrop({ w, h: 1080 }, "right");
+      assert.strictEqual((w - l.right) + (w - r.left), w, `a ${w}-wide camera's halves cover it once`);
+    }
+    const placed = {};
+    const fake = {
+      ensureScene: async () => ({ ok: true, created: true }),
+      ensureSceneItem: async (scene, source) => ({ ok: true, sceneItemId: `${scene}/${source}`, created: true }),
+      sceneItemTransform: async () => ({ ok: true, transform: { sourceWidth: 1920, sourceHeight: 1080, cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0 } }),
+      placeSceneItem: async (scene, id, t) => { placed[id] = t; return { ok: true }; },
+    };
+    const log = console.log; console.log = () => {};
+    try { for (const sc of split.slice(0, 2)) await buildScene(fake, sc); } finally { console.log = log; }
+    const crops = cropsInto(highlightsHoles());
+    for (const [i, half] of ["left", "right"].entries()) {
+      const t = placed[`${NAMES.camHalves[half]}/PlayerCam`];
+      const slot = FEED.cams[i];
+      assert.strictEqual(t.boundsType, "OBS_BOUNDS_SCALE_INNER", `the ${half} half is fitted, not stretched or trimmed`);
+      assert.deepStrictEqual([t.positionX, t.positionY, t.boundsWidth, t.boundsHeight, t.boundsAlignment], [slot.x, slot.y, slot.w, slot.h, 0]);
+      assert.deepStrictEqual([t.cropLeft, t.cropRight], half === "left" ? [0, 960] : [960, 0]);
+      const picW = slot.h * 960 / 1080, pic = { x: slot.x + (slot.w - picW) / 2, y: slot.y, w: picW, h: slot.h };
+      assert.ok(inside(crops.cams[i].from, pic), `the break's ${half} crop reaches past the half's picture: ${JSON.stringify(crops.cams[i].from)} vs ${JSON.stringify(pic)}`);
     }
   });
 
