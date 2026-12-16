@@ -1,8 +1,8 @@
 # The clip feed: clips from Source Record, not OBS's replay buffer
 
-**Built 2026-11-28, on `bair`; not yet tried in OBS.** The four decisions at the end were made by the owner the same day. Step 1 of the order below, proving the plugin on the stream PC, is still to do.
+**Built 2026-11-28 on `bair`, on master since the Bair merge (tag `pre-bair` is the way back). Not yet tried in real OBS:** Source Record isn't installed on the stream PC yet (checked 2026-12-16, [OBS.md](OBS.md)), so step 1 of the order below is still to do. The decisions at the end were made by the owner the same day.
 
-Today every clip is OBS's own replay buffer: the whole program output, so a clip is whatever scene was on air, page and all. The plan is to replace it entirely with **Source Record** (Exeldro's plugin): a replay buffer on one clean scene holding only the game and the two player cameras. Both series use the same clips: the Hundred Acres break scene and the auto-clipper's toast, and Bair's ZAINITH.
+Before it, every clip was OBS's own replay buffer: the whole program output, so a clip was whatever scene was on air, page and all. **Source Record** (Exeldro's plugin) replaced it entirely: a replay buffer on one clean scene holding only the game and the two player cameras. Both series use the same clips: the Hundred Acres break scene and the auto-clipper's toast, and Bair's ZAINITH. Below is the plan as it was built; the names of what came of it are in [CLAUDE.md](../CLAUDE.md) (Combo clipper) and [BRIDGE-API.md](BRIDGE-API.md).
 
 ## What changes, in one paragraph
 
@@ -30,7 +30,7 @@ Read from `source-record.c` (github.com/exeldro/obs-source-record), not tried in
 
 ### 2. The app: saving, and the library
 
-- **`obs-client.js`**: `saveClip()` sends `replay_buffer_save` and waits for the vendor event's path, the way `saveReplayBuffer()` waits for `ReplayBufferSaved` today. It also gets `clipFeedStatus()` (the filter's settings) and `startClipFeed()`. `saveReplayBuffer()` and every `ReplayBuffer*` call go.
+- **`obs-client.js`**: `saveClip()` sends `replay_buffer_save` and waits for the vendor event's path, the way `saveReplayBuffer()` waited for `ReplayBufferSaved` before. It also gets `clipFeedStatus()` (the filter's settings) and `startClipFeed()`. `saveReplayBuffer()` and every `ReplayBuffer*` call go.
 - **One clip library**, `app/lib/clips/` (`app/data/clips.json`). Each clip records:
   - its file and when it was saved;
   - who saved it (the clipper, or by hand);
@@ -44,8 +44,8 @@ Read from `source-record.c` (github.com/exeldro/obs-source-record), not tried in
 
 ### 3. Hundred Acres: the break scene
 
-- **The app plays the break scene's clips** (decision 2), with the same engine as ZAINITH (`replay-tv.js`'s bank, made shared).
-  - The Clips tab picks the break scene and its media source, as `auto_replays.py`'s settings do now.
+- **The app plays the break scene's clips** (decision 2), with the same engine as ZAINITH (built as `app/lib/clips/clip-tv.js`).
+  - The Clips tab picks the break scene and its media source, as `auto_replays.py`'s settings did.
   - The app plays what was banked since the last break, one by one.
   - When the break scene is left, it clears what was shown.
   - `auto_replays.py` and its Python setup are deleted.
@@ -55,7 +55,7 @@ Read from `source-record.c` (github.com/exeldro/obs-source-record), not tried in
 
 - "Bair Replay" crops the feed instead of the recorded "Bair Gameplay" frame: the game and each camera, **clean**. There are no stickers or bezel any more, so the bands' bezel mask (`replayGameMask`) and the corner trim go.
 - **The rule that only clips saved while "Bair Gameplay" is on air are banked goes away**, and so does skipping doubles: the feed is the same whatever is on air.
-- `replay-tv.js` banks from the library's `clip-saved`, not `ReplayBufferSaved`. Everything else about the bank, the dump and the page stays as built.
+- The bank (`clip-tv.js`) fills from the library's `clip-saved`, not `ReplayBufferSaved`. Everything else about the bank, the dump and the page stays as built.
 
 ### 5. The dock, health and preflight
 
@@ -78,21 +78,23 @@ Read from `source-record.c` (github.com/exeldro/obs-source-record), not tried in
 
 ## Order
 
-1. **Prove the plugin on the stream PC first.** Install Source Record 0.5.0 and run `app/scripts/clip-feed-obs.js`; preflight then checks the filter, its length and its sound. Press the Clips tab's **Save clip**: the recent list naming the clip's file proves the vendor save and its event. If the save works but no name comes back, the event's shape differs from what `obs-client.js` reads (`VendorEvent`, `eventData.path`). The dev PC can't: the plugin isn't installed there, and the app is never pointed at OBS here.
-2. The library and `obs-client.js` (steps 2), with the clipper on the new save.
-3. The break scene's player (step 3) and ZAINITH from the feed (step 4).
-4. The dock, health and preflight (step 5), then the docs and tests.
+Steps 2–4 below were built first, against a stand-in OBS; step 1 is what's left, and it's [BAIR.md](BAIR.md) step 12 on build day.
+
+1. **Prove the plugin on the stream PC.** Install Source Record 0.5.0 and run `app/scripts/clip-feed-obs.js`; preflight then checks the filter, its length and its sound. Press the Clips tab's **Save clip**: the recent list naming the clip's file proves the vendor save and its event. If the save works but no name comes back, the event's shape differs from what `obs-client.js` reads (`VendorEvent`, `eventData.path`). **Still to do.**
+2. The library and `obs-client.js` (steps 2), with the clipper on the new save. Done.
+3. The break scene's player (step 3) and ZAINITH from the feed (step 4). Done.
+4. The dock, health and preflight (step 5), then the docs and tests. Done.
 
 ## Decisions (2026-11-28)
 
 1. **What the HA break scene shows from a clip:** the game in the clip hole, and the clip's own cameras, cropped from the feed, in the frame's two camera holes.
 2. **The HA break playlist:** the app plays it, and `auto_replays.py` is retired.
 3. **The clips' sound:** the game's sound only (the input the Clips tab already names as the game audio).
-4. **Where it's built:** on `bair`, on top of ZAINITH. Hundred Acres gets it when `bair` merges to master.
+4. **Where it's built:** on `bair`, on top of ZAINITH. Hundred Acres got it when `bair` merged to master.
 5. **The break plays the clips muted** (decided after the build, the same day). One media source, "Clip Feed · Clip", plays both ZAINITH's clips and the break's, and OBS mutes a source everywhere or nowhere, so the break is silent like ZAINITH. The clips keep the game's sound on disk.
 
 ## Before relying on it
 
-- **Moving the stream PC to `bair` moves Hundred Acres too.** OBS's replay buffer and `auto_replays.py` are gone there, so the Hundred Acres clipper and break need the clip feed and "Clip Feed · Break" set up first. Going back: `git checkout master`, turn OBS's replay buffer on again and load `obs-scripts/auto_replays.py`.
+- **Master has no OBS replay buffer path any more**, for either series: the Hundred Acres clipper and break need the clip feed and "Clip Feed · Break" set up ([BAIR.md](BAIR.md) steps 12–13). Going back: `git checkout pre-bair`, turn OBS's replay buffer on again and load `obs-scripts/auto_replays.py`.
 - **The clip files are never deleted.** The library forgets clips past its 200, but the files stay in the feed's folder (`Videos\Clip Feed` by default), each a few tens of MB. Empty it now and then.
 - **The buffer is an encode of its own**, always running: see BAIR.md's checklist step 20.

@@ -24,6 +24,8 @@ One Node app that runs a Melee tournament stream: it reads live Slippi games, ow
 - **[docs/REPLAYS.md](docs/REPLAYS.md)** — stream-set replays: the modules, Replay Reporter's `context.json` rules, the LuckyStats upload protocol, the Replays tab, and what's unverified until the first live use.
 - **[docs/WII.md](docs/WII.md)** — the Wiis: Setup → Wii network (direct cable or a switch, a static address per venue, the troubleshooting it does) and the app's own Wii link (the app as each Wii's client, one folder per Wii, the relay), kept for troubleshooting and for two Wii streams later. The Slippi Launcher's console mirror is the stream's mirror; the link is off until turned on. Read it before touching how the app gets live games from a Wii.
 - **[docs/BAIR.md](docs/BAIR.md)** — the Bair Necessities CRT overlay set (`overlays/bair/`): the agreed plan and its decisions, the build order, and each phase's working notes — the plates and the bake, the live parts, the screen card, the OBS script.
+- **[docs/OBS.md](docs/OBS.md)** — OBS on the stream PC: what the app needs from it (33.0.2+, obs-websocket, Source Record, Move), each installed plugin with its version and where it sits, the move every plugin must make before OBS 34, and a reference for the plugins the app doesn't use. The build steps stay in BAIR.md and FRESH-INSTALL.md.
+- **[docs/CLIP-FEED.md](docs/CLIP-FEED.md)** — the clip feed: Source Record's buffer on a scene of the game and the two cameras, the clip library, the break scene's player, and the decisions behind it.
 
 ---
 

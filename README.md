@@ -55,8 +55,11 @@ It replaced [Tournament Stream Helper (TSH)](https://github.com/joaorb64/Tournam
 |---|---|
 | [**Node.js 18+**](https://nodejs.org) | Runs the app. |
 | **Slippi Desktop App** | Set to spectate/mirror mode, so it writes live `.slp` files to a folder. |
-| **OBS 28+** | Version 28 has obs-websocket v5 built in, which the OBS health lights and the [combo clipper](#combo-clipper) use. |
-| *Optional:* the **Source Record** OBS plugin | Only for combo clips and the break scene's clips ([details](#combo-clipper)). |
+| **OBS 33.0.2+** | The overlays are built for its browser (Chromium 150), and its built-in obs-websocket feeds the OBS health lights, the [combo clipper](#combo-clipper) and Bair's channels. |
+| The **Source Record** OBS plugin | For combo clips and the break scene's clips ([details](#combo-clipper)). Without it there are no clips; everything else works. |
+| *Optional:* the **Move** OBS plugin | Bair Necessities' channel-change zoom. Without it each change is a fade. |
+
+What the stream PC's OBS has, and what to update, is [docs/OBS.md](docs/OBS.md).
 
 ---
 

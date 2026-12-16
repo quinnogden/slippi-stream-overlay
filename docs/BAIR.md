@@ -613,6 +613,8 @@ Each step ends with what to check. Don't start a part until the one before it ch
 
 ### C. OBS and its plugins
 
+What the stream PC's OBS had on 2026-12-16 (OBS 33.0.1, Move 3.2.1, no Source Record), every other plugin's version and the clean-up before OBS 34 are in [OBS.md](OBS.md).
+
 5. **Update OBS to 33.0.2 or newer.** 33.0 moved the browser to Chromium 150 (from 127 in 31 and 32); 33.0.2 fixed a browser-source crash on Windows at startup. Check: Help → About.
 6. **Install the plugins** (obsproject.com forums → Resources):
    - **Move 3.2.2 or newer**, from its installer. 3.2.2 (2026-11-14) is the first built for OBS 33's plugin folders.
@@ -673,7 +675,7 @@ Each step ends with what to check. Don't start a part until the one before it ch
 
 ## Verify before relying on it
 
-- **The Move plugin on the stream PC.** It isn't installed on the dev machine, which has only StreamUP. Move 3.2.2's release notes say it's built for OBS 33; without it the channels fall back to a fade ([Setting up OBS](#setting-up-obs-on-the-stream-pc), steps 6 and 10).
+- **The Move plugin on the stream PC.** It isn't installed on the dev machine, which has only StreamUP. The stream PC had 3.2.1 on 2026-12-16 (in Program Files, Legacy under OBS 33); 3.2.2's release notes say it's built for OBS 33; without it the channels fall back to a fade ([Setting up OBS](#setting-up-obs-on-the-stream-pc), steps 6 and 10).
 - **GPU with the Den on air.** Every nested scene renders whole, even when small. Measure render time in OBS before the Den goes live.
 - **Crisp nested scenes.** A set should be pixel-exact at full zoom. `tests/bair.test.js` checks the script's transforms compose to 1:1; check a screenshot too.
 - **The second hop's timing** is built and tested against a stand-in OBS (`tests/bair.test.js`), not yet against the real one.

@@ -1,0 +1,168 @@
+# OBS on the stream PC
+
+What OBS needs for this app, what the stream PC has (checked 2026-12-16), the plugin clean-up OBS 34 forces, and a reference for the plugins worth knowing. **The build steps themselves are elsewhere**, so they aren't kept in two places: [BAIR.md → Setting up OBS on the stream PC](BAIR.md#setting-up-obs-on-the-stream-pc) (parts C–F, both series) and [FRESH-INSTALL.md](FRESH-INSTALL.md) Phase 5 (browser sources, the dock, obs-websocket, the clip feed).
+
+This file replaces the 2026-11-20 plugin research (`docs/research/obs-plugins-for-melee-streams.md` and its five notes, still in git at `5193549`). What has changed since then: the clip feed was built on Source Record ([CLIP-FEED.md](CLIP-FEED.md)), so OBS's own replay buffer and `auto_replays.py` are retired; Bair drives the Move transition; and the overlays' Chromium 103 floor is gone (OBS 33 is CEF 150).
+
+## What the app needs from OBS
+
+| What | Needed for | Without it |
+|---|---|---|
+| **OBS 33.0.2 or newer** | Every page: Chromium 150 is what the overlays are built for. 33.0.2 fixed a browser-source crash on Windows at startup. | 33.0.1 runs the pages, with that crash risk. |
+| **obs-websocket** on 4455, its password on the Clips tab's OBS card | Clips, OBS health (the dock's Live · Rec · Audio lights and problems bar), source refresh, Bair's channel changes and cameras. | The app runs; all of those are off. |
+| **Source Record 0.5.0 or newer** (Exeldro) | The clip feed: the combo clipper, Save clip, the Hundred Acres break, Bair's ZAINITH. `clip-feed-obs.js` refuses to run without it. | No clips at all, both series. |
+| **Move 3.2.2 or newer** (Exeldro), a transition named exactly **`Bair Move`** | Bair's channel change: the camera pulling back to the Den's wall and pushing in. | Bair still runs; each channel change is a fade and the dock's channel row says the zoom is off. |
+| **Browser Source Hardware Acceleration** on (Settings → Advanced → Sources) | Every page's animation. | Pages stutter. |
+| **OBS's own replay buffer off**, `auto_replays.py` removed from Tools → Scripts | Nothing: the clip feed replaced both. Preflight warns while the buffer runs. | An encode nobody uses. |
+
+**If OBS relaunches in Safe Mode after a crash, obs-websocket is off** (OBS 33 stopped Safe Mode from starting it). Clips, the health lights and Bair's channels all go dark at once, and the dock's "OBS unreachable" is the only sign. Restart OBS normally.
+
+## The stream PC, checked 2026-12-16
+
+**OBS 33.0.1.** Read from the plugin files themselves. *Where*: **PF** is the legacy `C:\Program Files\obs-studio\obs-plugins\64bit`, **PD** the new `C:\ProgramData\obs-studio\plugins\<name>\`, **PD-old** ProgramData with the old `bin\64bit` layout. OBS 33 marks PF and PD-old plugins **Legacy**; they load until OBS 34. "Latest" is as of the 2026-11-20 research, not re-checked.
+
+| Plugin | Installed | Where | Latest (Nov 20) | The app uses it? | What to do |
+|---|---|---|---|---|---|
+| **Source Record** | **not installed** | — | 0.5.0 | **yes: the clip feed** | **Install now** (BAIR.md step 6) |
+| **Move** | 3.2.1 | PF | 3.2.2 (OBS 33's folders) | **yes: `Bair Move`** | **Update now**, from its installer |
+| Advanced Scene Switcher | 1.37.2 | PD | 1.37.2 | no | Keep. Delete the stale `obs-plugins\64bit\adv-ss-plugins` folder (2024 module DLLs with no main DLL) |
+| DistroAV (NDI) | 6.2.2 | PD | 6.2.2 | no | Keep |
+| Composite Blur, Advanced Masks, Stroke Glow Shadow | 1.6.1 each | PD | 1.6.1 | no | Keep (the OBS 33 builds) |
+| Retro Effects, Noise | 1.1.1 each | PD | 1.1.1 | no | Keep |
+| obs-multi-rtmp | 0.7.3.0 | PD-old | 0.7.4.5 (targets OBS 32) | no | Retire it and keep Aitum Multistream: two multistream docks are two places to forget an output |
+| Stream Deck (Elgato) | 5.5.4.2 | PD-old | — | no | Update from the Stream Deck app when it offers one; reports of "failed to load" on OBS 32 |
+| Aitum Multistream | 1.0.7 | PF | 1.0.8 | no | Update and relocate |
+| obs-shaderfilter | 2.6.1 | PF | 2.6.1 ("OBS 33 support") | no | Relocate |
+| Downstream Keyer | 0.4.3 | PF | 0.4.5 | no | Update and relocate |
+| Transition Table | 0.3.1 | PF | 0.3.1 (OBS 33 unconfirmed) | no | Relocate when a build for OBS 33 appears |
+| StreamUP | 2.1.0 | PF | 2.4.1 ("ready for OBS 33 and 34") | no | Update; turn on its daily backups |
+| StreamUP Scene as Transition | 1.2.1 | PF | 1.3.1 (fixes the "Filter To Trigger" broken since OBS 32.1) | no | Update |
+| Quick Access Utility | 1.0.4 | PF | 1.1.1 ("OBS 33 support") | no | Update |
+| 3D Effect | 0.1.4 | PF | 0.1.5 (OBS 33 folders) | no | Update |
+| Source Clone | 0.2.3 | PF | 0.2.3 | no | Relocate |
+| Source Copy | 0.3.0 | PF | 0.4.0 | no | Update |
+| Time Warp Scan | 0.1.8 | PF | 0.1.8 | no | Relocate |
+| Freeze Filter | 0.3.5 | PF | 0.3.5 | no | Relocate |
+| Audio Monitor | 0.10.1 | PF | 0.10.1 | no | Relocate; OBS 33 deprecates the monitoring APIs it likely uses |
+| Waveform | (no version) | PF | 1.9.1 (targets OBS 32) | no | Relocate |
+| Background Removal (royshil) | 1.1.13 | PF | 1.4.1 | no | Update, or drop it for OBS's own NVIDIA Background Removal (RTX) |
+| DroidCam | (no version) | PF | 2.5.0 | no | Keep only if a phone camera is used |
+| Source Profiler | 0.0.9 | PF | — | no | Keep: it names the source behind render lag |
+| JRDockie | — | PF | not researched | no | Check it in the Plugin Manager |
+| Dynamic Delay 0.1.4 (2022), Gradient Source 0.3.2 (2023), Recursion Effect 0.1.0 (2024), Pixel Art 0.0.4 | | PF | no OBS 33-era release | no | **At risk at OBS 34.** Build nothing new on them |
+
+**`C:\Program Files\obs-studio\obs-plugins\32bit` holds old copies of 16 of these** (Move 3.1.5, Transition Table 0.2.7, StreamUP 1.7.1…). OBS has had no 32-bit build since 28.0, so nothing loads them; delete the folder's contents once OBS is backed up.
+
+## Updating OBS, in order
+
+The full order, with a check after each step, is BAIR.md parts B–F. On this PC that comes down to:
+
+1. **Back up** (BAIR.md step 4): Scene Collection → Export for **BairSceneCollection** and **MeleeTournamentHundredAcres**, Profile → Export, into a dated folder; and in Advanced Scene Switcher, **Export** its settings (its macros live in the scene collection, and a failed plugin load once let OBS overwrite a collection).
+2. **OBS 33.0.1 → 33.0.2 or newer** (step 5). Check Help → About.
+3. **Install Source Record, update Move** (step 6). Restart OBS: Move is in Scene Transitions → +, Source Record in a scene's Filters → +.
+4. **Replay buffer off, `auto_replays.py` removed** (step 8).
+5. **Tools → Plugin Manager**, then Help → Log Files → the current log, for anything that **failed to load** after the update.
+6. Then the app's part: BAIR.md parts D–F (the `Bair Move` transition, the clip feed script, the Bair script, preflight, the rehearsal).
+
+## Before OBS 34: the plugins have to move
+
+From **OBS 34.0 (due around August 2027) plugins in Program Files stop loading** ([OBS KB](https://obsproject.com/kb/legacy-plugin-locations)). The supported place is `C:\ProgramData\obs-studio\plugins\<name>\<name>.dll` with `data\` beside it; ProgramData's older `<name>\bin\64bit\` layout is Legacy too. OBS skips a legacy copy of a plugin it already found there, so a relocated plugin won't load twice.
+
+- **Moving a plugin is reinstalling it** from a build made for OBS 33's layout, then deleting its PF `.dll`, `.pdb` and `data\obs-plugins\<name>\`. Copying an old build's files into ProgramData isn't the same thing.
+- **Do it on a non-event day**, one plugin at a time, with the scene collection exported first. Re-test whatever filters a plugin draws.
+- **OBS 32 stopped loading plugins built for a newer OBS**, and OBS 33 dropped Qt 6.4–6.9 and FFmpeg 6/7. That's why the FiniteSingularity plugins ship separate OBS 33 builds: download the one for your OBS.
+- The real exposure is the four at-risk plugins above and obs-multi-rtmp. Each has a maintained replacement (Composite Blur, Shaderfilter, Aitum Multistream), so the risk is forgetting them, not losing a capability.
+
+## The two plugins the app drives
+
+### Source Record: the clip feed
+
+How the app uses it is [CLIP-FEED.md](CLIP-FEED.md); the scene and filter are built by `app/scripts/clip-feed-obs.js`. What bites in OBS:
+
+- **The filter's replay length defaults to 5s.** The script sets 30; the app wants 20 or more (the Clips tab's OBS card says when it's short).
+- **Each Source Record output is one more encode**, always running. If the Stats dock shows frames skipped by encoding lag, lower the "Clip Feed · Buffer" filter's output size (BAIR.md step 20).
+- **Odd output resolutions error out.** Keep the size even in both directions.
+- **Enabling the filter starts its outputs; disabling it stops them.** The app turns it on at connect when **Start the feed's buffer** is on.
+- **Source Record's own save hotkey bypasses the app**: a clip saved that way isn't in the library. Save with Ctrl+Shift+C or the Clips tab.
+- Forum reports: crackling audio in some setups, and about +7ms of render time just from installing it. Measure on this PC.
+
+### Move: `Bair Move`
+
+Bair's channel change switches through a Move transition the app selects and times itself (`SetCurrentSceneTransition`, `SetCurrentSceneTransitionDuration`): name it **`Bair Move`**, pick an easing (cubic in-out reads as a camera), leave the duration to the app. Keep the stock Cut and Fade. How the transition pairs sources, and why Bair's scenes are built the way they are for it, is in [BAIR.md → The channel change](BAIR.md#the-channel-change).
+
+- **The transition pairs each item in scene A with one in B by eight rules, first hit wins:** a Transition Override filter; the same source or exact name; a Source Clone of it; three "name part" rules (contains, numbers removed from the end, last word removed); the same source type with **byte-identical settings**; three nested-scene rules. Matched items tween position, scale, rotation, bounds and crop; unmatched ones fly in from the left and out to the right. Matched sources need the same bounding-box type and alignment.
+- **Renaming a source updates an override's `source` but not its `match_source`**, so a forced match silently breaks after a rename.
+- **Leave "Shutdown source when not visible" off** on any browser source a Move transition carries (BAIR.md step 15).
+- **Settings pushed over obs-websocket don't take** ([issue #269](https://github.com/exeldro/obs-move-transition/issues/269), open): writing a Move Source filter's `transform_text` and then enabling it does nothing until the filter is opened in OBS's UI. Pre-build Move filters in OBS and only *start* them from outside.
+- Known weak spots on 3.2.x: a system crash on enabling Studio Mode (#274); a source showing in Preview but not Program (#292); a visibility-only Move Source that never disables itself (#288).
+
+## Plugins the app doesn't use, for reference
+
+None of these is needed. They're here so a future idea starts from what's known.
+
+### Move's other filters
+
+- **Move Source** (on a scene or group) animates one item to a stored transform, with its own duration, delays, easing and curve. It has about 17 start triggers (show, hide, activate, media started/ended, the transition's match, load, **UDP**), chains with Next Move or **Reverse** (End or Hotkey: "A → Reverse on Hotkey" is a one-key toggle), and registers a hotkey per filter. With `enabled_match_moving` on, enabling the filter starts the move and it disables itself at the end, ready to fire again. **Move Source Swap** trades two items' transforms.
+- **Move Value** tweens any int, float, colour or text setting on a source or a sibling filter (Single, Settings, Random, Add, Typing), but never a boolean: how you'd animate a blur radius or a mask.
+- **Audio Move** maps a live level to a transform or setting. Open bugs: stops after a restart (#273), ignores sync offset (#278).
+- **Move Action** fires at a move's start and end: a frontend action, visibility, mute, hotkey, filter enable, a UDP packet, **any obs-websocket request**, or a **vendor event on vendor `move`**, which is how OBS could tell the app a move happened.
+- **Move DirectShow** drives a UVC webcam's real pan, tilt, zoom and focus. Capture cards expose none of it.
+
+### Advanced Scene Switcher (installed)
+
+Everything is a macro, evaluated every **300ms**; conditions combine left to right. Trigger modes: always, only when the result changes, when any condition changes, when any condition rises. **Use "only when the result changes" on any macro that switches scenes**, or it re-switches every tick and fights the operator. A paused macro isn't evaluated at all (keep the costly Video condition paused when idle). **Its HTTP server binds 0.0.0.0**, which exposes it on venue Wi-Fi and Tailscale.
+
+The app could drive it on its existing connection with `CallVendorRequest`, vendor `AdvancedSceneSwitcher`: `AdvancedSceneSwitcherMessage {message}` (makes a matching Websocket condition true for one tick: pair it with "any condition rises"), `AdvancedSceneSwitcherRunMacro {name}` (runs the actions now, skipping conditions) and `AdvancedSceneSwitcherSetVariables`. **An unknown macro or variable name is logged and dropped, not returned as an error.** ASS ignores generic `BroadcastCustomEvent`s; its own Websocket action sends a `VendorEvent` back, which the app already receives (it subscribes to `All`). **Never let the app and ASS both switch scenes on the same event**: they race.
+
+### Transitions and keyers
+
+- **Transition Table** (installed): a From → To table of transitions and durations with an "Any" wildcard, applied by writing each scene's transition override, so it governs the app's switches too. Don't hand-set per-scene overrides while it's on; bind its Disable hotkey as an "everything cuts" key. **With Bair on, the app picks the transition itself for a channel change**: check the two don't fight before turning the table on for Bair scenes.
+- **Downstream Keyer** (installed): a dock whose tabs each lay one scene over the program output, with show/hide transitions, an exclude list, auto-hide and hotkeys. Good for an event bug or a Tech Difficulties slate; not for the scoreboard or side panel, whose show and hide are already the app's. **A DSK source isn't in the program scene**, so the app's "in the scene on air" health rule may judge it differently.
+- **Scene as Transition** (installed): any scene as a transition, so a full-screen `/o/…` page could be an animated break-in instead of a stinger video. Its audio may not reach the stream until one transition has run after launch: cycle it once at show start.
+- **StreamUP** (installed): update checker, daily backups (last 10 kept), browser-source refresh, and many vendor requests. **Quick Access Utility** (installed): a search dock for `localhost:5001` lists every app overlay with one-click Refresh, a manual fallback to the dock's own.
+
+### Effects: StreamFX is paid now, and what's installed covers it
+
+StreamFX is Patreon-only, with no confirmed OBS 32/33 build; the free FreeFX fork is reported broken since OBS 30.2.
+
+| StreamFX feature | Installed replacement |
+|---|---|
+| 3D Transform | 3D Effect, or Shaderfilter `perspective` |
+| Blur | Composite Blur (adds tilt-shift, motion, pixelate, temporal and source/image masks) |
+| Shaders | obs-shaderfilter |
+| SDF effects | Stroke Glow Shadow |
+| Dynamic Mask | Advanced Masks |
+| Source Mirror | Source Clone |
+| Virtual Greenscreen | OBS's own NVIDIA Background Removal (RTX), or royshil's |
+
+- **Shaderfilter**: a syntax error shows nothing in OBS, the source just renders blank; the reason is only in the log. `drop_shadow` costs O(N²) in its size, `rainbow` is expensive.
+- **Composite Blur**: Dual Kawase is the cheap algorithm at large radii. **CSS `backdrop-filter` in a browser source blurs only the page's own content, never the game under it**, so frosted glass behind an overlay has to be built in OBS: a Source Clone of the game, a Dual Kawase blur, and a source mask from the overlay.
+- **Retro Effects**: CRT, NTSC, VHS, glitch, and Cathode Boot (a CRT power on/off). Bair draws its CRT look itself (baked plates); keep these off the live game and the bracket's text.
+- **On a single PC, keep off any scene with the game**: Gaussian blur over radius 30, a large `drop_shadow`, `rainbow`, Temporal blur, Recursion Effect, two AI background removers at once. When the dock flags render lag, **Source Profiler** names the source.
+
+### Recording, replay and output
+
+- **Replay Source** keeps raw frames in RAM (about 3MB a 1080p frame, so ~2GB for 10s at 60fps): instant slow-motion replays, at a large memory cost. Source Record's encoded buffer is the cheap alternative, already running.
+- **Dynamic Delay** (at risk) rewinds a live source in slow motion; while it rewinds, the scoreboard runs ahead of the picture. **Freeze Filter** holds a source's current frame while enabled.
+- **DistroAV** sends a clean NDI feed: casters' monitors or a second capture PC, on wired gigabit only.
+- **Audio Monitor** builds a caster headphone mix without touching OBS's monitoring device; OBS 33 also added per-source monitoring hotkeys of its own.
+- **Extra outputs (Aitum, multi-rtmp) aren't in `GetStreamStatus`**: the dock's Live light covers the main output only.
+
+### Not installed, and whether it earns a slot
+
+| Candidate | Verdict |
+|---|---|
+| A VST chain on the caster mics (ReaPlugs, Airwindows), or OBS's NVIDIA audio effects | Recommended. Test before an event (a VST2 crash was reported on 32.0.4). |
+| m-overlay (an external app, not a plugin) | If an input display is wanted: it reads Dolphin and is Melee's standard. Prefer it to Input Overlay. |
+| LocalVocal | Captions, for accessibility. Crash reports: test first. |
+| Aitum Vertical | Only with a plan for vertical clips. |
+| Color Monitor | Scopes, for matching cameras and a CRT capture. |
+| Tuna, Teleport, Source Dock, Ashmanix Countdown, win-capture-audio | Skip: the app or OBS itself covers them, or they're reported flaky. |
+
+There is **no Melee- or Slippi-specific OBS plugin**: grassroots Melee production lives in external tools (TournamentStreamHelper, Melee Stream Tool, Project Clippi), which this app replaces.
+
+## Still unverified
+
+- **Source Record on this PC**: the vendor save and its `replay_buffer_saved` event have only been tested against a stand-in. BAIR.md step 12's Save clip is the first real test.
+- **Move 3.2.2's installer** location under OBS 33, and Transition Table, Scene as Transition, Audio Monitor and the Stream Deck plugin under OBS 33: check the log for "failed to load" after the update.
+- **Cost on this PC**: the clip feed's encode, the Den's nested scenes (BAIR.md step 20).

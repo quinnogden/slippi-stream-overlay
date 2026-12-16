@@ -55,9 +55,11 @@ Not a fresh install — just these, in order:
 
 - [ ] **Node.js 18+** — `node -v`
 - [ ] **Slippi Desktop App** installed
-- [ ] **OBS 28+** (obs-websocket v5 is built in from 28 onward)
-- [ ] **Source Record** (Exeldro's OBS plugin, 0.5 or newer) — only for combo clips and the break scene's clips (Phase 5). VLC and Python aren't needed.
-- [ ] **Python** for OBS scripting — see Phase 6; the version has to be one *your* OBS build accepts, which is not necessarily the newest you have installed.
+- [ ] **OBS 33.0.2+** — the overlays are built for its browser (Chromium 150); obs-websocket is built in
+- [ ] **Source Record** (Exeldro's OBS plugin, 0.5 or newer) — for combo clips and the break scene's clips (Phase 5). VLC and Python aren't needed: no OBS script is.
+- [ ] *Bair only:* **Move** (Exeldro's OBS plugin, 3.2.2 or newer) — the channel change's zoom; without it, a fade
+
+What's installed on the stream PC, at which version and where, is [OBS.md](OBS.md).
 
 TSH is **not** needed.
 
