@@ -40,6 +40,12 @@ const NAMES = {
   /** The Hundred Acres break: the clip's game and cameras in the highlights frame's holes, and the scene holding them. */
   break: "Clip Feed · Break",
   breakCrops: { game: "Clip Feed · Break game", left: "Clip Feed · Break left cam", right: "Clip Feed · Break right cam" },
+  /**
+   * One camera for both players (Hundred Acres: both in one shot, side by
+   * side): each half in a scene of its own at its camera's place in the feed,
+   * since a scene holds a source once.
+   */
+  camHalves: { left: "Clip Feed · Cam left", right: "Clip Feed · Cam right" },
 };
 
 /** Source Record's filter kind and its obs-websocket vendor. */

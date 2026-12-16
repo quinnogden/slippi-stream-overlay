@@ -17,6 +17,26 @@ This file replaces the 2026-11-20 plugin research (`docs/research/obs-plugins-fo
 
 **If OBS relaunches in Safe Mode after a crash, obs-websocket is off** (OBS 33 stopped Safe Mode from starting it). Clips, the health lights and Bair's channels all go dark at once, and the dock's "OBS unreachable" is the only sign. Restart OBS normally.
 
+## The two events in OBS
+
+Each event has a **scene collection of its own** on the stream PC (Scene Collection menu), and the app's **series** has to match the one loaded (dock: Setup → Theme). With Bair on, the app switches Bair's scenes and cameras, which don't exist in the Hundred Acres collection; with Hundred Acres on, it asks OBS nothing about Bair. BAIR.md's plan allowed both in one collection; the owner keeps them apart (2026-12-16).
+
+| | **Hundred Acres** | **Bair Necessities** |
+|---|---|---|
+| Scene collection | **MeleeTournament(HundredAcres)** | **BairSceneCollection** |
+| Dock: Setup → Theme | Hundred Acres (the `hundred-acres` pack) | Bair Necessities (the series; `theme.css` untouched) |
+| Scenes | Built by hand: Game, Player, Commentators, Bracket, PlayerRoom, ReplayScene, Starting Soon Stages, SideCam, Sponsor, MultiView, over nested GameScene, PlayerCamScene, CommentatorCamScene, PlayerRoomCamScene and OverlayScene | Built by `app/scripts/bair-obs.js` from `overlays/bair/geometry.js`: every "Bair …" scene. Re-run it after an app update |
+| The game | `Slippi`, a capture of the Launcher's Dolphin mirror, in GameScene (cropped L251 R243); its sound is `MeleeAudio` | Whatever the Bair script was given; defaults to the clip feed's |
+| Player cameras | **One**: `PlayerCam` (OBSBOT Tail Air) with both players side by side, shown whole | **Two**, one per player, plus the casters' and the room's |
+| Clip feed (`clip-feed-obs.js`) | `--cam-split "PlayerCam"`: its left half is the left player's camera, its right half the right's | `--cam-left` and `--cam-right` |
+| Where clips play | The break scene (**ReplayScene**): "Clip Feed · Break" nested under the highlights page (`ReplayOverlay`, `/o/highlights`); the Clips tab's **Break scene** names it | ZAINITH, on the Den's wall and its own channel; no break scene |
+| Move plugin | Not used | `Bair Move`, the channel change's zoom (a fade without it) |
+| Hotkeys | The score, ports, sides, stats and Save clip | The same, plus the Bair channels (Ctrl+Alt+3/4/5/6/1/0) and the player TV's cameras (Ctrl+Alt+7/8/9) |
+
+**The clip feed is built once per collection.** OBS keeps a scene collection's scenes to itself, so run `clip-feed-obs.js` with that collection loaded, once in each. The script remembers the last run's names (`app/data/clip-feed-obs.json`), so give the other event's inputs on the command line when switching: two cameras replace a remembered split and `--cam-split` replaces two cameras. A "Clip Feed" scene built one way and re-run the other keeps the old items (the script never removes anything): delete them.
+
+**Before the clip feed, the Hundred Acres replay scene was OBS's replay buffer**: `ReplaySource` playing the program output's clips, and two Source Clone inputs of it (`ReplaySourceCloneCam1`/`2`) cropping each half of the player camera out of the program picture, the left half mirrored. "Clip Feed · Break" replaces those three (and `InstantReplay`).
+
 ## The stream PC, checked 2026-12-16
 
 **OBS 33.0.1.** Read from the plugin files themselves. *Where*: **PF** is the legacy `C:\Program Files\obs-studio\obs-plugins\64bit`, **PD** the new `C:\ProgramData\obs-studio\plugins\<name>\`, **PD-old** ProgramData with the old `bin\64bit` layout. OBS 33 marks PF and PD-old plugins **Legacy**; they load until OBS 34. "Latest" is as of the 2026-11-20 research, not re-checked.

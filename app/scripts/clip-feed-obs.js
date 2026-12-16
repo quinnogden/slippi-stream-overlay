@@ -5,6 +5,7 @@
  *   node scripts/clip-feed-obs.js --list
  *       the scenes and inputs OBS has, to find the names below (changes nothing)
  *   node scripts/clip-feed-obs.js [--game "<input>"] [--cam-left "<input>"] [--cam-right "<input>"]
+ *                                 [--cam-split "<input>"]   (one camera with both players, instead of the two)
  *                                 [--crop-from "<scene>"] [--audio "<input>"] [--folder "<path>"]
  *                                 [--clip x,y,w,h] [--cam y,w,h] [--camx left,right] [--dry-run]
  *
@@ -47,21 +48,32 @@ const path = require("path");
 
 const APP = path.resolve(__dirname, "..");
 const { FEED, NAMES, SOURCE_RECORD, SECONDS, cropsInto, highlightsHoles } = require(path.join(APP, "lib", "clips", "feed.js"));
-const { holeTransform, exactTransform, cropScene, buildScene } = require(path.join(APP, "scripts", "bair-obs.js"));
+const { holeTransform, exactTransform, cropScene, buildScene, describe } = require(path.join(APP, "scripts", "bair-obs.js"));
 
 const SAVED = path.join(APP, "data", "clip-feed-obs.json");
 const BAIR_SAVED = path.join(APP, "data", "bair-obs.json");
 
-/** Every scene to make, bottom up. */
-function feedScenes({ game, camLeft, camRight, cropFrom = null, holes = highlightsHoles() }) {
+/**
+ * Every scene to make, bottom up. `camSplit`, one camera with both players
+ * side by side (Hundred Acres), takes the place of the two cameras: its left
+ * half is the left player's camera and its right half the right player's, each
+ * fitted whole in its place in the feed (a half is too tall for the place's
+ * 16:9, and trimming it would cut heads; the break's crop takes the middle of
+ * the place, which the half fills).
+ */
+function feedScenes({ game, camLeft, camRight, camSplit = null, cropFrom = null, holes = highlightsHoles() }) {
   const whole = { x: 0, y: 0, w: FEED.w, h: FEED.h };
   const crops = cropsInto(holes);
+  const halves = camSplit ? [
+    { name: NAMES.camHalves.left, plan: [{ source: camSplit, hole: FEED.cams[0], half: "left" }] },
+    { name: NAMES.camHalves.right, plan: [{ source: camSplit, hole: FEED.cams[1], half: "right" }] },
+  ] : [];
+  const cams = camSplit
+    ? Object.values(NAMES.camHalves).map((source) => ({ source, transform: exactTransform(whole), note: "whole" }))
+    : [{ source: camLeft, hole: FEED.cams[0] }, { source: camRight, hole: FEED.cams[1] }];
   return [
-    { name: NAMES.feed, plan: [
-      { source: game, hole: FEED.game, borrow: cropFrom },
-      { source: camLeft, hole: FEED.cams[0] },
-      { source: camRight, hole: FEED.cams[1] },
-    ] },
+    ...halves,
+    { name: NAMES.feed, plan: [{ source: game, hole: FEED.game, borrow: cropFrom }, ...cams] },
     { name: NAMES.playback, plan: [{
       source: NAMES.clip, muted: true,
       make: { kind: "ffmpeg_source", settings: { is_local_file: true, looping: false, restart_on_activate: false, close_when_inactive: false, clear_on_media_end: false }, initial: { local_file: "" } },
@@ -91,7 +103,7 @@ function args(argv) {
     const a = argv[i];
     if (a === "--list") out.list = true;
     else if (a === "--dry-run") out.dryRun = true;
-    else if (["--game", "--cam-left", "--cam-right", "--crop-from", "--audio", "--folder", "--clip", "--cam", "--camx"].includes(a)) {
+    else if (["--game", "--cam-left", "--cam-right", "--cam-split", "--crop-from", "--audio", "--folder", "--clip", "--cam", "--camx"].includes(a)) {
       out[a.slice(2).replace(/-(\w)/g, (_, ch) => ch.toUpperCase())] = argv[++i];
     } else {
       throw new Error(`unknown argument: ${a}`);
@@ -132,9 +144,13 @@ async function main() {
     const read = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {});
     const bair = read(BAIR_SAVED), saved = read(SAVED);
     const from = (k) => opts[k] ?? saved[k] ?? bair[k] ?? null;
-    const pick = { game: from("game"), camLeft: from("camLeft"), camRight: from("camRight"), cropFrom: from("cropFrom") };
+    // Two cameras named on the command line replace a saved split, and a split replaces two cameras.
+    const camSplit = opts.camSplit ?? (opts.camLeft || opts.camRight ? null : saved.camSplit ?? null);
+    const pick = camSplit
+      ? { game: from("game"), camSplit, cropFrom: from("cropFrom") }
+      : { game: from("game"), camLeft: from("camLeft"), camRight: from("camRight"), cropFrom: from("cropFrom") };
     const names = new Set(layout.inputs.map((i) => i.name));
-    for (const k of ["game", "camLeft", "camRight"]) {
+    for (const k of camSplit ? ["game", "camSplit"] : ["game", "camLeft", "camRight"]) {
       if (!pick[k]) throw new Error(`which input is ${k}? (--${k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase())}; --list shows them)`);
       if (!names.has(pick[k])) throw new Error(`OBS has no input "${pick[k]}" (--list shows them)`);
     }
@@ -153,7 +169,7 @@ async function main() {
     if (opts.dryRun) {
       for (const sc of scenes) {
         console.log(`Would make or update "${sc.name}" (bottom to top):`);
-        for (const p of sc.plan) console.log(`  ${p.note ? `${p.source} → ${p.note}` : `${p.source} → ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y})${p.borrow ? `, its crop from "${p.borrow}"` : ""}`}`);
+        for (const p of sc.plan) console.log(`  ${describe(p)}`);
       }
       console.log(`Would put "${NAMES.filter}" (${SOURCE_RECORD.kind}) on "${NAMES.feed}": ${JSON.stringify(filter)}`);
       return;
