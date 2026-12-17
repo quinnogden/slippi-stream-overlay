@@ -359,10 +359,10 @@
 
   // ── The Den (the TV wall) ──────────────────────────────────────────────────
   //
-  // The wall is one OBS scene ("Bair Den · Wall"): the page's plate, with
-  // every channel's real scene nested whole over it as its set's front. Each
-  // channel has a camera on it, a scene with the wall scaled up until that
-  // front fills the frame; OBS's Move transition travels between them, and
+  // The wall is the page's plate, with every channel's real scene nested whole
+  // over it as its set's front. Each channel has a camera on it, a scene
+  // holding the wall's pieces scaled up until that front fills the frame;
+  // OBS's Move transition travels between them, and
   // the app comes to rest on the real scene once a push-in ends (docs/BAIR.md,
   // phases 5 and 7).
 

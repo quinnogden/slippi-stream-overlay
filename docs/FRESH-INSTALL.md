@@ -161,7 +161,7 @@ The dock's **Setup** tab lists every url with a copy button. All are on the app'
 - [ ] Canvas **1920 × 1080** (Settings → Video)
 - [ ] On each source: **uncheck "Shutdown source when not visible"** and **"Refresh browser when scene becomes active"** — otherwise the side panel's rotation and the socket restart on every scene change
 - [ ] **Stats popup art**: not in the repo apart from the VS screen pack (committed upscaled, already installed) — the dock's **Setup → Art packs → Download all** fetches the portrait sets and stage pictures (~250 MB from GitHub) into `overlays/assets/packs/`. Do it before the event, on a good connection, not on venue Wi-Fi. Preflight lists any that are missing. The app logs `[set-stats] Portraits: …` at startup; the Stats tab says when none is downloaded and picks which set draws the characters. Without them the popup works, just without characters and stage pictures
-- [ ] **Highlights geometry** must match the clip and cam sources' transforms or you get a visible gap between frame and footage. Don't edit CSS — copy the numbers out of OBS's **Edit Transform** and pass them on the URL (`?clip=x,y,w,h&cam=y,w,h&camx=leftX,rightX`), then load it once with `?guides=1` to check the labelled rectangles against OBS. Defaults assume clip `480,140 960×800` and cams at `0,288` / `1520,288`, each `400×504`.
+- [ ] **Highlights geometry** must match the clip and cam sources' transforms or you get a visible gap between frame and footage. Don't edit CSS — copy the numbers out of OBS's **Edit Transform** and pass them on the URL (`?clip=x,y,w,h&cam=y,w,h&camx=leftX,rightX`), then load it once with `?guides=1` to check the labelled rectangles against OBS. Defaults assume clip `480,140 960×800` and cams at `0,288` / `1454,288`, each `466×504` (running right up to the clip's frame). The clip feed script's `--clip/--cam/--camx` take the same numbers when they differ.
 
 ### Operator dock
 - [ ] Docks → Custom Browser Docks → name it, URL `http://localhost:5001/dock`
@@ -171,7 +171,7 @@ The dock's **Setup** tab lists every url with a copy button. All are on the app'
 Clips come from Source Record's buffer on a scene of the game and the two cameras, not OBS's own replay buffer ([CLIP-FEED.md](CLIP-FEED.md)). Do this after obs-websocket (below), since the script talks to OBS through it.
 - [ ] **[you]** Install **Source Record** (Exeldro's plugin, 0.5 or newer, from the OBS forum) and restart OBS. Tools → Scripts isn't involved
 - [ ] **[you]** Settings → Output → Replay Buffer → **off**: nothing uses OBS's own any more (preflight warns while it runs)
-- [ ] **[claude]** `cd app && node scripts/clip-feed-obs.js --list`, then `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>"` (one camera with both players side by side, as Hundred Acres has: `--cam-split "<input>"` instead of the two; add `--crop-from "<scene>"` to borrow the capture card's crop, `--audio "<input>"` if the game's sound isn't the game input's or the Clips tab's game audio, `--folder "<path>"` for where clips go: default `Videos\Clip Feed`). It makes "Clip Feed" with the **"Clip Feed · Buffer"** filter (30s, the game's sound only), "Clip Feed · Playback" and the break's crops
+- [ ] **[claude]** `cd app && node scripts/clip-feed-obs.js --list`, then `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>"` (one camera with both players side by side, as Hundred Acres has: `--cam-split "<input>"` instead of the two; add `--crop-from "<scene>"` to borrow the capture card's crop, `--audio "<input>"` if the game's sound isn't the game input's or the Clips tab's game audio, `--folder "<path>"` for where clips go: default `Videos\Clip Feed`). It makes "Clip Feed" with the **"Clip Feed · Buffer"** filter (15s, the game's sound only), "Clip Feed · Playback" and the break's crops
 - [ ] **[you]** In the filter's properties: the **encoder** is the stream's (e.g. NVENC), and "Different audio" names the game's sound
 
 ### obs-websocket
@@ -192,7 +192,7 @@ The app plays the clips (`lib/clips/clip-tv.js`); there's no OBS script any more
 
 1. **[you]** In the break scene, replace the old playlist source (and any live cameras in the frame's holes) with **"Clip Feed · Break"**, nested whole, under the highlights browser source. If the highlights page's url moves its holes (`?clip=` `?cam=` `?camx=`), re-run the feed script with the same numbers (`--clip x,y,w,h --cam y,w,h --camx left,right`).
 2. **[you]** The Clips tab's **Break scene** names that scene.
-3. **[claude]** Verify: save two clips, switch to the break scene → they play in order, oldest first, with each clip's own cameras; switch away and back → only what wasn't shown plays, and with nothing banked the last 20 go on.
+3. **[claude]** Verify: save two clips, switch to the break scene → they play in order, oldest first, looping, with each clip's own cameras filling the frame's camera holes; the Clip queue card's ◀ ▶ and speed keys (and their hotkeys) work; switch away and back → the same two play again; save a third, switch back → only the third plays.
 
 ---
 
@@ -232,7 +232,7 @@ With the app and OBS up, every live section should pass: the app identifies itse
 | Dock | `http://localhost:5001/dock` (the Setup tab has every url) |
 | Overlays | `http://localhost:5001/o/…` |
 | obs-websocket | `ws://127.0.0.1:4455` |
-| Hotkeys (defaults) | `Ctrl+Shift+S` swap ports · `Ctrl+Shift+X` switch sides · `Ctrl+Shift+1`/`2` a game to left/right · add `Alt` to take one away · `Ctrl+Shift+0` clear score · `Ctrl+Shift+G` stats popup |
+| Hotkeys (defaults) | `Ctrl+Shift+S` swap ports · `Ctrl+Shift+X` switch sides · `Ctrl+Shift+1`/`2` a game to left/right · add `Alt` to take one away · `Ctrl+Shift+0` clear score · `Ctrl+Shift+G` stats popup · `Ctrl+Shift+C` save clip · `Ctrl+Shift+,`/`.` clip back/next · `Ctrl+Shift+-`/`=`/`/` clip slower/faster/normal |
 | Player DB | `app/data/local_players.json`, or `PLAYERS_FILE` |
 
 Secrets and per-machine files: see [CLAUDE.md → Known Gotchas](../CLAUDE.md#known-gotchas).

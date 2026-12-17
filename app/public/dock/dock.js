@@ -3414,13 +3414,57 @@
   });
 
   $("btn-clip-test").addEventListener("click", async () => {
-    $("clip-hint").textContent = "Asking OBS to save the last 30s…";
+    $("clip-hint").textContent = "Asking OBS to save the clip feed's buffer…";
     const r = await api("/api/clipper/save", {});
     $("clip-hint").textContent = r.ok
       ? "Saved" + (r.clip && r.clip.file ? `: ${r.clip.file}` : " (Source Record reported no path)")
       : (r.error || "Save failed");
     toast(r.ok ? "Clip saved" : `Clip not saved: ${r.error}`, r.ok);
   });
+
+  // ── Clips tab: the queue ────────────────────────────────────────────────────
+  // What the clips' media source plays (the clip_tv snapshot): the queue (the
+  // clips since the last showing) on the break scene or ZAINITH, the last 20
+  // off air. ◀ ▶ step through the list playing; the speed is the clip's own.
+
+  let clipTv = null;
+  const renderClipQueue = guard("clip-queue", () => {
+    const q = clipTv;
+    const keys = ["btn-clipq-back", "btn-clipq-next", "btn-clipq-slower", "btn-clipq-normal", "btn-clipq-faster"];
+    if (!q || !q.ready) {
+      $("clipq-status").textContent = q ? "OBS has no \"Clip Feed · Clip\" yet: run app/scripts/clip-feed-obs.js." : "Waiting for the app…";
+      $("clipq-now").textContent = "";
+      setSum("sum-clip-queue", q ? "No clip source" : "");
+      for (const id of keys) $(id).disabled = true;
+      $("btn-clipq-clear").disabled = !q || !q.queued;
+      return;
+    }
+    const queue = q.queued ? `${q.queued} in the queue${q.banked && q.banked !== q.queued ? ` (${q.banked} not shown yet)` : ""}` : "The queue is empty";
+    const where = q.shown ? "On air" : "Off air";
+    const list = q.playing === "bank" ? `the queue, ${q.index || "–"} of ${q.count}` : q.playing === "recent" ? `the last ${q.count}, ${q.index || "–"} of ${q.count}` : "nothing";
+    const speed = q.speed !== 100 ? ` · ${q.speed}%` : "";
+    $("clipq-status").textContent = `${where} · playing ${list}${speed}. ${queue}.`
+      + (q.dumpOnSave ? " The next clip saved starts a new queue." : "");
+    const c = q.clip;
+    const names = c ? c.sides.map((x) => x.tag || "?").join(" vs ") : "";
+    $("clipq-now").textContent = c ? `${names}${c.combo != null ? " · combo" : ""} · ${c.file}` : "";
+    setSum("sum-clip-queue", `${q.queued || "none"} queued${q.playing ? ` · ${q.index || "–"}/${q.count}` : ""}${speed}`);
+    for (const id of ["btn-clipq-back", "btn-clipq-next"]) $(id).disabled = !q.count;
+    for (const id of ["btn-clipq-slower", "btn-clipq-normal", "btn-clipq-faster"]) $(id).disabled = !q.playing;
+    $("btn-clipq-slower").disabled ||= q.speed <= 25;
+    $("btn-clipq-faster").disabled ||= q.speed >= 200;
+    $("btn-clipq-normal").classList.toggle("lit", q.speed === 100);
+    $("btn-clipq-normal").textContent = q.speed === 100 ? "1×" : `${q.speed}% → 1×`;
+    $("btn-clipq-clear").disabled = !q.queued;
+  });
+
+  const clipAct = (route, body, what) => act(route, body, null, what).then((r) => { if (r.ok) { clipTv = { ...clipTv, ...r }; delete clipTv.ok; renderClipQueue(); } });
+  $("btn-clipq-back").addEventListener("click", () => clipAct("/api/clips/step", { by: -1 }, "Couldn't go back"));
+  $("btn-clipq-next").addEventListener("click", () => clipAct("/api/clips/step", { by: 1 }, "Couldn't go on"));
+  $("btn-clipq-slower").addEventListener("click", () => clipAct("/api/clips/speed", { speed: "slower" }, "Couldn't slow it down"));
+  $("btn-clipq-normal").addEventListener("click", () => clipAct("/api/clips/speed", { speed: "normal" }, "Couldn't change the speed"));
+  $("btn-clipq-faster").addEventListener("click", () => clipAct("/api/clips/speed", { speed: "faster" }, "Couldn't speed it up"));
+  $("btn-clipq-clear").addEventListener("click", () => act("/api/clips/clear", {}, (r) => `Queue cleared (${r.cleared})`, "Couldn't clear it"));
 
   // ── Clips tab: OBS ──────────────────────────────────────────────────────────
   // The connection (shared with the clipper) and its health: what OBS is doing,
@@ -4376,7 +4420,8 @@
   /** The bound chords, on the keys they press (titles only — the strip stays clean). */
   function applyKeyHints() {
     const hint = (base, action) => base + (chords[action] ? ` (${chords[action]})` : "");
-    for (const [id, action] of [["btn-ports", "swapPorts"], ["btn-sides", "switchSides"], ["btn-clear-score", "clearScore"]]) {
+    for (const [id, action] of [["btn-ports", "swapPorts"], ["btn-sides", "switchSides"], ["btn-clear-score", "clearScore"],
+      ["btn-clipq-back", "clipBack"], ["btn-clipq-next", "clipNext"], ["btn-clipq-slower", "clipSlower"], ["btn-clipq-faster", "clipFaster"], ["btn-clipq-normal", "clipNormal"]]) {
       const k = $(id);
       if (!k.dataset.base) k.dataset.base = k.title;
       k.title = hint(k.dataset.base, action);
@@ -4963,6 +5008,7 @@
   ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); });
   ov.on("bair-channel", (b) => { bair = b; renderBair(); });
   ov.on("bair-replay", (r) => { bairReplay = r; renderBair(); });
+  ov.on("clip-tv", (r) => { clipTv = r; renderClipQueue(); });
   ov.on("series", (s) => {
     setSeries(s && s.series);
     if (setup) renderThemes();

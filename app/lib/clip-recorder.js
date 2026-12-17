@@ -113,7 +113,7 @@ function createClipRecorder(ctx, refreshControlStatus, library = null) {
     return clip;
   }
 
-  /** Save a clip now, by hand (the hotkey, the Clips tab): the last 30s of the feed, whatever happened. */
+  /** Save a clip now, by hand (the hotkey, the Clips tab): the feed's whole buffer (15s), whatever happened. */
   async function saveNow() {
     const r = await obs.saveClip();
     return recordClip(null, { name: "Saved by hand", teamNum: null }, r);

@@ -56,8 +56,12 @@ const RELAY = {
   bair_tv:           { overlay: "bair-tv",    dock: "bair-tv",    sticky: true },
   // TOSHIBAIR's camera, the casters' or the room's (lib/bair/casters-cam.js): the page flips, the strip lights its key.
   bair_casters:      { overlay: "bair-casters", dock: "bair-casters", sticky: true },
-  // ZAINITH's clip (lib/bair/replay-tv.js): the page draws its names and characters, the strip counts the bank.
+  // ZAINITH's clip (lib/clips/clip-tv.js): the page draws its names and characters, the strip counts the bank.
+  // The scene on OBS's program (lib/obs-scene.js): the Stream Deck goes to its page (streamdeck/).
+  obs_scene:         {                        dock: "obs-scene",  sticky: true },
   bair_replay:       { overlay: "bair-replay", dock: "bair-replay", sticky: true },
+  // The clips' media source (lib/clips/clip-tv.js), either series: the Clips tab's queue card.
+  clip_tv:           {                        dock: "clip-tv",    sticky: true },
   // SHINEY, the Starting Soon TV (lib/bair/soon.js): its glass (screen, video or room), lines, credits and pictures.
   bair_soon:         { overlay: "bair-soon",  dock: "bair-soon",  sticky: true },
   // Hundred Acres or Bair (lib/series.js): what the dock shows and hides.
@@ -155,4 +159,4 @@ function createOverlayChannel({ io, store }) {
   return { emit, pages };
 }
 
-module.exports = { createOverlayChannel };
+module.exports = { createOverlayChannel, RELAY };

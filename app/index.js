@@ -44,6 +44,7 @@ const { createChannels }     = require("./lib/bair/channels");
 const { createSoon }         = require("./lib/bair/soon");
 const { createClipLibrary }  = require("./lib/clips/library");
 const { createClipTv }       = require("./lib/clips/clip-tv");
+const { createObsScene }     = require("./lib/obs-scene");
 const { installHotkeys }     = require("./lib/hotkey");
 const { CHANNELS }           = require("./lib/bair/scenes");
 const { lanDockUrls }        = require("./lib/lan-urls");
@@ -170,6 +171,8 @@ const clipTv        = createClipTv({
   file: path.join(__dirname, "data", "clip-tv.json"),
   portraitsOf: (c) => { try { return setStats.portraits.portraitsOf(c); } catch { return null; } },
 });
+// The scene on OBS's program, for the Stream Deck's pages (streamdeck/, docs/STREAM-DECK.md).
+const obsScene      = createObsScene({ obs: ctx.obs, io: ctx.io, breakScene: () => ctx.clipperSettings.get().breakScene });
 // The Setup tab's Wii network card: the Wii's address for today's setup, and the Wiis heard.
 const wiiNetwork    = createWiiNetwork({
   file: path.join(__dirname, "data", "wii-network.json"),
@@ -268,6 +271,14 @@ const hotkeys = installHotkeys(config.HOTKEYS, {
     console.log("[hotkey] Save clip");
     clipRecorder.saveNow().catch((e) => console.warn(`[hotkey] Save clip — ${e.message}`));
   },
+  ...Object.fromEntries([["clipBack", -1], ["clipNext", 1]].map(([action, by]) => [action, () => {
+    clipTv.step(by).then((r) => console.log(`[hotkey] Clips: ${by > 0 ? "next" : "back"}${r.ok ? ` → ${r.index} of ${r.count}${r.playing === "bank" ? " in the queue" : " (the last 20)"}` : ` — ${r.error}`}`))
+      .catch((e) => console.warn(`[hotkey] Clips — ${e.message}`));
+  }])),
+  ...Object.fromEntries([["clipSlower", "slower"], ["clipFaster", "faster"], ["clipNormal", "normal"]].map(([action, how]) => [action, () => {
+    clipTv.setSpeed(how).then((r) => console.log(`[hotkey] Clips: ${how}${r.ok ? ` → ${r.speed}%` : ` — ${r.error}`}`))
+      .catch((e) => console.warn(`[hotkey] Clips — ${e.message}`));
+  }])),
   ...Object.fromEntries(CHANNELS.map((c) => [c.action, () => {
     const r = bairChannels.change(c.id);
     const how = !r.ok ? ` — ${r.error}` : r.already ? " (already on air)" : r.retargeted ? " (changed where the camera goes)" : "";
@@ -321,6 +332,7 @@ registerRoutes(app, {
   gameLive: () => !!ctx.state.currentGameState,
   saveClip: clipRecorder.saveNow,
   clipTv,
+  obsScene,
   playerStatsSnapshot: playerStats.snapshot,
   overlaysDir,
   emit: channel.emit,
@@ -426,6 +438,7 @@ castersCam.start();
 bairChannels.start();
 bairSoon.start();
 clipTv.start();
+obsScene.start();
 ctx.obs.applySettings();
 
 ctx.event.start();

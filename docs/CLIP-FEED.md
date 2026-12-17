@@ -6,7 +6,7 @@ Before it, every clip was OBS's own replay buffer: the whole program output, so 
 
 ## What changes, in one paragraph
 
-A new scene, **"Clip Feed"**, holds the game capture and both player cameras at a fixed layout, and nothing else. A Source Record filter on it keeps a 30s replay buffer running all the time, recording that scene whether it's on air or not (the plugin renders it through a view of its own). The app saves a clip by asking the plugin, hears the saved file's path from the plugin's event, and keeps **one clip library** that every consumer draws from. OBS's own replay buffer is switched off and nothing reads it. `auto_replays.py` is retired (decision 2).
+A new scene, **"Clip Feed"**, holds the game capture and both player cameras at a fixed layout, and nothing else. A Source Record filter on it keeps a 15s replay buffer running all the time, recording that scene whether it's on air or not (the plugin renders it through a view of its own). The app saves a clip by asking the plugin, hears the saved file's path from the plugin's event, and keeps **one clip library** that every consumer draws from. OBS's own replay buffer is switched off and nothing reads it. `auto_replays.py` is retired (decision 2).
 
 ## Source Record, as its source has it (0.5.0, 2026-11-07)
 
@@ -24,8 +24,8 @@ Read from `source-record.c` (github.com/exeldro/obs-source-record), not tried in
 ### 1. OBS: the feed and its filter (a script, as Bair's)
 
 - **"Clip Feed"**, 1920×1080: the game at full height on the left (Melee's 73:60, 1314×1080, with the capture card's crop borrowed like `--crop-from`), and the two player cameras stacked on the right (each 606×341, 16:9). One layout in one geometry file, read by the OBS script and by everything that crops it.
-- **The Source Record filter** on it: replay buffer on, 30s, its own folder, NVENC (or whatever the stream's encoder is), the game's sound only (decision 3).
-- **A new script**, `app/scripts/clip-feed-obs.js`. It touches only names starting "Clip Feed", uses the same input names `bair-obs.js` keeps, and refuses to run if the plugin isn't there (a vendor request with no vendor fails). `bair-obs.js` then builds ZAINITH from the feed (step 4).
+- **The Source Record filter** on it: replay buffer on, 15s (30s until 2026-12-16), a keyframe every second (for the speed change's seek, step 3), its own folder (the stream PC's: `C:\Stream Stuff\Videos\Clip Feed`), NVENC (or whatever the stream's encoder is), the game's sound only (decision 3).
+- **A new script**, `app/scripts/clip-feed-obs.js`. It touches only names starting "Clip Feed", uses the same input names `bair-obs.js` keeps (each script's names are kept per OBS scene collection, `scripts/obs-saved.js`), leaves out Hundred Acres' break scenes with `--no-break` (Bair's collection), and refuses to run if the plugin isn't there (a vendor request with no vendor fails). `bair-obs.js` then builds ZAINITH from the feed (step 4).
 - **The main replay buffer is switched off** by hand (the checklist says so). The app never starts it again: `autoStartBuffer` starts the feed's buffer instead.
 
 ### 2. The app: saving, and the library
@@ -46,10 +46,16 @@ Read from `source-record.c` (github.com/exeldro/obs-source-record), not tried in
 
 - **The app plays the break scene's clips** (decision 2), with the same engine as ZAINITH (built as `app/lib/clips/clip-tv.js`).
   - The Clips tab picks the break scene and its media source, as `auto_replays.py`'s settings did.
-  - The app plays what was banked since the last break, one by one.
-  - When the break scene is left, it clears what was shown.
+  - The app plays the queue (the clips since the last break), one by one, looping.
+  - Leaving the break scene keeps the queue: shown again with nothing new, it plays again. **The next clip saved clears what was shown** and starts a new queue; a clip that never came up stays (the operator's rule, 2026-12-16; before, leaving cleared it at once, so a break shown between saves left only the last clip).
+  - A clip saved while the break is on air joins the queue and plays in its turn; with an empty queue (the last 20 filling in) it cuts in at once.
+  - The Clips tab's **Clip queue** card: what's playing (which list, which clip of how many, its speed), ◀ Back / Next ▶ through the list playing, **Slower / 1× / Faster** (25, 50, 75, 100, 150, 200%), and **Clear queue**. The same as hotkeys for a Stream Deck: `Ctrl+Shift+,` / `.` back and next, `Ctrl+Shift+-` / `=` slower and faster, `Ctrl+Shift+/` normal speed. Each new clip plays at 100%.
+  - **Two media sources take turns, so nothing blanks** (2026-12-16). OBS rebuilds a media source whenever its settings change, a new file or a new speed, and shows nothing for 60–90ms (measured: 2–5 frames, the game and the cameras flashing off). So "Clip Feed · Playback" holds "Clip Feed · Clip" and "Clip Feed · Clip B": every change loads in the hidden one, waits for its first frame (an 8×8 screenshot of it that isn't black), then shows it and hides the other, in that order, a cut. The one taken off is emptied, so only one decodes. Measured the same day: no blank frame across a cut. Restart and seek don't blank, but a restart does nothing on a hidden source, so the hidden one is emptied before each load.
+  - **A speed change picks up from the keyframe before.** OBS's media source seeks only to keyframes (`AVSEEK_FLAG_BACKWARD`, no decoding forward), and the speed is a setting, so the clip at the new speed starts in the hidden source and is sent to where the showing one is, landing on the keyframe before. The filter puts a keyframe every second (`keyint_sec: 1`, `feed.js KEYFRAME_SEC`), so the jump back is under a second; clips saved before that have one every ~4.2s (the encoder's default 250 frames). The setting takes only when the buffer restarts (Source Record leaves a running encoder alone), which `clip-feed-obs.js` does when it changes it. Nearer the start than 1.5s it just starts the clip over.
+  - Considered: the VLC source (no blank, exact seeks, but OBS's VLC source has no speed setting), and a mix of the two. The operator chose the two media sources to keep slow-mo.
   - `auto_replays.py` and its Python setup are deleted.
 - **What a clip shows:** the feed's game, cropped from the recording. The highlights frame's game hole is unchanged; its two camera holes get the clip's own cameras, cropped from the feed (decision 1), so the reactions are the moment's.
+- **The camera holes are 466×504** (since 2026-12-16; 400×504 before, with a 66px open strip of background between each and the game's frame). Hundred Acres' one camera is split in two (`--cam-split`), and a 960×1080 half is narrower than 466×504, so **each half reaches about 50px past the middle** into the other's (1011 of the 1920, the outer edge kept): the two share a strip at the middle of the shot, and each fills its hole with two feed pixels to spare. Clips saved before the change have the old halves and show a thin dark edge on their outer side.
 
 ### 4. Bair: ZAINITH from the feed
 
@@ -91,10 +97,10 @@ Steps 2–4 below were built first, against a stand-in OBS; step 1 is what's lef
 2. **The HA break playlist:** the app plays it, and `auto_replays.py` is retired.
 3. **The clips' sound:** the game's sound only (the input the Clips tab already names as the game audio).
 4. **Where it's built:** on `bair`, on top of ZAINITH. Hundred Acres got it when `bair` merged to master.
-5. **The break plays the clips muted** (decided after the build, the same day). One media source, "Clip Feed · Clip", plays both ZAINITH's clips and the break's, and OBS mutes a source everywhere or nowhere, so the break is silent like ZAINITH. The clips keep the game's sound on disk.
+5. **The break plays the clips muted** (decided after the build, the same day). The same media sources ("Clip Feed · Clip" and "Clip Feed · Clip B", taking turns) play both ZAINITH's clips and the break's, and OBS mutes a source everywhere or nowhere, so the break is silent like ZAINITH. The clips keep the game's sound on disk.
 
 ## Before relying on it
 
 - **Master has no OBS replay buffer path any more**, for either series: the Hundred Acres clipper and break need the clip feed and "Clip Feed · Break" set up ([BAIR.md](BAIR.md) steps 12–13). Going back: `git checkout pre-bair`, turn OBS's replay buffer on again and load `obs-scripts/auto_replays.py`.
-- **The clip files are never deleted.** The library forgets clips past its 200, but the files stay in the feed's folder (`Videos\Clip Feed` by default), each a few tens of MB. Empty it now and then.
+- **The clip files are never deleted** (Clear queue only empties the app's list). The library forgets clips past its 200, but the files stay in the feed's folder (`Videos\Clip Feed` by default), each a few tens of MB. Empty it now and then.
 - **The buffer is an encode of its own**, always running: see BAIR.md's checklist step 20.

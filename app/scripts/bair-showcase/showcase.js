@@ -80,14 +80,17 @@ function createStandInObs(tell) {
   return {
     scenes: async () => ({ ok: true, scenes, program }),
     transitions: async () => ({ ok: true, transitions, current }),
-    /** OBS says the program changed as a transition starts, and SceneTransitionEnded once it's over. */
+    /** As OBS: SceneTransitionStarted, the program change, then SceneTransitionEnded (a cut's a moment after). */
     async switchScene(scene, transition, durationMs) {
       const kind = transitions.find((t) => t.name === transition)?.kind ?? "cut_transition";
       const ms = kind === "cut_transition" ? 0 : durationMs ?? current.durationMs;
       program = scene;
       tell("program", { scene, kind, ms });
-      setImmediate(() => fire("CurrentProgramSceneChanged", { sceneName: scene }));
-      if (ms) setTimeout(() => fire("SceneTransitionEnded", { transitionName: transition }), ms);
+      setImmediate(() => {
+        fire("SceneTransitionStarted", { transitionName: transition });
+        fire("CurrentProgramSceneChanged", { sceneName: scene });
+      });
+      setTimeout(() => fire("SceneTransitionEnded", { transitionName: transition }), ms || 20);
       return { ok: true };
     },
     async setTransition(name, durationMs) { current = { name, durationMs }; return { ok: true }; },

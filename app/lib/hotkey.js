@@ -31,8 +31,14 @@ const DEFAULTS = {
   rightMinus:  "Ctrl+Shift+Alt+2",
   clearScore:  "Ctrl+Shift+0",
   toggleStats: "Ctrl+Shift+G",
-  // A clip of the last 30s of the clip feed, now (lib/clip-recorder.js saveNow).
+  // A clip of the clip feed's buffer (15s), now (lib/clip-recorder.js saveNow).
   saveClip:    "Ctrl+Shift+C",
+  // The clips playing (lib/clips/clip-tv.js): back and on through the queue (< >), slower, faster, normal speed.
+  clipBack:    "Ctrl+Shift+Comma",
+  clipNext:    "Ctrl+Shift+Period",
+  clipSlower:  "Ctrl+Shift+Minus",
+  clipFaster:  "Ctrl+Shift+Equal",
+  clipNormal:  "Ctrl+Shift+Slash",
   // The Bair channels (lib/bair/channels.js): the number on the wall's tape.
   bairGameplay: "Ctrl+Alt+3",
   bairPlayerTv: "Ctrl+Alt+4",
@@ -59,6 +65,11 @@ const LABELS = {
   clearScore:  "Clear score",
   toggleStats: "Stats popup",
   saveClip:    "Save clip",
+  clipBack:    "Clips: back",
+  clipNext:    "Clips: next",
+  clipSlower:  "Clips: slower",
+  clipFaster:  "Clips: faster",
+  clipNormal:  "Clips: normal speed",
   bairGameplay: "Bair: Gameplay",
   bairPlayerTv: "Bair: Player TV",
   bairBracket:  "Bair: Bracket",
@@ -74,13 +85,14 @@ const LABELS = {
 
 // The fallback when the global listener can't load: keys typed into the app's
 // own terminal window. 1/2 add a game, q/w (under them) take one away, 0
-// clears the score, c saves a clip; 3/4/5/6, r, b and d change the Bair channel, 7/8/9 the player TV's cameras, o the room camera.
+// clears the score, c saves a clip, , and . step through the clips, - = / slow one down, speed it up, put it back; 3/4/5/6, r, b and d change the Bair channel, 7/8/9 the player TV's cameras, o the room camera.
 const TERMINAL_KEYS = {
   s: "swapPorts", x: "switchSides",
   1: "leftPlus", 2: "rightPlus",
   q: "leftMinus", w: "rightMinus",
   0: "clearScore",
   g: "toggleStats", c: "saveClip",
+  ",": "clipBack", ".": "clipNext", "-": "clipSlower", "=": "clipFaster", "/": "clipNormal",
   3: "bairGameplay", 4: "bairPlayerTv", 5: "bairBracket", 6: "bairCasters", r: "bairReplay", b: "bairSoon", d: "bairDen",
   7: "bairTvBoth", 8: "bairTvLeft", 9: "bairTvRight", o: "bairRoom",
 };

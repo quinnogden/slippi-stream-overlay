@@ -1134,6 +1134,8 @@ body:not(.series-bair) .bair-only { display: none !important; }
 
 .clip-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; margin: 4px 0 12px; }
 .clip-fields .full { grid-column: 1 / -1; }
+.clipq-now { margin: 6px 0 2px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clipq-now:empty { display: none; }
 .clip-list { max-height: 30vh; overflow-y: auto; }
 .clip-row {
   display: flex;

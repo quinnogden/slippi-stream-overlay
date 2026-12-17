@@ -1,7 +1,7 @@
 /**
  * page.js — the showcase's program monitor and desk.
  *
- * The monitor is "Bair Den · Wall" as the OBS script builds it: black, the
+ * The monitor is the wall as the OBS script builds its cameras: black, the
  * Den page, and every channel's scene nested whole over its set's front
  * (geometry.js den.nested), each scene being what OBS stacks there: the
  * pictures in its holes (the game, the cameras, the room), then its page.
