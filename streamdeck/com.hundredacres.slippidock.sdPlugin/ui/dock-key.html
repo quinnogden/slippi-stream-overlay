@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dock key</title>
+<!-- The Dock key's settings panel. Plain HTML on Stream Deck's own WebSocket
+     (no library to fetch: venue Wi-Fi is unreliable). The command list and the
+     page names come from the plugin (commands.js, pages.js), so they can't drift. -->
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 8px 10px 16px; font: 12px/1.4 "Segoe UI", system-ui, sans-serif; color: #ddd; background: #2d2d2d; }
+  .row { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; margin: 6px 0; }
+  label { color: #aaa; text-align: right; }
+  select, input[type=number] { width: 100%; box-sizing: border-box; background: #3d3d3d; color: #eee; border: 1px solid #555; border-radius: 3px; padding: 3px 4px; font: inherit; }
+  input[type=number] { width: 64px; }
+  h3 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #f2b632; text-transform: uppercase; letter-spacing: .04em; }
+  .hint { color: #888; margin: 4px 0 0 104px; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: #aaa; }
+</style>
+</head>
+<body>
+  <div class="row"><label for="command">Dock button</label><select id="command"><option value="">Loading…</option></select></div>
+  <div class="row"><label for="live">Live title</label><span><input id="live" type="checkbox"> <span class="hint" style="margin:0">tags, scores, counts</span></span></div>
+  <div class="hint">Off: the title you type above stays.</div>
+
+  <details id="app-settings">
+    <summary>App and pages (every key shares these)</summary>
+    <div class="row"><label for="port">App port</label><input id="port" type="number" min="1" max="65535" placeholder="5001"></div>
+    <div id="pages"></div>
+    <div class="hint">The page each scene goes to, 1 = the profile's first page. Change these after reordering a profile's pages.</div>
+  </details>
+
+<script>
+  let ws, uuid, actionUUID, settings = {}, globals = {}, pagesInfo = [];
+  const $ = (id) => document.getElementById(id);
+  const send = (msg) => ws && ws.readyState === 1 && ws.send(JSON.stringify(msg));
+  const saveSettings = () => send({ event: "setSettings", context: uuid, payload: settings });
+  const saveGlobals = () => send({ event: "setGlobalSettings", context: uuid, payload: globals });
+
+  function drawCommands(groups) {
+    const sel = $("command");
+    sel.replaceChildren(new Option("— pick a dock button —", ""));
+    for (const g of groups) {
+      const og = document.createElement("optgroup");
+      og.label = g.label;
+      for (const it of g.items) og.append(new Option(it.label, it.value));
+      sel.append(og);
+    }
+    sel.value = settings.command || "";
+  }
+  function drawPages() {
+    const box = $("pages");
+    box.replaceChildren();
+    for (const p of pagesInfo) {
+      const h = document.createElement("h3"); h.textContent = p.profile; box.append(h);
+      for (const pg of p.pages) {
+        const row = document.createElement("div"); row.className = "row";
+        const l = document.createElement("label"); l.textContent = pg.label;
+        const n = document.createElement("input"); n.type = "number"; n.min = 1; n.max = 99;
+        const cur = globals.pages && globals.pages[p.key] && globals.pages[p.key][pg.name];
+        n.value = (Number.isInteger(cur) ? cur : pg.page) + 1;
+        n.addEventListener("change", () => {
+          const v = Math.max(1, Math.min(99, parseInt(n.value, 10) || pg.page + 1));
+          n.value = v;
+          globals.pages = globals.pages || {};
+          globals.pages[p.key] = { ...(globals.pages[p.key] || {}), [pg.name]: v - 1 };
+          saveGlobals();
+        });
+        row.append(l, n);
+        box.append(row);
+      }
+    }
+  }
+  function drawGlobals() {
+    $("port").value = globals.port || "";
+    drawPages();
+  }
+
+  $("command").addEventListener("change", (e) => { settings.command = e.target.value; saveSettings(); });
+  $("live").addEventListener("change", (e) => { settings.liveTitle = e.target.checked; saveSettings(); });
+  $("port").addEventListener("change", (e) => {
+    const v = parseInt(e.target.value, 10);
+    globals.port = v > 0 && v < 65536 ? v : undefined;
+    saveGlobals();
+  });
+
+  // Called by Stream Deck when the panel opens.
+  window.connectElgatoStreamDeckSocket = (port, inUUID, registerEvent, info, actionInfo) => {
+    uuid = inUUID;
+    const a = JSON.parse(actionInfo);
+    actionUUID = a.action;
+    settings = (a.payload && a.payload.settings) || {};
+    $("live").checked = settings.liveTitle !== false;
+    ws = new WebSocket(`ws://127.0.0.1:${port}`);
+    ws.onopen = () => {
+      send({ event: registerEvent, uuid });
+      send({ event: "getGlobalSettings", context: uuid });
+      send({ event: "sendToPlugin", action: actionUUID, context: uuid, payload: { event: "getCommands" } });
+    };
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.event === "didReceiveGlobalSettings") { globals = (msg.payload && msg.payload.settings) || {}; drawGlobals(); }
+      if (msg.event === "didReceiveSettings") { settings = (msg.payload && msg.payload.settings) || {}; $("command").value = settings.command || ""; $("live").checked = settings.liveTitle !== false; }
+      if (msg.event === "sendToPropertyInspector" && msg.payload && msg.payload.event === "commands") {
+        pagesInfo = msg.payload.pages || [];
+        drawCommands(msg.payload.groups || []);
+        drawPages();
+      }
+    };
+  };
+</script>
+</body>
+</html>

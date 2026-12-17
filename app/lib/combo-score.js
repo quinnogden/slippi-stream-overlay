@@ -21,7 +21,8 @@
  * combo slp_combo_finder finds before the death at Solid (lib/combo-finder.js);
  * a death it finds no combo for scores 0. Then
  *
- *   score = H + D + K + E, over the combo's moves (the last 20 s at most)
+ *   score = H + D + K + E, over the combo's moves (the last 15 s at most:
+ *   the clip feed's buffer, so a clip never starts after the combo did)
  *
  *   H  hits: each move's worth × how fresh it is in this conversion
  *   D  damage, as a share of what the victim usually dies at (18 = a whole stock)
@@ -43,7 +44,8 @@ const { findCombo, deathFrame, STRICTNESS } = require("./combo-finder");
 
 const FPS = 60;
 
-const WINDOW_FRAMES = 20 * FPS;       // inside the 30 s buffer, with the save delay to spare
+const WINDOW_SEC = 15;                // = the clip feed's buffer (lib/clips/feed.js SECONDS)
+const WINDOW_FRAMES = WINDOW_SEC * FPS;
 const MAX_HIT_GAP_FRAMES = 1.5 * FPS; // a longer pause between two hits ends the combo
 const KILL_FULL_FRAMES = 2 * FPS;     // last counted hit → death: a full kill up to here…
 const KILL_LATE_FRAMES = 5 * FPS;     // …fading to a late one here
@@ -325,5 +327,5 @@ function limitsInGame(game, c, limits, ledgeByStage) {
 
 module.exports = {
   scoreConversion, scoreInGame, judgeLimits, limitsInGame, gradeOf,
-  GRADES, DEFAULT_GRADE, DEFAULT_BAR, MIN_HITS, EDGEGUARD_MIN_HITS, FINDER_STRICTNESS, KILL_PERCENT, REF_DEFAULT,
+  WINDOW_SEC, GRADES, DEFAULT_GRADE, DEFAULT_BAR, MIN_HITS, EDGEGUARD_MIN_HITS, FINDER_STRICTNESS, KILL_PERCENT, REF_DEFAULT,
 };

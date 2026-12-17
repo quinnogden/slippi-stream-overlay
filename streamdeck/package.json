@@ -1,0 +1,21 @@
+{
+  "name": "slippi-dock-streamdeck",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Slippi Dock: the Stream Deck plugin that drives the dock and follows OBS's scene (docs/STREAM-DECK.md).",
+  "type": "module",
+  "scripts": {
+    "build": "rollup -c",
+    "watch": "rollup -c -w"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "^3.0.8",
+    "socket.io-client": "^4.8.4"
+  },
+  "devDependencies": {
+    "@rollup/plugin-commonjs": "^29.1.2",
+    "@rollup/plugin-json": "^6.2.0",
+    "@rollup/plugin-node-resolve": "^16.1.0",
+    "rollup": "^4.71.1"
+  }
+}

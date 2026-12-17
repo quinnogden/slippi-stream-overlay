@@ -801,12 +801,6 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .bair-keys .kc { position: absolute; top: 1px; right: 2px; min-width: 15px; padding: 0 3px; border-radius: 8px; font-size: 11px; line-height: 15px; text-align: center; background: var(--d-accent); color: var(--d-bg); font-family: var(--d-mono); }
 .bair-keys .kc.gone { display: none; }
 @keyframes bair-heading { to { border-color: var(--d-amber); color: var(--d-amber); } }
-@container strip (width < 440px) {
-  .strip .bair-keys .kl { display: inline; }
-}
-@container strip (width < 320px) {
-  .strip .bair-keys .kl { display: none; }
-}
 @container strip (width >= 680px) {
   .strip .bair-row { grid-column: 1 / -1; }
 }
@@ -1202,6 +1196,8 @@ a.key { display: inline-flex; align-items: center; text-decoration: none; }
 
 .clip-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; margin: 4px 0 12px; }
 .clip-fields .full { grid-column: 1 / -1; }
+.clipq-now { margin: 6px 0 2px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clipq-now:empty { display: none; }
 .clip-list { max-height: 30vh; overflow-y: auto; }
 .clip-row {
   display: flex;

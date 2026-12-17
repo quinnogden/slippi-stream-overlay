@@ -27,8 +27,10 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `bair-tv` | app → page, dock | The `bair_tv` payload: the player TV's cameras or the room. Sticky |
 | `bair-casters` | app → page, dock | The `bair_casters` payload: TOSHIBAIR's casters' camera or the room. Sticky |
 | `bair-replay` | app → page, dock | The `bair_replay` payload: ZAINITH's clip; the strip counts the bank. Sticky |
+| `clip-tv` | app → dock | The `clip_tv` payload, either series: the same snapshot as `bair_replay`, for the Clips tab's Clip queue card. Sticky |
 | `bair-soon` | app → page, dock | The `bair_soon` payload: SHINEY's screen, glass, lines, credits and pictures; the Casters tab's Starting Soon TV card. Sticky |
 | `series` | app → dock | `{ series: "hundred-acres" \| "bair" }` (from `series_changed`, `lib/series.js`): the dock hides the other series' controls (`body.series-bair`, `.ha-only` / `.bair-only`). Sticky |
+| `obs-scene` | app → dock | The `obs_scene` payload: the scene on OBS's program. Only the Stream Deck plugin reads it (`streamdeck/`, [STREAM-DECK.md](STREAM-DECK.md)); the dock ignores it. Sticky |
 | `sets:changed` | app → dock | `event_sets` `{ at }`: the set picker changed (a report's next set, a read that caught up). The dock fetches `/api/sets` again. Not sticky — a dock that connects fetches anyway |
 | `theme` | app → both | `{ pack }` (from `theme_changed`), after `POST /api/theme` changed the pack. **An overlay fades out and reloads** — `connect()` and `followTheme()` both listen; the dock only updates its select. Not sticky: a page that loads later reads the new `theme.css` anyway |
 
@@ -343,7 +345,7 @@ Overlay and dock (`bair-casters`), sticky; sent on each change and at the start 
 
 ### `bair_replay`
 
-Overlay and dock (`bair-replay`), sticky; sent on each change (`lib/clips/clip-tv.js` `snapshot()`): a clip banked, the next clip given to OBS, the bank dumped. Nothing while Hundred Acres is on (the same engine plays its break scene, which reads no state).
+Overlay and dock (`bair-replay`), sticky; sent on each change (`lib/clips/clip-tv.js` `snapshot()`): a clip banked, the next clip given to OBS, the bank dumped, a speed change. Nothing while Hundred Acres is on (the same engine plays its break scene, which reads no state). The same snapshot goes to the dock as **`clip-tv`** (`clip_tv`) whichever series is on.
 
 ```js
 {
@@ -352,12 +354,18 @@ Overlay and dock (`bair-replay`), sticky; sent on each change (`lib/clips/clip-t
   clip: null | {
     id, savedAt,                       // savedAt: ms
     combo: 0 | 1 | null,               // the side whose combo it was (the clipper's saves; a hand save has none)
+    file: "2026-12-16 18-19-10.mkv",   // the file's name, for the dock
     sides: [{ tag, prefix, pronoun,    // as they were at the save, not the scoreboard's now (the clip library's:
                                        // lib/clips/library.js; a doubles side is its team, no character)
               character: { codename, name, skin } | null,
               portraits: { [packId]: { url, w, h, eye, k, faces } } | null }],   // set-stats portraits.js, as setStats' sides
   },
-  banked: 3,                           // clips in the bank: what ZAINITH plays when it's next on air
+  banked: 3,                           // clips in the bank not shown yet (the strip's count)
+  queued: 5,                           // the whole bank: what plays when it's next shown
+  dumpOnSave: false,                   // shown since the last clip: the next one saved clears what was shown
+  shown: false,                        // the clips are on air (ZAINITH at rest, or the break scene on program)
+  speed: 100,                          // the clip playing's speed, percent: 25 50 75 100 150 200
+  ready: true,                         // OBS has "Clip Feed · Clip" (and "Clip Feed · Clip B" to cut between)
 }
 ```
 
@@ -384,6 +392,21 @@ Overlay and dock (`bair-soon`), sticky; sent at the start and on each change (`l
 
 - **The glass clears on `shown`, never on `glass`.** Asked for and refused (OBS down, the source missing), the cards stay up rather than going black over nothing; the dock's key turns amber with `error`. A reconnect to OBS asks again.
 - **The page reads the rest from state:** the tournament (`venueName`, `city`, `addrState`, `online`, `startAt`, `timezone`, `name`) for the chin and the title, `casters` for the credits, and the bracket and scoreboard for Auto.
+### `obs_scene`
+
+Dock only (`obs-scene`), sticky; sent only when it changes (`lib/obs-scene.js`): on connect to OBS, every `CurrentProgramSceneChanged` (a scene collection switch included), OBS going away, and a save of the Clips tab's settings. Whatever the series. The Stream Deck plugin turns it into a page; nothing in the dock reads it.
+
+```js
+{
+  program: "Game" | null,      // the program scene's name; null while OBS isn't connected
+  breakScene: "ReplayScene",   // the Clips tab's Break scene, "ReplayScene" when none is picked:
+                               // the scene Hundred Acres' Replay page follows
+}
+```
+
+- **`null` also means Watch OBS and the clipper are both off**: the app only holds OBS's connection while one of them is on.
+- In studio mode this is the **program**, so the deck flips when a scene is taken to air, not when it's picked into preview.
+
 ### `wii_link` (Setup → Wiis)
 
 Dock only (`wii-link`), sticky; sent on each change, and the same object is every answer from `/api/wii-link/*` (plus `ok`).
@@ -652,7 +675,10 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/api/clipper` | `{ settings, obs, recentClips, clipsThisGame }` |
 | `POST` | `/api/clipper/settings` | Validate, clamp, persist to `clipper-settings.json`, apply live. Partial: only the keys sent change. Also OBS's: `obsUrl`, `obsPassword`, `obsMonitor`, `obsExpectRecording`, `obsGameAudio` |
 | `POST` | `/api/clipper/toggle` | `{ enabled }` — master switch, applied immediately |
-| `POST` | `/api/clipper/save` | Save a clip of the clip feed's last 30s now (the Clips tab's Save clip); also proves the OBS chain |
+| `POST` | `/api/clipper/save` | Save a clip of the clip feed's buffer (15s) now (the Clips tab's Save clip); also proves the OBS chain |
+| `POST` | `/api/clips/step` | `{ by: 1 \| -1 }` — the next or previous clip in the list playing, looping. `{ ok, …snapshot }` or `{ ok: false, error }` (no media source, no clips) |
+| `POST` | `/api/clips/speed` | `{ speed: "slower" \| "faster" \| "normal" \| 25 \| 50 \| 75 \| 100 \| 150 \| 200 }` — the clip playing's speed: the clip at the new speed loads in the other source, is sent to the keyframe before where this one is, and is cut to. Answers once the cut is done (~0.3s). `{ ok, …snapshot, already? }` or `{ ok: false, error }` |
+| `POST` | `/api/clips/clear` | Empty the queue (the bank). `{ ok, cleared, …snapshot }` |
 | `POST` | `/api/bair/channel` | `{ channel: "gameplay" \| "playerTv" \| "bracket" \| "casters" \| "replay" \| "soon" \| "den" }` — change the Bair channel (the pull back to the wall and the push in). Answers at once: `{ ok }`, `{ ok, retargeted }` (pressed while the camera pulls back: it goes here instead), `{ ok, already }`, or `{ ok: false, error }` (not connected, a scene or the transition missing, or already pushing into another set). The change itself is followed on `bair_channel` |
 | `POST` | `/api/bair/tv` | `{ view: "both" \| "left" \| "right" \| "room" }` — the player TV's cameras: both split, one on the whole glass, or the room camera over them. `{ ok, view }`, `{ ok, already }`, or `{ ok: false, error }` for an unknown view. The switch is followed on `bair_tv` |
 | `POST` | `/api/bair/casters-tv` | `{ room: true \| false }` — TOSHIBAIR's room camera up or down. `{ ok, room }`, `{ ok, already }`, or `{ ok: false, error }` while Hundred Acres is on. Followed on `bair_casters` |

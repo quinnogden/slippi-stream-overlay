@@ -33,8 +33,13 @@ const NAMES = {
   feed: "Clip Feed",
   /** The Source Record filter on it. */
   filter: "Clip Feed · Buffer",
-  /** The one media source the app plays clips in (lib/clips/clip-tv.js), muted, stretched over… */
+  /**
+   * The two media sources the app plays clips in, taking turns
+   * (lib/clips/clip-tv.js): one shows while the next clip, or the same one at
+   * a new speed, loads in the other, hidden. Muted, stacked over…
+   */
   clip: "Clip Feed · Clip",
+  clipB: "Clip Feed · Clip B",
   /** …this scene, so a clip is the feed's frame whatever size it was saved at. */
   playback: "Clip Feed · Playback",
   /** The Hundred Acres break: the clip's game and cameras in the highlights frame's holes, and the scene holding them. */
@@ -51,9 +56,19 @@ const NAMES = {
 /** Source Record's filter kind and its obs-websocket vendor. */
 const SOURCE_RECORD = { kind: "source_record_filter", vendor: "source-record" };
 
-/** The buffer the clipper needs: a combo is 6–9s and the save waits ~2.5s more. */
-const MIN_SECONDS = 20;
-const SECONDS = 30;
+/**
+ * The buffer the clipper needs: what it judges is the combo's last
+ * comboWindowSec (10s), and the save waits ~2.5s more. Longer only costs
+ * memory, and each clip is the buffer's whole length.
+ */
+const MIN_SECONDS = 15;
+const SECONDS = 15;
+/**
+ * A keyframe every second in the clips (the filter's encoder; its default is
+ * ~4s): OBS's media source seeks only to keyframes, and a speed change seeks
+ * the clip to where it was (lib/clips/clip-tv.js).
+ */
+const KEYFRAME_SEC = 1;
 
 /** `src` trimmed evenly — sides or top and bottom — to `hole`'s shape, in whole pixels. */
 function trimTo(src, hole) {
@@ -80,13 +95,14 @@ function cropsInto(holes) {
 /**
  * The Hundred Acres highlights frame's holes (overlays/highlights/highlights.css's
  * defaults; its url's ?clip= ?cam= ?camx= move them, and so do the script's
- * same-named arguments).
+ * same-named arguments). Each camera's hole runs to the clip's frame (466 =
+ * 480 − the frame's 14px plate), so nothing shows between them.
  */
-const HIGHLIGHTS = { clip: [480, 140, 960, 800], cam: [288, 400, 504], camx: [0, 1520] };
+const HIGHLIGHTS = { clip: [480, 140, 960, 800], cam: [288, 466, 504], camx: [0, 1454] };
 function highlightsHoles({ clip = HIGHLIGHTS.clip, cam = HIGHLIGHTS.cam, camx = HIGHLIGHTS.camx } = {}) {
   const [x, y, w, h] = clip;
   const [cy, cw, ch] = cam;
   return { game: { x, y, w, h }, cams: camx.map((cx) => ({ x: cx, y: cy, w: cw, h: ch })) };
 }
 
-module.exports = { FEED, NAMES, SOURCE_RECORD, MIN_SECONDS, SECONDS, cropsInto, highlightsHoles, HIGHLIGHTS };
+module.exports = { FEED, NAMES, SOURCE_RECORD, MIN_SECONDS, SECONDS, KEYFRAME_SEC, cropsInto, highlightsHoles, HIGHLIGHTS };

@@ -49,3 +49,10 @@ overlays/assets/textures/
 
 # The Bair showcase's stand-in game and camera pictures: real people, never committed.
 app/scripts/bair-showcase/pictures/
+
+# The Stream Deck plugin (streamdeck/): its dependencies, its build, its logs and the packed installer.
+streamdeck/node_modules/
+streamdeck/*.sdPlugin/bin/
+streamdeck/*.sdPlugin/logs/
+streamdeck/logs/
+streamdeck/*.streamDeckPlugin
