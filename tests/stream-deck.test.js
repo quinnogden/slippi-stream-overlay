@@ -351,6 +351,18 @@ test("profiles: every Dock key in the layouts is a real command, and every page 
   assert.strictEqual(LAYOUTS["Bair Necessities"].length, Object.keys(DEFAULT_PAGES.bair).length);
 });
 
+test("profiles: Hundred Acres' Game page has Reset score and Player info where the −1 keys were", () => {
+  // The operator's call, 2026-12-17: MeleeTournament's two keys instead of −1. Reset is the
+  // app's Clear score (press twice; MeleeTournament's sent TSH's Ctrl+F7, which nothing hears
+  // now); Player info shows and hides the Player scene's PlayerTSH source, like theirs.
+  const { LAYOUTS } = require("../streamdeck/scripts/profiles.cjs");
+  const game = LAYOUTS["Hundred Acres"].find((p) => p.name === "Game").keys;
+  assert.ok(!game.flat().some((k) => /Minus$/.test(k)), "no −1 keys");
+  assert.strictEqual(game[2][0], "d:clearScore");
+  assert.strictEqual(game[2][4], "source:Player|PlayerTSH|Player\nInfo");
+  assert.ok(game[1].includes("d:leftPlus") && game[1].includes("d:rightPlus"), "the +1 keys stay");
+});
+
 test("profiles: every folder key opens a folder of its own", () => {
   // Stream Deck keeps a folder's key on the first page that links to it and
   // drops the rest on install: one shared More folder left Replay, Bracket and

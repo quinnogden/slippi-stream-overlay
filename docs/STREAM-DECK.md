@@ -28,10 +28,10 @@ One action, **Dock key**, with a command picked in its settings (`streamdeck/src
 
   | Colour | Keys |
   |---|---|
-  | green | ± a game, Clear score |
+  | green | ± a game, Clear score (Hundred Acres' Reset score: press twice) |
   | indigo | Sides, Ports, Detect |
   | orange | Start, Report |
-  | violet | the stats popup |
+  | violet | the stats popup, Player info (shows and hides the Player scene's PlayerTSH) |
   | red | Save clip and the clips playing |
   | yellow | the bracket's camera and views |
   | teal | a Bair TV's glass (cams, room, Soon's cards/video/room) |

@@ -18,7 +18,7 @@ export const TONES = {
   score: "#4ade80",    // ± a game, clear score
   ports: "#818cf8",    // sides, ports, detect
   set: "#fb923c",      // start, report
-  stats: "#c084fc",    // the stats popup
+  stats: "#c084fc",    // what shows over the game: the stats popup, Player info
   clips: "#f05252",    // save a clip, the clips playing
   bracket: "#facc15",  // the bracket's camera and views
   glass: "#2dd4bf",    // what a Bair TV's glass shows

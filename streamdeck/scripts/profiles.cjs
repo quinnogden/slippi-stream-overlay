@@ -27,8 +27,10 @@ const TITLE_STYLE = { FontFamily: "", FontSize: 16, FontStyle: "", FontUnderline
 
 // ── The layouts: [row][col], top row first. "—" is an empty key. ─────────────
 // d:<command> a Dock key (commands.js); scene:<OBS scene>|<title> an OBS scene key
-// (to preview, on the scene picture); folder:<name> a folder from FOLDERS; copy:<name>
-// MeleeTournament's folder of that name, whole; back the folder's way out.
+// (to preview, on the scene picture); source:<OBS scene>|<source>|<title> an OBS key
+// that shows and hides that source in that scene (MeleeTournament's Player Info);
+// folder:<name> a folder from FOLDERS; copy:<name> MeleeTournament's folder of that
+// name, whole; back the folder's way out.
 
 const HA_TOP = ["scene:Game|Game", "scene:Player|Player", "scene:ReplayScene|Replay", "scene:Commentators|Comms", "folder:More"];
 const BAIR_TOP = ["d:bairGameplay", "d:bairPlayerTv", "d:bairBracket", "d:bairCasters", "d:bairReplay"];
@@ -37,7 +39,8 @@ const LAYOUTS = {
   "Hundred Acres": [
     { name: "Game", keys: [HA_TOP,
       ["d:leftPlus", "d:swapSides", "d:statsToggle", "d:saveClip", "d:rightPlus"],
-      ["d:leftMinus", "d:swapPorts", "d:start", "d:report", "d:rightMinus"]] },
+      // Reset score and Player info, as on MeleeTournament, where the −1 keys were (the operator's call, 2026-12-17).
+      ["d:clearScore", "d:swapPorts", "d:start", "d:report", "source:Player|PlayerTSH|Player\nInfo"]] },
     { name: "Replay", keys: [HA_TOP,
       ["d:clipsBack", "d:clipsNext", "d:clipsSlower", "d:clipsNormal", "d:clipsFaster"],
       ["d:clipsClear", "d:saveClip", "—", "—", "—"]] },
@@ -119,6 +122,13 @@ function obsScene(scene, title, pageDir, plugin) {
   return { ActionID: randomUUID(), LinkedTitle: false, Name: "Scene", Plugin: plugin || { Name: "OBS Studio", UUID: "com.elgato.obsstudio", Version: "3.0.3.31" }, Resources: null,
     Settings: { scene, target: "preview" }, State: 1, States: [{ ...NO_TITLE, Image: pic(true) }, { ...NO_TITLE, Image: pic(false) }], UUID: "com.elgato.obsstudio.scene" };
 }
+/** Shows and hides a source in a scene. Lit (filled) is the source showing: the OBS plugin's state 0. */
+function obsSource(scene, item, title, pageDir, from) {
+  const pic = (lit) => picture(pageDir, keyArt({ tone: "stats", title, lit }));
+  const settings = from ? { ...from.Settings } : { icon: "browser", scene, sceneitemname: item, sceneitemscene: scene, toplevelscene: scene };
+  return { ActionID: randomUUID(), LinkedTitle: false, Name: "Source Visibility", Plugin: (from && from.Plugin) || { Name: "OBS Studio", UUID: "com.elgato.obsstudio", Version: "3.0.3.31" }, Resources: null,
+    Settings: settings, State: 0, States: [{ ...NO_TITLE, Image: pic(true) }, { ...NO_TITLE, Image: pic(false) }], UUID: "com.elgato.obsstudio.source" };
+}
 function folderKey(child, title, pageDir) {
   return { ActionID: randomUUID(), LinkedTitle: false, Name: "Create Folder", Plugin: { Name: "Create Folder", UUID: "com.elgato.streamdeck.profile.openchild", Version: "1.0" }, Resources: null,
     Settings: { ProfileUUID: child.toLowerCase() }, State: 0, States: [{ ...NO_TITLE, Image: picture(pageDir, keyArt({ tone: "nav", title })) }], UUID: "com.elgato.streamdeck.profile.openchild" };
@@ -168,6 +178,12 @@ function build(profileName, root = ROOT) {
       // MeleeTournament's OBS plugin version, when it has a scene key (the picture is the shared one).
       const a = Object.values(meleeTop).find((x) => x.UUID === "com.elgato.obsstudio.scene");
       return obsScene(scene, title, pageDir, a && a.Plugin);
+    }
+    if (kind === "source") {
+      const [scene, item, title] = arg.split("|");
+      // MeleeTournament's own key for this source, when it has one: its settings carry OBS's item id.
+      const from = Object.values(meleeTop).find((x) => x.UUID === "com.elgato.obsstudio.source" && x.Settings.scene === scene && x.Settings.sceneitemname === item);
+      return obsSource(scene, item, title, pageDir, from);
     }
     if (kind === "folder") return folderKey(folder(arg), `${arg} ▸`, pageDir);
     if (kind === "copy") {
