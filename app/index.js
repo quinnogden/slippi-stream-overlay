@@ -66,6 +66,7 @@ const { createReplays }       = require("./lib/replays");
 const { createSetStats }      = require("./lib/set-stats");
 const { IMAGE_DIR: luckyImageDir } = require("./lib/stats/luckystats");
 const { Settings }            = require("./lib/settings");
+const { LuckyStatsAccount }   = require("./lib/luckystats-account");
 
 // ── Server ────────────────────────────────────────────────────────────────────
 const { app, io, start: startListening } = createServer(config);
@@ -293,11 +294,22 @@ for (const err of hotkeys.errors) console.warn(`[hotkey] ${err} — left unbound
 const overlaysDir = path.resolve(__dirname, "..", "overlays");
 registerOverlays(app, { overlaysDir, luckyImageDir, bairSlidesDir });
 
+// The LuckyStats login (Setup → Accounts & folders): its key uploads stream
+// sets, and without a start.gg token it lists the operator's tournaments.
+const luckyAccount = new LuckyStatsAccount({
+  settings: ctx.settings,
+  busy: () => (replays.uploadBusy() ? "A set is still uploading with the current key — wait for it (or cancel it on the Replays tab) first" : null),
+  onChange: () => channel.emit("settings_state", settingsView()),
+});
+ctx.startgg.setRelay((operation, variables) => luckyAccount.startgg(operation, variables));
+if (luckyAccount.key) luckyAccount.checkStartgg();
+
 registerRoutes(app, {
   publicDir: path.join(__dirname, "public"),
   iconsDir: path.join(overlaysDir, "assets", "icons"),
   store,
   event: ctx.event,
+  startgg: ctx.startgg,
   bracketDirector,
   playerDb: ctx.playerDb,
   // Crew rosters the Crew tab saves, beside the scoreboard's save.
@@ -329,6 +341,7 @@ registerRoutes(app, {
   wiiLink,
   settings: ctx.settings,
   settingsView,
+  luckyAccount,
   setupInfo: () => ({
     base: `http://localhost:${config.BRIDGE_PORT}`,
     lan: lanDockUrls(config),
@@ -347,7 +360,7 @@ registerRoutes(app, {
 // used (game-source.js, lib/replays/); the rest is handed to its one owner.
 function settingsView() {
   const s = ctx.settings.snapshot();
-  return { ...s, uploadBusy: replays.uploadBusy(), uploadsVia: replays.uploads.via ?? null };
+  return { ...s, uploadBusy: replays.uploadBusy(), uploadsVia: replays.uploads.via ?? null, account: luckyAccount.status() };
 }
 ctx.settings.onChange((changed) => {
   const has = (...keys) => keys.some((k) => changed.includes(k));

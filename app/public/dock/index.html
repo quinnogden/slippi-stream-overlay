@@ -276,6 +276,34 @@
           </div>
           <div class="hint" id="bracket-hint">No event loaded — press Singles or Doubles.</div>
         </div>
+
+        <!-- The operator's start.gg tournaments (the token's account, else the
+             LuckyStats login's): picking one makes Singles / Doubles look in it
+             instead of the short link (lib/event/event-service.js pickTournament). -->
+        <div class="card" data-fold="bracket.tournaments">
+          <div class="card-head">
+            <span class="label">Your tournaments</span>
+            <span class="fold-sum" id="sum-tournaments"></span>
+            <button class="key mini" id="btn-tournaments-refresh" type="button" title="Read your tournaments from start.gg again">↻</button>
+          </div>
+          <div class="tour-using" id="tour-using"></div>
+          <div class="tour-list" id="tour-list"></div>
+          <div class="hint" id="tour-hint">Upcoming, then the last 30 days. Tap one for its events: <b>Use it</b> points Singles and Doubles at it, or tap an event to load just that.</div>
+        </div>
+        </div>
+
+        <!-- Every set of the loaded event, pool by pool, to put on the scoreboard. -->
+        <div class="col">
+        <div class="card" data-fold="bracket.browse">
+          <div class="card-head">
+            <span class="label">Every set</span>
+            <span class="fold-sum" id="sum-browse"></span>
+            <button class="key mini" id="btn-browse-refresh" type="button" title="Re-read the event from start.gg">↻</button>
+          </div>
+          <input class="filter" id="browse-filter" type="search" placeholder="Find a player or round…" autocomplete="off" spellcheck="false" />
+          <div class="browse-list" id="browse-list"></div>
+          <div class="hint">Every set in the loaded event, finished ones too, by pool. Tap one to put it on the scoreboard.</div>
+        </div>
         </div>
 
         <!-- Working start.gg's bracket beside the TOs: call, start, stream,
@@ -618,7 +646,22 @@
             <span class="label">Accounts &amp; folders</span>
             <span class="fold-sum" id="sum-accounts"></span>
           </div>
-          <div id="settings-account"></div>
+          <div id="settings-account" class="url-row account-row">
+            <div class="u-head">
+              <span class="u-name">LuckyStats login</span>
+              <span class="u-meta" id="account-meta">Not logged in</span>
+            </div>
+            <div class="chips">
+              <button class="key mini go" id="btn-account-login" type="button">Log in</button>
+              <button class="key mini ghost gone" id="btn-account-cancel" type="button">Cancel</button>
+              <button class="key mini ghost gone" id="btn-account-check" type="button" title="Ask LuckyStats again whether start.gg is linked — after linking it there">Check start.gg link</button>
+              <a class="key mini ghost gone" id="account-open" target="_blank" rel="noopener">Open the login</a>
+              <a class="key mini ghost gone" id="account-settings" target="_blank" rel="noopener">Link start.gg</a>
+              <button class="key mini ghost gone" id="btn-account-logout" type="button">Log out</button>
+            </div>
+            <div id="account-confirm"></div>
+            <div class="u-note" id="account-note">Log in with your browser, like Lucky Stats Live. It uploads stream sets without an upload key, and lists your start.gg tournaments on the Bracket tab when there's no start.gg token.</div>
+          </div>
           <div id="settings-fields"></div>
           <div class="hint" id="settings-hint">Saved in app/data/settings.json, which git ignores, and used at once — no restart. A key is never shown again once saved; Clear goes back to config.local.js's.</div>
         </div>

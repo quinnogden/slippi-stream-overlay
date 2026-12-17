@@ -4,12 +4,13 @@
  */
 
 const { BRACKET_VIEWS: VIEWS } = require("../../event/bracket-feed");
+const { upcomingAndRecent } = require("../../event/event-target");
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { store, event, bracketDirector, bracketOps, refreshControlStatus, emit }
+ * @param {object} deps — { store, event, startgg, bracketDirector, bracketOps, refreshControlStatus, emit }
  */
-function register(app, { store, event, bracketDirector, bracketOps, refreshControlStatus, emit }) {
+function register(app, { store, event, startgg, bracketDirector, bracketOps, refreshControlStatus, emit }) {
   // The set picker: playable sets first. Answered from the event service's
   // last read (its timer, and the re-reads after a press); ?refresh=1 is the
   // dock's ↻ and re-reads start.gg first.
@@ -91,6 +92,44 @@ function register(app, { store, event, bracketDirector, bracketOps, refreshContr
       return res.status(400).json({ ok: false, error: "url required" });
     }
     const result = await event.loadEventUrl(url);
+    refreshControlStatus();
+    res.json(result);
+  });
+
+  // The Tournaments card: the operator's upcoming and last 30 days' tournaments
+  // (the start.gg token's account, else the LuckyStats login's), and which one
+  // the buttons look in.
+  app.get("/api/tournaments", async (req, res) => {
+    const r = await startgg.myTournaments();
+    const picked = store.tournament().picked;
+    if (!r.ok) return res.json({ ...r, picked });
+    res.json({ ok: true, via: r.via, picked, shortLink: event.shortLink,
+      tournaments: upcomingAndRecent(r.tournaments, Date.now()).map((t) => ({
+        slug: t.slug, name: t.name, startAt: t.startAt, endAt: t.endAt ?? null,
+        online: !!t.isOnline, city: t.city ?? "", upcoming: t.upcoming,
+      })) });
+  });
+
+  // One tournament's events, each with the button (singles / doubles) it matches.
+  app.get("/api/tournaments/:slug/events", async (req, res) => {
+    const slug = String(req.params.slug);
+    if (!/^[a-z0-9-]+$/i.test(slug)) return res.status(400).json({ ok: false, error: "Not a tournament slug" });
+    res.json(await event.tournamentEvents(slug));
+  });
+
+  // { slug, eventSlug? }: Singles / Doubles look in this tournament from now
+  // on, and its event (or the one named) loads. { slug: null } goes back to
+  // the series' short link. Same reply as /api/bracket, plus `choose` and
+  // `events` when no event could be picked for the operator.
+  app.post("/api/tournament", async (req, res) => {
+    const { slug = null, eventSlug } = req.body ?? {};
+    if (slug !== null && (typeof slug !== "string" || !/^[a-z0-9-]+$/i.test(slug))) {
+      return res.status(400).json({ ok: false, error: "slug must be a tournament slug, or null for the short link" });
+    }
+    if (eventSlug !== undefined && typeof eventSlug !== "string") {
+      return res.status(400).json({ ok: false, error: "eventSlug must be a string" });
+    }
+    const result = await event.pickTournament(slug, eventSlug);
     refreshControlStatus();
     res.json(result);
   });

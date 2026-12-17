@@ -13,7 +13,7 @@
 
 const assert = require("assert");
 const {
-  pickEvent, sameEvent, normalizeEventUrl, normalizeBrackets,
+  pickEvent, sameEvent, normalizeEventUrl, normalizeBrackets, eventKinds, upcomingAndRecent,
 } = require("../app/lib/event/event-target");
 
 let failed = 0;
@@ -137,6 +137,35 @@ test("the shipped config.BRACKETS resolves against the real event list", () => {
   const b = normalizeBrackets(require("../app/config"));
   assert.ok(pickEvent(EVENTS, b.events.singles, "singles").ok, "shipped singles spec does not match");
   assert.ok(pickEvent(EVENTS, b.events.doubles, "doubles").ok, "shipped doubles spec does not match");
+});
+
+// The Tournaments card: a picked tournament's events, each tagged with the
+// button that would load it. A tag on the wrong event is the same silent
+// mis-pick as above.
+test("eventKinds tags each event with the one button whose keywords pick it alone", () => {
+  const tagged = eventKinds([...EVENTS, { id: "4", name: "Melee Singles Amateur", slug: "tournament/x/event/amateur" }],
+                            { singles: SINGLES, doubles: DOUBLES });
+  assert.deepStrictEqual(tagged.map((e) => e.kind), [null, "doubles", null, null],
+    "two singles events: neither is tagged, as Singles would refuse to guess");
+  assert.deepStrictEqual(eventKinds(EVENTS, { singles: SINGLES, doubles: DOUBLES }).map((e) => e.kind),
+    [null, "doubles", "singles"]);
+});
+
+test("upcomingAndRecent: upcoming soonest first, then the last 30 days newest first; older and undated dropped", () => {
+  const day = 86400;
+  const now = 1_800_000_000;
+  const list = upcomingAndRecent([
+    { slug: "old", startAt: now - 40 * day },
+    { slug: "last-week", startAt: now - 7 * day },
+    { slug: "far", startAt: now + 30 * day },
+    { slug: "undated", startAt: null },
+    { slug: "yesterday", startAt: now - 1 * day },
+    { slug: "soon", startAt: now + 2 * day },
+    // A weekend that started 35 days ago and ended 25 days ago counts by its end.
+    { slug: "long", startAt: now - 35 * day, endAt: now - 25 * day },
+  ], now * 1000);
+  assert.deepStrictEqual(list.map((t) => [t.slug, t.upcoming]),
+    [["soon", true], ["far", true], ["yesterday", false], ["last-week", false], ["long", false]]);
 });
 
 console.log(failed === 0 ? "bracket-target: all passed" : `bracket-target: ${failed} failed`);

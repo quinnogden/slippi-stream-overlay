@@ -1078,6 +1078,51 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .set-players .p.won { color: var(--d-accent); }
 .chip.stream { color: #d7c4ff; background: rgba(145, 70, 255, .22); }
 
+/* ── Bracket tab: your tournaments, every set ── */
+
+.tour-using { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 8px; font-size: 13px; color: var(--d-ink-dim); }
+.tour-using b { color: var(--d-ink); font-weight: 600; }
+.tour-list, .browse-list { max-height: 52vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.tour-group { margin: 10px 0 5px; font: 700 11px/1 var(--d-sign); letter-spacing: .14em; text-transform: uppercase; color: var(--d-ink-faint); }
+.tour-group:first-child { margin-top: 0; }
+/* A tournament, an event, a pool: one line of name and chips over a dim line. */
+.tour-row, .tour-event, .browse-group {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  text-align: left;
+  color: var(--d-ink);
+  background: var(--d-panel-2);
+  border: 1px solid var(--d-line);
+  border-radius: 7px;
+  cursor: pointer;
+}
+.tour-row:hover:not(:disabled), .tour-event:hover:not(:disabled), .browse-group:hover:not(:disabled) { border-color: #45505f; }
+.tour-row.picked { border-color: rgba(52, 224, 122, .45); }
+.tour-row.open { border-color: rgba(var(--d-accent-rgb), .7); border-bottom-left-radius: 0; border-bottom-right-radius: 0; margin-bottom: 0; }
+.tour-event:disabled, .browse-group:disabled { cursor: default; }
+.tour-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tour-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+.tour-when { display: block; margin-top: 3px; font: 500 11px/1.2 var(--d-mono); color: var(--d-ink-dim); }
+.tour-events {
+  margin: 0 0 6px;
+  padding: 8px 10px 2px;
+  background: var(--d-well);
+  border: 1px solid rgba(var(--d-accent-rgb), .7);
+  border-top: 0;
+  border-radius: 0 0 7px 7px;
+}
+.tour-events .chips { margin: 0 0 8px; }
+.tour-events .empty-note { padding-top: 0; }
+.browse-group { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; background: transparent; }
+.browse-group .tour-when { margin-top: 0; flex: 0 0 auto; }
+.browse-group:not(:disabled) .tour-name::before { content: "▸ "; color: var(--d-ink-faint); }
+.browse-group.open:not(:disabled) .tour-name::before { content: "▾ "; }
+a.key { display: inline-flex; align-items: center; text-decoration: none; }
+#account-confirm:empty { display: none; }
+#account-confirm { margin-top: 8px; }
+
 /* ── Bracket tab: run the bracket ── */
 
 .badge.gone, .ops-list.gone { display: none; }

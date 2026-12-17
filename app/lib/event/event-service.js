@@ -4,6 +4,7 @@
  * scoreboard.
  *
  *   short link → this week's tournament → its singles/doubles event   (switchEvent)
+ *   or a tournament picked on the Tournaments card, in its place       (pickTournament)
  *   or a pasted start.gg URL → that event                            (loadEventUrl)
  *   event → phases → phase groups → every set, as bracket graphs     (loadEvent, refresh)
  *   graphs → the picker, playable sets first                          (openSets)
@@ -50,7 +51,7 @@
 const { EventEmitter } = require("events");
 const { buildBracket } = require("./bracket-model");
 const { loadPayload, pickerList, findSameMatch, PICK_ORDER } = require("./set-model");
-const { normalizeBrackets, normalizeEventUrl, sameEvent, pickEvent } = require("./event-target");
+const { normalizeBrackets, normalizeEventUrl, sameEvent, pickEvent, eventKinds } = require("./event-target");
 const { characterByName } = require("../char_map");
 
 // The timer: each poll asks start.gg only what changed in the phase groups
@@ -359,7 +360,61 @@ class EventService extends EventEmitter {
     if (!text) return { ok: false, error: "Paste a start.gg event URL first" };
     return this._exclusive(async () => {
       const target = await this._targetFromUrl(text);
-      return target.ok ? this._open(target, null) : target;
+      return target.ok ? this._open(target, null, "") : target;
+    });
+  }
+
+  /**
+   * The Tournaments card: a tournament's events, each marked with the button
+   * (singles / doubles) its keywords match, or null.
+   * @param {string} slug — the tournament's, e.g. "hundred-acres-59"
+   */
+  async tournamentEvents(slug) {
+    const list = await this._startgg.listEvents(slug);
+    if (!list.ok) return list;
+    return { ok: true, name: list.name, slug, events: eventKinds(list.events, this._brackets.events) };
+  }
+
+  /**
+   * The Tournaments card's pick: from now on Singles and Doubles look in this
+   * tournament instead of following the short link, until it's cleared (null:
+   * back to the short link, which loads the kind on the buttons now).
+   *
+   * Loads `eventSlug` when given; otherwise the event of the kind loaded now,
+   * else singles, else doubles, else the tournament's only event. With none of
+   * those, it loads nothing and lists the events to choose from.
+   *
+   * @param {string|null} slug
+   * @param {string} [eventSlug] — "tournament/<t>/event/<e>", one of the tournament's
+   */
+  async pickTournament(slug, eventSlug) {
+    if (!slug) {
+      const loaded = this._store.tournament().kind;
+      const kind = this._brackets.events[loaded] ? loaded : "singles";
+      return this._exclusive(async () => {
+        const target = await this._resolveTarget(kind, this._brackets.events[kind], "");
+        return target.ok ? this._open(target, kind, "") : target;
+      });
+    }
+    return this._exclusive(async () => {
+      const list = await this.tournamentEvents(slug);
+      if (!list.ok) return list;
+      let event;
+      if (eventSlug) {
+        event = list.events.find((e) => sameEvent(e.slug, eventSlug));
+        if (!event) return { ok: false, error: `${list.name} has no event ${eventSlug}` };
+      } else {
+        const loadedKind = this._store.tournament().kind;
+        event = list.events.find((e) => e.kind && e.kind === loadedKind)
+          ?? list.events.find((e) => e.kind === "singles")
+          ?? list.events.find((e) => e.kind === "doubles")
+          ?? (list.events.length === 1 ? list.events[0] : null);
+        if (!event) {
+          return { ok: false, choose: true, events: list.events,
+                   error: `Neither button's keywords pick one of ${list.name}'s events — choose one` };
+        }
+      }
+      return this._open({ ok: true, slug: event.slug }, event.kind, slug);
     });
   }
 
@@ -374,14 +429,18 @@ class EventService extends EventEmitter {
     }
   }
 
-  /** Load the target event, or re-read it if it's the one already loaded. */
-  async _open(target, kind) {
+  /**
+   * Load the target event, or re-read it if it's the one already loaded.
+   * `picked` as for loadEvent.
+   */
+  async _open(target, kind, picked) {
     if (this._event && sameEvent(this._store.tournament().eventSlug, target.slug)) {
+      if (picked !== undefined) this._store.setTournament({ ...this._store.tournament(), picked });
       const r = await this.refresh();
       if (!r.ok) return r;
       return { ok: true, refreshed: true, ...this._names(), warning: target.warning };
     }
-    const r = await this.loadEvent(target.slug, { kind });
+    const r = await this.loadEvent(target.slug, { kind, picked });
     if (!r.ok) return r;
     return { ok: true, refreshed: false, ...this._names(), warning: target.warning };
   }
@@ -404,9 +463,13 @@ class EventService extends EventEmitter {
     };
   }
 
-  /** Short link → tournament → the one event matching the kind's keywords. */
-  async _resolveTarget(kind, spec) {
-    const link = await this._startgg.resolveShortLink(this._brackets.shortLink);
+  /**
+   * Short link → tournament → the one event matching the kind's keywords. The
+   * tournament picked on the Tournaments card stands in for the short link.
+   * @param {string} [picked] — omitted: the store's
+   */
+  async _resolveTarget(kind, spec, picked = this._store.tournament().picked) {
+    const link = picked ? { ok: true, slug: picked } : await this._startgg.resolveShortLink(this._brackets.shortLink);
     if (!link.ok) return link;
 
     const list = await this._startgg.listEvents(link.slug);
@@ -427,10 +490,11 @@ class EventService extends EventEmitter {
    * Load an event by slug and read every phase group's sets. Leaves the
    * scoreboard alone (see store.setTournament).
    * @param {string} slug — "tournament/<t>/event/<e>" (a pasted URL is fine)
-   * @param {{ kind?: string|null }} [opts] — omitted keeps the saved kind; null
-   *   (a pasted URL) clears it
+   * @param {{ kind?: string|null, picked?: string }} [opts] — kind: omitted keeps
+   *   the saved kind; null (a pasted URL) clears it. picked: the tournament the
+   *   buttons look in (pickTournament); omitted keeps it, "" is the short link
    */
-  async loadEvent(slug, { kind } = {}) {
+  async loadEvent(slug, { kind, picked } = {}) {
     const clean = normalizeEventUrl(slug) ?? String(slug);
     const res = await this._startgg.getEvent(clean);
     if (!res.ok) return this._fail(res.error);
@@ -449,6 +513,7 @@ class EventService extends EventEmitter {
       eventName: ev.name ?? "",
       eventSlug: normalizeEventUrl(ev.slug) ?? clean,
       kind: kind === undefined ? this._store.tournament().kind ?? null : kind,
+      picked: picked === undefined ? this._store.tournament().picked : picked,
       // Where and when, for SHINEY's strip (overlays/bair/soon.js): the event's own start, else the tournament's.
       venueName: t.venueName ?? "", city: t.city ?? "", addrState: t.addrState ?? "", online: !!t.isOnline,
       startAt: ev.startAt ?? t.startAt ?? null, timezone: t.timezone ?? "",

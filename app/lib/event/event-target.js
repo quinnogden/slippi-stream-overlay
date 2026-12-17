@@ -112,4 +112,40 @@ function pickEvent(events, spec, kind = "matching") {
   };
 }
 
-module.exports = { normalizeBrackets, normalizeEventUrl, sameEvent, pickEvent };
+/**
+ * A tournament's events, each with the button it answers to — the kind whose
+ * keywords pick it alone (pickEvent) — or null.
+ * @param {Array<object>} events
+ * @param {Record<string, { match: string[] }>} specs — normalizeBrackets().events
+ * @returns {Array<object & { kind: string|null }>}
+ */
+function eventKinds(events, specs) {
+  const kinds = new Map();
+  for (const [kind, spec] of Object.entries(specs)) {
+    const hit = pickEvent(events, spec, kind);
+    if (hit.ok && !kinds.has(hit.event.slug)) kinds.set(hit.event.slug, kind);
+  }
+  return events.map((e) => ({ ...e, kind: kinds.get(e.slug) ?? null }));
+}
+
+// How far back the Tournaments card looks: a weekly series' last few, and a
+// weekend's major after it ends.
+const RECENT_DAYS = 30;
+
+/**
+ * The Tournaments card's list: the upcoming ones, soonest first, then the
+ * last RECENT_DAYS' (by when they ended), newest first. Anything older, or
+ * with no date, is left to the paste-a-link box.
+ * @param {Array<{ startAt?: number|null, endAt?: number|null }>} tournaments — unix seconds
+ * @param {number} nowMs
+ */
+function upcomingAndRecent(tournaments, nowMs) {
+  const now = nowMs / 1000;
+  const since = now - RECENT_DAYS * 86400;
+  const dated = tournaments.filter((t) => Number.isFinite(t.startAt));
+  const upcoming = dated.filter((t) => t.startAt > now).sort((a, b) => a.startAt - b.startAt);
+  const recent = dated.filter((t) => t.startAt <= now && (t.endAt ?? t.startAt) >= since).sort((a, b) => b.startAt - a.startAt);
+  return [...upcoming.map((t) => ({ ...t, upcoming: true })), ...recent.map((t) => ({ ...t, upcoming: false }))];
+}
+
+module.exports = { normalizeBrackets, normalizeEventUrl, sameEvent, pickEvent, eventKinds, upcomingAndRecent };

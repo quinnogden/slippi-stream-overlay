@@ -1,6 +1,7 @@
 /**
  * The Setup tab's Accounts & folders card (lib/settings.js): the keys and
- * folders saved from the dock, and where Slippi Launcher keeps replays.
+ * folders saved from the dock, where Slippi Launcher keeps replays, and the
+ * LuckyStats login (lib/luckystats-account.js).
  *
  * A secret goes one way: the dock sends it, and only ever gets back whether
  * it's set, where from, and its last four characters.
@@ -10,9 +11,9 @@ const { launcherFolders } = require("../../slippi-launcher");
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { settings, settingsView: () => object, replays }
+ * @param {object} deps — { settings, settingsView: () => object, replays, luckyAccount }
  */
-function register(app, { settings, settingsView, replays }) {
+function register(app, { settings, settingsView, replays, luckyAccount }) {
   if (!settings) return;
 
   app.get("/api/settings", (req, res) => {
@@ -34,6 +35,31 @@ function register(app, { settings, settingsView, replays }) {
     if (!r.ok) return res.status(400).json(r);
     if (r.changed.length) console.log(`[settings] Saved from the dock: ${r.changed.join(", ")}`);
     res.json({ ok: true, changed: r.changed, ...settingsView() });
+  });
+
+  // The LuckyStats login opens in this PC's browser (its callback is on
+  // 127.0.0.1); the answer carries the url for a dock on this PC to open too.
+  // Its progress goes out as the `settings` event's `account`.
+  app.post("/api/luckystats/login", async (req, res) => {
+    const r = await luckyAccount.login();
+    res.status(r.ok ? 200 : 409).json(r);
+  });
+
+  app.post("/api/luckystats/login/cancel", (req, res) => {
+    luckyAccount.cancel();
+    res.json({ ok: true });
+  });
+
+  app.post("/api/luckystats/logout", (req, res) => {
+    const r = luckyAccount.logout();
+    if (r.ok) console.log("[luckystats] Logged out");
+    res.status(r.ok ? 200 : 409).json(r);
+  });
+
+  // Whether start.gg is linked on the LuckyStats account — after linking it there.
+  app.post("/api/luckystats/startgg", async (req, res) => {
+    if (!luckyAccount.key) return res.status(409).json({ ok: false, error: "Not logged in to LuckyStats" });
+    res.json({ ok: true, startgg: await luckyAccount.checkStartgg() });
   });
 
   // Slippi Launcher's replay folders on this PC, the likeliest first.

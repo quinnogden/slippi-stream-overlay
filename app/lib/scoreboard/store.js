@@ -82,8 +82,10 @@ function emptySet() {
   };
 }
 
+// picked: the tournament the Singles / Doubles buttons look in, chosen on the
+// Bracket tab's Tournaments card; "" follows the series' short link.
 const emptyTournament = () => ({
-  name: "", slug: "", eventName: "", eventSlug: "", kind: null,
+  name: "", slug: "", eventName: "", eventSlug: "", kind: null, picked: "",
   venueName: "", city: "", addrState: "", online: false, startAt: null, timezone: "",
 });
 
@@ -559,7 +561,7 @@ class ScoreboardStore extends SafeEmitter {
    */
   setTournament(t) {
     const next = { ...emptyTournament(), ...(t ?? {}) };
-    for (const k of ["name", "slug", "eventName", "eventSlug", "venueName", "city", "addrState", "timezone"]) next[k] = String(next[k] ?? "");
+    for (const k of ["name", "slug", "eventName", "eventSlug", "picked", "venueName", "city", "addrState", "timezone"]) next[k] = String(next[k] ?? "");
     next.online = !!next.online;
     next.startAt = Number.isFinite(next.startAt) ? next.startAt : null;
     if (JSON.stringify(next) === JSON.stringify(this._tournament)) return;

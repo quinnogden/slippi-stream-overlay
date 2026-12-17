@@ -97,6 +97,7 @@ async function until(cond, what, ms = 1000) {
       kind: "singles",
       // The capture predates the venue and start time: a read without them leaves them blank.
       venueName: "", city: "", addrState: "", online: false, startAt: null, timezone: "",
+      picked: "",  // from the short link, not a tournament picked from the account
     });
     assert.strictEqual(svc.status().state, "ok");
 
@@ -108,6 +109,32 @@ async function until(cond, what, ms = 1000) {
     const d = await svc.switchEvent("doubles");
     assert.strictEqual(d.eventName, "Melee Doubles");
     assert.strictEqual(store.tournament().kind, "doubles");
+  });
+
+  // The Tournaments card. A press after a pick that still followed the short
+  // link would put this week's bracket up over the one the operator chose.
+  await test("a picked tournament is where Singles / Doubles look, until Back to the short link", async () => {
+    const { svc, store, startgg } = setup("hundred-acres-49");
+    const r = await svc.pickTournament("bair-necessities-2");
+    assert.ok(r.ok, r.error);
+    assert.strictEqual(store.tournament().kind, "singles", "nothing loaded: singles first");
+    assert.strictEqual(store.tournament().picked, "bair-necessities-2");
+
+    await svc.switchEvent("doubles");
+    assert.strictEqual(store.tournament().eventName, "Melee Doubles");
+    assert.strictEqual(called(startgg, "resolveShortLink").length, 0, "a pick replaces the short link");
+    assert.deepStrictEqual(called(startgg, "listEvents").map((c) => c.args[0]), ["bair-necessities-2", "bair-necessities-2"]);
+
+    // The pick survives a restart: it's part of the saved tournament.
+    const restored = new ScoreboardStore();
+    restored.setTournament(store.tournament());
+    assert.strictEqual(restored.tournament().picked, "bair-necessities-2");
+
+    const back = await svc.pickTournament(null);
+    assert.ok(back.ok, back.error);
+    assert.strictEqual(store.tournament().picked, "");
+    assert.strictEqual(store.tournament().kind, "doubles", "back keeps the kind on the buttons");
+    assert.strictEqual(called(startgg, "resolveShortLink").length, 1);
   });
 
   await test("switching events never touches the set on air", async () => {

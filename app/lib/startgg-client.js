@@ -14,6 +14,9 @@
  *   - startSet()         — markSetInProgress.
  *   - callSet(), assignStream(), resetSet() — the dock's bracket card
  *                          (lib/event/bracket-ops.js).
+ *   - myTournaments()    — the Bracket tab's Tournaments card: the token's
+ *                          account, else through the LuckyStats login
+ *                          (setRelay) — LuckyStats talks to start.gg for it.
  *   - resolveShortLink() — deliberately NOT GraphQL and deliberately NOT gated
  *                          on `enabled`. The API cannot resolve a short link
  *                          (tournament(slug: "100-acres") returns null); only
@@ -121,11 +124,21 @@ mutation startSet($setId: ID!) {
   markSetInProgress(setId: $setId) { id state }
 }`.trim();
 
+const TOURNAMENT_FIELDS = "id name slug startAt endAt isOnline city";
+
 // event.slug already comes back as "tournament/<t>/event/<e>" — exactly what
 // getEvent() takes — so the switcher never has to assemble one from parts.
 const TOURNAMENT_EVENTS_QUERY = `
 query tournamentEvents($slug: String!) {
-  tournament(slug: $slug) { id name events { id name slug } }
+  tournament(slug: $slug) { id name events { id name slug numEntrants startAt } }
+}`.trim();
+
+// The tournaments on the token's account, newest first: the ones it runs and
+// the ones it entered (filter tournamentView "admin" would be the first only).
+// 40 reaches back well past the Tournaments card's 30 days of a weekly series.
+const MY_TOURNAMENTS_QUERY = `
+query myTournaments {
+  currentUser { tournaments(query: { perPage: 40, page: 1 }) { nodes { ${TOURNAMENT_FIELDS} } } }
 }`.trim();
 
 /**
@@ -168,6 +181,16 @@ class StartggClient {
     // Phase group id → the page size its last read fit in, so a group that
     // needed smaller pages isn't refused again on every refresh.
     this._pageSizes = new Map();
+    this._relay = null;
+  }
+
+  /**
+   * The LuckyStats login's start.gg route (LuckyStatsAccount.startgg), used
+   * only where there's no token, and only for Lucky Stats Live's operations.
+   * @param {((operation: string, variables: object) => Promise<{ ok: boolean, data?: object, error?: string }>) | null} fn
+   */
+  setRelay(fn) {
+    this._relay = fn;
   }
 
   /** A token saved on the Setup tab: used from the next request. */
@@ -532,6 +555,39 @@ class StartggClient {
     }
 
     return { ok: true, name: t.name ?? tournamentSlug, events };
+  }
+
+  /**
+   * The tournaments on the operator's account, newest first — the Bracket
+   * tab's Tournaments card. With a token, every tournament the token's user
+   * runs or entered. Without one, through the LuckyStats login: Lucky Stats
+   * Live's TournamentsQuery, which is the ones the user runs and has no dates,
+   * so the dates are read keyless by slug.
+   * @returns {Promise<{ ok: true, via: "token" | "luckystats", tournaments: Array<object> }
+   *                  | { ok: false, error: string, signIn?: boolean }>}
+   */
+  async myTournaments() {
+    if (this.enabled) {
+      const res = await this._gql(MY_TOURNAMENTS_QUERY, {}, "start.gg couldn't list your tournaments");
+      if (!res.ok) return res;
+      const nodes = res.data?.currentUser?.tournaments?.nodes;
+      if (!Array.isArray(nodes)) return { ok: false, error: "start.gg didn't say whose token this is" };
+      return { ok: true, via: "token", tournaments: nodes };
+    }
+    if (!this._relay) {
+      return { ok: false, signIn: true, error: "Log in to LuckyStats (Setup → Accounts & folders) or add a start.gg token to list your tournaments" };
+    }
+    const listed = await this._relay("TournamentsQuery", {});
+    if (!listed.ok) return listed;
+    const slugs = (listed.data?.currentUser?.tournaments?.nodes ?? [])
+      .map((t) => String(t?.slug ?? "").replace(/^tournament\//, ""))
+      .filter((s) => /^[a-z0-9-]+$/i.test(s))
+      .slice(0, 40);
+    if (!slugs.length) return { ok: true, via: "luckystats", tournaments: [] };
+    const dated = await this._gql(`query { ${slugs.map((s, i) => `t${i}: tournament(slug: "${s}") { ${TOURNAMENT_FIELDS} }`).join(" ")} }`,
+      {}, "start.gg couldn't read your tournaments' dates", { fallback: true });
+    if (!dated.ok) return dated;
+    return { ok: true, via: "luckystats", tournaments: slugs.map((_, i) => dated.data?.[`t${i}`]).filter(Boolean) };
   }
 
   // ── Event reads (bracket, set picker) ───────────────────────────────────────

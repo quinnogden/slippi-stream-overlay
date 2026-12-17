@@ -1640,6 +1640,8 @@
   let eventTitle = ""; // "<tournament> — <event>", from state.tournament
 
   function renderTournament(t) {
+    loadedTournament = t || {};
+    if (tours) renderTournaments();
     eventTitle = [t && t.name, t && t.eventName].filter(Boolean).join(" — ");
     $("event-name").textContent = eventTitle || "No event loaded";
     setSum("sum-event", eventTitle || "No event loaded");
@@ -1754,6 +1756,8 @@
     if (name === "players" && rosterOpen()) fetchRoster();
     if (name === "setup") { fetchSetup(); fetchArt(); fetchWiiNet(); fetchWiiLink(); }
     if (name === "crew" && !savedCrews) fetchSavedCrews();
+    if (name === "bracket" && !tours) fetchTournaments();
+    if (name === "bracket" && !browse) fetchBrowse();
     fitNames();
   }
   document.querySelectorAll(".tab[data-tab]").forEach((t) => t.addEventListener("click", () => { showTab(t.dataset.tab); toTop(); }));
@@ -1852,6 +1856,7 @@
   }
 
   let pendingLoad = null; // the set waiting on the "replace the set in progress?" confirm
+  let pendingFrom = "sets"; // which list it was tapped in: the confirm shows under that row only
   let drawnLiveId;        // the on-air set the list was last drawn with
 
   const renderSets = guard("sets", () => {
@@ -1896,63 +1901,70 @@
     if (!rows.length) return list.replaceChildren(h("div", "empty-note", "Nothing matches that filter."));
 
     const out = [];
-    for (const set of rows) {
-      const onAir = isOnAir(set);
-      const row = button(`set-row ${set.status}` + (onAir ? " air" : ""));
-
-      const meta = h("div", "set-meta");
-      meta.append(h("span", "round-name", set.roundName || `Set ${set.identifier}`));
-      if (set.phase) meta.append(h("span", "phase", set.phase));
-      if (onAir) meta.append(h("span", "chip air", "On air"));
-      else if (set.status === "playable") meta.append(h("span", "chip ready", "Ready"));
-      else if (set.status === "live") meta.append(h("span", "chip", "In progress"));
-      else if (set.status === "waiting") meta.append(h("span", "chip", "Waiting"));
-      else if (set.status === "done") meta.append(h("span", "chip", "Done"));
-      if (queued(set)) meta.append(h("span", "chip stream", "Stream"));
-
-      const players = h("div", "set-players");
-      const side = (n) => {
-        const p = h("span", `p p${n + 1} fit`, set.names[n] || "TBD");
-        if (set.seeds[n] != null) p.append(" ", h("span", "seed", `(${set.seeds[n]})`));
-        return p;
-      };
-      const t1 = Math.max(0, Number(set.scores && set.scores[0]) || 0);
-      const t2 = Math.max(0, Number(set.scores && set.scores[1]) || 0);
-      players.append(side(0), h("span", "sc", t1 || t2 ? `${t1}–${t2}` : "vs"), side(1));
-
-      row.append(meta, players);
-      if (onAir) row.disabled = true;
-      else row.addEventListener("click", () => requestLoad(set));
-      out.push(row);
-
-      if (pendingLoad && pendingLoad.setId === set.setId) {
-        const slot = h("div");
-        const score = sb.sides.map((s) => s.score).join("–");
-        confirmIn(slot, {
-          html: sb.crew
-            ? rich("A crew battle is on the scoreboard (", { b: `${score} stocks` }, "). Loading this set ends it.")
-            : rich("The set on the scoreboard is at ", { b: score }, ". Loading this replaces it."),
-          yes: sb.crew ? "End it and load" : "Load anyway",
-          onYes: () => loadSet(set),
-          onNo: () => { pendingLoad = null; },
-        });
-        out.push(slot);
-      }
-    }
+    for (const set of rows) out.push(...setRow(set, { onAir: isOnAir(set), queued: queued(set), from: "sets" }));
     list.replaceChildren(...out);
   });
 
-  /** The list's ON AIR row follows the scoreboard without a refetch. */
+  /**
+   * One set as a tappable row (Up next, Every set), and the "replace the set
+   * in progress?" confirm under it while it's waiting on one.
+   * @param {{ onAir: boolean, queued?: boolean, from: string, phase?: boolean }} o — from: which list
+   */
+  function setRow(set, o) {
+    const row = button(`set-row ${set.status}` + (o.onAir ? " air" : ""));
+
+    const meta = h("div", "set-meta");
+    meta.append(h("span", "round-name", set.roundName || `Set ${set.identifier}`));
+    if (set.phase && o.phase !== false) meta.append(h("span", "phase", set.phase));
+    if (o.onAir) meta.append(h("span", "chip air", "On air"));
+    else if (set.status === "playable") meta.append(h("span", "chip ready", "Ready"));
+    else if (set.status === "live") meta.append(h("span", "chip", "In progress"));
+    else if (set.status === "waiting") meta.append(h("span", "chip", "Waiting"));
+    else if (set.status === "done") meta.append(h("span", "chip", "Done"));
+    if (o.queued) meta.append(h("span", "chip stream", "Stream"));
+
+    const players = h("div", "set-players");
+    const side = (n) => {
+      const p = h("span", `p p${n + 1} fit`, set.names[n] || "TBD");
+      if (set.seeds[n] != null) p.append(" ", h("span", "seed", `(${set.seeds[n]})`));
+      return p;
+    };
+    const t1 = Math.max(0, Number(set.scores && set.scores[0]) || 0);
+    const t2 = Math.max(0, Number(set.scores && set.scores[1]) || 0);
+    players.append(side(0), h("span", "sc", t1 || t2 ? `${t1}–${t2}` : "vs"), side(1));
+
+    row.append(meta, players);
+    if (o.onAir) row.disabled = true;
+    else row.addEventListener("click", () => requestLoad(set, o.from));
+    if (!pendingLoad || pendingLoad.setId !== set.setId || pendingFrom !== o.from) return [row];
+
+    const slot = h("div");
+    const score = sb.sides.map((s) => s.score).join("–");
+    confirmIn(slot, {
+      html: sb.crew
+        ? rich("A crew battle is on the scoreboard (", { b: `${score} stocks` }, "). Loading this set ends it.")
+        : rich("The set on the scoreboard is at ", { b: score }, ". Loading this replaces it."),
+      yes: sb.crew ? "End it and load" : "Load anyway",
+      onYes: () => loadSet(set),
+      onNo: () => { pendingLoad = null; },
+    });
+    return [row, slot];
+  }
+
+  /** The lists' ON AIR rows follow the scoreboard without a refetch. */
   function renderSetsMarks() {
     if ((sb ? sb.setId : null) !== drawnLiveId) renderSets();
+    if ((sb ? sb.setId : null) !== browseLiveId) renderBrowse();
   }
 
   /** One tap loads, except over a set that already has games on it, or a crew battle. */
-  function requestLoad(set) {
+  function requestLoad(set, from = "sets") {
     const scored = sb && (sb.crew || sb.sides.some((s) => s.score > 0));
     if (scored) {
       pendingLoad = set;
+      pendingFrom = from;
       renderSets();
+      renderBrowse();
       return;
     }
     loadSet(set);
@@ -1962,7 +1974,7 @@
     pendingLoad = null;
     const r = await act("/api/load-set", { setId: set.setId },
       (x) => `Loaded ${set.roundName || "set"}` + (x.warning ? ` — ${x.warning}` : ""), "Load failed");
-    if (r.ok) fetchSets();
+    if (r.ok) { fetchSets(); if (browse) fetchBrowse(); }
   }
 
   $("btn-refresh-sets").addEventListener("click", () => fetchSets(true));
@@ -1986,7 +1998,10 @@
   let bracketMsg = null;
   const BRACKET_KEYS = ["btn-bracket-singles", "btn-bracket-doubles", "btn-bracket-url"];
 
-  /** Both ways of choosing the event: a Singles/Doubles key, or a pasted URL. */
+  /**
+   * Every way of choosing the event: a Singles/Doubles key, a pasted URL, the
+   * Tournaments card. Resolves to the app's reply.
+   */
   async function switchBracket(route, body, busyText, fallbackName) {
     bracketMsg = null;
     bracketBusy = true;
@@ -2000,8 +2015,9 @@
     if (!r.ok) {
       bracketMsg = r.error; // stays up: it's usually a config fix or a wrong link
       $("bracket-hint").textContent = r.error;
-      toast(`Bracket switch failed: ${r.error}`, false);
-      return false;
+      // `choose`: the Tournaments card lists the events instead.
+      if (!r.choose) toast(`Bracket switch failed: ${r.error}`, false);
+      return r;
     }
     if (r.warning) {
       bracketMsg = r.warning;
@@ -2012,7 +2028,7 @@
     const what = (r.tournamentName ? r.tournamentName + " — " : "") + (r.eventName || fallbackName);
     toast(r.refreshed ? `${what} was already loaded — re-read it` : `Loaded ${what}`, true);
     fetchSets();
-    return true;
+    return r;
   }
   ["btn-bracket-singles", "btn-bracket-doubles"].forEach((id) => $(id).addEventListener("click", () => {
     const kind = $(id).dataset.kind;
@@ -2023,13 +2039,255 @@
     const input = $("bracket-url");
     const url = input.value.trim();
     if (!url) return input.focus();
-    if (await switchBracket("/api/bracket-url", { url }, "Loading that event from start.gg…", "event")) input.value = "";
+    if ((await switchBracket("/api/bracket-url", { url }, "Loading that event from start.gg…", "event")).ok) input.value = "";
   }
   $("btn-bracket-url").addEventListener("click", loadBracketUrl);
   $("bracket-url").addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || e.defaultPrevented || $("btn-bracket-url").disabled) return;
     e.preventDefault();
     loadBracketUrl();
+  });
+
+  // ── Your tournaments ──
+  // GET /api/tournaments: the start.gg token's account, else the LuckyStats
+  // login's. Picking one makes Singles / Doubles look in it (state.tournament
+  // .picked) until Back to the short link. Read when the Bracket tab is first
+  // shown, on ↻, and when the login changes.
+
+  let tours = null;           // the last GET /api/tournaments reply
+  let toursReq = 0;
+  let tourOpen = null;        // the tournament whose events are showing
+  const tourEvents = {};      // slug → GET /api/tournaments/:slug/events reply, or { loading: true }
+  let loadedTournament = {};  // state.tournament
+
+  const bareSlug = (slug) => String(slug || "").replace(/^tournament\//, "");
+  const sameEventSlug = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
+
+  async function fetchTournaments() {
+    const req = ++toursReq;
+    $("btn-tournaments-refresh").disabled = true;
+    const r = await api("/api/tournaments");
+    if (req !== toursReq) return;
+    $("btn-tournaments-refresh").disabled = false;
+    tours = r;
+    renderTournaments();
+  }
+  $("btn-tournaments-refresh").addEventListener("click", () => {
+    for (const k of Object.keys(tourEvents)) delete tourEvents[k];
+    fetchTournaments();
+  });
+
+  async function openTournament(slug) {
+    tourOpen = tourOpen === slug ? null : slug;
+    if (tourOpen && !(tourEvents[slug] && tourEvents[slug].ok)) {
+      tourEvents[slug] = { loading: true };
+      renderTournaments();
+      tourEvents[slug] = await api(`/api/tournaments/${encodeURIComponent(slug)}/events`);
+    }
+    renderTournaments();
+  }
+
+  /** slug null: back to the short link. No eventSlug: the app picks by the buttons' keywords. */
+  async function pickTournament(slug, eventSlug) {
+    if (bracketBusy) return;
+    const r = await switchBracket("/api/tournament", { slug, eventSlug },
+      slug ? "Loading that tournament from start.gg…" : "Back to the short link — finding this week's tournament…", "event");
+    if (r.choose) {
+      tourEvents[slug] = { ok: true, events: r.events || [] };
+      tourOpen = slug;
+    }
+    renderTournaments();
+  }
+
+  /** "Sat 6 Dec · Online", in the dock's own locale. */
+  function tourWhen(t) {
+    const d = new Date(t.startAt * 1000);
+    const day = d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+    const now = Date.now() / 1000;
+    const on = t.startAt <= now && now <= (t.endAt || t.startAt);
+    return [on ? "On now" : day, t.online ? "Online" : t.city].filter(Boolean).join(" · ");
+  }
+
+  const KIND_NAMES = { singles: "Singles", doubles: "Doubles" };
+
+  const renderTournaments = guard("tournaments", () => {
+    const t = loadedTournament;
+    const picked = t.picked || "";
+
+    const using = $("tour-using");
+    if (picked) {
+      const back = key("Back to the short link", "mini ghost");
+      back.title = `Singles and Doubles follow ${(tours && tours.shortLink) || "the series' short link"} again: this week's tournament`;
+      back.disabled = bracketBusy;
+      back.addEventListener("click", () => pickTournament(null));
+      const text = h("span", "tour-using-text");
+      text.append(...rich("Singles and Doubles look in ", { b: t.name || picked }, "."));
+      using.replaceChildren(text, back);
+    } else {
+      using.replaceChildren(h("span", "tour-using-text", "Singles and Doubles follow the series' short link: this week's tournament."));
+    }
+
+    const list = $("tour-list");
+    if (!tours) {
+      setSum("sum-tournaments", picked ? `Using ${t.name || picked}` : "");
+      return list.replaceChildren(h("div", "empty-note", "Loading…"));
+    }
+    if (!tours.ok) {
+      setSum("sum-tournaments", tours.signIn ? "Not logged in" : "Couldn't list them");
+      const out = [h("div", "empty-note", tours.error || "Couldn't list your tournaments")];
+      if (tours.signIn) {
+        const go = key("Log in on Setup", "mini");
+        go.addEventListener("click", () => { showTab("setup"); toTop(); });
+        const chips = h("div", "chips");
+        chips.append(go);
+        out.push(chips);
+      }
+      return list.replaceChildren(...out);
+    }
+    const all = tours.tournaments || [];
+    setSum("sum-tournaments", picked ? `Using ${t.name || picked}` : `${all.length} tournament${all.length === 1 ? "" : "s"}`);
+    if (!all.length) {
+      return list.replaceChildren(h("div", "empty-note", "Nothing of yours coming up or in the last 30 days."));
+    }
+
+    const out = [];
+    let group = null;
+    for (const tour of all) {
+      const g = tour.upcoming ? "Coming up" : "Last 30 days";
+      if (g !== group) { group = g; out.push(h("div", "tour-group", g)); }
+      const slug = bareSlug(tour.slug);
+      const open = tourOpen === slug;
+      const row = button("tour-row" + (slug === picked ? " picked" : "") + (open ? " open" : ""));
+      row.setAttribute("aria-expanded", String(open));
+      const head = h("span", "tour-line");
+      head.append(h("span", "tour-name fit", tour.name || slug));
+      if (slug === picked) head.append(h("span", "chip ready", "In use"));
+      row.append(head, h("span", "tour-when", tourWhen(tour)));
+      row.addEventListener("click", () => openTournament(slug));
+      out.push(row);
+      if (open) out.push(tourEventsBox(slug));
+    }
+    list.replaceChildren(...out);
+  });
+
+  /** An open tournament's events, and Use it. */
+  function tourEventsBox(slug) {
+    const box = h("div", "tour-events");
+    const ev = tourEvents[slug];
+    if (!ev || ev.loading || !ev.ok) {
+      box.append(h("div", "empty-note", !ev || ev.loading ? "Reading its events…" : ev.error || "Couldn't read its events"));
+      return box;
+    }
+
+    const use = key("Use it", "mini go");
+    const kinds = ev.events.filter((e) => e.kind).map((e) => KIND_NAMES[e.kind]);
+    use.title = kinds.length
+      ? `Singles and Doubles look in this tournament from now on (${kinds.join(" and ")} found by keyword)`
+      : "Neither button's keywords match an event here: tap the event to load instead";
+    use.disabled = bracketBusy || !kinds.length;
+    use.addEventListener("click", () => pickTournament(slug));
+    const keys = h("div", "chips");
+    keys.append(use);
+    box.append(keys);
+
+    for (const e of ev.events) {
+      const row = button("tour-event");
+      const line = h("span", "tour-line");
+      line.append(h("span", "tour-name fit", e.name || e.slug));
+      if (e.kind) line.append(h("span", "chip", KIND_NAMES[e.kind]));
+      if (sameEventSlug(e.slug, loadedTournament.eventSlug)) line.append(h("span", "chip ready", "Loaded"));
+      row.append(line);
+      if (e.numEntrants) row.append(h("span", "tour-when", `${e.numEntrants} entrant${e.numEntrants === 1 ? "" : "s"}`));
+      row.title = "Load this event, and point Singles and Doubles at this tournament";
+      row.disabled = bracketBusy;
+      row.addEventListener("click", () => pickTournament(slug, e.slug));
+      box.append(row);
+    }
+    return box;
+  }
+
+  // ── Every set ──
+  // The loaded event's sets, finished included, pool by pool in the bracket's
+  // order (state.bracket.groups), ready first within each.
+
+  let browse = null;           // the last GET /api/sets?finished=1 reply
+  let browseReq = 0;
+  let browseLiveId;            // the on-air set it was last drawn with
+  const browseOpen = new Set(); // pools opened by hand
+
+  async function fetchBrowse(fromStartgg) {
+    const req = ++browseReq;
+    $("btn-browse-refresh").disabled = true;
+    const r = await api("/api/sets?finished=1" + (fromStartgg ? "&refresh=1" : ""));
+    if (req !== browseReq) return;
+    $("btn-browse-refresh").disabled = false;
+    browse = r;
+    renderBrowse();
+  }
+  $("btn-browse-refresh").addEventListener("click", () => fetchBrowse(true));
+  $("browse-filter").addEventListener("input", () => renderBrowse());
+
+  const renderBrowse = guard("browse", () => {
+    const list = $("browse-list");
+    browseLiveId = sb ? sb.setId : null;
+    if (!browse) { setSum("sum-browse", ""); return list.replaceChildren(h("div", "empty-note", "Loading…")); }
+    if (!browse.ok) {
+      setSum("sum-browse", "No event");
+      return list.replaceChildren(h("div", "empty-note", browse.error || "Couldn't load the sets"));
+    }
+    const sets = browse.data || [];
+    const ready = sets.filter((s) => s.status === "playable").length;
+    setSum("sum-browse", `${sets.length} sets · ${ready} ready`);
+    $("browse-filter").classList.toggle("gone", sets.length <= 8);
+    if (!sets.length) return list.replaceChildren(h("div", "empty-note", "No sets in this event yet."));
+
+    const byGroup = new Map();
+    for (const s of sets) {
+      const id = String(s.phaseGroupId);
+      if (!byGroup.has(id)) byGroup.set(id, []);
+      byGroup.get(id).push(s);
+    }
+    const known = ((bracket && bracket.groups) || []).map((g) => String(g.id));
+    const order = [...known.filter((id) => byGroup.has(id)), ...[...byGroup.keys()].filter((id) => !known.includes(id))];
+    const label = (id) => {
+      const g = ((bracket && bracket.groups) || []).find((x) => String(x.id) === id);
+      return (g && g.label) || byGroup.get(id)[0].phase || "Bracket";
+    };
+
+    const f = $("browse-filter").value.trim().toLowerCase();
+    const match = (s) => !f || [s.names[0], s.names[1], s.roundName].some((v) => String(v || "").toLowerCase().includes(f));
+    const out = [];
+    for (const id of order) {
+      const rows = byGroup.get(id).filter(match);
+      if (!rows.length) continue;
+      const live = rows.some((s) => browseLiveId != null && String(s.setId) === String(browseLiveId));
+      // A search opens every pool with a match; one pool is always open.
+      const open = !!f || order.length === 1 || browseOpen.has(id);
+      const head = button("browse-group" + (open ? " open" : ""));
+      head.setAttribute("aria-expanded", String(open));
+      const n = rows.filter((s) => s.status === "playable").length;
+      head.append(h("span", "tour-name fit", label(id)), h("span", "tour-when",
+        [live ? "On air" : null, n ? `${n} ready` : null, `${rows.length} set${rows.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")));
+      if (!f && order.length > 1) {
+        head.addEventListener("click", () => {
+          if (browseOpen.has(id)) browseOpen.delete(id); else browseOpen.add(id);
+          renderBrowse();
+        });
+      } else head.disabled = true;
+      out.push(head);
+      if (!open) continue;
+      const ourStream = ops && ops.stream ? ops.stream.id : null;
+      for (const s of rows) {
+        out.push(...setRow(s, {
+          onAir: browseLiveId != null && String(s.setId) === String(browseLiveId),
+          queued: ourStream != null && s.streamId === ourStream,
+          from: "browse", phase: false,
+        }));
+      }
+    }
+    if (!out.length) return list.replaceChildren(h("div", "empty-note", "Nothing matches that search."));
+    list.replaceChildren(...out);
+    fitNames();
   });
 
   let view = null;
@@ -3320,6 +3578,13 @@
     { key: "breakScene",          label: "Break scene (Hundred Acres: plays the clips)", type: "text", full: true, placeholder: "the OBS scene holding \"Clip Feed · Break\"" },
   ];
   const clipInput = {};
+  const clipLabel = {};
+  /** Show only the fields of the rule set the toggle picks. */
+  function showClipRule() {
+    const box = clipInput.clipRule;
+    const rule = box.checked ? "limits" : "score";
+    for (const f of CLIP_FIELDS) if (f.rule) clipLabel[f.key].classList.toggle("gone", f.rule !== rule);
+  }
   // Per card: typed into and not saved yet, so a push doesn't overwrite it.
   const dirty = { clipper: false, obs: false };
   const cardOf = (f) => f.card || "clipper";
@@ -3345,12 +3610,14 @@
         if (f.key === "clipRule") showClipRule();
       });
       clipInput[f.key] = input;
+      clipLabel[f.key] = label;
       if (f.type === "check") label.append(input, h("span", "", f.label));
       else label.append(h("span", "", f.label), input);
       return label;
     });
     $("clip-fields").replaceChildren(...build("clipper"));
     $("obs-fields").replaceChildren(...build("obs"));
+    showClipRule();
   })();
 
   function clipperStatusText(c) {
@@ -3373,6 +3640,7 @@
       if (f.type === "check") input.checked = f.on ? s[f.key] === f.on : !!s[f.key];
       else input.value = s[f.key] == null ? "" : String(s[f.key]);
     }
+    showClipRule();
     $("clip-status").textContent = clipperStatusText(c);
     setSum("sum-clipper", !s.enabled ? "Off"
       : !c.obs || !c.obs.connected ? "OBS not connected"
@@ -3585,13 +3853,6 @@
         img.alt = c.name || "";
         img.title = (c.name || "") + (g.winnerSide === side ? " — won" : "");
         wrap.append(img);
-  const clipLabel = {};
-  /** Show only the fields of the rule set the toggle picks. */
-  function showClipRule() {
-    const box = clipInput.clipRule;
-    const rule = box.checked ? "limits" : "score";
-    for (const f of CLIP_FIELDS) if (f.rule) clipLabel[f.key].classList.toggle("gone", f.rule !== rule);
-  }
       });
     });
     return wrap;
@@ -3610,14 +3871,12 @@
     act("/api/replays/game", { setId, index, ...body }, okMsg, "Couldn't change the game");
 
   async function openAttach(setId, index) {
-      clipLabel[f.key] = label;
     attachFor = { setId, index };
     replayFiles = null;
     renderReplays();
     const r = await api("/api/replays/files");
     replayFiles = r.ok ? r.files : [];
     renderReplays();
-    showClipRule();
   }
 
   function closeAttach() {
@@ -3640,7 +3899,6 @@
         row.addEventListener("click", async () => {
           const r = await replayGame(set.setId, attachFor.index, { op: "attach", file: f.name }, "Replay attached");
           if (r.ok) closeAttach();
-    showClipRule();
         });
         box.append(row);
       });
@@ -4265,7 +4523,7 @@
     { key: "REPLAY_ARCHIVE_FOLDER", name: "Replay archive", kind: "folder",
       note: "Each stream set's replays and context.json are copied here, one folder per set. Clear it for no copy." },
     { key: "STARTGG_TOKEN", name: "start.gg token", kind: "secret",
-      note: "start.gg → Developer settings → Personal access tokens. Without one, a LuckyStats login with start.gg linked runs Start, Report and the bracket's keys; stats need a token." },
+      note: "start.gg → Developer settings → Personal access tokens. Start, Report, the bracket's keys and the stats need one. Without it, a LuckyStats login lists your tournaments on the Bracket tab." },
     { key: "LUCKYSTATS_KEY", name: "LuckyStats ratings key", kind: "secret",
       note: "The side panel's Lucky Rank, Elo and win chance (luckystats.gg → Account → API)." },
     { key: "LUCKYSTATS_UPLOAD_KEY", name: "LuckyStats upload key", kind: "secret", pattern: /^l7u_[0-9a-f]{64}$/,
@@ -4393,6 +4651,83 @@
       ? settingsState.error
       : "Saved in app/data/settings.json, which git ignores, and used at once — no restart. A key is never shown again once saved; Clear goes back to config.local.js's.";
     $("settings-hint").classList.toggle("warn", !!settingsState.error);
+    renderAccount();
+  });
+
+  // ── LuckyStats login (settings_state.account, lib/luckystats-account.js) ──
+  // The browser login Lucky Stats Live uses: the app opens luckystats.gg in
+  // this PC's browser and hears the answer on 127.0.0.1, so "Open the login"
+  // is only offered to a dock on that PC.
+
+  const onThisPc = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  // Set here, not in the markup: tests/dock-static.test.js holds the page to loading nothing off the app.
+  $("account-settings").href = "https://luckystats.gg/account?tab=link";
+  let accountWasIn;
+
+  function renderAccount() {
+    const a = settingsState && settingsState.account;
+    if (!a) return;
+    const login = a.login || {};
+    const waiting = login.state === "waiting" || login.state === "connecting";
+    const sg = a.startgg;
+    let meta = "Not logged in", cls = "";
+    if (waiting) meta = login.state === "connecting" ? "Connecting…" : "Waiting for the browser…";
+    else if (a.loggedIn) { meta = `Logged in · …${a.last4}`; cls = "ok"; }
+    $("account-meta").textContent = meta;
+    $("account-meta").className = "u-meta" + (cls ? " " + cls : "");
+
+    $("btn-account-login").classList.toggle("gone", waiting || a.loggedIn);
+    $("btn-account-cancel").classList.toggle("gone", !waiting);
+    $("btn-account-logout").classList.toggle("gone", waiting || !a.loggedIn);
+    $("btn-account-check").classList.toggle("gone", waiting || !a.loggedIn);
+    $("account-settings").classList.toggle("gone", !a.loggedIn || !sg || !!sg.connected);
+    const open = $("account-open");
+    open.classList.toggle("gone", !(waiting && login.url && onThisPc));
+    if (login.url) open.href = login.url;
+
+    let note;
+    if (waiting) {
+      note = login.message || (onThisPc
+        ? "Approve it in the browser that opened. Nothing there? Open the login."
+        : "Approve it in the browser on the stream PC: the login comes back to that PC only.");
+    } else if (login.message && (login.state === "failed" || login.state === "cancelled")) {
+      note = login.message;
+    } else if (a.loggedIn) {
+      note = !sg ? "Checking whether start.gg is linked…"
+        : sg.connected ? `start.gg linked${sg.handle ? ` as ${sg.handle}` : ""}. Stream sets upload with this login, and the Bracket tab lists your tournaments when there's no start.gg token.`
+        : sg.error ? `Couldn't ask LuckyStats about start.gg: ${sg.error}`
+        : "start.gg isn't linked to this LuckyStats account: link it there, then Check start.gg link.";
+    } else {
+      note = "Log in with your browser, like Lucky Stats Live. It uploads stream sets without an upload key, and lists your start.gg tournaments on the Bracket tab when there's no start.gg token.";
+    }
+    $("account-note").textContent = note;
+    $("account-note").classList.toggle("warn", login.state === "failed" || (a.loggedIn && !!sg && !sg.connected));
+
+    // A login or logout changes what the Tournaments card can list.
+    const isIn = !!(a.loggedIn && sg && sg.connected);
+    if (accountWasIn !== undefined && isIn !== accountWasIn && tours) fetchTournaments();
+    accountWasIn = isIn;
+  }
+
+  // The app opens this PC's browser itself; Open the login is there if it didn't.
+  $("btn-account-login").addEventListener("click", async () => {
+    $("btn-account-login").disabled = true;
+    await act("/api/luckystats/login", {}, null, "Couldn't start the login");
+    $("btn-account-login").disabled = false;
+  });
+  $("btn-account-cancel").addEventListener("click", () => act("/api/luckystats/login/cancel", {}, "Login cancelled", "Couldn't cancel"));
+  $("btn-account-logout").addEventListener("click", () => {
+    confirmIn($("account-confirm"), {
+      html: rich("Log out of LuckyStats? Stream sets then upload only with an upload key."),
+      yes: "Log out",
+      onYes: () => act("/api/luckystats/logout", {}, "Logged out of LuckyStats", "Couldn't log out"),
+    });
+  });
+  $("btn-account-check").addEventListener("click", async () => {
+    $("btn-account-check").disabled = true;
+    const r = await act("/api/luckystats/startgg", {}, (x) => x.startgg && x.startgg.connected ? "start.gg is linked" : "start.gg isn't linked yet", "Check failed");
+    $("btn-account-check").disabled = false;
+    if (r.ok && settingsState && settingsState.account) { settingsState.account.startgg = r.startgg; renderAccount(); }
   });
 
   /** The bound chords, on the keys they press (titles only — the strip stays clean). */
@@ -4941,6 +5276,7 @@
     const slug = (t && t.eventSlug) || "";
     if (eventSlug !== undefined && slug !== eventSlug) {
       fetchSets();
+      if (browse) { browseOpen.clear(); fetchBrowse(); }
       if (rosterFetched) fetchRoster();
     }
     eventSlug = slug;
@@ -4997,13 +5333,14 @@
   // lists catching up): Up next fetches it now. A hidden dock fetches when shown.
   let setsStale = false;
   ov.on("sets:changed", () => {
-    if (document.visibilityState === "visible") fetchSets();
+    if (document.visibilityState === "visible") { fetchSets(); if (browse) fetchBrowse(); }
     else setsStale = true;
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible" || !setsStale) return;
     setsStale = false;
     fetchSets();
+    if (browse) fetchBrowse();
   });
 
   if (ov.socket) {
