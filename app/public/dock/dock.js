@@ -5222,38 +5222,82 @@
   fetchStatsCatalog();
 
   // ── Best-of rule ────────────────────────────────────────────────────────────
-  // The Set tab's Best-of card: the format before the switch, where the switch
-  // is, and the format after (state.setRules, POST /api/set-rules). The strip's
-  // Auto follows it; an override picked on the strip still wins.
+  // The Set tab's Best-of card: per kind (singles, doubles), the format before
+  // the switch, where the switch is, and the format after (state.setRules,
+  // POST /api/set-rules), plus Auto-report. The strip's Auto follows the kind
+  // on the scoreboard; an override picked on the strip still wins.
 
   let setRules = null;
-  const RULE_FIELDS = [["rule-default", "defaultLabel"], ["rule-top", "topN"], ["rule-later", "topLabel"]];
+  const ruleSelects = () => [...document.querySelectorAll(".format-rule select")];
+  const kindOf = (el) => el.closest(".format-rule").dataset.kind;
+  const ruleText = (r) => (r.topN ? `${r.defaultLabel} → ${r.topLabel} at ${r.topN === 2 ? "GF" : `top ${r.topN}`}` : `${r.defaultLabel} throughout`);
   const renderRules = guard("rules", () => {
     if (!setRules) return;
-    for (const [id, key] of RULE_FIELDS) {
-      const el = $(id);
-      if (document.activeElement !== el) el.value = String(setRules[key]);
+    for (const el of ruleSelects()) {
+      const rule = setRules[kindOf(el)];
+      if (document.activeElement !== el) el.value = String(rule[el.dataset.key]);
+      if (el.dataset.key === "topLabel") el.disabled = !rule.topN;
     }
-    $("rule-later").disabled = !setRules.topN;
-    $("sum-format").textContent = setRules.topN
-      ? `${setRules.defaultLabel} → ${setRules.topLabel} at top ${setRules.topN}`
-      : `${setRules.defaultLabel} throughout`;
+    const auto = $("rule-auto-report");
+    if (document.activeElement !== auto) auto.checked = !!setRules.autoReport;
+    $("sum-format").textContent = `Singles ${ruleText(setRules.singles)}; doubles ${ruleText(setRules.doubles)}`
+      + (setRules.autoReport ? "; auto-report" : "");
     let now = "No set on the scoreboard";
     if (sb && sb.crew) now = "Crew battle — no best-of";
     else if (sb && (sb.setId || sb.sides.some((s) => s.players.some((p) => p.tag)))) {
+      const kind = sb.isDoubles ? "doubles" : "singles";
       const edited = sb.overrides && sb.overrides.bestOf;
       now = edited
-        ? `This set: ${sb.bestOfLabel || "no best-of"} — picked on the strip, so the rule doesn't apply`
-        : `This set: ${sb.bestOfLabel || "—"}`;
+        ? `This set: ${sb.bestOfLabel || "no best-of"} — picked on the strip, so the ${kind} rule doesn't apply`
+        : `This set (${kind}): ${sb.bestOfLabel || "—"}`;
     }
     $("rule-now").textContent = now;
   });
-  for (const [id, key] of RULE_FIELDS) {
-    $(id).addEventListener("change", (e) => {
+  for (const el of ruleSelects()) {
+    el.addEventListener("change", (e) => {
+      const key = el.dataset.key;
       const v = key === "topN" ? Number(e.target.value) : e.target.value;
-      act("/api/set-rules", { [key]: v }, null, "Best-of rule").then((r) => { if (!r.ok) renderRules(); });
+      act("/api/set-rules", { [kindOf(el)]: { [key]: v } }, null, "Best-of rule").then((r) => { if (!r.ok) renderRules(); });
     });
   }
+  $("rule-auto-report").addEventListener("change", (e) => {
+    act("/api/set-rules", { autoReport: e.target.checked }, e.target.checked ? "Auto-report on" : "Auto-report off", "Auto-report")
+      .then((r) => { if (!r.ok) renderRules(); });
+  });
+
+  // The auto-report's countdown (lib/server/auto-report.js): under the strip,
+  // with Report now and Cancel. Its outcome is toasted when it lands.
+  let autoReportEndsAt = 0;
+  let autoReportLastAt = null;   // null until the first snapshot: an old outcome isn't news
+  let autoReportTimer = 0;
+  const renderAutoReport = guard("auto-report", (a) => {
+    const slot = $("auto-report");
+    clearInterval(autoReportTimer);
+    if (a && a.last && autoReportLastAt !== null && a.last.at !== autoReportLastAt) toast(a.last.text, a.last.ok);
+    autoReportLastAt = (a && a.last && a.last.at) || 0;
+    const p = a && a.pending;
+    if (!p) return slot.replaceChildren();
+    autoReportEndsAt = Date.now() + p.ms;
+    const secs = h("b", "", "");
+    const tick = () => { secs.textContent = `${Math.max(0, Math.ceil((autoReportEndsAt - Date.now()) / 1000))}s`; };
+    tick();
+    autoReportTimer = setInterval(tick, 250);
+    const box = h("div", "confirm");
+    const msg = h("div", "confirm-msg");
+    msg.append(...rich("Reporting ", { b: p.winner }, " wins ", { b: p.score }, " to start.gg in "), secs);
+    const row = h("div", "key-row");
+    const now = button("key arm", "Report now");
+    const no = button("key", "Cancel");
+    now.addEventListener("click", async () => {
+      now.disabled = no.disabled = true;
+      const r = await act("/api/auto-report/now", {}, null, "Report failed");
+      if (r.ok) fetchSets();
+    });
+    no.addEventListener("click", () => act("/api/auto-report/cancel", {}, "Not reported", "Couldn't cancel"));
+    row.append(now, no);
+    box.append(msg, row);
+    slot.replaceChildren(box);
+  });
 
   // ── Wiring ──────────────────────────────────────────────────────────────────
 
@@ -5329,6 +5373,7 @@
   ov.on("wii-link", (v) => { wiiLink = v; renderWiiLink(); renderWiiLed(); });
   ov.on("replays", (r) => { replays = r; renderReplays(); });
   ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); });
+  ov.on("auto-report", renderAutoReport);
   ov.on("bair-channel", (b) => { bair = b; renderBair(); });
   ov.on("bair-replay", (r) => { bairReplay = r; renderBair(); });
   ov.on("series", (s) => {

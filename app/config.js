@@ -15,7 +15,7 @@ const config = {
   //   HOTKEYS  — global chords per action; null turns one off   lib/hotkey.js
   //   CLIPPER  — combo clipper starting values; the Clips tab's   lib/clipper-settings.js
   //              saved clipper-settings.json wins over both
-  //   SET_TEXT — the Flex / Bo5 best-of rule                       lib/scoreboard/set-text.js
+  //   SET_TEXT — the best-of rules, { singles, doubles }            lib/scoreboard/set-text.js
 
   // ── Bracket switcher ───────────────────────────────────────────────────────
   // The dock's Singles/Doubles buttons. `shortLink` is the series'

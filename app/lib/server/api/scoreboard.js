@@ -60,12 +60,12 @@ function pickCharacter(characters, codename, skin) {
 /**
  * @param {import("express").Express} app
  * @param {object} deps — { store, iconsDir, refreshControlStatus, swapPorts,
- *   switchSides, reresolvePorts, reportCurrentSet, startCurrentSet }
+ *   switchSides, reresolvePorts, reportCurrentSet, startCurrentSet, autoReport }
  */
 function register(app, deps) {
   const {
     store, iconsDir, refreshControlStatus, swapPorts, switchSides, reresolvePorts,
-    reportCurrentSet, startCurrentSet,
+    reportCurrentSet, startCurrentSet, autoReport,
   } = deps;
 
   const characters = characterList(iconsDir);
@@ -158,15 +158,23 @@ function register(app, deps) {
     res.json({ ok: true });
   });
 
-  // The best-of rule (set-text.js), any of { topN, defaultLabel, topLabel }:
-  // `defaultLabel` until the set's loser is guaranteed top `topN` (0 = never),
-  // `topLabel` from there. Saved; an override on the strip still wins.
+  // The best-of rules (set-text.js), any of { singles, doubles, autoReport },
+  // each kind any of { topN, defaultLabel, topLabel }: `defaultLabel` until the
+  // set's loser is guaranteed top `topN` (0 = never), `topLabel` from there.
+  // Saved; an override on the strip still wins.
   app.post("/api/set-rules", (req, res) => {
     const err = setRulesError(req.body);
     if (err) return bad(res, err);
-    const { topN, defaultLabel, topLabel } = req.body;
-    const rules = store.setSetRules({ topN: topN === undefined ? undefined : Number(topN), defaultLabel, topLabel });
-    res.json({ ok: true, rules });
+    const { singles, doubles, autoReport } = req.body;
+    res.json({ ok: true, rules: store.setSetRules({ singles, doubles, autoReport }) });
+  });
+
+  // The auto-report's countdown on the strip (lib/server/auto-report.js).
+  app.post("/api/auto-report/cancel", (req, res) => {
+    res.json(autoReport.cancel("Cancelled on the dock") ? { ok: true } : { ok: false, error: "Nothing is counting down" });
+  });
+  app.post("/api/auto-report/now", async (req, res) => {
+    res.json(await autoReport.now());
   });
 
   // Back to 0–0 on the set that's loaded (Ctrl+Shift+0 does the same).

@@ -10,6 +10,10 @@
  *   - **Losing the set to a restart.** A crash mid-set without the live-state
  *     save blanks names, score and the game list a report is built from.
  *
+ * And auto-report (the Best-of card's switch): a Slippi game that wins the set
+ * by its best-of reports it, after a countdown, and only then — a Flex set at
+ * 2–1 goes on, a ± is the operator's, and a set is reported once.
+ *
  * Loads are real set-model payloads from captured brackets, never hand-written
  * set shapes.
  */
@@ -22,6 +26,8 @@ const path   = require("path");
 const { ScoreboardStore, STATE_VERSION } = require("../app/lib/scoreboard/store");
 const { createPersist } = require("../app/lib/scoreboard/persist");
 const { gameDataOf, createReportSet } = require("../app/lib/server/report-set");
+const { createAutoReport } = require("../app/lib/server/auto-report");
+const { evaluateStartability } = require("../app/lib/server/start-set");
 const { loadPayload } = require("../app/lib/event/set-model");
 const { buildBracket } = require("../app/lib/event/bracket-model");
 const { eventFrom } = require("./helpers/fake-startgg");
@@ -260,6 +266,78 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-store-"));
     const rev = store.rev;
     store.clearScore();
     assert.strictEqual(store.rev, rev, "already 0–0: no change, no patch");
+  });
+
+  // Auto-report against the real report path, with start.gg stubbed. The
+  // countdown is shortened; the 2s control-status tick that warms Start's
+  // state cache is one evaluateStartability call.
+  async function autoRig(name, { state = 1 } = {}) {
+    const store = new ScoreboardStore();
+    store.setSetRules({ singles: { defaultLabel: "Flex", topN: 6, topLabel: "Bo5" }, autoReport: true });
+    const p = payloadOf(name);
+    store.loadSet({ ...p, sides: p.sides.map((x) => ({ ...x, score: 0 })) });
+    const reports = [], starts = [], events = [];
+    const startgg = {
+      enabled: true,
+      reportSet: async (...a) => { reports.push(a); return { ok: true, sets: [] }; },
+      getSetState: async () => ({ ok: true, state }),
+    };
+    evaluateStartability({ startgg }, store.scoreboard().setId);
+    await new Promise((r) => setImmediate(r));
+    const { reportCurrentSet } = createReportSet({ store, startgg }, () => {});
+    const auto = createAutoReport({
+      store, startgg, reportCurrentSet, emit: (e, x) => events.push(x), countdownMs: 30,
+      startCurrentSet: async () => { starts.push(store.scoreboard().setId); return { ok: true }; },
+    });
+    const slippi = (side) => store.recordGame({ winnerSide: side, characters: null, replay: null });
+    const wait = () => new Promise((r) => setTimeout(r, 60));
+    return { store, auto, reports, starts, events, slippi, wait };
+  }
+
+  await test("auto-report: a Flex set early in the bracket reports itself at 2–0, naming the winner; game 1 starts it", async () => {
+    const { store, reports, starts, events, slippi, wait } = await autoRig("Winners Round 2");
+    assert.strictEqual(store.scoreboard().bestOfLabel, "Flex");
+    slippi(0);
+    assert.strictEqual(starts.length, 1, "the first Slippi game starts the set on start.gg");
+    slippi(0);
+    assert.ok(events.at(-1).pending, "a countdown, not a report");
+    assert.strictEqual(reports.length, 0);
+    await wait();
+    assert.strictEqual(reports.length, 1);
+    const sb = store.scoreboard();
+    assert.deepStrictEqual(reports[0].slice(0, 2), [sb.setId, sb.sides[0].entrantId]);
+    assert.strictEqual(starts.length, 1);
+    slippi(1); slippi(1); slippi(1); // a friendly before the next set is loaded
+    await wait();
+    assert.strictEqual(reports.length, 1, "a set is auto-reported once");
+  });
+
+  await test("auto-report: Flex at 2–1 goes on; a ± never reports; a game taken off or Cancel calls it off", async () => {
+    const { store, auto, reports, slippi, wait } = await autoRig("Winners Round 2");
+    slippi(0); slippi(1); slippi(0);
+    await wait();
+    assert.strictEqual(reports.length, 0, "Flex at 2–1 became a Bo5");
+    store.bump(0, 1);
+    await wait();
+    assert.strictEqual(reports.length, 0, "3–1 by hand: the operator presses Report");
+    store.bump(0, -1);
+    slippi(0);
+    store.bump(0, -1);
+    await wait();
+    assert.strictEqual(reports.length, 0, "the winning game taken off in the countdown");
+    slippi(0);
+    assert.ok(auto.cancel("test"));
+    await wait();
+    assert.strictEqual(reports.length, 0, "cancelled");
+  });
+
+  await test("auto-report: a set already in progress isn't started again, and off does nothing", async () => {
+    const { store, reports, starts, slippi, wait } = await autoRig("Losers Quarter-Final", { state: 2 });
+    store.setSetRules({ autoReport: false });
+    slippi(1); slippi(1); slippi(1);
+    await wait();
+    assert.strictEqual(store.scoreboard().bestOfLabel, "Bo5");
+    assert.deepStrictEqual([reports.length, starts.length], [0, 0]);
   });
 
   fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -7,7 +7,8 @@
  *
  *   - the series runs flex (shown "Flex") outside top 6 and Bo5 in it, and "top
  *     6" is start.gg's lPlacement ≤ 6 — losers top 8 (7th) is Flex, losers
- *     quarters (5th) is Bo5;
+ *     quarters (5th) is Bo5; doubles has its own rule (Bo3, Bo5 from grand
+ *     finals), so a doubles set never gets the singles one;
  *   - [L] goes on the grand-finals player who came up through losers, and on
  *     both players in the reset;
  *   - an operator override always wins.
@@ -18,7 +19,8 @@
  */
 
 const assert = require("assert");
-const { bestOfLabel, losersMarks, setIsWon, normalizeSetRules, setRulesError } = require("../app/lib/scoreboard/set-text");
+const { bestOfLabel, losersMarks, setIsWon, normalizeSetRules, mergeSetRules, setRulesError } = require("../app/lib/scoreboard/set-text");
+const { ScoreboardStore } = require("../app/lib/scoreboard/store");
 const { loadPayload, pickerList, pickStatus } = require("../app/lib/event/set-model");
 const { buildBracket } = require("../app/lib/event/bracket-model");
 const { eventFrom } = require("./helpers/fake-startgg");
@@ -84,11 +86,38 @@ test("a set is won by its format: Bo3 at 2, Bo5 at 3, Flex at 2–0 or 3", () =>
   assert.ok(!won("", 5, 0) && !won("Best of whatever", 3, 0), "no format, no rule");
 });
 
-test("the rule's settings are checked and normalised", () => {
-  assert.deepStrictEqual(normalizeSetRules({ topN: "8", defaultLabel: "Bo3", topLabel: "nope" }), { topN: 8, topLabel: "Bo5", defaultLabel: "Bo3" });
-  assert.strictEqual(setRulesError({ topN: 7 }) !== null, true, "7 isn't a switch point");
-  assert.strictEqual(setRulesError({ defaultLabel: "Bo7" }) !== null, true);
-  assert.strictEqual(setRulesError({ topN: 0, defaultLabel: "Bo3", topLabel: "Bo5" }), null);
+test("the rules are checked and normalised; a saved flat rule from before the split is the singles rule", () => {
+  assert.deepStrictEqual(normalizeSetRules({ topN: "8", defaultLabel: "Bo3", topLabel: "nope" }), {
+    singles: { topN: 8, topLabel: "Bo5", defaultLabel: "Bo3" },
+    doubles: { topN: 2, topLabel: "Bo5", defaultLabel: "Bo3" },
+    autoReport: false,
+  });
+  const cur = normalizeSetRules({});
+  assert.deepStrictEqual(mergeSetRules(cur, { doubles: { topN: 4 }, autoReport: true }).doubles, { topN: 4, topLabel: "Bo5", defaultLabel: "Bo3" });
+  assert.deepStrictEqual(mergeSetRules(cur, { doubles: { topN: 4 } }).singles, cur.singles, "a change to one kind leaves the other");
+  assert.strictEqual(setRulesError({ singles: { topN: 7 } }) !== null, true, "7 isn't a switch point");
+  assert.strictEqual(setRulesError({ doubles: { defaultLabel: "Bo7" } }) !== null, true);
+  assert.strictEqual(setRulesError({ autoReport: "yes" }) !== null, true);
+  assert.strictEqual(setRulesError({ singles: { topN: 0, defaultLabel: "Bo3", topLabel: "Bo5" }, doubles: { topN: 2 }, autoReport: true }), null);
+});
+
+test("singles and doubles each follow their own rule: Flex into Bo5 at top 6, Bo3 into Bo5 at grand finals", () => {
+  const store = new ScoreboardStore();
+  for (const [ev, name, label] of [
+    ["singles", "Winners Round 2", "Flex"], ["singles", "Losers Quarter-Final", "Bo5"],
+    ["doubles", "Losers Final", "Bo3"], ["doubles", "Grand Final", "Bo5"],
+  ]) {
+    const g = graphOf("hundred-acres-49", ev);
+    store.loadSet(loadPayload(g, byName(g, name)[0].id));
+    assert.strictEqual(store.scoreboard().bestOfLabel, label, `${ev} ${name}`);
+  }
+  const g = graphOf("hundred-acres-49", "singles");
+  store.loadSet(loadPayload(g, byName(g, "Grand Final")[0].id));
+  assert.strictEqual(store.scoreboard().bestOfLabel, "Bo5");
+  store.setDoubles(true);
+  assert.strictEqual(store.scoreboard().bestOfLabel, "Bo5", "doubles by hand: the doubles rule");
+  store.setSetRules({ doubles: { topN: 0 } });
+  assert.strictEqual(store.scoreboard().bestOfLabel, "Bo3", "and its own switch");
 });
 
 test("[L]: grand final marks the losers-side player only; the reset marks both; other sets neither", () => {

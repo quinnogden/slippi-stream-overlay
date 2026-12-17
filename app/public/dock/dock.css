@@ -813,7 +813,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 
 .strip-hint { font-size: 12px; color: var(--d-ink-dim); min-height: 1em; }
 .strip-hint:empty { display: none; }
-#report-confirm:empty, #clear-confirm:empty { display: none; }
+#report-confirm:empty, #clear-confirm:empty, #auto-report:empty { display: none; }
 /* Outside the strip's body so Report asks in place when it's folded: the
    strip's grid gap spaces them. */
 
@@ -1655,6 +1655,8 @@ kbd {
 
 /* ── Stats popup ── */
 .format-rule { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 10px; align-items: end; }
+/* Each kind's rule under its name: the names read as the rows' headings, not as one more field label. */
+.format-kind { margin-top: 10px; font: 600 14px/1.2 var(--d-text); color: var(--d-ink); }
 .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; align-items: end; }
 .stats-grid.gone, .stats-combo .gone { display: none; }
 .stats-combo { display: flex; align-items: center; gap: 6px; margin-top: 8px; min-height: 28px; }

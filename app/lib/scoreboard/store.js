@@ -44,7 +44,7 @@
  */
 
 const { SafeEmitter } = require("../safe-emitter");
-const { bestOfLabel, losersMarks, normalizeSetRules } = require("./set-text");
+const { bestOfLabel, losersMarks, normalizeSetRules, mergeSetRules } = require("./set-text");
 const Crew = require("../crew/crew-model");
 const { defaultStatsConfig, normalizeStatsConfig } = require("../set-stats/catalog");
 
@@ -109,8 +109,8 @@ const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
 class ScoreboardStore extends SafeEmitter {
   /**
-   * @param {{ setText?: object }} [opts] — config.SET_TEXT (topN, topLabel, defaultLabel): the
-   *   best-of rule's starting values; the dock's saved `setRules` win once there are any
+   * @param {{ setText?: object }} [opts] — config.SET_TEXT ({ singles, doubles }, or one flat
+   *   singles rule): the best-of rules' starting values; the dock's saved `setRules` win once there are any
    */
   constructor(opts = {}) {
     super("store");
@@ -150,7 +150,7 @@ class ScoreboardStore extends SafeEmitter {
       phaseGroupId: s.phaseGroupId,
       round: s.overrides.round ?? (crew ? Crew.CREW_ROUND : s.roundName),
       identifier: s.identifier,
-      bestOfLabel: crew ? "" : bestOfLabel(s, { ...this._setRules, override: s.overrides.bestOf }),
+      bestOfLabel: crew ? "" : bestOfLabel(s, { ...this._setRules[s.doubles ? "doubles" : "singles"], override: s.overrides.bestOf }),
       isGrandFinal: s.isGrandFinal,
       isReset: s.isReset,
       isPreview: s.isPreview,
@@ -180,7 +180,7 @@ class ScoreboardStore extends SafeEmitter {
   bracketShot() { return clone(this._shot); }
   /** The stats popup's settings: { layout, style, auto, delaySec, holdSec, mode } (set-stats/catalog.js). */
   statsConfig() { return clone(this._statsConfig); }
-  /** The best-of rule (set-text.js): { topN, topLabel, defaultLabel }. */
+  /** The best-of rules (set-text.js): { singles, doubles: { topN, topLabel, defaultLabel }, autoReport }. */
   setRules() { return clone(this._setRules); }
   /** The set's stats as the popup draws them (set-stats/set-view.js), or null before the first build. */
   setStats() { return clone(this._setStats); }
@@ -621,10 +621,9 @@ class ScoreboardStore extends SafeEmitter {
     return this.statsConfig();
   }
 
-  /** The best-of rule; a partial update, validated (set-text.js). The scoreboard's label follows at once. */
+  /** The best-of rules; a partial update, per kind, validated (set-text.js). The scoreboard's label follows at once. */
   setSetRules(partial) {
-    const given = Object.fromEntries(Object.entries(partial ?? {}).filter(([, v]) => v !== undefined));
-    const next = normalizeSetRules({ ...this._setRules, ...given });
+    const next = mergeSetRules(this._setRules, partial);
     if (JSON.stringify(next) === JSON.stringify(this._setRules)) return this.setRules();
     this._setRules = next;
     this._changed(["setRules", "scoreboard"]);
@@ -669,7 +668,7 @@ class ScoreboardStore extends SafeEmitter {
     this._casters = Array.isArray(saved.casters) ? clone(saved.casters) : [];
     this._view = { ...this._view, ...(saved.view ?? {}) };
     this._statsConfig = normalizeStatsConfig({ ...this._statsConfig, ...(saved.statsConfig ?? {}) });
-    this._setRules = normalizeSetRules({ ...this._setRules, ...(saved.setRules ?? {}) });
+    this._setRules = mergeSetRules(this._setRules, saved.setRules);
     this._changed(["tournament", "scoreboard", "casters", "view", "statsConfig", "setRules"]);
     return true;
   }

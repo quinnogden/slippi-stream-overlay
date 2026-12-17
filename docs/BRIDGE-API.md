@@ -22,6 +22,7 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `crew:notice` | app → dock | The `crew_notice` payload: a crew game that changed no stocks, or started with a side nobody was sent in for. Never on the broadcast |
 | `replays` | app → dock | The `replays_state` payload: the Replays tab's whole picture. Sticky |
 | `bracket-ops` | app → dock | The `bracket_ops` payload: the Bracket tab's "Run the bracket" card and the strip's stream chip. Sticky |
+| `auto-report` | app → dock | The `auto_report` payload (`lib/server/auto-report.js`): `{ pending: { setId, winner, score, ms } \| null, last: { ok, text, at } \| null }` — the countdown under the strip (`ms` left when sent) and the last outcome, which the dock toasts when `at` changes. Sticky |
 | `bair-channel` | app → page, dock | The `bair_channel` payload: the strip's Bair channel row; ZAINITH's page plays its bank and shows PLAY when a push in lands on it. Sticky |
 | `bair-tv` | app → page, dock | The `bair_tv` payload: the player TV's cameras or the room. Sticky |
 | `bair-casters` | app → page, dock | The `bair_casters` payload: TOSHIBAIR's casters' camera or the room. Sticky |
@@ -188,7 +189,7 @@ setStats: {                  // derived from the set's replays (lib/set-stats/se
 - **A ± game counts in the score, not the stats** (`counted < total`); the dock says so.
 - **Stories are segments, not markup**: a name from start.gg is never parsed. The overlay builds its markup with `html```, which escapes every value.
 - **The page never goes up without stats**, whatever `statsShot` says.
-- **`setRules`** (saved) is the best-of rule, `{ topN: 6, defaultLabel: "Flex", topLabel: "Bo5" }`; `config.SET_TEXT` only seeds it. Changing it re-derives `scoreboard.bestOfLabel`, and with it `setStats.over`.
+- **`setRules`** (saved) is the best-of rules, one per kind, and the auto-report switch: `{ singles: { topN: 6, defaultLabel: "Flex", topLabel: "Bo5" }, doubles: { topN: 2, defaultLabel: "Bo3", topLabel: "Bo5" }, autoReport: false }`. `scoreboard.isDoubles` picks the kind. `config.SET_TEXT` only seeds it (a flat `{ topN, … }` there, or in a save from before the split, is the singles rule). Changing it re-derives `scoreboard.bestOfLabel`, and with it `setStats.over`.
 - **The players bar draws it too**: `/o/scoreboard/players` frames `/o/set-stats` itself (`?stats=0` leaves it out), so the popup is the same page either way.
 - **The players bar reads it too**: `/o/scoreboard/players` tucks its logo into the round card while `statsShot.shown && setStats.available` (the popup's window lands where the logo stands). Change that condition on one page and not the other and the logo hides with no popup, or the window comes down over it.
 - **So does the side panel**: its Last Game and Set Recap cards draw `setStats` (`game` and `set` readings: `rows`, `insights`, `stories`, `facts`, and `games[].stage.pics` for the stage picture), and stand down under the same condition, so the same numbers are never on screen twice.
@@ -602,9 +603,11 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/set-stats/config` | Any of `{ layout, style, pack, auto, delaySec, holdSec, mode, combos, pools }` → `statsConfig` (`combos` replaced whole; `pools` per phase given). Applies live, the popup up or not. `{ ok, config }`; 400 for an unknown id or a value out of range |
 | `POST` | `/api/set-stats/show` | `{ action: "show" \| "hide" \| "toggle" }` (the dock's Show / Hide, the strip's Stats key; the hotkey is `toggle`). Hide also cancels an automatic show that's counting down. `{ ok, shot }`; 409 with `setStats.reason` when there is nothing to show (show, or toggle while down); 400 for an unknown action |
 | `POST` | `/api/set-stats/refresh` | Read every game's replay again |
-| `POST` | `/api/set-rules` | The best-of rule, any of `{ topN, defaultLabel, topLabel }`: `defaultLabel` until the set's loser is guaranteed top `topN` (one of 0 = never, 3, 4, 6, 8, 12, 16), `topLabel` from there; each `Flex`, `Bo3` or `Bo5`. Saved (`setRules`); the strip's override still wins. `{ ok, rules }`; 400 for anything else |
+| `POST` | `/api/set-rules` | Any of `{ singles, doubles, autoReport }`; each kind any of `{ topN, defaultLabel, topLabel }`: `defaultLabel` until the set's loser is guaranteed top `topN` (one of 0 = never, 2 = grand finals, 3, 4, 6, 8, 12, 16), `topLabel` from there; each `Flex`, `Bo3` or `Bo5`. `autoReport` a boolean. Saved (`setRules`), merged per kind; the strip's override still wins. `{ ok, rules }`; 400 for anything else |
+| `POST` | `/api/auto-report/cancel` | Call the auto-report's countdown off. `{ ok: false }` when nothing is counting down |
+| `POST` | `/api/auto-report/now` | Report now, without waiting out the countdown. The `/api/report` answer |
 | `POST` | `/api/start-set` | Mark the loaded set in progress on start.gg (`markSetInProgress`). No body |
-| `POST` | `/api/report` | Report the loaded set to start.gg: winner plus every game's winner. Manual trigger only. A success also learns the players' mains, keeps the set in the stream-set history and queues its LuckyStats upload, and reloads the stats and the bracket |
+| `POST` | `/api/report` | Report the loaded set to start.gg: winner plus every game's winner. By hand (Auto-report sends the same report through `/api/auto-report/now` or its countdown; a press here calls that countdown off). A success also learns the players' mains, keeps the set in the stream-set history and queues its LuckyStats upload, and reloads the stats and the bracket |
 | `GET` | `/api/replays` | The `replays_state` picture above |
 | `GET` | `/api/replays/files` | The Slippi folder's newest `.slp` files: `{ files: [{ name, mtimeMs, size, usedBy }] }` — `usedBy` names the kept set and game a file already belongs to |
 | `POST` | `/api/replays/upload` | `{ setId }` → queue the set's upload. Same contents as its last upload: the same upload (same idempotency key); changed contents: a new revision |

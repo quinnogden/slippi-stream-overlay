@@ -7,7 +7,8 @@
  *
  * The series runs **flex**: a Bo3 that becomes a Bo5 if it reaches 1-1, so it
  * is shown as "Flex" for the whole set rather than flipping mid-set. Top 6 is
- * always Bo5 (by default: the switch point and both formats are settings). "Top 6" is decided by start.gg's `lPlacement` — the placement the
+ * always Bo5 (by default: the switch point and both formats are settings, and
+ * doubles has its own: Bo3, Bo5 from grand finals). "Top 6" is decided by start.gg's `lPlacement` — the placement the
  * set's loser is guaranteed — so it holds whether top 8 is its own phase or part
  * of one bracket, and works on unstarted (preview) sets too. Double-elim
  * placements run 1, 2, 3, 4, 5, 7, 9…, so top 6 is winners semis and losers
@@ -19,32 +20,72 @@ const DEFAULTS = Object.freeze({
   topLabel: "Bo5",
   defaultLabel: "Flex",
 });
+/** Doubles runs Bo3 and goes to Bo5 only for grand finals (and the reset). */
+const DOUBLES_DEFAULTS = Object.freeze({ topN: 2, topLabel: "Bo5", defaultLabel: "Bo3" });
 
 /**
- * The rule is the operator's to change (the dock's Set tab → Best-of): where
- * the switch is moves with the bracket, and some events run Bo3 into Bo5
- * rather than Flex. config.SET_TEXT gives the starting values; what the dock
- * saved wins after that.
+ * The rule is the operator's to change (the dock's Set tab → Best-of), one for
+ * singles and one for doubles: where the switch is moves with the bracket, and
+ * the two run different formats. config.SET_TEXT gives the starting values
+ * (a flat { topN, topLabel, defaultLabel } is the singles rule); what the dock
+ * saved wins after that. `autoReport`: a Slippi game that wins the set by its
+ * format reports it (lib/server/auto-report.js).
  */
 const FORMATS = Object.freeze(["Flex", "Bo3", "Bo5"]);
-/** Where the switch can sit: lPlacement ≤ N (double-elim placements run 1, 2, 3, 4, 5, 7, 9, 13, 17…). 0 = never. */
-const SWITCH_POINTS = Object.freeze([0, 3, 4, 6, 8, 12, 16]);
+/** Where the switch can sit: lPlacement ≤ N (double-elim placements run 1, 2, 3, 4, 5, 7, 9, 13, 17…). 0 = never; 2 = grand finals. */
+const SWITCH_POINTS = Object.freeze([0, 2, 3, 4, 6, 8, 12, 16]);
+const KINDS = Object.freeze(["singles", "doubles"]);
+const RULE_KEYS = ["topN", "topLabel", "defaultLabel"];
 
-/** Any rules object → a valid one (unknown values fall back to the defaults). */
-function normalizeSetRules(r = {}) {
+/** One kind's rule → a valid one (unknown values fall back to that kind's defaults). */
+function normalizeRule(r = {}, d) {
   return {
-    topN: SWITCH_POINTS.includes(Number(r.topN)) ? Number(r.topN) : DEFAULTS.topN,
-    topLabel: FORMATS.includes(r.topLabel) ? r.topLabel : DEFAULTS.topLabel,
-    defaultLabel: FORMATS.includes(r.defaultLabel) ? r.defaultLabel : DEFAULTS.defaultLabel,
+    topN: SWITCH_POINTS.includes(Number(r.topN)) ? Number(r.topN) : d.topN,
+    topLabel: FORMATS.includes(r.topLabel) ? r.topLabel : d.topLabel,
+    defaultLabel: FORMATS.includes(r.defaultLabel) ? r.defaultLabel : d.defaultLabel,
   };
 }
 
-/** A rules change from the dock: the error for the first bad field, or null. */
+/** A rules object from before the split was one flat rule: it was the singles rule. */
+function grouped(r) {
+  if (!r || typeof r !== "object") return {};
+  if (r.singles || !RULE_KEYS.some((k) => r[k] !== undefined)) return r;
+  return { ...r, singles: Object.fromEntries(RULE_KEYS.map((k) => [k, r[k]])) };
+}
+
+/** Any rules object → a valid { singles, doubles, autoReport }. */
+function normalizeSetRules(r = {}) {
+  const g = grouped(r);
+  return {
+    singles: normalizeRule(g.singles, DEFAULTS),
+    doubles: normalizeRule(g.doubles, DOUBLES_DEFAULTS),
+    autoReport: g.autoReport === true,
+  };
+}
+
+/** `given` (a partial change, or a save) laid over `current`, kind by kind. */
+function mergeSetRules(current, given) {
+  const g = grouped(given);
+  const defined = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined));
+  return normalizeSetRules({
+    singles: { ...current.singles, ...defined(g.singles) },
+    doubles: { ...current.doubles, ...defined(g.doubles) },
+    autoReport: typeof g.autoReport === "boolean" ? g.autoReport : current.autoReport,
+  });
+}
+
+/** A rules change from the dock, { singles?, doubles?, autoReport? }: the error for the first bad field, or null. */
 function setRulesError(body) {
   if (!body || typeof body !== "object") return "a rules object is required";
-  if (body.topN !== undefined && !SWITCH_POINTS.includes(Number(body.topN))) return `topN must be one of ${SWITCH_POINTS.join(", ")}`;
-  for (const k of ["topLabel", "defaultLabel"]) {
-    if (body[k] !== undefined && !FORMATS.includes(body[k])) return `${k} must be one of ${FORMATS.join(", ")}`;
+  if (body.autoReport !== undefined && typeof body.autoReport !== "boolean") return "autoReport must be true or false";
+  for (const kind of KINDS) {
+    const r = body[kind];
+    if (r === undefined) continue;
+    if (!r || typeof r !== "object") return `${kind} must be a rule object`;
+    if (r.topN !== undefined && !SWITCH_POINTS.includes(Number(r.topN))) return `${kind}.topN must be one of ${SWITCH_POINTS.join(", ")}`;
+    for (const k of ["topLabel", "defaultLabel"]) {
+      if (r[k] !== undefined && !FORMATS.includes(r[k])) return `${kind}.${k} must be one of ${FORMATS.join(", ")}`;
+    }
   }
   return null;
 }
@@ -102,4 +143,4 @@ function stripUndefined(o) {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 }
 
-module.exports = { bestOfLabel, losersMarks, setIsWon, normalizeSetRules, setRulesError, DEFAULTS, NO_BEST_OF };
+module.exports = { bestOfLabel, losersMarks, setIsWon, normalizeSetRules, mergeSetRules, setRulesError, DEFAULTS, NO_BEST_OF };

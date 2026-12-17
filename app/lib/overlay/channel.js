@@ -45,6 +45,8 @@ const RELAY = {
   replays_state:     {                        dock: "replays",    sticky: true },
   // The Bracket tab's "Run the bracket" card (lib/event/bracket-ops.js).
   bracket_ops:       {                        dock: "bracket-ops", sticky: true },
+  // The auto-report's countdown and its last outcome (lib/server/auto-report.js).
+  auto_report:       {                        dock: "auto-report", sticky: true },
   // The Setup tab's Accounts & folders card (lib/server/api/settings.js):
   // never a secret, only whether each is set.
   settings_state:    {                        dock: "settings",   sticky: true },

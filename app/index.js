@@ -57,6 +57,7 @@ const { OVERLAYS, activeThemePack, themePacks } = require("./lib/server/api/setu
 const { createServer }        = require("./lib/server/app");
 const { createControlStatus } = require("./lib/server/control-status");
 const { createReportSet }     = require("./lib/server/report-set");
+const { createAutoReport }    = require("./lib/server/auto-report");
 const { createStartSet, forgetStartState } = require("./lib/server/start-set");
 const { createBracketOps }    = require("./lib/event/bracket-ops");
 const { registerRoutes }      = require("./lib/server/routes");
@@ -210,6 +211,12 @@ async function reportCurrentSet() {
   return result;
 }
 
+// Auto-report (the Set tab's Best-of card): a set's first Slippi game starts
+// it on start.gg, and the game that wins it reports it after a countdown on
+// the strip; the strip's Report goes through it too, so a press by hand calls
+// the countdown off.
+const autoReport = createAutoReport({ store, startgg: ctx.startgg, reportCurrentSet, startCurrentSet, emit: channel.emit });
+
 async function startCurrentSet() {
   const result = await startSet.startCurrentSet();
   if (result.ok) ctx.event.afterAction(result.setId, { state: 2, startedAt: Math.floor(Date.now() / 1000) });
@@ -322,7 +329,8 @@ registerRoutes(app, {
   bairSoon,
   refreshControlStatus: controlStatus.refresh,
   clipperSnapshot: controlStatus.clipperSnapshot,
-  reportCurrentSet,
+  reportCurrentSet: autoReport.byHand,
+  autoReport,
   startCurrentSet,
   bracketOps,
   replays,

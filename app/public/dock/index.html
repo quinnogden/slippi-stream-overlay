@@ -116,6 +116,7 @@
       </div>
       <!-- Outside the body, so Report from the folded strip asks in place. -->
       <div id="report-confirm"></div>
+      <div id="auto-report"></div>
       <div id="clear-confirm"></div>
     </section>
 
@@ -174,15 +175,20 @@
           <div class="card-head">
             <span class="label">Best-of</span>
             <span class="fold-sum" id="sum-format"></span>
+            <label class="switch" title="Start the set on start.gg after its first Slippi game, and report it 5 seconds after the Slippi game that wins it by its best-of (Cancel on the strip)">
+              <input type="checkbox" id="rule-auto-report" /> <span>Auto-report</span>
+            </label>
           </div>
-          <div class="format-rule">
+          <div class="format-kind">Singles</div>
+          <div class="format-rule" data-kind="singles">
             <label class="field"><span>Early sets</span>
-              <select id="rule-default" title="The format before the switch">
+              <select data-key="defaultLabel" aria-label="Singles: early sets" title="The format before the switch">
                 <option value="Flex">Flex</option><option value="Bo3">Bo3</option><option value="Bo5">Bo5</option>
               </select></label>
             <label class="field"><span>Switch at</span>
-              <select id="rule-top" title="From which sets on the second format is used: the place the set's loser is guaranteed (start.gg's lPlacement)">
+              <select data-key="topN" aria-label="Singles: switch at" title="From which sets on the second format is used: the place the set's loser is guaranteed (start.gg's lPlacement)">
                 <option value="0">Never</option>
+                <option value="2">Grand finals</option>
                 <option value="3">Top 3</option>
                 <option value="4">Top 4</option>
                 <option value="6">Top 6</option>
@@ -191,12 +197,34 @@
                 <option value="16">Top 16</option>
               </select></label>
             <label class="field"><span>Then</span>
-              <select id="rule-later" title="The format from the switch on">
+              <select data-key="topLabel" aria-label="Singles: then" title="The format from the switch on">
+                <option value="Flex">Flex</option><option value="Bo3">Bo3</option><option value="Bo5">Bo5</option>
+              </select></label>
+          </div>
+          <div class="format-kind">Doubles</div>
+          <div class="format-rule" data-kind="doubles">
+            <label class="field"><span>Early sets</span>
+              <select data-key="defaultLabel" aria-label="Doubles: early sets" title="The format before the switch">
+                <option value="Flex">Flex</option><option value="Bo3">Bo3</option><option value="Bo5">Bo5</option>
+              </select></label>
+            <label class="field"><span>Switch at</span>
+              <select data-key="topN" aria-label="Doubles: switch at" title="From which sets on the second format is used: the place the set's loser is guaranteed (start.gg's lPlacement)">
+                <option value="0">Never</option>
+                <option value="2">Grand finals</option>
+                <option value="3">Top 3</option>
+                <option value="4">Top 4</option>
+                <option value="6">Top 6</option>
+                <option value="8">Top 8</option>
+                <option value="12">Top 12</option>
+                <option value="16">Top 16</option>
+              </select></label>
+            <label class="field"><span>Then</span>
+              <select data-key="topLabel" aria-label="Doubles: then" title="The format from the switch on">
                 <option value="Flex">Flex</option><option value="Bo3">Bo3</option><option value="Bo5">Bo5</option>
               </select></label>
           </div>
           <div class="hint" id="rule-now">—</div>
-          <div class="hint"><b>Flex</b> is a Bo3 that becomes a Bo5 at 1–1. "Top 6" is winners semis and losers quarters on; "Top 8" adds losers top 8. The stats popup's wrap-up comes when the set is won by this format: Bo3 at 2 wins, Bo5 at 3, Flex at 2–0, 3–1 or 3–2. A best-of picked on the strip still wins over the rule.</div>
+          <div class="hint"><b>Flex</b> is a Bo3 that becomes a Bo5 at 1–1. "Grand finals" is GF and the reset; "Top 6" is winners semis and losers quarters on; "Top 8" adds losers top 8. A set is won by its format: Bo3 at 2 wins, Bo5 at 3, Flex at 2–0, 3–1 or 3–2. That brings the stats popup's wrap-up. <b>Auto-report</b> starts a start.gg set after its first Slippi game and reports it 5 seconds after the Slippi game that wins it, with Cancel on the strip until then; after a ± press Report yourself. A best-of picked on the strip still wins over the rule.</div>
         </div>
         </div>
       </div>
