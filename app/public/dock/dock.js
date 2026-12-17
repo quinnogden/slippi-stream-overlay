@@ -192,7 +192,11 @@
     btn.append(h("span", "fold-chev"));
     if (label) btn.append(label);
     if (sum) { sum.classList.add("fit"); btn.append(sum); }
-    head.replaceChildren(btn, ...Array.from(head.children));
+    // A named card is a heading to jump between, its fold key inside it (the
+    // heading takes no box of its own: dock.css .card-h).
+    let top = btn;
+    if (label) { top = h("h2", "card-h"); top.append(btn); }
+    head.replaceChildren(top, ...Array.from(head.children));
     btn.addEventListener("click", () => {
       setFold(card, !card.classList.contains("folded"));
       if (card.onFold) card.onFold(!card.classList.contains("folded"));
@@ -4101,7 +4105,9 @@
     input.type = "text";
     input.readOnly = true;
     input.value = url;
+    input.setAttribute("aria-label", name);
     const btn = key("Copy", "mini");
+    btn.setAttribute("aria-label", `Copy ${name}`);
     btn.addEventListener("click", () => copy(input));
     line.append(input, btn);
     row.append(head, line);
@@ -4539,6 +4545,7 @@
       const meta = h("span", "u-meta", "");
       head.append(h("span", "u-name", spec.name), meta);
       const input = h("input", "u-url");
+      input.setAttribute("aria-label", spec.name);
       input.type = spec.kind === "secret" ? "password" : "text";
       input.autocomplete = "off";
       input.spellcheck = false;
@@ -5047,14 +5054,17 @@
       const reset = button("linkish gone", "↺");
       name.append(h("b", "fit", L.name), star, reset);
       const style = h("select");
+      style.setAttribute("aria-label", `${L.name} style`);
       statsOptions(style, styles.map((x) => [x.id, x.name, STYLE_TIPS[x.id] || ""]));
       const pack = h("select");
+      pack.setAttribute("aria-label", `${L.name} portraits`);
       statsOptions(pack, statsPackItems());
       const tick = (phase) => {
         const box = h("input");
         box.type = "checkbox";
         const wrap = h("label", "tick");
         wrap.title = `${L.name} ${phase === "mid" ? "while the set is on" : "once the set is won"}, under Auto`;
+        box.setAttribute("aria-label", wrap.title);
         wrap.append(box);
         box.addEventListener("change", () => statsPool(phase, L.id, box.checked));
         return { box, wrap };

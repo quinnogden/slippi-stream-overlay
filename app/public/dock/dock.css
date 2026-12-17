@@ -43,9 +43,13 @@
   --d-well:      #090b0e;
   --d-line:      #222831;
   --d-line-2:    #2f3743;
+  --d-line-hover: #45505f;
   --d-ink:       #e8ecf1;
   --d-ink-dim:   #8b95a3;
+  /* Rules, markers and empty LEDs only: at 2.7:1 on a panel it is too faint
+     to be read, so text that steps back uses --d-ink-dim. */
   --d-ink-faint: #59626e;
+  --d-on-accent: #0a0b0d;
 
   /* The pack's gold (or whatever the event wears), with a fallback for a
      pack that doesn't define it. */
@@ -58,6 +62,10 @@
   --d-red:    #ff3b30;
   --d-green:  #34e07a;
   --d-amber:  #ffb020;
+  --d-blue:   #5ab0ff;
+  /* Red as text on a panel: --d-red itself is a lamp colour, 5:1 at best. */
+  --d-red-ink: #ff8a80;
+  --d-led-off: #2a2f36;
   /* The two sides. Deliberately none of Melee's team colours (red, blue,
      green): in doubles the team colour is its own thing, and a left side that
      glowed red beside a blue team would read as the wrong team. */
@@ -98,7 +106,7 @@ input, textarea { caret-color: var(--d-accent); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--d-line-2); border: 2px solid transparent; border-radius: 6px; background-clip: padding-box; }
-::-webkit-scrollbar-thumb:hover { background-color: #45505f; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--d-line-hover); }
 /* A key reached by keyboard says so; a field lights its border instead. */
 :focus-visible { outline: 2px solid rgba(var(--d-accent-rgb), .9); outline-offset: 2px; }
 input:focus-visible, select:not(.tab):focus-visible { outline: none; }
@@ -144,7 +152,8 @@ button, input, select { font: inherit; color: inherit; }
   color: var(--d-ink-dim);
 }
 
-.hint { font-size: 12px; color: var(--d-ink-dim); margin-top: 8px; }
+/* Help reads in lines a glance can take: a wide desk column would run it past 120 characters. */
+.hint { max-width: 72ch; font-size: 12px; color: var(--d-ink-dim); margin-top: 8px; }
 .hint b { color: var(--d-ink); font-weight: 600; }
 
 /* ── Chrome ─────────────────────────────────────────────────────────────────── */
@@ -209,14 +218,17 @@ body.offline .offline-bar { display: block; }
   .meters { justify-content: flex-end; }
 }
 
-/* The lamp: dark until a Slippi game is running. */
+/* The lamp: dark until a Slippi game is running. Unlit, its words still
+   read (3:1) — plainly off beside the lit red, but a new operator can see
+   what it's for. */
 .lamp {
+  position: relative;
   font: 700 12px/1 var(--d-sign);
   letter-spacing: .2em;
   text-transform: uppercase;
   padding: 6px 9px 5px;
   border-radius: 3px;
-  color: #6e2a25;
+  color: #9a4a41;
   background: #1a0b0a;
   border: 1px solid #3a1714;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
@@ -226,12 +238,21 @@ body.offline .offline-bar { display: block; }
   /* Deep enough under the letters for white to read at 5:1; the glow and the rim stay bright. */
   background: radial-gradient(circle at 50% 35%, #d42a20, #a0140c 72%);
   border-color: #ff7a6e;
-  box-shadow: 0 0 16px rgba(255, 59, 48, .6), inset 0 1px 0 rgba(255, 255, 255, .35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+/* The glow throbs for the whole game, so it is a layer of its own that only
+   fades: opacity is the compositor's, where a box-shadow animation repainted
+   OBS's dock every frame of every game. */
+.lamp.on::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 16px rgba(255, 59, 48, .6);
+  pointer-events: none;
   animation: lamp 2.6s ease-in-out infinite;
 }
-@keyframes lamp {
-  50% { box-shadow: 0 0 6px rgba(255, 59, 48, .35), inset 0 1px 0 rgba(255, 255, 255, .35); }
-}
+@keyframes lamp { 50% { opacity: .4; } }
 
 .led {
   display: inline-flex;
@@ -247,7 +268,7 @@ body.offline .offline-bar { display: block; }
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #2a2f36;
+  background: var(--d-led-off);
   box-shadow: inset 0 0 2px rgba(0, 0, 0, .9);
 }
 .led.up::before   { background: var(--d-green); box-shadow: 0 0 8px var(--d-green); }
@@ -255,7 +276,7 @@ body.offline .offline-bar { display: block; }
 .led.warn::before { background: var(--d-amber); box-shadow: 0 0 8px var(--d-amber); }
 .led.off { display: none; }
 /* No status for a while: the app is up (the socket is) but not talking. */
-body.stale .led::before { background: #2a2f36; box-shadow: none; }
+body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 
 /* ── Layout ─────────────────────────────────────────────────────────────────── */
 
@@ -310,7 +331,7 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
   -webkit-user-select: none;
   user-select: none;
 }
-.key:hover:not(:disabled) { border-color: #45505f; }
+.key:hover:not(:disabled) { border-color: var(--d-line-hover); }
 .key:active:not(:disabled) {
   transform: translateY(1px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), 0 1px 0 rgba(0, 0, 0, .5);
@@ -329,7 +350,7 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
 
 /* Lit: the selected one of a set (a tab, a bracket view). */
 .key.lit, .tab.on {
-  color: #0a0b0d;
+  color: var(--d-on-accent);
   background: linear-gradient(180deg, rgba(var(--d-accent-rgb), 1), rgba(var(--d-accent-rgb), .82));
   border-color: rgba(var(--d-accent-rgb), 1);
   box-shadow: 0 0 14px rgba(var(--d-accent-rgb), .35), inset 0 1px 0 rgba(255, 255, 255, .4);
@@ -376,7 +397,7 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
   border-radius: 8px;
   cursor: crosshair;
 }
-.cam-map:empty::after { content: "Load a bracket view to steer it"; display: block; padding: 8px; font-size: 12px; color: #6b7685; }
+.cam-map:empty::after { content: "Load a bracket view to steer it"; display: block; padding: 8px; font-size: 12px; color: var(--d-ink-dim); }
 .cam-map svg { display: block; width: 100%; height: 100%; }
 .cam-map .m-card { fill: rgba(255, 255, 255, .16); }
 .cam-map .m-card.done { fill: rgba(255, 255, 255, .32); }
@@ -599,7 +620,7 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
   cursor: pointer;
 }
 .l-chip.on {
-  color: #0a0b0d;
+  color: var(--d-on-accent);
   background: rgba(var(--d-accent-rgb), .95);
   border-color: rgba(var(--d-accent-rgb), 1);
   box-shadow: 0 0 10px rgba(var(--d-accent-rgb), .35);
@@ -642,7 +663,7 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
 .char:hover { border-color: rgba(var(--d-accent-rgb), .8); }
 .char img { width: 30px; height: 30px; object-fit: contain; image-rendering: auto; }
 .char.empty img { display: none; }
-.char.empty::after { content: "?"; font: 700 15px/1 var(--d-mono); color: var(--d-ink-faint); }
+.char.empty::after { content: "?"; font: 700 15px/1 var(--d-mono); color: var(--d-ink-dim); }
 
 /* The port, as a badge on the character's corner. */
 .port {
@@ -650,7 +671,7 @@ body.stale .led::before { background: #2a2f36; box-shadow: none; }
   right: -6px;
   bottom: -5px;
   padding: 2px 3px 1px;
-  font: 700 10px/1 var(--d-mono);
+  font: 700 11px/1 var(--d-mono);
   color: var(--d-ink-dim);
   background: var(--d-panel);
   border: 1px solid var(--d-line);
@@ -777,7 +798,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .bair-keys .key.heading { animation: bair-heading 0.9s ease-in-out infinite alternate; }
 /* ZAINITH's bank, counted in its key's corner. */
 .bair-keys .key { position: relative; }
-.bair-keys .kc { position: absolute; top: 1px; right: 2px; min-width: 13px; padding: 0 3px; border-radius: 7px; font-size: 9px; line-height: 13px; text-align: center; background: var(--d-accent); color: var(--d-bg); font-family: var(--d-mono); }
+.bair-keys .kc { position: absolute; top: 1px; right: 2px; min-width: 15px; padding: 0 3px; border-radius: 8px; font-size: 11px; line-height: 15px; text-align: center; background: var(--d-accent); color: var(--d-bg); font-family: var(--d-mono); }
 .bair-keys .kc.gone { display: none; }
 @keyframes bair-heading { to { border-color: var(--d-amber); color: var(--d-amber); } }
 @container strip (width < 440px) {
@@ -853,7 +874,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
   position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
   font-size: 12px; color: var(--d-ink-dim); pointer-events: none;
 }
-.tab-more-wrap.on::after { color: #0a0b0d; }
+.tab-more-wrap.on::after { color: var(--d-on-accent); }
 .tab-more { width: 100%; padding: 0 20px 0 8px; appearance: none; -webkit-appearance: none; text-align: center; text-align-last: center; }
 .tab-more option { background: var(--d-panel); color: var(--d-ink); text-transform: none; letter-spacing: 0; font: 400 14px/1.4 var(--d-text); }
 
@@ -914,6 +935,8 @@ body:not(.series-bair) .bair-only { display: none !important; }
    The header's label is a fold key; folded, the card is its header line: the
    label, a one-line summary (.fold-sum) and whatever else the header keeps —
    a badge, a switch, a key or two (.fold-only). .open-only header parts go. */
+/* The heading round a card's fold key (dock.js foldable()): no box, and none of a heading's own type. */
+.card-h { display: contents; font: inherit; }
 .fold-btn {
   flex: 1 1 150px;
   min-width: 0;
@@ -957,7 +980,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 
 .badge {
   padding: 3px 8px 2px;
-  font: 700 11px/1 var(--d-sign);
+  font: 700 12px/1 var(--d-sign);
   letter-spacing: .12em;
   text-transform: uppercase;
   border-radius: 20px;
@@ -968,7 +991,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .badge.positional, .badge.warn { color: var(--d-amber); background: rgba(255, 176, 32, .16); }
 
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin-top: 10px; }
-.field > span { font: 600 11px/1 var(--d-sign); letter-spacing: .12em; text-transform: uppercase; color: var(--d-ink-dim); }
+.field > span { font: 600 12px/1 var(--d-sign); letter-spacing: .12em; text-transform: uppercase; color: var(--d-ink-dim); }
 .field input[type="text"], .field input[type="password"], .field input[type="number"], .field select, .filter {
   width: 100%;
   min-height: 36px;
@@ -1035,7 +1058,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
   border-radius: 7px;
   cursor: pointer;
 }
-.set-row:hover { border-color: #45505f; }
+.set-row:hover { border-color: var(--d-line-hover); }
 .set-row::before {
   content: "";
   position: absolute;
@@ -1057,10 +1080,10 @@ body:not(.series-bair) .bair-only { display: none !important; }
 
 .set-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 3px; }
 .set-meta .round-name { font: 700 13px/1 var(--d-sign); letter-spacing: .1em; text-transform: uppercase; }
-.set-meta .phase { font-size: 11px; color: var(--d-ink-dim); }
+.set-meta .phase { font-size: 12px; color: var(--d-ink-dim); }
 .chip {
   padding: 2px 6px 1px;
-  font: 700 11px/1.2 var(--d-sign);
+  font: 700 12px/1.2 var(--d-sign);
   letter-spacing: .12em;
   text-transform: uppercase;
   color: var(--d-ink-dim);
@@ -1083,7 +1106,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .tour-using { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 8px; font-size: 13px; color: var(--d-ink-dim); }
 .tour-using b { color: var(--d-ink); font-weight: 600; }
 .tour-list, .browse-list { max-height: 52vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-.tour-group { margin: 10px 0 5px; font: 700 11px/1 var(--d-sign); letter-spacing: .14em; text-transform: uppercase; color: var(--d-ink-faint); }
+.tour-group { margin: 10px 0 5px; font: 700 12px/1 var(--d-sign); letter-spacing: .14em; text-transform: uppercase; color: var(--d-ink-dim); }
 .tour-group:first-child { margin-top: 0; }
 /* A tournament, an event, a pool: one line of name and chips over a dim line. */
 .tour-row, .tour-event, .browse-group {
@@ -1098,7 +1121,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
   border-radius: 7px;
   cursor: pointer;
 }
-.tour-row:hover:not(:disabled), .tour-event:hover:not(:disabled), .browse-group:hover:not(:disabled) { border-color: #45505f; }
+.tour-row:hover:not(:disabled), .tour-event:hover:not(:disabled), .browse-group:hover:not(:disabled) { border-color: var(--d-line-hover); }
 .tour-row.picked { border-color: rgba(52, 224, 122, .45); }
 .tour-row.open { border-color: rgba(var(--d-accent-rgb), .7); border-bottom-left-radius: 0; border-bottom-right-radius: 0; margin-bottom: 0; }
 .tour-event:disabled, .browse-group:disabled { cursor: default; }
@@ -1117,7 +1140,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .tour-events .empty-note { padding-top: 0; }
 .browse-group { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; background: transparent; }
 .browse-group .tour-when { margin-top: 0; flex: 0 0 auto; }
-.browse-group:not(:disabled) .tour-name::before { content: "▸ "; color: var(--d-ink-faint); }
+.browse-group:not(:disabled) .tour-name::before { content: "▸ "; color: var(--d-ink-dim); }
 .browse-group.open:not(:disabled) .tour-name::before { content: "▾ "; }
 a.key { display: inline-flex; align-items: center; text-decoration: none; }
 #account-confirm:empty { display: none; }
@@ -1131,13 +1154,13 @@ a.key { display: inline-flex; align-items: center; text-decoration: none; }
 .ops-stream-field { flex: 1 1 220px; margin-top: 0; }
 .ops-list { max-height: 52vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 #ops-recent { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--d-line); }
-.ops-row.called::before { background: #5ab0ff; }
+.ops-row.called::before { background: var(--d-blue); }
 .ops-row.waiting { opacity: .55; }
 .ops-row.done::before { background: var(--d-ink-faint); }
 .ops-row.open { border-color: rgba(var(--d-accent-rgb), .7); border-bottom-left-radius: 0; border-bottom-right-radius: 0; margin-bottom: 0; }
 .chip.order { color: var(--d-bg); background: var(--d-green); }
 .chip.live { color: var(--d-amber); background: rgba(255, 176, 32, .14); }
-.chip.called { color: #5ab0ff; background: rgba(90, 176, 255, .14); }
+.chip.called { color: var(--d-blue); background: rgba(90, 176, 255, .14); }
 .ops-actions {
   margin: 0 0 6px;
   padding: 8px 10px;
@@ -1192,11 +1215,11 @@ a.key { display: inline-flex; align-items: center; text-decoration: none; }
 .clip-row:last-child { border-bottom: 0; }
 .clip-row .what { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clip-row .when { flex: 0 0 auto; font: 500 11px/1 var(--d-mono); color: var(--d-ink-dim); }
-.clip-row.failed .what { color: #ff8a80; }
+.clip-row.failed .what { color: var(--d-red-ink); }
 
 /* ── Replays ── */
 
-.badge.err { color: #ff8a80; background: rgba(255, 59, 48, .16); }
+.badge.err { color: var(--d-red-ink); background: rgba(255, 59, 48, .16); }
 .replay-list { display: flex; flex-direction: column; gap: 10px; }
 .replay-set .card-head .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .replay-set.live { box-shadow: inset 3px 0 0 var(--d-accent); }
@@ -1215,16 +1238,16 @@ a.key { display: inline-flex; align-items: center; text-decoration: none; }
 .replay-game .num { flex: 0 0 auto; font: 600 11px/1 var(--d-mono); color: var(--d-ink-dim); width: 22px; }
 .replay-game .chars { flex: 0 0 auto; display: flex; gap: 2px; align-items: center; }
 .replay-game .chars img { width: 22px; height: 22px; }
-.replay-game .chars .vs { font-size: 11px; color: var(--d-ink-dim); margin: 0 3px; }
+.replay-game .chars .vs { font-size: 12px; color: var(--d-ink-dim); margin: 0 3px; }
 .replay-game .chars .win { outline: 2px solid var(--d-green); outline-offset: -1px; border-radius: 3px; }
 .replay-game .file { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11px/1.2 var(--d-mono); color: var(--d-ink-dim); }
 .replay-game .file.missing { color: var(--d-amber); }
 .replay-game .tools { flex: 0 0 auto; display: flex; gap: 4px; }
 .replay-state { font-size: 12px; color: var(--d-ink-dim); margin-bottom: 6px; }
-.replay-state.err { color: #ff8a80; }
+.replay-state.err { color: var(--d-red-ink); }
 .replay-files { max-height: 30vh; overflow-y: auto; margin: 6px 0; }
 .replay-files .clip-row { cursor: pointer; }
-.replay-files .clip-row.used .what { color: var(--d-ink-faint); }
+.replay-files .clip-row.used .what { color: var(--d-ink-dim); }
 
 /* ── Casters ── */
 
@@ -1323,12 +1346,12 @@ a.key { display: inline-flex; align-items: center; text-decoration: none; }
 .cm-stocks { min-width: 20px; text-align: center; font: 700 17px/1 var(--d-mono); color: var(--d-accent); }
 /* In, still to play, out — as the side panel shows them. */
 .cm-row.active { border-color: rgba(var(--d-accent-rgb), .7); background: rgba(var(--d-accent-rgb), .08); }
-.cm-row.out .cm-tag, .cm-row.out .cm-stocks { color: var(--d-ink-faint); text-decoration: line-through; }
+.cm-row.out .cm-tag, .cm-row.out .cm-stocks { color: var(--d-ink-dim); text-decoration: line-through; }
 
 /* ── Players ── */
 
 .player-list { max-height: 62vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-.list-cap { margin: 2px 0 6px; font: 600 11px/1 var(--d-sign); letter-spacing: .14em; text-transform: uppercase; color: var(--d-ink-dim); }
+.list-cap { margin: 2px 0 6px; font: 600 12px/1 var(--d-sign); letter-spacing: .14em; text-transform: uppercase; color: var(--d-ink-dim); }
 
 .pl-row {
   display: grid;
@@ -1442,7 +1465,7 @@ kbd {
   border-radius: 4px;
   box-shadow: 0 2px 0 rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .08);
 }
-.hk-err { margin-top: 6px; color: #ff8a80; }
+.hk-err { margin-top: 6px; color: var(--d-red-ink); }
 
 .fact {
   display: grid;
@@ -1452,7 +1475,7 @@ kbd {
   border-bottom: 1px solid var(--d-line);
 }
 .fact:last-child { border-bottom: 0; }
-.fact .k { font: 600 11px/1.5 var(--d-sign); letter-spacing: .12em; text-transform: uppercase; color: var(--d-ink-dim); }
+.fact .k { font: 600 12px/1.5 var(--d-sign); letter-spacing: .12em; text-transform: uppercase; color: var(--d-ink-dim); }
 .fact .v { font: 500 11px/1.6 var(--d-mono); overflow-wrap: anywhere; }
 
 /* ── The character picker ───────────────────────────────────────────────────── */
@@ -1486,6 +1509,16 @@ kbd {
   animation: rise .16s ease-out;
 }
 @keyframes rise { from { transform: translateY(12px); opacity: 0; } }
+@keyframes appear { from { opacity: 0; } }
+
+/* Reduced motion: nothing throbs, blinks or travels, and every state still
+   shows. The lamp is lit and steady, a Bair channel on its way is held amber
+   rather than blinking, and a sheet fades in where it would have risen. */
+@media (prefers-reduced-motion: reduce) {
+  .lamp.on::after { animation: none; }
+  .bair-keys .key.heading { animation: none; border-color: var(--d-amber); color: var(--d-amber); }
+  .sheet-card { animation-name: appear; }
+}
 
 .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .sheet-who { margin-top: 4px; font: 600 16px/1.2 var(--d-text); }
@@ -1514,7 +1547,7 @@ kbd {
 }
 .tile.holding { transform: scale(.94); border-color: var(--d-amber); }
 .char-grid .tile.none {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: .04em;
   text-transform: uppercase;
@@ -1545,7 +1578,7 @@ kbd {
 
 .ac-cap {
   padding: 5px 8px 6px;
-  font: 600 11px/1 var(--d-sign);
+  font: 600 12px/1 var(--d-sign);
   letter-spacing: .16em;
   text-transform: uppercase;
   color: var(--d-ink-dim);
@@ -1630,13 +1663,13 @@ kbd {
 .stats-status.live { color: var(--d-ink); }
 /* The Layouts table: a row per layout — its look, and the phases Auto draws it in. */
 .stats-table { display: grid; grid-template-columns: minmax(64px, .9fr) minmax(0, 1fr) minmax(0, 1.15fr) 40px 40px; gap: 4px 6px; align-items: center; margin-top: 6px; }
-.stats-table .th { font: 600 10px/1.1 var(--d-sign); letter-spacing: .1em; text-transform: uppercase; color: var(--d-ink-dim); padding-bottom: 2px; }
+.stats-table .th { font: 600 12px/1.1 var(--d-sign); letter-spacing: .1em; text-transform: uppercase; color: var(--d-ink-dim); padding-bottom: 2px; }
 .stats-table .th.tick, .stats-table .tick { text-align: center; justify-self: center; }
 .stats-table .lname { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12.5px; color: var(--d-ink); }
 .stats-table .lname > b { font-weight: 500; line-height: 1.15; min-width: 0; overflow-wrap: anywhere; }
 .stats-table .gone { display: none; }
 .stats-table .lname.on > b { color: rgb(var(--d-accent-rgb)); }
-.stats-table .lname .star { flex: 0 0 auto; color: var(--d-amber); font-size: 11px; }
+.stats-table .lname .star { flex: 0 0 auto; color: var(--d-amber); font-size: 12px; }
 .stats-table .lname .linkish { flex: 0 0 auto; padding: 0 2px; text-decoration: none; font-size: 13px; }
 .stats-table select {
   width: 100%; min-width: 0; min-height: 30px; padding: 3px 4px; font-size: 12px;
@@ -1666,7 +1699,7 @@ kbd {
   border-radius: 6px;
   background: var(--d-panel);
   font-size: 13px;
-  line-height: 1.25;
+  line-height: 1.35;
 }
 .alert.error, .obs-check.error { border-left-color: var(--d-red); background: linear-gradient(90deg, rgba(255, 59, 48, .16), var(--d-panel) 60%); }
 .alert.warn, .obs-check.warn { border-left-color: var(--d-amber); background: linear-gradient(90deg, rgba(255, 176, 32, .12), var(--d-panel) 60%); }
@@ -1682,7 +1715,7 @@ kbd {
 .wii-slot.gone { display: none; }
 .wii-slot-head { margin-bottom: 4px; font-size: 12px; color: var(--d-ink-dim); }
 .wii-slot-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 3px 0; }
-.wii-slot-row .k { font: 600 11px/1.5 var(--d-sign); letter-spacing: .12em; text-transform: uppercase; color: var(--d-ink-dim); }
+.wii-slot-row .k { font: 600 12px/1.5 var(--d-sign); letter-spacing: .12em; text-transform: uppercase; color: var(--d-ink-dim); }
 .wii-slot-row .v { font: 600 17px/1.3 var(--d-mono); font-variant-numeric: tabular-nums; color: var(--d-accent); overflow-wrap: anywhere; }
 #wii-notes:empty, #wii-heard:empty, #wii-pc:empty { display: none; }
 #wii-heard { margin-top: 8px; }
@@ -1709,7 +1742,7 @@ kbd {
 .obs-input.away { opacity: .5; }
 .obs-input-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .obs-input.game .obs-input-name { color: var(--d-accent); }
-.obs-input-tag { font: 600 11px/1 var(--d-sign); letter-spacing: .1em; text-transform: uppercase; color: var(--d-ink-dim); text-align: right; }
+.obs-input-tag { font: 600 12px/1 var(--d-sign); letter-spacing: .1em; text-transform: uppercase; color: var(--d-ink-dim); text-align: right; }
 .obs-meter { position: relative; height: 8px; border-radius: 4px; background: var(--d-well); border: 1px solid var(--d-line); overflow: hidden; }
 .obs-meter > i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--d-green); transition: width .25s ease-out; }
 .obs-meter > i.hot { background: var(--d-red); }
@@ -1722,14 +1755,43 @@ kbd {
    and keeps its density. Fields at 16px, or a phone zooms in on each one. */
 @media (pointer: coarse) {
   :root { --nav-h: 60px; }
-  .key.mini, .fold-keys .key.mini { min-height: 36px; }
+  .key, .key.mini, .strip-actions .key { min-height: 44px; }
   .tab { min-height: 46px; }
-  .fold-btn { min-height: 34px; }
-  .linkish { padding: 9px 0; }
+  .fold-btn, .strip-fold { min-height: 44px; }
+  .linkish { padding: 12px 0; }
   .swatch { width: 26px; height: 26px; }
-  .field input[type="checkbox"], .switch input, .stats-table input[type="checkbox"] { width: 22px; height: 22px; }
+  .field input[type="checkbox"], .switch input, .stats-table input[type="checkbox"] { width: 24px; height: 24px; }
   .field input[type="text"], .field input[type="password"], .field input[type="number"], .field select, .filter,
   .c-fields input, .cm-tag, .cm-add { min-height: 42px; font-size: 16px; }
+
+  /* The score's keys and the character: what's pressed most mid-set. */
+  .score-box { grid-template-columns: 44px 46px 44px; }
+  .score-box .key { min-height: 44px; }
+  /* The keys, rows and boxes whose own rules set a shorter floor than the keys above. */
+  .seg > .key, .caster-list + .key.ghost, .pl-name, .ac-item, .crew-name-in, .u-url,
+  .stats-table select, .round, .best-of { min-height: 44px; }
+  .side:not(.doubles) .player { grid-template-columns: 44px minmax(0, 1fr); }
+  .char { width: 44px; height: 44px; }
+  /* [L] keeps its size beside the name and takes a fingertip's reach around
+     it: the 8px gap to the character is enough for both. */
+  .l-chip { position: relative; }
+  .l-chip::after { content: ""; position: absolute; inset: -7px -6px; }
+
+  /* ⇆ ⇄ ↻ say what they are: no hover on a touch screen to ask. The word goes
+     under the symbol, where a narrow strip has no room beside it. */
+  @container strip (width < 440px) {
+    .strip .strip-actions .key.sym { flex-basis: 52px; }
+    .strip .strip-actions .key.sym, .strip .strip-fold-keys .key:has(.kl) {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 16px;
+      line-height: 1;
+    }
+    .strip .strip-actions .key.sym .kl, .strip .strip-fold-keys .key .kl { display: block; font-size: 12px; letter-spacing: .06em; }
+  }
 }
 
 /* ── Landscape: the rail beside the desk ──────────────────────────────────────

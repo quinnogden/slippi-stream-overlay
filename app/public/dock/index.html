@@ -122,15 +122,15 @@
     <!-- Portrait: fixed along the bottom, the bar's tabs and More. Landscape
          (and any window 700px wide): every tab, the bar's first. -->
     <nav class="tabs" id="tabs" role="tablist">
-      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-set" data-tab="set">Set</button>
-      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-bracket" data-tab="bracket">Bracket</button>
-      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-stats" data-tab="stats">Stats</button>
-      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-casters" data-tab="casters">Casters</button>
-      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-players" data-tab="players">Players</button>
-      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-clips" data-tab="clips">Clips</button>
-      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-replays" data-tab="replays">Replays</button>
-      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-crew" data-tab="crew">Crew</button>
-      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-setup" data-tab="setup">Setup</button>
+      <button class="tab" type="button" role="tab" id="tab-set" aria-selected="false" aria-controls="panel-set" data-tab="set">Set</button>
+      <button class="tab" type="button" role="tab" id="tab-bracket" aria-selected="false" aria-controls="panel-bracket" data-tab="bracket">Bracket</button>
+      <button class="tab" type="button" role="tab" id="tab-stats" aria-selected="false" aria-controls="panel-stats" data-tab="stats">Stats</button>
+      <button class="tab" type="button" role="tab" id="tab-casters" aria-selected="false" aria-controls="panel-casters" data-tab="casters">Casters</button>
+      <button class="tab" type="button" role="tab" id="tab-players" aria-selected="false" aria-controls="panel-players" data-tab="players">Players</button>
+      <button class="tab" type="button" role="tab" id="tab-clips" aria-selected="false" aria-controls="panel-clips" data-tab="clips">Clips</button>
+      <button class="tab" type="button" role="tab" id="tab-replays" aria-selected="false" aria-controls="panel-replays" data-tab="replays">Replays</button>
+      <button class="tab" type="button" role="tab" id="tab-crew" aria-selected="false" aria-controls="panel-crew" data-tab="crew">Crew</button>
+      <button class="tab" type="button" role="tab" id="tab-setup" aria-selected="false" aria-controls="panel-setup" data-tab="setup">Setup</button>
       <!-- The tabs not on the bar (Setup → Tab bar picks which; saved per device). -->
       <span class="tab-more-wrap" id="tab-more-wrap"><select class="tab tab-more" id="tab-more" title="More tabs"></select></span>
     </nav>
@@ -140,7 +140,7 @@
          side once the desk is wide enough (@container desk in dock.css), stacked below that. -->
     <main class="desk" id="desk">
       <!-- ── Set ── -->
-      <div class="panel" id="panel-set">
+      <div class="panel" id="panel-set" role="tabpanel" aria-labelledby="tab-set">
         <!-- Up next: moved into the rail in landscape, so it's beside every tab. -->
         <div class="col" id="col-upnext">
         <div class="card" data-fold="set.upnext">
@@ -202,7 +202,7 @@
       </div>
 
       <!-- ── Bracket ── -->
-      <div class="panel" id="panel-bracket">
+      <div class="panel" id="panel-bracket" role="tabpanel" aria-labelledby="tab-bracket">
         <div class="col">
         <div class="card" data-fold="bracket.overlay">
           <div class="card-head">
@@ -337,7 +337,7 @@
       </div>
 
       <!-- ── Stats ── -->
-      <div class="panel" id="panel-stats">
+      <div class="panel" id="panel-stats" role="tabpanel" aria-labelledby="tab-stats">
         <div class="col">
         <div class="card" data-fold="stats.popup">
           <div class="card-head">
@@ -411,7 +411,7 @@
       </div>
 
       <!-- ── Casters ── -->
-      <div class="panel" id="panel-casters">
+      <div class="panel" id="panel-casters" role="tabpanel" aria-labelledby="tab-casters">
         <div class="col">
         <div class="card" id="casters-card" data-fold="casters.mic">
           <div class="card-head">
@@ -466,7 +466,7 @@
       </div>
 
       <!-- ── Players ── -->
-      <div class="panel" id="panel-players">
+      <div class="panel" id="panel-players" role="tabpanel" aria-labelledby="tab-players">
         <!-- The loaded event's players, to set each one's main before they're
              on stream. Folds away; remembered. -->
         <div class="col">
@@ -500,7 +500,7 @@
       </div>
 
       <!-- ── Clips ── -->
-      <div class="panel" id="panel-clips">
+      <div class="panel" id="panel-clips" role="tabpanel" aria-labelledby="tab-clips">
         <!-- OBS: the connection the clipper shares, and its health checks. -->
         <div class="col">
         <div class="card" data-fold="clips.obs">
@@ -558,7 +558,7 @@
       </div>
 
       <!-- ── Crew ── -->
-      <div class="panel" id="panel-crew">
+      <div class="panel" id="panel-crew" role="tabpanel" aria-labelledby="tab-crew">
         <!-- Before a battle: the two crews, a draft kept in this browser. -->
         <div id="crew-setup">
           <div class="crew-cols" id="crew-draft"></div>
@@ -613,7 +613,7 @@
       </div>
 
       <!-- ── Replays ── -->
-      <div class="panel" id="panel-replays">
+      <div class="panel" id="panel-replays" role="tabpanel" aria-labelledby="tab-replays">
         <div class="col">
         <div class="card" data-fold="replays.uploads">
           <div class="card-head">
@@ -639,7 +639,7 @@
       </div>
 
       <!-- ── Setup ── -->
-      <div class="panel" id="panel-setup">
+      <div class="panel" id="panel-setup" role="tabpanel" aria-labelledby="tab-setup">
         <div class="col">
         <div class="card" data-fold="setup.accounts">
           <div class="card-head">
