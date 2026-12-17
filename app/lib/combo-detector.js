@@ -7,12 +7,21 @@
  * this module has no notion of wall-clock time and stays trivially testable
  * against a saved .slp.
  *
+ * What's worth clipping is one of two rule sets (lib/combo-score.js), the
+ * Clips tab's `clipRule`: the combo score, one number per finished kill judged
+ * against the bar of the operator's grade (Solid … Hype), or the old limits
+ * (min moves, min damage, kill, window, max length). Both judge the combo after
+ * the same clauses (chain grabs, jab strings, multishines, pauses, edgeguards).
+ * app/scripts/clip-score.js ranks a replay folder with the same `scoreInGame()`,
+ * so a folder's ranking and the live clipper can't disagree.
+ *
  * How slippi-js models a conversion (verified against @slippi/slippi-js 6.5, unchanged in 9.1):
  *
  *   - A conversion object is pushed into stats.conversions the frame it STARTS,
  *     with `endFrame: null`, and is then MUTATED IN PLACE as it develops. So a
  *     conversion appearing in the array means nothing on its own — only
- *     `endFrame != null` means it's finished and safe to judge.
+ *     `endFrame != null` means it's finished and safe to judge. A kill's
+ *     endFrame is the victim's first dead frame, so the death is in the file.
  *   - `conversion.playerIndex` is the player who GOT HIT, not the one doing the
  *     hitting. The attacker is `lastHitBy`. Getting this backwards would name
  *     the victim in the clip toast.
@@ -22,7 +31,15 @@
  *     Nothing here can change that — it's upstream.
  */
 
+const { scoreInGame, limitsInGame, GRADES, DEFAULT_BAR } = require("./combo-score");
+const { LEDGE_X } = require("./set-stats/fun-stats");
+
 const FRAMES_PER_SECOND = 60;
+
+/** The score a grade needs; an unknown name falls back to the default grade's. */
+function barOf(grade) {
+  return GRADES.find((g) => g.name === grade)?.bar ?? DEFAULT_BAR;
+}
 
 class ComboDetector {
   /**
@@ -54,8 +71,8 @@ class ComboDetector {
    * @param {import("@slippi/slippi-js").SlippiGame} game
    * @returns {Array<{playerIndex: number|null, victimIndex: number, startFrame: number,
    *                  endFrame: number, moveCount: number, damage: number,
-   *                  didKill: boolean, durationSec: number,
-   *                  window?: {moveCount: number, damage: number, durationSec: number}}>}
+   *                  didKill: boolean, durationSec: number, score: number,
+   *                  grade: string|null, terms: object}>}
    */
   scan(game) {
     const s = this._getSettings();
@@ -73,90 +90,63 @@ class ComboDetector {
       if (this._seen.has(key)) continue;
       this._seen.add(key);
 
-      const highlight = this._evaluate(c, s);
+      // Only kills score (and the limits need one unless told otherwise);
+      // skipping the rest keeps a tick cheap.
+      const limits = s.clipRule === "limits";
+      if (c.didKill !== true && !(limits && !s.requireKill)) continue;
+      const highlight = limits ? this._limits(game, c, s) : this._evaluate(game, c, s);
       if (highlight) hits.push(highlight);
     }
     return hits;
   }
 
-  /**
-   * The closing window: the last `comboWindowSec` seconds of the conversion.
-   *
-   * A conversion does not end when the pressure stops — slippi-js keeps it open
-   * until the victim regains neutral or dies — so an offstage chase is ONE
-   * conversion whose total duration is mostly dead air. Judging the whole span
-   * therefore clips 30s sequences on the strength of a burst that, by the time
-   * the buffer is saved, has already fallen out of it: OBS holds the last N
-   * seconds, so what qualified the combo isn't in the clip.
-   *
-   * Anchoring at `endFrame` is the point — it makes the qualifying action and
-   * the captured footage the same thing.
-   *
-   * @returns {{moveCount: number, damage: number, durationSec: number}|null}
-   *   null when windowing can't apply (off, or no move data to window over), in
-   *   which case the caller judges the whole conversion.
-   */
-  _window(c, s) {
-    const windowSec = s.comboWindowSec ?? 0;
-    if (windowSec <= 0) return null;
-    // No move array means no way to place hits in time. Falling back to the
-    // whole conversion is the safe direction: silently clipping nothing for a
-    // whole night is a far worse failure than one loose clip.
-    if (!Array.isArray(c.moves) || c.moves.length === 0) return null;
+  /** Score one finished kill against the grade's bar. */
+  _evaluate(game, c, s) {
+    const r = scoreInGame(game, c, LEDGE_X);
+    if (r.why || r.score < barOf(s.clipGrade)) return null;
 
-    const from = c.endFrame - windowSec * FRAMES_PER_SECOND;
-    const moves = c.moves.filter((m) => (m?.frame ?? -Infinity) >= from);
-
-    return {
-      moveCount: moves.length,
-      // The move sum is the only per-move damage figure slippi-js exposes, so
-      // this counts move damage only and slightly undercounts non-move damage
-      // (Blast Zone chip, self-damage). That makes the threshold conservative,
-      // which is the right direction for a filter.
-      damage: moves.reduce((sum, m) => sum + (m?.damage ?? 0), 0),
-      durationSec: windowSec,
-    };
-  }
-
-  /** Apply the operator's thresholds to one finished conversion. */
-  _evaluate(c, s) {
-    const moveCount = Array.isArray(c.moves) ? c.moves.length : 0;
-    // endPercent is only populated in some end conditions; currentPercent is the
-    // running value and is always present.
-    const damage = (c.currentPercent ?? 0) - (c.startPercent ?? 0);
-    const durationSec = (c.endFrame - c.startFrame) / FRAMES_PER_SECOND;
-
-    // With a window active, minMoves/minDamage are measured against it rather
-    // than the whole conversion. The window is a subset, so this is strictly
-    // stricter than the unwindowed check — never a way to let more through.
-    const win = this._window(c, s);
-    const judged = win ?? { moveCount, damage };
-
-    if (judged.moveCount < s.minMoves) return null;
-    if (judged.damage < s.minDamage) return null;
-    // The kill is by definition at the end of the conversion, so it is always
-    // inside a closing window — no windowed variant of this check is needed.
-    if (s.requireKill && c.didKill !== true) return null;
-    if (s.maxComboDurationSec > 0 && durationSec > s.maxComboDurationSec) return null;
-
+    const start = r.comboStart ?? c.startFrame;
+    const moveCount = r.counted;
     return {
       // The attacker. `lastHitBy` is set when the conversion starts; the last
       // move's owner is the fallback for the odd trade case where it's null.
-      playerIndex: c.lastHitBy ?? c.moves?.[moveCount - 1]?.playerIndex ?? null,
+      playerIndex: c.lastHitBy ?? c.moves?.[c.moves.length - 1]?.playerIndex ?? null,
       victimIndex: c.playerIndex,
-      startFrame: c.startFrame,
+      startFrame: start,
       endFrame: c.endFrame,
+      // The combo's figures, not the whole conversion's: the panel and the
+      // toast describe what's in the clip.
       moveCount,
-      // Whole-conversion figures: the panel and the overlay toast describe the
-      // combo, not the filter that let it through.
-      damage: Math.round(damage * 10) / 10,
+      damage: r.comboDamage,
+      didKill: true,
+      durationSec: Math.round(((c.endFrame - start) / FRAMES_PER_SECOND) * 10) / 10,
+      score: r.score,
+      grade: r.grade,
+      // The operator's only feedback while judging the grade: why it scored that.
+      terms: { H: r.H, D: r.D, K: r.K, E: r.E, hits: r.hits, edgeguard: r.edgeguard },
+    };
+  }
+
+  /** Judge one finished conversion against the old limits. */
+  _limits(game, c, s) {
+    const r = limitsInGame(game, c, s, LEDGE_X);
+    if (!r.ok) return null;
+    const start = r.comboStart ?? c.startFrame;
+    return {
+      playerIndex: c.lastHitBy ?? c.moves?.[c.moves.length - 1]?.playerIndex ?? null,
+      victimIndex: c.playerIndex,
+      startFrame: start,
+      endFrame: c.endFrame,
+      moveCount: r.hits,
+      damage: r.damage,
       didKill: c.didKill === true,
-      durationSec: Math.round(durationSec * 10) / 10,
-      // Present only when a window actually decided this — the operator's only
-      // feedback while tuning the number.
-      ...(win ? { window: { ...win, damage: Math.round(win.damage * 10) / 10 } } : {}),
+      durationSec: r.durationSec,
+      score: null,
+      grade: null,
+      rule: "limits",
+      terms: { hits: r.hits, edgeguard: r.edgeguard },
     };
   }
 }
 
-module.exports = { ComboDetector };
+module.exports = { ComboDetector, barOf };

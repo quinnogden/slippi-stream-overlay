@@ -21,7 +21,7 @@ Preflight checks the setup offline; drop `--offline` once the app (and OBS, if t
 node tests/run.js                              # everything, in parallel (~4s), no deps beyond the app's own
 node tests/run.js dock side-panel              # only the files whose name contains these
 node tests/side-panel.test.js                  # one file, with detail
-node tests/combo-detector.test.js              # run after touching the clipper's thresholds
+node tests/combo-detector.test.js              # run after touching the combo score, the finder or the detector
 node tests/overlays-static.test.js             # every overlay url resolves
 ```
 

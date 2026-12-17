@@ -45,14 +45,14 @@ function createClipRecorder(ctx, refreshControlStatus, library = null) {
 
     const { name, teamNum } = describeAttacker(h.playerIndex);
     const who = name || (h.playerIndex == null ? "?" : `port ${h.playerIndex + 1}`);
-    // The window figures are what actually cleared the bar, and this line is the
-    // operator's only feedback while tuning that number — without it a too-tight
-    // window looks exactly like a broken OBS chain.
-    const win = h.window
-      ? ` (${h.window.moveCount} moves, ${h.window.damage}% in the last ${h.window.durationSec}s)`
-      : "";
+    // The score's terms are the operator's only feedback on the grade they
+    // picked: why this one cleared the bar (H hits, D damage, K kill, E early).
+    const t = h.terms ?? {};
+    const terms = h.score != null
+      ? ` — ${h.score} (${h.grade}): H ${t.H} D ${t.D} K ${t.K} E ${t.E}${t.edgeguard ? ", edgeguard" : ""}`
+      : h.rule === "limits" ? ` — old limits${t.edgeguard ? ", edgeguard" : ""}` : "";
     console.log(`[clipper] Combo by ${who}: ${h.moveCount} moves, ${h.damage}%, ` +
-                `${h.durationSec}s${h.didKill ? ", kill" : ""}${win}`);
+                `${h.durationSec}s${h.didKill ? ", kill" : ""}${terms}`);
 
     if (s.maxClipsPerGame > 0 && state.clipsThisGame >= s.maxClipsPerGame) {
       console.log(`[clipper] Skipped — already saved ${state.clipsThisGame} clip(s) this game (max ${s.maxClipsPerGame})`);
@@ -88,6 +88,8 @@ function createClipRecorder(ctx, refreshControlStatus, library = null) {
       moveCount: h?.moveCount ?? null,
       damage: h?.damage ?? null,
       didKill: h?.didKill ?? null,
+      score: h?.score ?? null,
+      grade: h?.grade ?? null,
       path: result.ok ? (result.path ?? null) : null,
       file: result.ok && result.path ? path.basename(result.path) : null,
       ok: result.ok,

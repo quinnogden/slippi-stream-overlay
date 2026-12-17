@@ -444,7 +444,9 @@ function checkClipper(config) {
     info("Clipper", "disabled — no combo detection");
   } else {
     pass("Clipper", "enabled");
-    info("Thresholds", `${settings.minMoves}+ moves, ${settings.minDamage}%+, requireKill=${settings.requireKill}, cooldown ${settings.cooldownSec}s, delay ${settings.saveDelayMs}ms`);
+    info("Thresholds", `${settings.clipRule === "limits"
+      ? `old limits: ${settings.minMoves} hits, ${settings.minDamage}%${settings.requireKill ? ", a kill" : ""}`
+      : `combos from ${settings.clipGrade} up`}, cooldown ${settings.cooldownSec}s, delay ${settings.saveDelayMs}ms`);
     // Report set/not-set only. The password is a secret even in a local report.
     info("OBS target", `${settings.obsUrl} (password ${settings.obsPassword ? "set" : "not set"})`);
   }

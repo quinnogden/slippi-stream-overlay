@@ -3298,16 +3298,21 @@
   // clamps every value; min/max here only shape the spinners. `card: "obs"`
   // puts a field on the OBS card (the connection the clipper shares), which
   // saves its own fields. Watch, Expect a recording and Game audio are the OBS
-  // card's own controls, and apply at once.
+  // card's own controls, and apply at once. The grades are combo-score.js's
+  // GRADES, loosest first. `rule` shows a field only under that rule set
+  // (clipRule: the combo score, or the old limits); a check with `on`/`off`
+  // stores one of two strings rather than a boolean.
   const CLIP_FIELDS = [
-    { key: "minMoves",            label: "Min moves",                 type: "number", min: 1, max: 50 },
-    { key: "minDamage",           label: "Min damage %",              type: "number", min: 0, max: 999 },
-    { key: "comboWindowSec",      label: "Within last (s, 0 = off)",  type: "number", min: 0, max: 120 },
+    { key: "clipRule",            label: "Use the old limits",        type: "check", on: "limits", off: "score", full: true },
+    { key: "clipGrade",           label: "Clip combos from",          type: "select", options: ["Solid", "Decent", "Cool", "Sick", "Hype"], rule: "score" },
+    { key: "minMoves",            label: "Min hits",                  type: "number", min: 1, max: 50, rule: "limits" },
+    { key: "minDamage",           label: "Min damage %",              type: "number", min: 0, max: 999, rule: "limits" },
+    { key: "comboWindowSec",      label: "Within last (s, 0 = off)",  type: "number", min: 0, max: 120, rule: "limits" },
+    { key: "maxComboDurationSec", label: "Max combo (s, 0 = off)",    type: "number", min: 0, max: 480, rule: "limits" },
+    { key: "requireKill",         label: "Only combos that kill",     type: "check", rule: "limits" },
     { key: "cooldownSec",         label: "Cooldown (s)",              type: "number", min: 0, max: 600 },
     { key: "saveDelayMs",         label: "Save delay (ms)",           type: "number", min: 0, max: 60000, step: 100 },
-    { key: "maxComboDurationSec", label: "Max combo (s, 0 = off)",    type: "number", min: 0, max: 480 },
     { key: "maxClipsPerGame",     label: "Max clips a game (0 = ∞)",  type: "number", min: 0, max: 100 },
-    { key: "requireKill",         label: "Only combos that kill",     type: "check" },
     { key: "autoStartBuffer",     label: "Start the feed's buffer",   type: "check" },
     { key: "notifySidePanel",     label: "Toast on the side panel",   type: "check", full: true },
     { key: "obsUrl",              label: "OBS WebSocket URL",         type: "text", full: true, placeholder: "ws://127.0.0.1:4455", card: "obs" },
@@ -3322,8 +3327,12 @@
   (function buildClipFields() {
     const build = (card) => CLIP_FIELDS.filter((f) => cardOf(f) === card).map((f) => {
       const label = h("label", "field" + (f.type === "check" ? " check" : "") + (f.full ? " full" : ""));
-      const input = h("input", f.type === "text" ? "fit" : null);
-      input.type = f.type === "check" ? "checkbox" : f.type;
+      const input = h(f.type === "select" ? "select" : "input", f.type === "text" ? "fit" : null);
+      if (f.type === "select") {
+        input.append(...f.options.map((name) => { const o = h("option", "", name); o.value = name; return o; }));
+      } else {
+        input.type = f.type === "check" ? "checkbox" : f.type;
+      }
       input.id = "clip-" + f.key;
       if (f.type === "number") {
         input.min = String(f.min);
@@ -3331,7 +3340,10 @@
         input.step = String(f.step || 1);
       }
       if (f.placeholder) input.placeholder = f.placeholder;
-      input.addEventListener(f.type === "check" ? "change" : "input", () => { dirty[cardOf(f)] = true; });
+      input.addEventListener(f.type === "check" || f.type === "select" ? "change" : "input", () => {
+        dirty[cardOf(f)] = true;
+        if (f.key === "clipRule") showClipRule();
+      });
       clipInput[f.key] = input;
       if (f.type === "check") label.append(input, h("span", "", f.label));
       else label.append(h("span", "", f.label), input);
@@ -3358,7 +3370,7 @@
     for (const f of CLIP_FIELDS) {
       if (dirty[cardOf(f)]) continue;
       const input = clipInput[f.key];
-      if (f.type === "check") input.checked = !!s[f.key];
+      if (f.type === "check") input.checked = f.on ? s[f.key] === f.on : !!s[f.key];
       else input.value = s[f.key] == null ? "" : String(s[f.key]);
     }
     $("clip-status").textContent = clipperStatusText(c);
@@ -3378,7 +3390,7 @@
     $("clip-list").replaceChildren(...clips.slice(0, 8).map((clip) => {
       const when = new Date(clip.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       const what = clip.ok
-        ? (clip.playerName || "Clip") + (clip.moveCount ? ` · ${clip.moveCount} moves, ${clip.damage}%` : "") + (clip.file ? ` · ${clip.file}` : "")
+        ? (clip.playerName || "Clip") + (clip.grade ? ` · ${clip.grade} ${clip.score}` : "") + (clip.moveCount ? ` · ${clip.moveCount} moves, ${clip.damage}%` : "") + (clip.file ? ` · ${clip.file}` : "")
         : (clip.error || "Save failed");
       const row = h("div", "clip-row" + (clip.ok ? "" : " failed"));
       row.append(h("span", "what fit", what), h("span", "when", when));
@@ -3392,7 +3404,7 @@
     for (const f of CLIP_FIELDS) {
       if (cardOf(f) !== card) continue;
       const input = clipInput[f.key];
-      out[f.key] = f.type === "check" ? input.checked : f.type === "number" ? Number(input.value) : input.value;
+      out[f.key] = f.type === "check" ? (f.on ? (input.checked ? f.on : f.off) : input.checked) : f.type === "number" ? Number(input.value) : input.value;
     }
     return out;
   }
@@ -3573,6 +3585,13 @@
         img.alt = c.name || "";
         img.title = (c.name || "") + (g.winnerSide === side ? " — won" : "");
         wrap.append(img);
+  const clipLabel = {};
+  /** Show only the fields of the rule set the toggle picks. */
+  function showClipRule() {
+    const box = clipInput.clipRule;
+    const rule = box.checked ? "limits" : "score";
+    for (const f of CLIP_FIELDS) if (f.rule) clipLabel[f.key].classList.toggle("gone", f.rule !== rule);
+  }
       });
     });
     return wrap;
@@ -3591,12 +3610,14 @@
     act("/api/replays/game", { setId, index, ...body }, okMsg, "Couldn't change the game");
 
   async function openAttach(setId, index) {
+      clipLabel[f.key] = label;
     attachFor = { setId, index };
     replayFiles = null;
     renderReplays();
     const r = await api("/api/replays/files");
     replayFiles = r.ok ? r.files : [];
     renderReplays();
+    showClipRule();
   }
 
   function closeAttach() {
@@ -3619,6 +3640,7 @@
         row.addEventListener("click", async () => {
           const r = await replayGame(set.setId, attachFor.index, { op: "attach", file: f.name }, "Replay attached");
           if (r.ok) closeAttach();
+    showClipRule();
         });
         box.append(row);
       });

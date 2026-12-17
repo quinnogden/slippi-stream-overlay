@@ -35,6 +35,15 @@
         ],
         "createdAt": "2026-12-06T19:12:29.792Z",
         "reason": "user confirmed: asked for SAMUSUNG, TOSHIBAIR and ZAINITH in silver lettering like their photos; the gradient imitates printed metallic ink on baked TV art"
+      },
+      {
+        "rule": "tight-leading",
+        "value": "*",
+        "files": [
+          "app/scripts/clip-rate.html"
+        ],
+        "createdAt": "2026-12-17T05:35:38.787Z",
+        "reason": "Claude judged: body text is 1.45; the tight values are display headings (matchup 0.95, h1, h2) and single-line labels, buttons and table cells in a local rating tool"
       }
     ]
   }

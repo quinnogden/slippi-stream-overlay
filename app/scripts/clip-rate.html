@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rate clips</title>
+<style>
+  /* The dock's console look (app/public/dock/dock.css): its fonts and tokens. */
+  @font-face { font-family: "Dock Sign"; font-weight: 600 700; font-stretch: 61.5%; src: url("/fonts/saira-latin-wdth-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Dock Text"; font-weight: 400 600; font-stretch: 88%; src: url("/fonts/saira-latin-wdth-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Dock Mono"; font-weight: 500 700; font-stretch: 100%; src: url("/fonts/martian-mono-latin-wdth-normal.woff2") format("woff2"); }
+
+  :root {
+    --bg: #07080a;
+    --panel: #13171d;
+    --well: #090b0e;
+    --line: #222831;
+    --line-2: #2f3743;
+    --ink: #e8ecf1;
+    --ink-dim: #8b95a3;
+    --ink-faint: #59626e;
+    --accent: #f2c66d;
+    --good: #34e07a;
+    --bad: #ff3b30;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  ::selection { background: rgb(from var(--accent) r g b / 0.35); }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font: 500 16px/1.45 "Dock Text", sans-serif;
+    display: grid;
+    place-items: start center;
+    padding: 32px 20px;
+  }
+
+  main {
+    width: min(1040px, 100%);
+    display: grid;
+    gap: 20px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @media (min-width: 900px) {
+    main { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
+  }
+
+  header {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 12px;
+  }
+  h1 { margin: 0; font: 700 28px/1 "Dock Sign", sans-serif; letter-spacing: 0.01em; }
+  .progress { font: 500 13px/1 "Dock Mono", monospace; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+
+  .clip {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 24px;
+    display: grid;
+    gap: 18px;
+  }
+  .matchup { margin: 0; font: 700 clamp(36px, 6vw, 56px)/0.95 "Dock Sign", sans-serif; overflow-wrap: anywhere; }
+  .matchup .over { color: var(--ink-faint); font-weight: 600; padding: 0 0.2em; }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px 22px; font: 500 14px/1.5 "Dock Mono", monospace; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+  .facts b { color: var(--ink); font-weight: 600; }
+  .moves { margin: 0; max-width: 68ch; color: var(--ink); font-size: 18px; text-wrap: pretty; }
+  .file { font: 500 12px/1.5 "Dock Mono", monospace; color: var(--ink-faint); overflow-wrap: anywhere; }
+
+  .keys { display: grid; grid-template-columns: 1fr 0.7fr 1fr; gap: 10px; }
+  .minor { display: flex; gap: 10px; }
+
+  button {
+    font: 700 22px/1 "Dock Sign", sans-serif;
+    color: var(--ink);
+    background: var(--well);
+    border: 1px solid var(--line-2);
+    border-radius: 5px;
+    padding: 16px 14px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    transition: background-color 120ms ease-out, border-color 120ms ease-out;
+  }
+  button kbd {
+    font: 600 12px/1 "Dock Mono", monospace;
+    color: var(--ink-dim);
+    border: 1px solid var(--line-2);
+    border-radius: 3px;
+    padding: 5px 6px;
+  }
+  button:hover:not(:disabled) { border-color: var(--ink-faint); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  .minor button { font-size: 16px; padding: 10px 12px; }
+
+  /* The two keys that matter carry the only colour on the page. */
+  button.good { border-color: rgb(from var(--good) r g b / 0.55); }
+  button.good:hover:not(:disabled), button.good.pressed { background: rgb(from var(--good) r g b / 0.16); border-color: var(--good); }
+  button.bad { border-color: rgb(from var(--bad) r g b / 0.55); }
+  button.bad:hover:not(:disabled), button.bad.pressed { background: rgb(from var(--bad) r g b / 0.16); border-color: var(--bad); }
+  button.pressed { background: var(--line); }
+
+  .last {
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+    font-size: 14px;
+    color: var(--ink-dim);
+    min-height: 3em;
+  }
+  .last b { color: var(--ink); font-weight: 600; }
+  .last .verdict-good { color: var(--good); }
+  .last .verdict-bad { color: var(--bad); }
+  .last .num { font-family: "Dock Mono", monospace; font-variant-numeric: tabular-nums; color: var(--ink); }
+
+  .error {
+    grid-column: 1 / -1;
+    border: 1px solid var(--bad);
+    border-radius: 6px;
+    padding: 12px 16px;
+    color: var(--ink);
+    background: rgb(from var(--bad) r g b / 0.1);
+  }
+
+  aside {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 18px;
+  }
+  aside h2 { margin: 0 0 4px; font: 700 20px/1.1 "Dock Sign", sans-serif; }
+  aside p { margin: 0 0 14px; font-size: 13px; color: var(--ink-dim); }
+  table { width: 100%; border-collapse: collapse; font: 500 13px/1 "Dock Mono", monospace; font-variant-numeric: tabular-nums; }
+  th { font: 600 14px/1.2 "Dock Text", sans-serif; color: var(--ink-dim); text-align: right; padding: 0 0 8px; }
+  th:first-child, td:first-child { text-align: left; }
+  td { padding: 8px 0; border-top: 1px solid var(--line); text-align: right; }
+  td:first-child { font-family: "Dock Text", sans-serif; font-size: 14px; color: var(--ink); }
+  td.good { color: var(--good); }
+  td.bad { color: var(--bad); }
+  .saved { margin-top: 14px; font: 500 11px/1.4 "Dock Mono", monospace; color: var(--ink-faint); overflow-wrap: anywhere; }
+
+  .done { margin: 0; font: 700 32px/1.1 "Dock Sign", sans-serif; }
+  [hidden] { display: none !important; }
+
+  @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Rate clips</h1>
+    <span class="progress" id="progress"></span>
+  </header>
+
+  <div class="error" id="error" hidden></div>
+
+  <section class="clip" id="clip" aria-live="polite">
+    <h2 class="matchup" id="matchup"></h2>
+    <div class="facts" id="facts"></div>
+    <p class="moves" id="moves"></p>
+    <div class="file" id="file"></div>
+
+    <div class="keys">
+      <button class="bad" data-action="bad">Bad <kbd>B</kbd></button>
+      <button data-action="skip">Skip <kbd>S</kbd></button>
+      <button class="good" data-action="good">Good <kbd>G</kbd></button>
+    </div>
+    <div class="minor">
+      <button data-action="replay">Play again <kbd>R</kbd></button>
+      <button data-action="undo" id="undo">Undo <kbd>U</kbd></button>
+    </div>
+
+    <div class="last" id="last"></div>
+  </section>
+
+  <section class="clip" id="empty" hidden>
+    <p class="done">Every clip in these games is rated.</p>
+    <p class="moves">Run clip-rate.js with a bigger --limit for more, or score your ratings with clip-score.js --labels.</p>
+    <div class="minor"><button data-action="undo" id="undo-empty">Undo <kbd>U</kbd></button></div>
+  </section>
+
+  <aside>
+    <h2>What each rule clips</h2>
+    <p id="tally-note"></p>
+    <table>
+      <thead><tr><th>Rule</th><th>Good</th><th>Bad</th></tr></thead>
+      <tbody id="tally"></tbody>
+    </table>
+    <div class="saved" id="saved"></div>
+  </aside>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  function el(tag, props = {}, ...kids) {
+    const node = Object.assign(document.createElement(tag), props);
+    for (const kid of kids) node.append(kid);
+    return node;
+  }
+
+  let busy = false;
+
+  async function act(action) {
+    if (busy) return;
+    busy = true;
+    try {
+      const res = await fetch("/api/act", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) throw new Error(`the rater answered ${res.status}`);
+      draw(await res.json());
+    } catch (e) {
+      showError(`Lost the rater (${e.message}). Is clip-rate.js still running?`);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function showError(text) {
+    $("error").hidden = !text;
+    $("error").textContent = text ?? "";
+  }
+
+  function draw(v) {
+    showError(v.error);
+    $("progress").textContent = `${v.rated} rated · ${v.left} to go`;
+    $("clip").hidden = !v.clip;
+    $("empty").hidden = Boolean(v.clip);
+    $("undo").disabled = !v.canUndo;
+    $("undo-empty").disabled = !v.canUndo;
+
+    if (v.clip) {
+      const c = v.clip;
+      $("matchup").replaceChildren(c.attacker, el("span", { className: "over", textContent: ">" }), c.victim);
+      $("facts").replaceChildren(
+        el("span", {}, "kills at ", el("b", { textContent: `${c.killPercent}%` })),
+        el("span", {}, el("b", { textContent: `${c.damage}%` }), " in the punish"),
+        el("span", {}, el("b", { textContent: `${c.start}–${c.end}` }), " in game"),
+      );
+      $("moves").textContent = c.moves.join(", ");
+      $("file").textContent = c.file;
+    }
+
+    const last = $("last");
+    if (v.last) {
+      const l = v.last;
+      last.replaceChildren(
+        "Last: ",
+        el("b", { textContent: `${l.attacker} > ${l.victim}` }),
+        ", you said ",
+        el("b", { className: `verdict-${l.label}`, textContent: l.label }),
+        ". It scored ",
+        el("span", { className: "num", textContent: l.score.toFixed(2) }),
+        ` (${l.grade ?? "under Solid"}); the clipper at your grade ${l.clipped ? "clips it" : "doesn't"}.`,
+      );
+    } else {
+      last.textContent = v.rated ? "" : "Watch the clip in Dolphin, then rate it. The score shows here once you have.";
+    }
+
+    const r = v.report;
+    $("tally-note").textContent = r.good + r.bad
+      ? `Of your ${r.good} good and ${r.bad} bad, how many each would clip. A good rule clips most of the good and few of the bad.`
+      : "Fills in as you rate.";
+    $("tally").replaceChildren(...r.rules.map((rule) => el("tr", {},
+      el("td", { textContent: rule.name }),
+      el("td", { className: "good", textContent: `${rule.good}/${r.good}` }),
+      el("td", { className: "bad", textContent: `${rule.bad}/${r.bad}` }),
+    )));
+    $("saved").textContent = `Saved to ${v.out}`;
+  }
+
+  const KEYS = { g: "good", b: "bad", s: "skip", r: "replay", u: "undo", ArrowRight: "skip" };
+
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    const action = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    if (!action) return;
+    e.preventDefault();
+    const key = document.querySelector(`#clip:not([hidden]) [data-action="${action}"], #empty:not([hidden]) [data-action="${action}"]`);
+    if (!key || key.disabled) return;
+    key.classList.add("pressed");
+    setTimeout(() => key.classList.remove("pressed"), 140);
+    act(action);
+  });
+
+  document.addEventListener("click", (e) => {
+    const key = e.target.closest("button[data-action]");
+    if (key && !key.disabled) act(key.dataset.action);
+  });
+
+  act("start");
+</script>
+</body>
+</html>

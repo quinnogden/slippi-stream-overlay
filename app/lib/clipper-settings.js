@@ -15,6 +15,7 @@
 
 const fs   = require("fs");
 const path = require("path");
+const { GRADES } = require("./combo-score");
 
 // Lives at the app folder root (one level up from lib/), not beside
 // this module: .gitignore pins that exact path, and the file holds the OBS
@@ -27,7 +28,13 @@ const DEFAULTS = {
   obsUrl: "ws://127.0.0.1:4455", // obs-websocket v5 address
   obsPassword: "",               // "" when OBS's auth is off
   autoStartBuffer: true,         // start the clip feed's buffer (Source Record) if it isn't running
-  minMoves: 4,                   // moves that must land (within comboWindowSec, if set)
+  clipRule: "score",             // "score": the combo score at clipGrade; "limits": the old five limits below
+  clipGrade: "Solid",            // the combo score's bar (lib/combo-score.js GRADES): Solid … Hype
+  // The old limits (clipRule "limits"), judged after the same clauses as the
+  // score: chain-grab throws, a jab string or back-to-back shines count once,
+  // pummels and lasers aren't hits, a 1.5s pause ends the combo, 3 real hits
+  // at least (4 for an edgeguard).
+  minMoves: 4,                   // real hits that must land (within comboWindowSec, if set)
   minDamage: 30,                 // percent they must deal (within comboWindowSec, if set)
   requireKill: true,             // only clip conversions that took a stock
   comboWindowSec: 0,             // 0 = judge the whole conversion; else the last N seconds only
@@ -44,15 +51,16 @@ const DEFAULTS = {
 };
 
 /**
- * Per-field coercion. Ranges are deliberately generous — the operator is meant
- * to experiment (a 0-damage, 1-move threshold is a valid way to prove the OBS
- * chain works) — but bounded, so a typo can't wedge the app.
+ * Per-field coercion. Ranges are deliberately generous but bounded, so a typo
+ * can't wedge the app.
  */
 const FIELDS = {
   enabled:             { type: "bool" },
   obsUrl:              { type: "string", max: 200 },
   obsPassword:         { type: "string", max: 200 },
   autoStartBuffer:     { type: "bool" },
+  clipRule:            { type: "enum",   values: ["score", "limits"] },
+  clipGrade:           { type: "enum",   values: GRADES.map((g) => g.name) },
   minMoves:            { type: "int",    min: 1,  max: 50 },
   minDamage:           { type: "number", min: 0,  max: 999 },
   requireKill:         { type: "bool" },
@@ -83,6 +91,8 @@ function coerce(key, raw) {
     if (raw === "false" || raw === 0 || raw === "0") return false;
     return undefined;
   }
+
+  if (spec.type === "enum") return spec.values.includes(raw) ? raw : undefined;
 
   if (spec.type === "string") {
     if (typeof raw !== "string") return undefined;
