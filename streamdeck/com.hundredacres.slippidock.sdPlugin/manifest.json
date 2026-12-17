@@ -1,0 +1,69 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.hundredacres.slippidock",
+  "Name": "Slippi Dock",
+  "Version": "1.0.0.0",
+  "Author": "Hundred Acres",
+  "Description": "Drives the Slippi stream app's dock from the Stream Deck, and follows OBS's scene page by page.",
+  "Category": "Slippi Dock",
+  "CategoryIcon": "imgs/category",
+  "Icon": "imgs/plugin",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 3,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Nodejs": {
+    "Version": "24",
+    "Debug": "enabled"
+  },
+  "Actions": [
+    {
+      "UUID": "com.hundredacres.slippidock.key",
+      "Name": "Dock key",
+      "Tooltip": "One of the dock's buttons: pick which in its settings. Lights and titles itself from the app.",
+      "Icon": "imgs/action",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "PropertyInspectorPath": "ui/dock-key.html",
+      "States": [
+        {
+          "Image": "imgs/key-off",
+          "Name": "Off",
+          "TitleAlignment": "middle",
+          "FontSize": 12
+        },
+        {
+          "Image": "imgs/key-on",
+          "Name": "Lit",
+          "TitleAlignment": "middle",
+          "FontSize": 12
+        }
+      ]
+    }
+  ],
+  "Profiles": [
+    {
+      "Name": "Hundred Acres",
+      "DeviceType": 0,
+      "Readonly": false,
+      "DontAutoSwitchWhenInstalled": true,
+      "AutoInstall": true
+    },
+    {
+      "Name": "Bair Necessities",
+      "DeviceType": 0,
+      "Readonly": false,
+      "DontAutoSwitchWhenInstalled": true,
+      "AutoInstall": true
+    }
+  ]
+}

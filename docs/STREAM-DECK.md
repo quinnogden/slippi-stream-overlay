@@ -1,0 +1,67 @@
+# The Stream Deck
+
+The 15-key Stream Deck drives the dock and **follows the scene on air**: when OBS's program changes (or, on Bair, a channel change starts), the deck goes to that scene's page, from any profile and out of any folder. One plugin of our own does it, **Slippi Dock** (`streamdeck/`, UUID `com.hundredacres.slippidock`), and it ships two profiles: **Hundred Acres** and **Bair Necessities**. The series picks the profile (Setup → Theme; `lib/series.js`). The Stream Deck Mini and the old **MeleeTournament** profile are left alone.
+
+The design and its decisions are [superpowers/specs/2026-12-17-stream-deck-profiles-design.md](superpowers/specs/2026-12-17-stream-deck-profiles-design.md).
+
+## How it works
+
+```
+OBS ──→ app (obs-client.js) ──→ lib/obs-scene.js ── obs_scene ──→ /dock ──→ plugin ──→ switchToProfile(deck, profile, page)
+                         lib/bair/channels.js ── bair_channel ─┘           │
+                                                                           └──→ Dock keys: POST /api/…  (and their look, from the same state)
+```
+
+- **The plugin is a dock client.** It connects to `http://127.0.0.1:<port>/dock` (Socket.io, reconnecting forever), mirrors `state:full` / `state:patch` the way the dock does, and listens to `status`, `series`, `obs-scene`, `bair-channel`, `bair-tv`, `bair-casters`, `bair-replay`, `bair-soon` and `clip-tv` ([BRIDGE-API.md](BRIDGE-API.md)). **It never talks to OBS**: the app holds that connection, so the deck follows only while **Watch OBS** or the clipper is on.
+- **Which page** (`streamdeck/src/pages.js`, pure, tested):
+  - **Hundred Acres**, by the program scene: **Game** ← Game, Player, PlayerRoom · **Replay** ← the Clips tab's Break scene (`ReplayScene` when none is picked) · **Bracket** ← Bracket · **Talk** ← Commentators, Starting Soon Stages, Sponsor. Anything else (DesktopView, a nested scene) leaves the deck where it is.
+  - **Bair**, by channel: where the camera is **going** while it moves, so the keys are there when it arrives; else the one on air. A page each: Gameplay, Player TV, Bracket, Casters, Replay, Starting Soon, Den.
+- **It pulls at every change of what's on air** (the program scene, or Bair's channel), even to a scene on the page it's already on: Room pressed from the More▸ folder brings the deck out to the Game page. Nothing else pulls, so a deck moved by hand stays until the scene next changes. A reconnect to the app, a deck plugged in or a change in the Dock key's settings pulls once. A Bair move and its arrival are one pull. Nothing pulls while the app is unreachable.
+- **Studio mode:** it's the program that counts, so the deck flips when a scene is taken to air, not when it's picked into preview. Hundred Acres' scene keys (Elgato's OBS plugin, copied from MeleeTournament) send to **preview**, as before.
+
+## The Dock key
+
+One action, **Dock key**, with a command picked in its settings (`streamdeck/src/commands.js`): the score (± each side, Clear score, Swap sides, Swap ports, Re-detect), Start and Report, the stats popup, the clips (Save, the queue's Back/Next/speed, Clear queue), the bracket camera and views, and on Bair the channels, the player TV's and casters' glass, and Starting Soon's glass and mode.
+
+- **It looks like the dock**: lit when it's what's on (the channel on air, the glass showing, the camera's mode, the popup up), live titles (the tags and score on ±, the banked clips), dimmed when the app says no (Start/Report with no start.gg set) or when it's the other series' key. To keep a title of your own on a key, turn its **Live title** off (offline, "Bair off" and "Sure?" still show).
+- **Report, Clear score and Clear queue take two presses**: the first shows "Sure?" for 3 s.
+- **No app**: every key dims, and a press shows the alert. A press the app refuses shows the alert too.
+- **Its settings also hold the plugin's own**, shared by every key: the app's port (5001) and **the page table** (each page's number in its profile, from 1). The plugin can't read a page's name, so **if you reorder a profile's pages, fix the table here**, or the deck flips to the wrong page.
+
+## Installing
+
+**On the stream PC, for development** (where it is now: linked, developer mode on):
+
+```powershell
+cd streamdeck; npm install; npm run build; streamdeck link com.hundredacres.slippidock.sdPlugin
+```
+
+`npm run build` bundles `src/` into `…sdPlugin/bin/` (gitignored) and makes `logs/`, which the SDK's logger needs and can't make through a link. After a build, `streamdeck restart com.hundredacres.slippidock`.
+
+**On another machine**: `streamdeck pack com.hundredacres.slippidock.sdPlugin` (from `streamdeck/`, after a build) writes `com.hundredacres.slippidock.streamDeckPlugin` (gitignored); double-click it.
+
+**The profiles install themselves the first time the plugin switches to one** (seen 2026-12-17 on Stream Deck 8.0 with the linked plugin: the profile appears with `InstalledByPluginUUID` and the deck lands on the page). So Hundred Acres appears the first time OBS shows one of its scenes with Hundred Acres on, Bair Necessities the first time a Bair channel is on air with Bair on.
+
+**The installed profiles are yours**: edit them in Stream Deck as you like (move keys, add any plugin's). Don't reorder or add pages without fixing the page table.
+
+## Changing the starting layouts
+
+The bundled files (`…sdPlugin/Hundred Acres.streamDeckProfile`, `…/Bair Necessities.streamDeckProfile`) are the layouts a fresh install starts with. Two scripts, both from the repo root:
+
+- **`node streamdeck/scripts/export-profiles.cjs`** — saves the deck's current **Hundred Acres** and **Bair Necessities** into those files (Stream Deck's own export format, the deck's id left blank). Run it after editing a layout on the deck that the repo should keep.
+- **`node streamdeck/scripts/profiles.cjs`** — writes the layouts in its `LAYOUTS` table into the two profiles in Stream Deck's profile folder, **replacing every key on them**. Stream Deck must be closed, and the profiles must exist with the right number of pages. Hundred Acres' scene keys (and their pictures) and its **Videos** folder come from MeleeTournament. This is how the starting layouts were made; don't run it over layouts you've edited by hand. `tests/stream-deck.test.js` checks every Dock key in it names a real command.
+
+Gotchas met building them:
+
+- A page made in Stream Deck gets **Previous/Next page keys** in its bottom corners. The layouts replace them; the deck turns pages by itself.
+- `switchToProfile`'s page counts from 0; the plugin's log (`[follow] … page N`) and the settings' table count from 1.
+- A profile the plugin didn't install can't be switched to by it, even with the same name.
+
+## Troubleshooting
+
+| The deck… | Check |
+|---|---|
+| doesn't flip | The plugin's log (`streamdeck/com.hundredacres.slippidock.sdPlugin/logs/`, `[follow]` lines). No `[link] connected`: the app isn't running, or the port in the key's settings is wrong. Connected but no `[follow]`: OBS isn't connected to the app (Watch OBS off), or the scene isn't in the table above. |
+| flips to the wrong page | The page table in any Dock key's settings, against the profile's page order. |
+| shows dim keys | The app isn't reachable (all of them), or the key is the other series'. |
+| flipped once, now stays | It pulls when the scene changes, not on its own: it'll move at the next scene change. |
