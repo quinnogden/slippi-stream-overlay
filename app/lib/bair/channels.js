@@ -141,10 +141,12 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
     if (tr.ok) transitions = tr.transitions;
     publish();
   }
+  // With Hundred Acres on, OBS isn't asked: the series switch to Bair (index.js) refreshes.
+  const refreshIfOn = () => { if (on()) refresh().catch((e) => log.warn(`[bair] ${e.message}`)); };
   let refreshTimer = null;
   const refreshSoon = () => {
     timers.clearTimeout(refreshTimer);
-    refreshTimer = timers.setTimeout(() => { refresh().catch((e) => log.warn(`[bair] ${e.message}`)); }, 250);
+    refreshTimer = timers.setTimeout(refreshIfOn, 250);
   };
 
   function hear(event, data) {
@@ -236,8 +238,8 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
         obs.onObsEvent(ev, refreshSoon);
       }
       obs.onObsEvent("ConnectionClosed", () => { connected = false; publish(); });
-      obs.onConnected(() => { refresh().catch((e) => log.warn(`[bair] ${e.message}`)); });
-      refresh().catch(() => {});
+      obs.onConnected(refreshIfOn);
+      refreshIfOn();
     },
     change,
     snapshot,

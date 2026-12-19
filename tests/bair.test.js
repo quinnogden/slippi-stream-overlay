@@ -347,9 +347,14 @@ const tops = (stack) => stack.map((s) => s.codename);
     await sleep(1);
     assert.deepStrictEqual(calls, [], "no camera switched in OBS");
     assert.match(off.setView("left").error, /Bair is off/);
-    const obsUp = { onObsEvent() {}, onConnected() {}, scenes: async () => ({ ok: true, scenes: ["Bair Gameplay"], program: null }),
+    let asks = 0, connected = null;
+    const obsUp = { onObsEvent() {}, onConnected(fn) { connected = fn; }, scenes: async () => (asks++, { ok: true, scenes: ["Bair Gameplay"], program: null }),
       transitions: async () => ({ ok: true, current: null, transitions: [] }) };
     const ch = createChannels({ obs: obsUp, io: { emit() {} }, series: ha });
+    ch.start();
+    connected();
+    await sleep(1);
+    assert.strictEqual(asks, 0, "the channels ask OBS nothing");
     await ch.refresh();
     assert.strictEqual(ch.snapshot().show, false, "no channel row");
     assert.match(ch.change("bracket").error, /Bair is off/);
