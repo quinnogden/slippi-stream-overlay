@@ -1076,13 +1076,20 @@
         { transform: "scale(1)", opacity: 1 },
       ], { duration: ms(900), delay: tIn * 0.6, iterations: 2, easing: "ease-in-out" });
     }
+    // Its end or a timer, whichever comes first: a source that isn't painting
+    // never ends it, and would hold the queue, then play a stale toast once on air.
+    let over = false;
     const done = () => {
+      if (over) return;
+      over = true;
+      anim.cancel();
       toast.busy = false;
       const next = toast.pending;
       toast.pending = null;
       if (next) showClipToast(next);
     };
     anim.finished.then(done, done);
+    setTimeout(done, total);
   }
 
   // ── Wiring ──────────────────────────────────────────────────────────────────

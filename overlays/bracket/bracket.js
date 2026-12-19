@@ -391,8 +391,11 @@
       old.el.animate([
         { opacity: 1, transform: "scale(1)" },
         { opacity: 0, transform: "scale(0.985)" },
-      ], { duration: ms(FADE_OUT_MS), easing: ease("out"), fill: "forwards" })
-        .finished.then(() => old.el.remove(), () => {});
+      ], { duration: ms(FADE_OUT_MS), easing: ease("out"), fill: "forwards" });
+      // Removed on a timer, not the fade's promise: a source that isn't
+      // painting never finishes it, and the tour would stack a whole board
+      // per page turn behind the one on top until OBS showed it again.
+      setTimeout(() => old.el.remove(), ms(FADE_OUT_MS));
       cascadeIn(layer, ms(FADE_OUT_MS) * 0.5);
     } else if (old) {
       old.el.remove();

@@ -31,6 +31,8 @@
     return String(path).split(".").reduce((o, k) => (o == null ? undefined : o[k]), obj);
   }
 
+  const rootOf = (path) => (path ? String(path).split(".")[0] : "");
+
   function setPath(obj, path, value) {
     const keys = String(path).split(".");
     let o = obj;
@@ -87,14 +89,20 @@
         }
         if (msg.rev <= rev) return "stale"; // a state:full newer than this already landed
         state = { ...state, rev: msg.rev };
-        for (const op of msg.ops) setPath(state, op.path, op.value);
+        const touched = new Set();
+        for (const op of msg.ops) {
+          setPath(state, op.path, op.value);
+          touched.add(rootOf(op.path));
+        }
         rev = msg.rev;
-        selectors.forEach(run);
+        // Only the selectors under a section that changed: comparing one means
+        // stringifying its value, and the bracket's is the size of every page.
+        selectors.forEach((sel) => { if (!sel.root || touched.has(sel.root)) run(sel); });
         return "applied";
       },
 
       select(path, fn) {
-        const sel = { path, fn, json: undefined, value: undefined };
+        const sel = { path, root: rootOf(path), fn, json: undefined, value: undefined };
         selectors.push(sel);
         if (state !== null) run(sel);
       },
@@ -422,9 +430,15 @@
     reloading = true;
     const body = document.body;
     if (!body || !body.animate || body.classList.contains("no-animate")) return root.location.reload();
-    body.animate([{ opacity: getComputedStyle(body).opacity }, { opacity: 0 }],
-      { duration: ms(THEME_FADE_MS), easing: ease("out"), fill: "forwards" })
-      .onfinish = () => root.location.reload();
+    const fade = body.animate([{ opacity: getComputedStyle(body).opacity }, { opacity: 0 }],
+      { duration: ms(THEME_FADE_MS), easing: ease("out"), fill: "forwards" });
+    // The fade's end or a timer, whichever comes first: a source that isn't
+    // painting never ends the fade, and would keep the old pack until it was
+    // next on air, then reload there.
+    let gone = false;
+    const go = () => { if (!gone) { gone = true; root.location.reload(); } };
+    fade.finished.then(go, go);
+    setTimeout(go, ms(THEME_FADE_MS));
   }
 
   function pagePath() {
