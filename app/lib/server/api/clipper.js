@@ -5,7 +5,8 @@
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv }
+ * @param {object} deps — { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv,
+ *   bairChannels, playerTvCams, castersCam }
  */
 function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv, bairChannels, playerTvCams, castersCam }) {
   app.get("/api/clipper", (req, res) => {
@@ -33,7 +34,6 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
     res.json(result);
   });
 
-  // An overlay in OBS that failed to load never retries: press its Refresh.
   // The Bair channel row and its hotkeys (lib/bair/channels.js): { channel: "gameplay" | "playerTv" | "bracket" | "casters" | "replay" | "den" }.
   app.post("/api/bair/channel", (req, res) => {
     res.json(bairChannels ? bairChannels.change(String(req.body?.channel ?? "")) : { ok: false, error: "No Bair channels" });
@@ -47,6 +47,7 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
     res.json(castersCam ? castersCam.setRoom(req.body?.room === true) : { ok: false, error: "No commentary TV" });
   });
 
+  // An overlay in OBS that failed to load never retries: press its Refresh.
   app.post("/api/obs/refresh-source", async (req, res) => {
     const inputName = req.body?.inputName;
     if (typeof inputName !== "string" || !inputName) {

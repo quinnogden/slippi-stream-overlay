@@ -126,12 +126,12 @@ class ObsClient {
     });
 
     // Where a clip landed: Source Record's own event, the only word of the path.
+    // One event per save, in order: a hand save overlapping a combo's must not
+    // hand both the first file (the library would list one clip twice).
     this._obs.on("VendorEvent", ({ vendorName, eventType, eventData }) => {
       if (vendorName !== SOURCE_RECORD.vendor || eventType !== "replay_buffer_saved") return;
       if (eventData?.source && eventData.source !== NAMES.feed) return;
-      const waiters = this._savedWaiters;
-      this._savedWaiters = [];
-      for (const resolve of waiters) resolve(eventData?.path || null);
+      this._savedWaiters.shift()?.(eventData?.path || null);
     });
 
     // The feed's filter turned off or on, retuned, added or removed.

@@ -132,20 +132,18 @@ function createReplays(ctx, opts = {}) {
     if (contextProblem(r)) return; // shown in the dock; a fix calls settle again
     await ensureMeta(setId);
     const rec = sets.get(setId);
-    const bundle = buildBundle(rec);
-    if (!bundle.ok) {
-      if ((bundle.waiting || !rec.meta) && tries < SETTLE_TRIES) {
-        const t = setTimeout(() => settle(setId, tries + 1), SETTLE_RETRY_MS);
-        t.unref?.();
-        settling.set(setId, t);
-      }
-      return;
-    }
-    if (!rec.meta && tries < SETTLE_TRIES) {
-      // Archive without the startgg block only once start.gg has had its chance.
+    const retry = () => {
       const t = setTimeout(() => settle(setId, tries + 1), SETTLE_RETRY_MS);
       t.unref?.();
       settling.set(setId, t);
+    };
+    // Archive without the startgg block only once start.gg has had its chance.
+    // Asked before the bundle: building it reads and hashes every game's file,
+    // on the main thread, and start.gg out at a venue would do that every 15s.
+    if (!rec.meta && tries < SETTLE_TRIES) return retry();
+    const bundle = buildBundle(rec);
+    if (!bundle.ok) {
+      if (bundle.waiting && tries < SETTLE_TRIES) retry();
       return;
     }
     // Already copied, unless the folder has moved since (the Setup tab).

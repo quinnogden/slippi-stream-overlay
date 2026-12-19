@@ -121,8 +121,8 @@ class ScoreboardStore extends SafeEmitter {
     this._casters = [];
     // bracketPhaseGroupId null = follow the set on the scoreboard (bracket-feed.js)
     this._view = { bracketView: "top8", bracketPhaseGroupId: null };
-    this._bracket = null;
-    this._bracketJson = "null"; // _bracket as JSON: setBracket's every call compares against it
+    // Held as JSON: setBracket's every call compares against it.
+    this._bracketJson = "null";
     // What the bracket overlay is showing (bracket-director.js). Not saved: the
     // tour ticks every few seconds, and a restart starting on the tour is right.
     this._shot = emptyShot();
@@ -130,7 +130,8 @@ class ScoreboardStore extends SafeEmitter {
     // replays, lib/set-stats/), and whether it's up (not saved: a restart
     // starts with it down).
     this._statsConfig = defaultStatsConfig();
-    this._setStats = null;
+    // Held as JSON: it's rebuilt on every scoreboard change, mostly to the same numbers.
+    this._setStatsJson = "null";
     this._statsShot = emptyStatsShot();
   }
 
@@ -176,7 +177,7 @@ class ScoreboardStore extends SafeEmitter {
   casters() { return clone(this._casters); }
   view() { return clone(this._view); }
   /** What the bracket overlay draws (bracket-feed.js), or null with no event. */
-  bracket() { return clone(this._bracket); }
+  bracket() { return JSON.parse(this._bracketJson); }
   /** The bracket overlay's shot: { mode, view, group, page, since, holdMs, camera } (bracket-director.js). */
   bracketShot() { return clone(this._shot); }
   /** The stats popup's settings: { layout, style, auto, delaySec, holdSec, mode } (set-stats/catalog.js). */
@@ -184,7 +185,7 @@ class ScoreboardStore extends SafeEmitter {
   /** The best-of rules (set-text.js): { singles, doubles: { topN, topLabel, defaultLabel }, autoReport }. */
   setRules() { return clone(this._setRules); }
   /** The set's stats as the popup draws them (set-stats/set-view.js), or null before the first build. */
-  setStats() { return clone(this._setStats); }
+  setStats() { return JSON.parse(this._setStatsJson); }
   /** Whether the stats popup is up: { shown, mode, since, pendingAt, auto }. */
   statsShot() { return clone(this._statsShot); }
 
@@ -602,7 +603,6 @@ class ScoreboardStore extends SafeEmitter {
     const json = JSON.stringify(data ?? null);
     if (json === this._bracketJson) return;
     this._bracketJson = json;
-    this._bracket = JSON.parse(json);
     this._changed(["bracket"]);
   }
 
@@ -634,9 +634,9 @@ class ScoreboardStore extends SafeEmitter {
 
   /** The set's stats (set-stats/index.js). A rebuild that changed nothing is not a change. */
   setSetStats(data) {
-    const next = data ?? null;
-    if (JSON.stringify(next) === JSON.stringify(this._setStats)) return;
-    this._setStats = clone(next);
+    const json = JSON.stringify(data ?? null);
+    if (json === this._setStatsJson) return;
+    this._setStatsJson = json;
     this._changed(["setStats"]);
   }
 
