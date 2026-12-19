@@ -51,10 +51,26 @@
         console.error(`[dock] ${name} failed`, err);
         return undefined;
       } finally {
-        syncProxies();
-        fitNames();
+        afterRender();
       }
     };
+  }
+
+  /**
+   * The proxies and the text fitting, once for everything one push redraws:
+   * a scoreboard patch runs about ten renderers, and each pass reads every
+   * `.fit` box's width, so per renderer it forced a layout ten times over.
+   * A microtask still runs before the frame is painted.
+   */
+  let afterQueued = false;
+  function afterRender() {
+    if (afterQueued) return;
+    afterQueued = true;
+    Promise.resolve().then(() => {
+      afterQueued = false;
+      syncProxies();
+      fitNames();
+    });
   }
 
   /**
@@ -1033,12 +1049,12 @@
       if (side.seed != null) s.seedSub.replaceChildren(h("span", "seed-word", "Seed "), h("span", "seed-num", String(side.seed)));
       else s.seedSub.replaceChildren();
       s.seedSub.title = side.seed != null ? `Seed ${side.seed}` : "";
-      fitSeeds();
       s.teamSub.textContent = side.teamName || "";
       s.teamSub.title = side.teamName ? `Team name on stream: ${side.teamName}` : "";
       s.score.textContent = String(side.score);
       s.dec.disabled = side.score <= 0;
     });
+    fitSeeds();
 
     $("btn-clear-score").disabled = !sb.sides.some((x) => x.score > 0);
     renderSummary();
@@ -1057,11 +1073,14 @@
     const tags = (side) => side.teamName || side.players.map((p) => p.tag).filter(Boolean).join(" / ");
     const sum = $("strip-summary");
     sum.classList.add("fit-row"); // both tags narrow together: each box is its text's width
-    sum.replaceChildren(
+    // Rebuilt only when it reads differently: new names are measured again.
+    const key = [tags(a), a.score, b.score, tags(b)].join("\n");
+    if (sum._key !== key) sum.replaceChildren(
       h("span", "sum-name fit", tags(a) || "Left"),
       h("span", "sum-score", `${a.score}–${b.score}`),
       h("span", "sum-name fit", tags(b) || "Right"),
     );
+    sum._key = key;
     const full = `${sideName(a) || "Left"} ${a.score}–${b.score} ${sideName(b) || "Right"}`;
     if (sum === tip.el) sum.dataset.tip = full; // hovered: its title is the tooltip's
     else if (sum.title !== full) sum.title = full;
@@ -1209,9 +1228,17 @@
     const reportTitle = why ? `Can't report yet: ${why}` : "Report the result to start.gg (asks first)";
     if (report === tip.el) report.dataset.tip = reportTitle; // hovered: the tooltip holds its title
     else if (report.title !== reportTitle) report.title = reportTitle;
-    if (!fromStartgg) $("report-confirm").replaceChildren();
+    // An open "Report X wins 2–1?" that no longer reads true goes: Yes would
+    // report whatever the scoreboard says then, not what it asked.
+    const rc = $("report-confirm");
+    if (rc.firstChild && (!fromStartgg || !cs.canReport || rc._key !== reportKey())) rc.replaceChildren();
     $("strip-hint").textContent = why;
   });
+
+  /** What a Report confirm asks about: the set, who's on each side and the score. */
+  function reportKey() {
+    return sb ? [sb.setId, ...sb.sides.map((s) => `${sideName(s)}:${s.score}`)].join("|") : "";
+  }
 
   $("btn-sides").addEventListener("click", () => act("/api/swap-sides", {}, "Sides switched", "Switch sides failed"));
 
@@ -1253,6 +1280,7 @@
     if (!cs || !cs.canReport || !sb) return;
     const [a, b] = sb.sides.map((s) => s.score);
     const w = sb.sides[a > b ? 0 : 1];
+    $("report-confirm")._key = reportKey();
     confirmIn($("report-confirm"), {
       html: rich("Report ", { b: sideName(w) || "the winner" }, " wins ", { b: `${Math.max(a, b)}–${Math.min(a, b)}` }, " to start.gg?"),
       yes: "Report it",
@@ -2291,7 +2319,6 @@
     }
     if (!out.length) return list.replaceChildren(h("div", "empty-note", "Nothing matches that search."));
     list.replaceChildren(...out);
-    fitNames();
   });
 
   let view = null;
@@ -2456,6 +2483,7 @@
   let opsOpen = null;       // the set whose keys are open
   let opsDraft = null;      // { setId, scores: { [entrantId]: n } } — the report form
   let opsBusy = null;       // the set a press is out for
+  let opsAsk = null;        // { setId, status, where, o } — an open confirm, kept through redraws
   let opsWaiting = false;
   let opsRecent = false;
   const OPS_STATUS = { live: "In progress", called: "Called", ready: "Ready", waiting: "Waiting", done: "Done" };
@@ -2470,6 +2498,28 @@
   }
 
   const opsName = (slot) => slot.name || "TBD";
+
+  /**
+   * A confirm on the card. Every bracket-ops push (and the 30s age tick)
+   * rebuilds the rows, so the open one is kept here and shown again in its
+   * slot: else "Reset it?" vanishes under the operator's finger. It goes once
+   * answered, or when the set's status moves (the question no longer stands).
+   */
+  function opsConfirm(slot, r, where, o) {
+    opsAsk = { setId: r.setId, status: r.status, where, o };
+    showOpsAsk(slot, r, where);
+  }
+  function showOpsAsk(slot, r, where) {
+    const a = opsAsk;
+    if (!a || a.setId !== r.setId || a.where !== where) return;
+    if (a.status !== r.status) { opsAsk = null; return; }
+    confirmIn(slot, {
+      html: a.o.html,
+      yes: a.o.yes,
+      onYes: () => { opsAsk = null; a.o.onYes(); },
+      onNo: () => { opsAsk = null; },
+    });
+  }
 
   async function opsPress(action, r, extra, okMsg) {
     opsBusy = r.setId;
@@ -2515,6 +2565,7 @@
     row.append(meta, players);
     row.addEventListener("click", () => {
       opsOpen = open ? null : r.setId;
+      opsAsk = null;
       if (!opsOpen || (opsDraft && opsDraft.setId !== opsOpen)) opsDraft = null;
       renderOps();
     });
@@ -2543,7 +2594,7 @@
     const vs = r.slots.map(opsName).join(" vs ");
 
     if (r.status === "done") {
-      add("Reset…", "arm", () => confirmIn(confirm, {
+      add("Reset…", "arm", () => opsConfirm(confirm, r, "keys", {
         html: rich("Take back ", { b: vs }, " on start.gg? The set goes back to not started. start.gg refuses if a later set has been played."),
         yes: "Reset it",
         onYes: () => opsPress("reset", r, null, `Reset ${vs}`),
@@ -2553,7 +2604,7 @@
       if (r.status === "ready" || r.status === "called") {
         add("Start", "go", () => {
           if (!r.preview) return opsPress("start", r, null, `Started ${vs}`);
-          confirmIn(confirm, {
+          opsConfirm(confirm, r, "keys", {
             html: rich("The bracket hasn't started. Starting ", { b: vs }, " starts the ", { b: "whole bracket" }, " on start.gg — it reads as empty for a minute while it rebuilds."),
             yes: "Start the bracket",
             onYes: () => opsPress("start", r, null, `Started ${vs} — start.gg is starting the bracket`),
@@ -2568,6 +2619,7 @@
         add("Report…", "", () => {
           opsDraft = opsDraft && opsDraft.setId === r.setId ? null
             : { setId: r.setId, scores: Object.fromEntries(r.slots.map((s) => [s.entrantId, 0])) };
+          if (opsAsk && opsAsk.where === "dq") opsAsk = null;
           renderOps();
         }, "Report a result played off stream, or a DQ");
       }
@@ -2576,7 +2628,7 @@
           const scored = sb && (sb.crew || sb.sides.some((s) => s.score > 0));
           const go = () => loadSet({ setId: r.setId, roundName: r.round });
           if (!scored) return go();
-          confirmIn(confirm, {
+          opsConfirm(confirm, r, "keys", {
             html: rich("The set on the scoreboard is at ", { b: sb.sides.map((s) => s.score).join("–") }, ". Loading this replaces it."),
             yes: "Load anyway",
             onYes: go,
@@ -2587,6 +2639,7 @@
     if (!row.children.length) box.append(h("div", "hint", r.onAir ? "On the scoreboard: Start and Report are on the strip." : "Waiting on an earlier set."));
     else box.append(row);
     if (opsDraft && opsDraft.setId === r.setId) box.append(opsReportForm(r, busy));
+    showOpsAsk(confirm, r, "keys");
     box.append(confirm);
     return box;
   }
@@ -2607,7 +2660,7 @@
       dq.title = `${opsName(s)} was disqualified`;
       minus.addEventListener("click", () => { scores[s.entrantId]--; renderOps(); });
       plus.addEventListener("click", () => { scores[s.entrantId]++; renderOps(); });
-      dq.addEventListener("click", () => confirmIn(form.querySelector(".ops-dq-confirm"), {
+      dq.addEventListener("click", () => opsConfirm(form.querySelector(".ops-dq-confirm"), r, "dq", {
         html: rich("Report a DQ: ", { b: opsName(s) }, " is out, ", { b: opsName(r.slots.find((x) => x !== s)) }, " goes on."),
         yes: "Report DQ",
         onYes: () => opsPress("report", r, { dq: s.entrantId }, `Reported: ${opsName(s)} DQ`),
@@ -2621,7 +2674,9 @@
     send.disabled = busy || a === b;
     send.addEventListener("click", () => opsPress("report", r, { scores: { ...scores } },
       `Reported: ${opsName(w)} ${Math.max(a, b)}–${Math.min(a, b)}`));
-    form.append(send, h("div", "ops-dq-confirm"));
+    const dqConfirm = h("div", "ops-dq-confirm");
+    showOpsAsk(dqConfirm, r, "dq");
+    form.append(send, dqConfirm);
     return form;
   }
 
@@ -3655,11 +3710,16 @@
     const last = clips[0];
     setSum("sum-clips", !last ? "None yet tonight"
       : `${clips.length} · last ${last.ok ? last.playerName || "clip" : "failed"} at ${new Date(last.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+    // Every status (every 2s with OBS on) carries the list: rebuilt only when it changed.
+    const list = $("clip-list");
+    const key = JSON.stringify(clips.slice(0, 8));
+    if (list._key === key) return;
+    list._key = key;
     if (!clips.length) {
-      $("clip-list").replaceChildren(h("div", "empty-note", "No clips yet tonight."));
+      list.replaceChildren(h("div", "empty-note", "No clips yet tonight."));
       return;
     }
-    $("clip-list").replaceChildren(...clips.slice(0, 8).map((clip) => {
+    list.replaceChildren(...clips.slice(0, 8).map((clip) => {
       const when = new Date(clip.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       const what = clip.ok
         ? (clip.playerName || "Clip") + (clip.grade ? ` · ${clip.grade} ${clip.score}` : "") + (clip.moveCount ? ` · ${clip.moveCount} moves, ${clip.damage}%` : "") + (clip.file ? ` · ${clip.file}` : "")
@@ -3742,20 +3802,44 @@
       : worst ? worst.text
       : oh.stream.active ? `Streaming · ${oh.stream.kbps} kbps` : "Connected · not streaming");
 
-    $("obs-checks").replaceChildren(...(!checking ? []
-      : oh.issues.length ? oh.issues.map((i) => issueRow(i, "obs-check"))
-      : [h("div", "obs-check ok", "No problems found.")]));
+    // A status comes every 2s with OBS on (the meters move): the checks are
+    // rebuilt only when they change, and the audio rows only when the inputs
+    // do — each row's level, colour and tag are set in place.
+    const checks = $("obs-checks");
+    const checksKey = checking ? JSON.stringify(oh.issues) : "";
+    if (checks._key !== checksKey) {
+      checks._key = checksKey;
+      checks.replaceChildren(...(!checking ? []
+        : oh.issues.length ? oh.issues.map((i) => issueRow(i, "obs-check"))
+        : [h("div", "obs-check ok", "No problems found.")]));
+    }
 
-    $("obs-audio").replaceChildren(...(!checking ? [] : oh.inputs.length ? oh.inputs.map((i) => {
-      const row = h("div", "obs-input" + (i.inMix ? "" : " away") + (i.game ? " game" : ""));
-      const bar = h("span", "obs-meter");
-      const fill = h("i", i.db >= -3 ? "hot" : "");
-      fill.style.width = `${i.inMix && !i.muted ? meterPct(i.db) : 0}%`;
-      bar.append(fill);
+    const audio = $("obs-audio");
+    const inputs = checking ? oh.inputs : [];
+    const audioKey = checking ? JSON.stringify(inputs.map((i) => i.name)) : "";
+    if (audio._key !== audioKey) {
+      audio._key = audioKey;
+      audio._rows = [];
+      audio.replaceChildren(...(!checking ? [] : inputs.length ? inputs.map((i) => {
+        const row = h("div", "obs-input");
+        const bar = h("span", "obs-meter");
+        const fill = h("i");
+        const tag = h("span", "obs-input-tag");
+        bar.append(fill);
+        row.append(h("span", "obs-input-name fit", i.name), bar, tag);
+        audio._rows.push({ row, fill, tag });
+        return row;
+      }) : [h("div", "empty-note", "No audio inputs in OBS's mixer.")]));
+    }
+    inputs.forEach((i, n) => {
+      const r = audio._rows[n];
+      r.row.classList.toggle("away", !i.inMix);
+      r.row.classList.toggle("game", !!i.game);
+      r.fill.classList.toggle("hot", i.db >= -3);
+      r.fill.style.width = `${i.inMix && !i.muted ? meterPct(i.db) : 0}%`;
       const tag = i.muted ? "Muted" : i.silenced ? "Volume 0" : !i.inMix ? "Not on air" : i.game ? "Game" : "";
-      row.append(h("span", "obs-input-name fit", i.name), bar, h("span", "obs-input-tag", tag));
-      return row;
-    }) : [h("div", "empty-note", "No audio inputs in OBS's mixer.")]));
+      if (r.tag.textContent !== tag) r.tag.textContent = tag;
+    });
 
     // The game-audio pick: Auto (the guess by name) or any input OBS has shown.
     // Left alone while it's open, or the list would close under the pointer.
