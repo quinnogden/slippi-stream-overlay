@@ -24,6 +24,7 @@ const fs = require("fs");
 const path = require("path");
 const dgram = require("dgram");
 const net = require("./net-plan");
+const { writeFileAtomic } = require("../atomic-file");
 
 const PORT = 20582;
 const QUIET_MS = 25000;       // two and a half broadcasts missed
@@ -67,9 +68,7 @@ function createWiiNetwork({ file, emit, probe, launcherConsoles, log = console, 
 
   function save() {
     try {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(`${file}.tmp`, JSON.stringify(saved, null, 2));
-      fs.renameSync(`${file}.tmp`, file);
+      writeFileAtomic(file, JSON.stringify(saved, null, 2));
     } catch (err) {
       log.warn(`[wii-net] couldn't save ${path.basename(file)}: ${err.message}`);
     }

@@ -24,7 +24,7 @@
 
 const { setIsWon } = require("../scoreboard/set-text");
 const { evaluateReportability } = require("./report-set");
-const { evaluateStartability } = require("./start-set");
+const { evaluateStartability, CHECKING } = require("./start-set");
 
 const COUNTDOWN_MS = 5000;
 
@@ -51,6 +51,9 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
     });
   }
 
+  // Run from a timer or a store listener, where a rejection would end the app.
+  const failed = (what) => (err) => console.error(`[auto-report] The automatic ${what} failed: ${err?.stack ?? err}`);
+
   function outcome(ok, text) {
     last = { ok, text, at: Date.now() };
     console.log(`[auto-report] ${text}`);
@@ -70,7 +73,8 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
       return publish();
     }
     clearTimeout(pending?.timer);
-    pending = { key, setId: sb.setId, winner, score, at: Date.now() + countdownMs, timer: setTimeout(fire, countdownMs) };
+    const timer = setTimeout(() => fire().catch(failed("report")), countdownMs);
+    pending = { key, setId: sb.setId, winner, score, at: Date.now() + countdownMs, timer };
     console.log(`[auto-report] ${winner} wins ${score} (${sb.bestOfLabel}) — reporting to start.gg in ${countdownMs / 1000}s (Cancel on the strip)`);
     publish();
   }
@@ -78,8 +82,17 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
   async function start(sb) {
     const setId = String(sb.setId);
     if (!store.setRules().autoReport || sb.crew || !sb.setId || startTried.has(setId)) return;
-    startTried.add(setId);
     const { canStart, reason } = evaluateStartability({ startgg }, sb.setId);
+    // Loaded moments before its first game ended: start.gg hasn't answered
+    // yet (its lookup times out in 10s, so this ends).
+    if (reason === CHECKING) {
+      setTimeout(() => {
+        const now = store.scoreboard();
+        if (String(now.setId) === setId) start(now).catch(failed("start"));
+      }, 2000).unref?.();
+      return;
+    }
+    startTried.add(setId);
     if (!canStart) return console.log(`[auto-report] set not started after its first game: ${reason}`);
     const r = await startCurrentSet();
     console.log(r.ok ? "[auto-report] set started on start.gg after its first game" : `[auto-report] couldn't start the set: ${r.error}`);
@@ -126,7 +139,7 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
     if (pending && (keyOf(sb) !== pending.key || !wonNow(sb))) cancel("the result changed");
     else if (pending && !store.setRules().autoReport) cancel("Auto-report turned off");
     if (added && sb.games[sb.games.length - 1].manual === false) {
-      start(sb);
+      start(sb).catch(failed("start"));
       arm(sb);
     }
   });

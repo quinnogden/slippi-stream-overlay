@@ -33,6 +33,7 @@
 const fs = require("fs");
 const path = require("path");
 const { findSameMatch } = require("./set-model");
+const { writeFileAtomic } = require("../atomic-file");
 
 const QUEUE_MS = 10 * 60000;
 const RECENT = 12;
@@ -73,9 +74,7 @@ function createBracketOps(ctx, opts = {}) {
     settings = next;
     if (file) {
       try {
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(`${file}.tmp`, JSON.stringify(settings, null, 2));
-        fs.renameSync(`${file}.tmp`, file);
+        writeFileAtomic(file, JSON.stringify(settings, null, 2));
       } catch (err) {
         log(`Couldn't save ${path.basename(file)}: ${err.message}`);
       }

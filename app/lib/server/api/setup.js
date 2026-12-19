@@ -8,6 +8,7 @@
 
 const fs   = require("fs");
 const path = require("path");
+const { writeFileAtomic } = require("../../atomic-file");
 
 /** Every OBS browser source, in the order a scene collection is built. */
 const OVERLAYS = [
@@ -84,12 +85,9 @@ function setThemePack(overlaysDir, pack) {
   const next = withThemePack(css, pack);
   if (next === null) return { ok: false, error: "overlays/theme.css has no @import line to switch" };
   if (next === css) return { ok: true, pack, changed: false };
-  const tmp = `${file}.tmp`;
   try {
-    fs.writeFileSync(tmp, next, "utf8");
-    fs.renameSync(tmp, file);
+    writeFileAtomic(file, next, "utf8");
   } catch (err) {
-    try { fs.unlinkSync(tmp); } catch { /* already gone */ }
     return { ok: false, error: `Couldn't write overlays/theme.css: ${err.message}` };
   }
   return { ok: true, pack, changed: true };

@@ -19,6 +19,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { writeFileAtomic } = require("./atomic-file");
 
 const SERIES = ["hundred-acres", "bair"];
 const DEFAULT = "hundred-acres";
@@ -35,10 +36,7 @@ function createSeries({ file, log = console }) {
 
   function save() {
     try {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      const tmp = `${file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ series: current }, null, 2));
-      fs.renameSync(tmp, file);
+      writeFileAtomic(file, JSON.stringify({ series: current }, null, 2));
       return null;
     } catch (err) {
       return err.message;

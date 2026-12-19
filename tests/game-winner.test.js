@@ -131,5 +131,37 @@ test("a missing initiator index is not a rage quit", () => {
   assert.strictEqual(pickWinner(end, SINGLES, false, noFrame), 2);
 });
 
-say(failed === 0 ? "game-winner: all passed" : `game-winner: ${failed} failed`);
-process.exit(failed === 0 ? 0 : 1);
+// The watcher itself. A game file deleted before its game end (the folder
+// cleaned out mid-game) held the watcher on it for good: no later game scored.
+async function watcher() {
+  const fs = require("fs");
+  const os = require("os");
+  const { createFolderSource } = require("../app/lib/game-source");
+  const full = fs.readFileSync(path.join(__dirname, "fixtures", "slp", "short-game.slp"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "game-winner-"));
+  const name = "a game file deleted mid-game doesn't stop the next one being scored";
+  console.warn = () => {};
+  try {
+    const source = createFolderSource({ SLP_FOLDER: dir });
+    const ends = [];
+    source.on("game-end", (e) => ends.push(e));
+    fs.writeFileSync(path.join(dir, "a.slp"), full.subarray(0, full.length >> 1));
+    await new Promise((r) => setTimeout(r, 1200));
+    fs.unlinkSync(path.join(dir, "a.slp"));
+    fs.writeFileSync(path.join(dir, "b.slp"), full);
+    for (const end = Date.now() + 4000; !ends.length && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(ends.length, 1, "the next game was never scored");
+    assert.strictEqual(path.basename(ends[0].replay.file), "b.slp");
+    say(`  ok   ${name}`);
+  } catch (err) {
+    failed++;
+    console.error(`  FAIL ${name}\n       ${err.message}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+watcher().then(() => {
+  say(failed === 0 ? "game-winner: all passed" : `game-winner: ${failed} failed`);
+  process.exit(failed === 0 ? 0 : 1);
+});

@@ -26,7 +26,7 @@
 
 const fs   = require("fs");
 const os   = require("os");
-const path = require("path");
+const { writeFileAtomic } = require("../atomic-file");
 
 const GAME = "ssbm";
 const LEARNED_KEEP = 5;
@@ -294,11 +294,8 @@ class PlayerDb {
   saveNow() {
     clearTimeout(this._timer);
     this._timer = null;
-    const tmp = `${this._file}.tmp`;
     try {
-      fs.mkdirSync(path.dirname(this._file), { recursive: true });
-      fs.writeFileSync(tmp, serialize(this._records, this._eol));
-      fs.renameSync(tmp, this._file);
+      writeFileAtomic(this._file, serialize(this._records, this._eol));
     } catch (err) {
       console.warn(`[players] Couldn't save ${this._file}: ${err.message}`);
     }

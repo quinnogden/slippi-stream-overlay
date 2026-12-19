@@ -32,6 +32,7 @@
 const fs = require("fs");
 const path = require("path");
 const { NAMES } = require("./feed");
+const { writeFileAtomic } = require("../atomic-file");
 
 const MAX_RECENT = 20;
 const MAX_BANK = 60;          // a bank that's never shown keeps its newest
@@ -66,10 +67,7 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
 
   function save() {
     try {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      const tmp = `${file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ version: 1, bank, after: { recent: after.recent } }, null, 2));
-      fs.renameSync(tmp, file);
+      writeFileAtomic(file, JSON.stringify({ version: 1, bank, after: { recent: after.recent } }, null, 2));
     } catch (err) {
       log.warn(`[clips] The bank couldn't be saved: ${err.message}`);
     }

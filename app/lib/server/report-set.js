@@ -1,7 +1,7 @@
 /**
  * start.gg result reporting.
  *
- * Manual-trigger only — the control panel two-step-confirms before POSTing.
+ * By hand (the dock confirms first), or by auto-report.js after its countdown.
  *
  * Everything comes from the scoreboard store. Each side carries its start.gg
  * entrant id and moves with Switch Sides, and the per-game list is the score,

@@ -19,6 +19,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { writeFileAtomic } = require("../atomic-file");
 
 const MAX_CLIPS = 200;
 
@@ -55,10 +56,7 @@ function createClipLibrary({ store, file, exists = fs.existsSync, now = Date.now
 
   function save() {
     try {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      const tmp = `${file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ version: 1, clips }, null, 2));
-      fs.renameSync(tmp, file);
+      writeFileAtomic(file, JSON.stringify({ version: 1, clips }, null, 2));
     } catch (err) {
       log.warn(`[clips] The clip list couldn't be saved: ${err.message}`);
     }

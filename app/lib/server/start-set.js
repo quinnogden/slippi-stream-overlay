@@ -5,9 +5,9 @@
  * on the bracket until someone opens start.gg and presses Start. This puts that
  * press in the dock, on the card that already shows which set is loaded.
  *
- * Manual-trigger only. It is not derived from the first game starting, because
- * a handwarmer, a restart or a mis-loaded set would each mark the wrong set —
- * and the operator is looking at this card when they load the set anyway.
+ * By hand, or from the set's first recorded game when the operator turns
+ * Auto-report on (auto-report.js). Never from a game starting: a handwarmer,
+ * a restart or a mis-loaded set would each mark the wrong set.
  */
 
 const { startggSetGate } = require("./set-gate");
@@ -21,6 +21,9 @@ const NOT_STARTED = new Set([1, 6]);
 // same set is the same id, so it never misses the cache. Long enough that
 // start.gg being down costs a request every 15s, not one per tick.
 const RETRY_AFTER_MS = 15000;
+
+/** The reason while the first lookup for a set is still out. */
+const CHECKING = "Checking start.gg…";
 
 /**
  * The last state we fetched, keyed by set id.
@@ -82,7 +85,7 @@ function evaluateStartability({ startgg }, setId) {
   const key = String(setId);
   ensureState(startgg, key);
 
-  if (cache.pending)      return { canStart: false, reason: "Checking start.gg…" };
+  if (cache.pending)      return { canStart: false, reason: CHECKING };
   if (cache.error)        return { canStart: false, reason: cache.error };
   if (cache.state == null) return { canStart: false, reason: "start.gg set state unknown" };
   if (NOT_STARTED.has(cache.state)) return { canStart: true, reason: null };
@@ -131,4 +134,4 @@ function createStartSet(ctx, refreshControlStatus) {
   return { startCurrentSet };
 }
 
-module.exports = { createStartSet, evaluateStartability, forgetStartState };
+module.exports = { createStartSet, evaluateStartability, forgetStartState, CHECKING };

@@ -200,13 +200,19 @@ const bracketOps    = createBracketOps(ctx, {
 // re-reads as start.gg catches up (event-service afterAction). And the set is
 // over, so what its players played is learned, and its replays are bundled
 // and queued for LuckyStats.
+// Each follow-up runs on its own: the report is already on start.gg, and one
+// that threw would read as a failed report, so the operator would send it again.
 async function reportCurrentSet() {
   const result = await reportSet.reportCurrentSet();
-  if (result.ok) {
-    mainsLearning.commit(undefined, "reported");
-    replays.onSetReported();
-    playerStats.onSetReported();
-    ctx.event.afterAction(result.setId, { state: 3, winnerId: result.winnerId, scores: result.scores }, result.sets);
+  if (!result.ok) return result;
+  const after = {
+    "learning mains": () => mainsLearning.commit(undefined, "reported"),
+    "bundling the replays": () => replays.onSetReported(),
+    "reloading the stats": () => playerStats.onSetReported(),
+    "showing it in the bracket": () => ctx.event.afterAction(result.setId, { state: 3, winnerId: result.winnerId, scores: result.scores }, result.sets),
+  };
+  for (const [what, run] of Object.entries(after)) {
+    try { run(); } catch (err) { console.error(`[bridge] Set reported, but ${what} failed: ${err?.stack ?? err}`); }
   }
   return result;
 }
@@ -469,4 +475,9 @@ process.on("exit", () => {
   ctx.playerDb.flush();
   replays.flush();
 });
-process.on("SIGINT", () => process.exit(0));
+// SIGHUP: the console window closed with its X, the usual way out on Windows.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(0));
+// Node ends the process on a rejection nobody handles. Mid-stream that loses
+// the scoreboard's live feed and every overlay with it, so it's logged as the
+// bug it is and the app keeps running. The tests run without this.
+process.on("unhandledRejection", (err) => console.error(`[bridge] Unhandled rejection (a bug): ${err?.stack ?? err}`));

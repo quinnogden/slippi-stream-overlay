@@ -86,10 +86,11 @@ function createOverlayChannel({ io, store }) {
   function flush() {
     const keys = [...pending];
     pending = null;
-    const snap = store.snapshot();
-    if (snap.rev === sentRev) return;
-    const msg = { from: sentRev, rev: snap.rev, ops: keys.map((k) => ({ path: k, value: snap[k] })) };
-    sentRev = snap.rev;
+    if (store.rev === sentRev) return;
+    // Only the sections that changed are read: a whole snapshot would copy the
+    // bracket's every view on each turn of its page tour.
+    const msg = { from: sentRev, rev: store.rev, ops: keys.map((k) => ({ path: k, value: store[k]() })) };
+    sentRev = store.rev;
     for (const nsp of Object.values(nsps)) nsp.emit("state:patch", msg);
   }
 

@@ -22,6 +22,7 @@
 const fs   = require("fs");
 const path = require("path");
 const { PLAYER_SETS_PAGE } = require("./queries");
+const { writeFileAtomic } = require("../atomic-file");
 
 const FILE_VERSION    = 1;
 const FULL_RECRAWL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -200,12 +201,8 @@ class SetHistoryStore {
     this._mem.set(rec.playerId, rec);
     if (this._dir === null) return;
     try {
-      fs.mkdirSync(this._dir, { recursive: true });
-      // Write-then-rename, so an app killed mid-write can't leave half a file
-      // that would read as a corrupt (and therefore empty) history.
-      const file = this._file(rec.playerId);
-      fs.writeFileSync(file + ".tmp", JSON.stringify({ version: FILE_VERSION, ...rec }));
-      fs.renameSync(file + ".tmp", file);
+      // Whole or not at all: half a file would read as a corrupt (and therefore empty) history.
+      writeFileAtomic(this._file(rec.playerId), JSON.stringify({ version: FILE_VERSION, ...rec }));
     } catch (e) {
       this._log(`couldn't save player ${rec.playerId}'s history (${e.message}) — kept in memory only`);
     }

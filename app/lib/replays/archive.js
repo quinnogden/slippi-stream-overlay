@@ -16,6 +16,7 @@
 const fs = require("fs");
 const path = require("path");
 const { fileData, safeName } = require("./bundle");
+const { writeFileAtomic } = require("../atomic-file");
 
 /**
  * @param {ReturnType<import("./bundle").buildBundle>} bundle — an ok bundle
@@ -32,10 +33,7 @@ function archiveBundle(bundle, root, tournamentSlug) {
     for (const f of bundle.files) {
       const name = f.path.slice(bundle.folder.length + 1);
       keep.add(name.toLowerCase());
-      const dest = path.join(dir, name);
-      const tmp = `${dest}.tmp`;
-      fs.writeFileSync(tmp, fileData(f));
-      fs.renameSync(tmp, dest);
+      writeFileAtomic(path.join(dir, name), fileData(f));
     }
     for (const name of fs.readdirSync(dir)) {
       const lower = name.toLowerCase();

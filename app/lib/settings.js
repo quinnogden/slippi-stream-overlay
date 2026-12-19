@@ -19,6 +19,7 @@
 
 const fs   = require("fs");
 const path = require("path");
+const { writeFileAtomic } = require("./atomic-file");
 
 const FIELDS = {
   SLP_FOLDER:            { kind: "folder", mustExist: true },
@@ -146,13 +147,9 @@ class Settings {
 
   _write(data) {
     if (this._broken) return { ok: false, error: this._broken };
-    const tmp = `${this._file}.tmp`;
     try {
-      fs.mkdirSync(path.dirname(this._file), { recursive: true });
-      fs.writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 });
-      fs.renameSync(tmp, this._file);
+      writeFileAtomic(this._file, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 });
     } catch (err) {
-      try { fs.unlinkSync(tmp); } catch { /* already gone */ }
       return { ok: false, error: `Couldn't save ${this._file}: ${err.message}` };
     }
     this._data = JSON.parse(JSON.stringify(data));

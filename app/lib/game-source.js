@@ -197,6 +197,17 @@ function createFolderSource(config, detector) {
   // link dropped mid-game): waiting on it would leave every later game unread.
   let grewAt      = 0;
 
+  /** Let the game file go, unscored, when it has stopped short of its game end and a newer game has started beside it. */
+  function abandonIfStale(why) {
+    if (Date.now() - grewAt <= ABANDONED_MS || !follow()) return false;
+    if (!listSlp(watching).some((f) => f !== currentFile && !knownFiles.has(f))) return false;
+    console.warn(`[bridge] ${path.basename(currentFile)} ${why} and a newer game has started: leaving it unscored`);
+    knownFiles.add(currentFile);
+    currentFile = null;
+    game        = null;
+    return true;
+  }
+
   setInterval(() => {
     try {
       // If no active game file, scan the folder for a new one
@@ -226,12 +237,7 @@ function createFolderSource(config, detector) {
       // game end on a file that has stopped growing; skipping it then would
       // leave the game unscored for good.
       if (stat.size === lastSize && game && game.readPosition >= stat.size) {
-        if (Date.now() - grewAt > ABANDONED_MS && follow() && listSlp(watching).some((f) => f !== currentFile && !knownFiles.has(f))) {
-          console.warn(`[bridge] ${path.basename(currentFile)} stopped without a game end and a newer game has started: leaving it unscored`);
-          knownFiles.add(currentFile);
-          currentFile = null;
-          game        = null;
-        }
+        abandonIfStale("stopped without a game end");
         return;
       }
       lastSize = stat.size;
@@ -280,16 +286,15 @@ function createFolderSource(config, detector) {
         if (gameEnd) {
           gameEnded = true;
           const isHandwarmer = wasHandwarmer(game);
-          const winnerPlayerIndex = pickWinner(
-            gameEnd, game.getSettings(), isHandwarmer, () => game.getLatestFrame());
-
-          const stocks = stocksByPort(game.getLatestFrame());
-
+          const settings = game.getSettings();
+          const frame = game.getLatestFrame();
+          const winnerPlayerIndex = pickWinner(gameEnd, settings, isHandwarmer, () => frame);
+          const stocks = stocksByPort(frame);
           const replay = {
             file: currentFile,
             startMs: startedAt,
-            lastFrame: game.getLatestFrame()?.frame ?? null,
-            stageId: game.getSettings()?.stageId ?? null,
+            lastFrame: frame?.frame ?? null,
+            stageId: settings?.stageId ?? null,
           };
 
           // Done with this file before anything hears about it: the next game's
@@ -302,13 +307,25 @@ function createFolderSource(config, detector) {
       }
 
       errorStreak = 0;
-    } catch (_e) {
+    } catch (e) {
+      // No game file: the folder itself went away (a OneDrive path), which
+      // getStatus() shows; it's read again next tick.
+      if (!currentFile) return;
+      // Deleted before its game end (the folder cleaned out mid-game): waiting
+      // on it would leave every later game unread.
+      if (e.code === "ENOENT" && !fs.existsSync(currentFile)) {
+        console.warn(`[bridge] ${path.basename(currentFile)} was deleted before its game end: leaving it unscored`);
+        currentFile = null;
+        game        = null;
+        return;
+      }
+      if (abandonIfStale("can't be read")) return;
       // A partial write is normal and self-corrects. But the parser lives for
       // the whole game, so one that does get stuck would silently cost the rest
       // of the set: rebuild it after ~5s of failures. Re-parsing re-emits nothing
       // (game-start is latched, the detector remembers what it has seen).
       if (++errorStreak >= 10) {
-        console.warn(`[bridge] Repeated read errors on ${path.basename(currentFile ?? "")} — rebuilding parser`);
+        console.warn(`[bridge] Repeated read errors on ${path.basename(currentFile)} — rebuilding parser`);
         game        = null;
         errorStreak = 0;
       }

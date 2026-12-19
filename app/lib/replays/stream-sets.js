@@ -31,6 +31,7 @@
 const fs = require("fs");
 const path = require("path");
 const { EventEmitter } = require("events");
+const { writeFileAtomic } = require("../atomic-file");
 
 const FILE_VERSION = 1;
 const SAVE_DEBOUNCE_MS = 250;
@@ -252,10 +253,7 @@ class StreamSets extends EventEmitter {
     clearTimeout(this._timer);
     this._timer = null;
     try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      const tmp = `${this.file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ v: FILE_VERSION, sets: [...this._sets.values()], collections: this.collections }, null, 1));
-      fs.renameSync(tmp, this.file);
+      writeFileAtomic(this.file, JSON.stringify({ v: FILE_VERSION, sets: [...this._sets.values()], collections: this.collections }, null, 1));
     } catch (err) {
       console.warn(`[replays] Couldn't save ${path.basename(this.file)}: ${err.message}`);
     }

@@ -16,6 +16,7 @@
 const fs   = require("fs");
 const path = require("path");
 const { GRADES } = require("./combo-score");
+const { writeFileAtomic } = require("./atomic-file");
 
 // Lives at the app folder root (one level up from lib/), not beside
 // this module: .gitignore pins that exact path, and the file holds the OBS
@@ -163,10 +164,8 @@ class ClipperSettings {
   save(patch) {
     const next = mergeValidated(this._current, patch);
 
-    const tmp = `${SETTINGS_FILE}.tmp`;
     try {
-      fs.writeFileSync(tmp, JSON.stringify(next, null, 2), "utf8");
-      fs.renameSync(tmp, SETTINGS_FILE);
+      writeFileAtomic(SETTINGS_FILE, JSON.stringify(next, null, 2), "utf8");
     } catch (e) {
       // Keep the in-memory value: the operator's change still takes effect for
       // this session even if the disk write failed (read-only folder, OneDrive

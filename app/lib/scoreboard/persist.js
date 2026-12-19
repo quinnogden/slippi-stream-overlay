@@ -11,8 +11,8 @@
  */
 
 const fs   = require("fs");
-const path = require("path");
 const { PERSISTED } = require("./store");
+const { writeFileAtomic } = require("../atomic-file");
 
 const SAVE_DEBOUNCE_MS = 300;
 
@@ -28,11 +28,8 @@ function createPersist(store, file, opts = {}) {
   function saveNow() {
     clearTimeout(timer);
     timer = null;
-    const tmp = `${file}.tmp`;
     try {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(tmp, JSON.stringify(store.toJSON(), null, 2));
-      fs.renameSync(tmp, file);
+      writeFileAtomic(file, JSON.stringify(store.toJSON(), null, 2));
       return true;
     } catch (err) {
       console.warn(`[persist] Couldn't save ${file}: ${err.message}`);

@@ -17,8 +17,8 @@
  */
 
 const fs   = require("fs");
-const path = require("path");
 const Crew = require("./crew-model");
+const { writeFileAtomic } = require("../atomic-file");
 
 const FILE_VERSION = 1;
 const FIELD_MAX = 40;
@@ -95,11 +95,8 @@ class SavedCrews {
   }
 
   _write(crews) {
-    const tmp = `${this.file}.tmp`;
     try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(tmp, JSON.stringify({ v: FILE_VERSION, crews }, null, 2));
-      fs.renameSync(tmp, this.file);
+      writeFileAtomic(this.file, JSON.stringify({ v: FILE_VERSION, crews }, null, 2));
       return { ok: true };
     } catch (err) {
       console.warn(`[crew] Couldn't save ${this.file}: ${err.message}`);

@@ -36,6 +36,7 @@ const path = require("path");
 const { WiiClient, DEFAULT_PORT } = require("./wii-client");
 const { createRelay, RELAY_START } = require("./wii-relay");
 const { slippi } = require("../slippi");
+const { writeFileAtomic } = require("../atomic-file");
 
 const REASONS = {
   refused: "Refused: Melee isn't running under Slippi Nintendont",
@@ -92,9 +93,7 @@ function createWiiLink({ file, root, source, wiiNetwork, launcherConsoles, emit,
 
   function save() {
     try {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(`${file}.tmp`, JSON.stringify(saved, null, 2));
-      fs.renameSync(`${file}.tmp`, file);
+      writeFileAtomic(file, JSON.stringify(saved, null, 2));
     } catch (err) {
       log.warn(`[wii-link] couldn't save ${path.basename(file)}: ${err.message}`);
     }

@@ -36,6 +36,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { writeFileAtomic } = require("../atomic-file");
 
 const { CHANNELS, SOON_VIDEO, ROOM_CAM, OFF } = require("./scenes");
 const { showOnly, explain } = require("./obs-items");
@@ -81,10 +82,7 @@ function createSoon({ obs, io, series = null, file, slidesDir, seed = [], timers
 
   function save() {
     try {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      const tmp = `${file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
-      fs.renameSync(tmp, file);
+      writeFileAtomic(file, JSON.stringify(state, null, 2));
       return null;
     } catch (err) {
       log.warn(`[bair] couldn't save ${path.basename(file)}: ${err.message}`);

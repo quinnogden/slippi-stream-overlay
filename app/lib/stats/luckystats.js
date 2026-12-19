@@ -28,6 +28,7 @@ const fs     = require("fs");
 const path   = require("path");
 const crypto = require("crypto");
 const axios  = require("axios");
+const { writeFileAtomic } = require("../atomic-file");
 
 const BASE_URL   = "https://luckystats.gg";
 const TIMEOUT_MS = 10000;
@@ -189,9 +190,7 @@ class LuckyStatsClient {
   /** Atomically, so a source never loads half a file. */
   _write(name, body) {
     const file = path.join(this.imageDir, name);
-    fs.mkdirSync(this.imageDir, { recursive: true });
-    fs.writeFileSync(file + ".tmp", body);
-    fs.renameSync(file + ".tmp", file);
+    writeFileAtomic(file, body);
     return IMAGE_URL + name;
   }
 }
