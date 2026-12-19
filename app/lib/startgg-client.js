@@ -229,6 +229,10 @@ class StartggClient {
     // the report went through and only a field asked for alongside failed —
     // calling that a failure would have the operator report it twice.
     const answer = res.ok ? res.data?.reportBracketSet : res.partial?.reportBracketSet;
+    // A report that timed out on venue Wi-Fi may well have landed: say so, or the second press looks like the first.
+    if (!res.ok && !answer && res.noAnswer) {
+      return { ...res, error: `${res.error} — the report may have reached start.gg: check the set there before reporting again` };
+    }
     if (!res.ok && !answer) return res;
     if (!answer) {
       return { ok: false, error: "start.gg returned no result (unexpected response shape)" };
@@ -299,7 +303,8 @@ class StartggClient {
         this._coolUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
         failure = { ok: false, rateLimited: true, error: "start.gg rate limit hit (80 requests/60s). Wait a moment and try again." };
       } else {
-        failure = { ok: false, error: `Network error contacting start.gg: ${err.message}` };
+        // noAnswer: the request may have reached start.gg and only the answer was lost.
+        failure = { ok: false, noAnswer: !status, error: `Network error contacting start.gg: ${err.message}` };
       }
       if (opts.fallback && (status === 429 || !status || status >= 500)) {
         const web = await this._gqlWeb(query, variables, errorPrefix);

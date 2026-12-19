@@ -160,7 +160,12 @@ class EventService extends EventEmitter {
     const every = this.pollMs();
     this._timer = setTimeout(async () => {
       // A saved event not read yet goes through refresh() too, as a reload.
-      if (this._event || this._store.tournament().eventSlug) await this.refresh({ background: true });
+      // A read that throws must not end the timer: the bracket would freeze for the night.
+      try {
+        if (this._event || this._store.tournament().eventSlug) await this.refresh({ background: true });
+      } catch (err) {
+        this._log(`The bracket read failed (a bug): ${err.stack ?? err.message}`);
+      }
       this._schedule();
     }, fast ? Math.min(FAST_POLL_MS, every) : every);
     this._timer.unref?.();
@@ -594,6 +599,8 @@ class EventService extends EventEmitter {
   async _pollOnce() {
     const gen = this._gen;
     let cost = 0;
+    // Whether anything the listeners draw from moved; a poll with nothing new tells nobody.
+    let changed = false;
     if (Date.now() - this._eventReadAt >= EVENT_EVERY_MS) {
       cost++;
       const res = await this._startgg.getEvent(this._event.slug ?? this._store.tournament().eventSlug, { background: true });
@@ -602,6 +609,7 @@ class EventService extends EventEmitter {
         this._event = res.event;
         this._eventReadAt = Date.now();
         this._groups = groupsOf(res.event, this._groups);
+        changed = true;
       }
     }
 
@@ -641,21 +649,28 @@ class EventService extends EventEmitter {
           g.raw = g.raw.map((s) => fresh.get(String(s.id)) ?? s);
         }
         g.seq = seq;
+        if (g.error) changed = true;
         g.error = null;
-        g.graph = this._build(g);
+        // A press laid over the group may now agree with start.gg (or have run out), so it's rebuilt too.
+        if (got.sets.length || this._pending.size) {
+          g.graph = this._build(g);
+          changed = true;
+        }
         const dead = deadReset(g.graph);
         if (dead && g.wholeAfter !== dead) whole.add(g.id);
       }
     }
-    return this._readGroups(gen, { background: true, only: whole, cost });
+    return this._readGroups(gen, { background: true, only: whole, cost, changed });
   }
 
   /**
    * Read the sets of every group that can still change, in phase order, whole
    * — or just the groups in `only` (by id; a poll's). `cost`: requests already
-   * spent on this read (the event's), for the timer's pace.
+   * spent on this read (the event's), for the timer's pace. `changed`: a poll
+   * passes false when what it read so far changed nothing, so a quiet poll
+   * doesn't make every listener rebuild the same bracket.
    */
-  async _readGroups(gen, { background, only = null, cost = 1 }) {
+  async _readGroups(gen, { background, only = null, cost = 1, changed = true }) {
     let firstError = null;
     for (const g of this._groups) {
       if (only ? !only.has(g.id) : g.graph && Number(g.readState) === COMPLETED) continue;
@@ -676,6 +691,7 @@ class EventService extends EventEmitter {
       if (!res.sets.length && g.raw.length) {
         if (g.emptySince == null) {
           g.emptySince = Date.now();
+          changed = true;
           this._log(`${g.label || "The bracket"} read as empty — start.gg is rebuilding it; showing the last list`);
         }
         if (Date.now() - g.emptySince < HOLD_EMPTY_MS) continue;
@@ -687,13 +703,16 @@ class EventService extends EventEmitter {
       g.seq = seq;
       g.fullAt = Date.now();
       g.graph = this._build(g);
+      changed = true;
       // A reset still there after this read waits for the next whole one (start.gg may be slow to drop it).
       g.wholeAfter = deadReset(g.graph);
     }
     this._readCost = cost;
     if (firstError) return this._fail(firstError);
-    this._followOnAir();
+    const wasOk = this._status.state === "ok";
     this._status = { state: "ok", error: null, updatedAt: Date.now() };
+    if (!changed && wasOk) return { ok: true };
+    this._followOnAir();
     this.emit("change");
     return { ok: true };
   }

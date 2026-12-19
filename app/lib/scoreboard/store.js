@@ -122,6 +122,7 @@ class ScoreboardStore extends SafeEmitter {
     // bracketPhaseGroupId null = follow the set on the scoreboard (bracket-feed.js)
     this._view = { bracketView: "top8", bracketPhaseGroupId: null };
     this._bracket = null;
+    this._bracketJson = "null"; // _bracket as JSON: setBracket's every call compares against it
     // What the bracket overlay is showing (bracket-director.js). Not saved: the
     // tour ticks every few seconds, and a restart starting on the tour is right.
     this._shot = emptyShot();
@@ -598,9 +599,10 @@ class ScoreboardStore extends SafeEmitter {
    * nothing (the usual timed read) is not a change.
    */
   setBracket(data) {
-    const next = data ?? null;
-    if (JSON.stringify(next) === JSON.stringify(this._bracket)) return;
-    this._bracket = clone(next);
+    const json = JSON.stringify(data ?? null);
+    if (json === this._bracketJson) return;
+    this._bracketJson = json;
+    this._bracket = JSON.parse(json);
     this._changed(["bracket"]);
   }
 

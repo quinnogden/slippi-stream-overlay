@@ -143,13 +143,19 @@ function createBracketOps(ctx, opts = {}) {
     };
   }
 
+  // Every bracket read publishes; the dock redraws the card only when it changed.
   let publishing = false;
+  let sent = null;
   function publish() {
     if (publishing) return;
     publishing = true;
     setImmediate(() => {
       publishing = false;
-      io.emit("bracket_ops", snapshot());
+      const snap = snapshot();
+      const json = JSON.stringify(snap);
+      if (json === sent) return;
+      sent = json;
+      io.emit("bracket_ops", snap);
     });
   }
 
