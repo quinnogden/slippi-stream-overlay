@@ -91,6 +91,9 @@ async function test(name, fn) {
 const c = (codename, skin = 0) => ({ codename, skin });
 const plain = (v) => JSON.parse(JSON.stringify(v)); // the page's arrays are another realm's
 const tops = (stack) => stack.map((s) => s.codename);
+// The pages wait on setTimeout at Overlay.motion.ms(), which timeScale doesn't
+// touch: at the sandbox's fallback tempo every page clock runs in real time.
+const TEMPO = 0.15;
 
 (async () => {
   console.log("bair");
@@ -125,13 +128,15 @@ const tops = (stack) => stack.map((s) => s.codename);
   });
 
   await test("stickers: what a side played is its recorded games', then the live game's; manual games have none", () => {
-    const sb = {
-      games: [
-        { characters: [[{ codename: "marth", skin: 1 }], [{ codename: "fox", skin: 0 }]] },
-        { characters: null, manual: true },
-      ],
-      sides: [{ players: [{ character: { codename: "sheik", skin: 0 } }] }, { players: [{ character: { codename: "fox", skin: 0 } }] }],
-    };
+    const singles = eventFrom("hundred-acres-49", "singles");
+    const graph = buildBracket(singles.sets, { phaseGroupId: singles.phaseGroup.id });
+    const store = new ScoreboardStore();
+    store.loadSet(loadPayload(graph, Object.values(graph.sets).find((s) => s.name === "Grand Final").id));
+    store.clearScore();   // the capture's Grand Final comes finished, with its games
+    store.recordGame({ winnerSide: 0, characters: [[{ codename: "marth", name: "Marth", skin: 1 }], [{ codename: "fox", name: "Fox", skin: 0 }]] });
+    store.bump(0, 1);
+    store.setCharacter(0, 0, { codename: "sheik", name: "Sheik", skin: 0 });
+    const sb = store.scoreboard();
     assert.deepStrictEqual(P.playedBy(sb, 0, false), [c("marth", 1)]);
     assert.deepStrictEqual(P.playedBy(sb, 0, true), [c("marth", 1), c("sheik", 0)]);
   });
@@ -191,8 +196,8 @@ const tops = (stack) => stack.map((s) => s.codename);
     store.clearScore();   // the capture's Grand Final comes finished, with its games
     const { io, nsps } = fakeIo();
     const relay = createOverlayChannel({ io, store });
-    const page = await loadOverlay({ page: "bair/gameplay", htmlFile: path.join(__dirname, "..", "overlays", "bair", "gameplay.html"), nsps });
-    const tv = await loadOverlay({ page: "bair/player-tv", htmlFile: path.join(__dirname, "..", "overlays", "bair", "player-tv.html"), nsps });
+    const page = await loadOverlay({ page: "bair/gameplay", htmlFile: path.join(__dirname, "..", "overlays", "bair", "gameplay.html"), nsps, tempo: TEMPO });
+    const tv = await loadOverlay({ page: "bair/player-tv", htmlFile: path.join(__dirname, "..", "overlays", "bair", "player-tv.html"), nsps, tempo: TEMPO });
 
     // Two games, with the stats popup's numbers for them, as the app builds them.
     const reads = new Map();
@@ -366,7 +371,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     store.setPlayer(1, 0, { tag: "Cody" });
     const { io, nsps } = fakeIo();
     createOverlayChannel({ io, store });
-    const page = await loadOverlay({ page: "bair/gameplay", htmlFile: path.join(__dirname, "..", "overlays", "bair", "gameplay.html"), nsps });
+    const page = await loadOverlay({ page: "bair/gameplay", htmlFile: path.join(__dirname, "..", "overlays", "bair", "gameplay.html"), nsps, tempo: TEMPO });
     const bair = page.window.BairGameplay;
     const shown = () => page.$$(".bair-layout").filter((l) => !l.classList.contains("off")).map((l) => (l.classList.contains("doubles") ? "doubles" : "singles"));
     const printed = (name) => page.$$(`.bair-layout.${name} .bair-tape`).map((t) => ink(t).join("").replace(/ /g, " "));
@@ -439,7 +444,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     await event.switchEvent("singles");
     const { io, nsps } = fakeIo();
     createOverlayChannel({ io, store });
-    const page = await loadOverlay({ page: "bair/bracket", htmlFile: path.join(__dirname, "..", "overlays", "bair", "bracket.html"), nsps });
+    const page = await loadOverlay({ page: "bair/bracket", htmlFile: path.join(__dirname, "..", "overlays", "bair", "bracket.html"), nsps, tempo: TEMPO });
     const cards = () => page.$$(".kd-board .kd-card").length;
     const up = () => store.bracket().pages[store.view().bracketView].find((p) => p.key === store.bracketShot().page);
     const settled = async (want, what) => {
@@ -501,7 +506,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     store.setCasters([{ tag: "Rivet", prefix: "HNY", pronoun: "she/her" }, { tag: "Oatmeal", pronoun: "he/him" }]);
     const { io, nsps } = fakeIo();
     const relay = createOverlayChannel({ io, store });
-    const page = await loadOverlay({ page: "bair/casters", htmlFile: path.join(__dirname, "..", "overlays", "bair", "casters.html"), nsps });
+    const page = await loadOverlay({ page: "bair/casters", htmlFile: path.join(__dirname, "..", "overlays", "bair", "casters.html"), nsps, tempo: TEMPO });
     const tags = () => page.$$(".bair-tape.tone-black").map((t) => ink(t).join("").replace(/\s/g, " "));
     const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await sleep(5); assert.ok(fn(), what); };
 
@@ -618,7 +623,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     store.setTournament({ name: "Bair Necessities #2" });
     const { io, nsps } = fakeIo();
     const relay = createOverlayChannel({ io, store });
-    const page = await loadOverlay({ page: "bair/soon", htmlFile: path.join(__dirname, "..", "overlays", "bair", "soon.html"), nsps });
+    const page = await loadOverlay({ page: "bair/soon", htmlFile: path.join(__dirname, "..", "overlays", "bair", "soon.html"), nsps, tempo: TEMPO });
     const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await sleep(5); assert.ok(fn(), what); };
     const text = (sel) => page.$$(sel).map((n) => n.textContent);
     relay.emit("bair_soon", { mode: "credits", glass: "cards", shown: false, seq: 0, lines: ["Sponsor: The Park"], credits: ["Bracket: June", "Production: Ace", "Bracket: Moss"], slides: [] });
@@ -762,7 +767,7 @@ const tops = (stack) => stack.map((s) => s.codename);
     const store = new ScoreboardStore({ setText: { topN: 8, topLabel: "Bo5", defaultLabel: "Flex" } });
     const { io, nsps } = fakeIo();
     const relay = createOverlayChannel({ io, store });
-    const page = await loadOverlay({ page: "bair/replay", htmlFile: path.join(__dirname, "..", "overlays", "bair", "replay.html"), nsps });
+    const page = await loadOverlay({ page: "bair/replay", htmlFile: path.join(__dirname, "..", "overlays", "bair", "replay.html"), nsps, tempo: TEMPO });
     const tags = () => page.$$(".bair-tape").map((t) => ink(t).join("").replace(/\s/g, " "));
     const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await sleep(5); assert.ok(fn(), what); };
     const por = { full: { url: "/assets/packs/full/fox_0.png", w: 1000, h: 1000, eye: [500, 300], k: 0.94, faces: "right" } };

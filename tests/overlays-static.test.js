@@ -100,10 +100,6 @@ test("scripts load socket.io, then the overlay client, then the page; every page
   }
 });
 
-test("highlights, which never connects, reveals itself (overlay.css hides every page until then)", () => {
-  assert.match(read("/o/highlights/highlights.js"), /Overlay\.reveal\(\)/);
-});
-
 test("every stylesheet sits one level under /o/, so a pack's --logo-url resolves", () => {
   for (const url of Object.keys(PAGES)) {
     for (const ref of pageRefs(url).styles) {

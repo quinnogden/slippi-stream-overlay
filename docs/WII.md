@@ -28,7 +28,12 @@ The research behind both is [research/wii-networking-and-slippi-mirroring.md](re
 
 ## The Wii network card (`lib/console/wii-network.js`)
 
-How it picks addresses, what it warns about and why it never connects are in CLAUDE.md, "The Wii network card". `net-plan.js` is pure and `tests/wii-network.test.js` pins it.
+**Setup → Wii network** says which setup the stream Wii is on today, **Direct cable** (this PC shares its connection over the cable with Windows ICS, always 192.168.137.1) or **Through a switch** (the venue's router), and the static address to type into that setup's connection slot in Wii Network Tools. The cable's is always 192.168.137.50. The switch's is picked from a scan of that day's network and remembered per network (`app/data/wii-network.json`). It also warns when the Wii is somewhere this PC can't reach, when another device has taken its address, or when the Slippi Launcher's console mirror points at an old address.
+
+- **It never connects to a Wii.** It only listens for Nintendont's `SLIP_READY` broadcast (UDP 20582, `reuseAddr`, like the Launcher's scanner). A Wii takes one client, and the Launcher is that client. A Wii that goes quiet has a client or is off.
+- **`net-plan.js` is pure** (the pick, the network's key, the notes) and `tests/wii-network.test.js` pins it. `net-probe.js` reads the adapters through WMI (`Win32_NetworkAdapterConfiguration`, because Node has no router or DNS) and finds the addresses in use with an ARP sweep (a UDP datagram to each address, then `arp -a -N`). That catches devices that ignore pings.
+- **A network is keyed by its subnet and its router's hardware address**, so two venues both on 192.168.1.x get their own addresses. **A pick needs that network's own sweep**: until it has finished, the card shows no address.
+- **The Wii's address on the network is whatever answers at the address it announced from**: the broadcast names the built-in Wi-Fi hardware address, the wire the adapter's (see Facts above), so a router reservation needs the adapter's address.
 
 ## The Wii link (`lib/console/`)
 

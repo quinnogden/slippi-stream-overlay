@@ -219,6 +219,8 @@ The hotkeys are **global**, so they work in whichever window has focus (OBS, Dol
 | Take a game away | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd> / <kbd>2</kbd> |
 | Clear the score | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd> |
 | Stats popup up or down | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> |
+| Save a clip | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> |
+| Bair channels (Bair on) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>3</kbd> <kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd> <kbd>1</kbd> <kbd>2</kbd> <kbd>0</kbd>, cameras <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd>, room <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> |
 
 <details>
 <summary>Changing hotkeys, and what happens if they can't load</summary>
@@ -227,7 +229,7 @@ The hotkeys are **global**, so they work in whichever window has focus (OBS, Dol
 
 - Change each action with `HOTKEYS` in `config.local.js`. Every chord needs Ctrl, Alt or Win, and `null` turns a hotkey off.
 - Modifiers must match exactly, and holding a key down fires it once.
-- If the `uiohook-napi` native module can't load, the app falls back to single keys typed into its own console window (`s` `x` `1` `2` `q` `w` `0` `g`). The Setup tab tells you when this happens.
+- If the `uiohook-napi` native module can't load, the app falls back to single keys typed into its own console window (`s` `x` `1` `2` `q` `w` `0` `g` `c`, plus `3` `4` `5` `6` `r` `b` `d` `7` `8` `9` `o` for Bair). The Setup tab tells you when this happens.
 
 </details>
 
@@ -503,15 +505,17 @@ Every setting can be changed live from the Clips tab, without a restart. Your ch
 
 | Setting | What it does |
 |---|---|
-| **Min moves** / **Min damage** | How big a combo has to be to count. |
-| **Require kill** | Only clip combos that take a stock. |
-| **Combo window** | Only judge the *last* N seconds of a combo (see below). |
+| **Clip combos from** | The combo score's bar: Solid (default), Decent, Cool, Sick, Hype. |
+| **Use the old limits** | Judge by min hits, min damage, a kill and the window instead. |
+| **Min moves** / **Min damage** | Old limits only: how big a combo has to be to count. |
+| **Require kill** | Old limits only: only clip combos that take a stock. |
+| **Combo window** | Old limits only: only judge the *last* N seconds of a combo (see below). |
 | **Cooldown** | The minimum gap between saves, so one exchange doesn't make five near-identical clips. |
 | **Max clips per game** | A cap for blowouts. `0` means no limit. |
 | **Save delay** | How long to wait after a combo is spotted, so the kill animation is in the clip. |
 | **Notify side panel** | Shows the "clip saved" pill on stream. |
 
-**The combo window is the setting worth understanding.** Slippi treats a combo as one long event until the victim gets back to neutral or dies, so an offstage chase can count as a single 30-second combo that's mostly empty air. Judged as a whole, it qualifies on an opening burst that has already left the buffer by the time the clip is saved.
+With the old limits, **the combo window is the setting worth understanding.** Slippi treats a combo as one long event until the victim gets back to neutral or dies, so an offstage chase can count as a single 30-second combo that's mostly empty air. Judged as a whole, it qualifies on an opening burst that has already left the buffer by the time the clip is saved.
 
 Set a window of **8–10 seconds** (comfortably shorter than your buffer), and only the final seconds are measured. The footage that qualifies is then the footage that gets saved.
 
@@ -588,4 +592,8 @@ Everything is served from one port (**5001** by default).
 | [docs/STATS-POPUP.md](docs/STATS-POPUP.md) | changing the stats popup: reading the replays, the art packs, the layouts |
 | [docs/DOCK.md](docs/DOCK.md) | changing what a dock tab or the live strip does |
 | [docs/REPLAYS.md](docs/REPLAYS.md) | changing how stream sets are archived and uploaded to LuckyStats.gg |
+| [docs/BAIR.md](docs/BAIR.md) | working on the Bair Necessities CRT set, or setting it up in OBS |
+| [docs/OBS.md](docs/OBS.md) | updating OBS or a plugin on the stream PC |
+| [docs/CLIP-FEED.md](docs/CLIP-FEED.md) | working on clips and the break scene's player |
+| [docs/WII.md](docs/WII.md) | setting up a Wii's network at a venue |
 | [CLAUDE.md](CLAUDE.md) | changing the code: the architecture and the non-obvious rules behind it |

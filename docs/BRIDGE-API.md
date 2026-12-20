@@ -30,6 +30,9 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `bair-soon` | app → page, dock | The `bair_soon` payload: SHINEY's screen, glass, lines, credits and pictures; the Casters tab's Starting Soon TV card. Sticky |
 | `series` | app → dock | `{ series: "hundred-acres" \| "bair" }` (from `series_changed`, `lib/series.js`): the dock hides the other series' controls (`body.series-bair`, `.ha-only` / `.bair-only`). Sticky |
 | `sets:changed` | app → dock | `event_sets` `{ at }`: the set picker changed (a report's next set, a read that caught up). The dock fetches `/api/sets` again. Not sticky — a dock that connects fetches anyway |
+| `settings` | app → dock | `settings_state`: the Setup tab's Accounts & folders card and the LuckyStats login (`account`). Each secret only as set or not, where from and its last four, never the value. Sticky |
+| `wii-network` | app → dock | `wii_network`: the Wii network card's setup, its address and the Wiis heard; the same view `/api/wii-network` answers. Sticky |
+| `wii-link` | app → dock | The `wii_link` payload below. Sticky |
 | `theme` | app → both | `{ pack }` (from `theme_changed`), after `POST /api/theme` changed the pack. **An overlay fades out and reloads** — `connect()` and `followTheme()` both listen; the dock only updates its select. Not sticky: a page that loads later reads the new `theme.css` anyway |
 
 - **`from` is what keeps a source honest.** A page applies a patch only when `from` ≤ its own rev. A larger `from` means it missed one, and it must send `state:resync` rather than apply it: every later patch carries only the sections that changed, so a source that missed one would otherwise show the old score indefinitely while looking healthy. A patch whose `rev` it already has (it connected mid-burst, and its `state:full` was newer) is ignored. `state:full` is always taken, even at a lower rev — the app may have restarted. `tests/overlay-patch.test.js` pins all three.
@@ -513,6 +516,17 @@ Consumer rules — each is a way to put a healthy-looking wrong number on stream
 - **Never show a rating's name.** `plus` is told in plain words ("52% harder to kill than the average player"), and only above average.
 - **Where both sources answer, show start.gg's** — the head-to-head is start.gg's (luckystats' undercounts); `lucky` carries only what start.gg has no answer for.
 
+#### Where it comes from
+
+`lib/stats/` builds it, driven by the store: a new pair is acted on at once (a set load is one command, so no half-loaded pair).
+
+- **The order:** one request for both cards (the start.gg user id rides on it, `player { user { id } }`, for luckystats), then both histories and the seven recent pills; luckystats' own request per pair goes alongside the histories rather than after them. Either part failing reloads the pair after 60s.
+- **The histories** (`set-history.js`, `stats-cache/player-<id>.json`) are newest first, so a **top-up** stops at the first page it already holds unchanged (normally one request); a copy older than 30 days is fully re-crawled (start.gg edits old sets). A refused page is re-read at half size (60 → 30 → 15). Syncs per player are deduped.
+- **The head-to-head rules** (`normalize.js`) were each checked against a hand-verified record: NAV 69–25, Yung John 29–3, Redd 22–8. Luckystats' own head-to-head for the first is 60–23, which is why start.gg's is shown.
+- **`completedSets`** (Just Finished) comes from the event service's reads: no request, no token needed. While idle, the players in a **singles** event's next playable sets are pre-fetched; a doubles event's never are.
+- **Which region and place show** (a public Region, never a crew) is `normalize.luckyFromResponse`'s comment.
+- **Costs, measured:** a pair with neither history saved is ~57 requests / ~70s for two long-time regulars; after that, 2 requests / ~1.5s. Plus one luckystats request (~0.7s) per pair.
+
 ### `control_status`
 
 The dock's status snapshot. Identical shape to `GET /api/status`. Rebuilt every 2 seconds, **sent only when it changed, and every 5 seconds regardless** — the heartbeat the dock uses to tell a quiet app from a stalled one (no status for 12s dims its health lights). The scoreboard itself reaches the dock as state, not through here.
@@ -573,7 +587,7 @@ The dock's status snapshot. Identical shape to `GET /api/status`. Rebuilt every 
 
 ## HTTP routes
 
-All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the same convention as `lib/startgg-client.js` — except `/api/status`, `/api/state` and `/api/player-stats`, which return their object directly. The routes live in `lib/server/api/` by what they act on (`status`, `scoreboard`, `crew`, `event`, `players`, `casters`, `clipper`, `replays`, `set-stats`, `setup`, `wii-network`, `wii-link`, `mirror`), and there is **no CORS**: the dock and every overlay are served from the app's own origin.
+All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the same convention as `lib/startgg-client.js` — except `/api/status`, `/api/state` and `/api/player-stats`, which return their object directly. The routes live in `lib/server/api/` by what they act on (`status`, `scoreboard`, `crew`, `event`, `players`, `casters`, `clipper`, `replays`, `set-stats`, `setup`, `bair-soon`, `settings`, `wii-network`, `wii-link`), and there is **no CORS**: the dock and every overlay are served from the app's own origin.
 
 | Method | Route | Purpose |
 |---|---|---|
@@ -593,6 +607,10 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/api/tournaments` | The Tournaments card: `{ ok, via: "token" \| "luckystats", picked, shortLink, tournaments: [{ slug, name, startAt, endAt, online, city, upcoming }] }`, upcoming soonest first, then the last 30 days. `slug` is bare (no `tournament/`). Without a token or a LuckyStats login: `{ ok: false, signIn: true, error }` |
 | `GET` | `/api/tournaments/:slug/events` | `{ ok, name, slug, events: [{ id, name, slug, numEntrants, startAt, kind }] }`: `kind` is the button (`singles` / `doubles`) whose keywords pick that event alone, else null |
 | `POST` | `/api/tournament` | `{ slug, eventSlug? }` → Singles / Doubles look in that tournament from now on, and its event loads; `{ slug: null }` → back to the short link. Same reply as `/api/bracket`, plus `choose: true` and `events` when no event could be picked |
+| `GET` | `/api/settings` | The Setup tab's Accounts & folders card (`lib/server/api/settings.js`): `SLP_FOLDER`, `REPLAY_ARCHIVE_FOLDER` and the three keys, each secret only as `{ set, source, last4 }`, and the LuckyStats login |
+| `POST` | `/api/settings` | `{ values: { KEY: "value" \| null } }` → saved into `data/settings.json` and applied live; `null` goes back to `config.local.js`'s. `{ ok, changed, … }` with the card's view; 400 for a bad value, 409 for a new upload key while a set uploads with the current one |
+| `GET` | `/api/settings/launcher` | The Slippi Launcher's replay folders on this PC, the likeliest first (to offer as `SLP_FOLDER`): `{ ok, folders: [{ path, label, newestMs }] }` |
+| `POST` | `/api/replays/pause` | `{ paused: boolean }`: the Replays tab's switch. Sets keep queuing; nothing is sent while paused |
 | `POST` | `/api/luckystats/login` | Start the LuckyStats browser login (`lib/luckystats-account.js`): opens luckystats.gg in this PC's browser and waits on 127.0.0.1 for the answer. `{ ok, url }`; 409 while a set uploads with the current key. Progress is the `settings` event's `account.login` |
 | `POST` | `/api/luckystats/login/cancel` | Stop waiting for the login |
 | `POST` | `/api/luckystats/logout` | Forget the login's key. 409 while a set uploads with it |
@@ -660,6 +678,11 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/bair/soon/slides` | The picture's bytes as the body (any content type), its file name URI-encoded in `X-File-Name`. PNG, JPEG, GIF or WebP by its bytes, up to 15 MB and 40 pictures; goes last in the cycle. `{ ok, …snapshot, slide }` or `{ ok: false, error }`; over the size limit, a **413 with no JSON** (express's own) |
 | `POST` | `/api/bair/soon/slides/remove` | `{ id }` — takes the picture out of the cycle and deletes its file |
 | `POST` | `/api/bair/soon/slides/order` | `{ ids }` — the cycle's new order: every picture's id, each once (else refused: the list changed) |
+| `GET` | `/api/wii-network` | The Wii network card's view (the setup, the address, the Wiis heard). Every `/api/wii-network/*` answer is the same view; 503 when the card isn't running |
+| `POST` | `/api/wii-network/mode` | `{ mode: "direct" \| "switch" }`: the stream Wii's setup today, direct cable or through a switch |
+| `POST` | `/api/wii-network/adapter` | `{ name }`: the network adapter to plan for |
+| `POST` | `/api/wii-network/another` | Another address, when the one suggested won't do |
+| `POST` | `/api/wii-network/scan` | Sweep today's network again now |
 | `GET` | `/api/wii-link` | The `wii_link` object above |
 | `POST` | `/api/wii-link/enabled` | `{ on }` — the link on or off (off: every Wii let go, the game source back on `SLP_FOLDER`) |
 | `POST` | `/api/wii-link/connect` | `{ key }` a remembered Wii, `{ mac }` one heard, or `{ ip, port? }` one by address. Remembers it and connects; refused with the link off |
@@ -728,6 +751,12 @@ For a set loaded after its game 1 had started, or ports the operator suspects. L
 ### `/api/sets` is cheap; `?refresh=1` is not
 
 The picker is answered from the event service's last read. A timer polls every 15s through the bracket's lane of the background budget — one request asking every phase group only for the sets changed since its newest one, a group read whole when that can't be trusted (and every 5 minutes) — and polls again 4s and 12s after every press from the dock. A report moves its winner and loser into their next sets at once, before any read. The dock hears `sets:changed` whenever the list changes and fetches it then; don't poll it from anywhere else. `refresh=1` re-reads every phase group of the event from start.gg on the operator's (unbudgeted) path — fine for a press, never for a loop. An empty list is **normal** for a finished bracket; `finished=1` adds the done sets.
+
+What a poll reads (`event-service.js` `_pollOnce`), verified 2026-11-19 on live brackets, both endpoints:
+
+- **One request for every group's changes**: each group's sets updated after its newest held change less 60s (`queries.changedSetsQuery`, start.gg's `updatedAfter`: strictly after, on start.gg's clock, never the PC's), and the event itself once a minute. It counts every set a whole read does, and a set a result moved a player into counts as changed.
+- **A group is read whole when that can't be the whole story**: never read, preview sets (no update time), rebuilding, just completed, a change it doesn't hold (renumbered), more changes than a page (a bracket that just started: every set changed at once), a finished GF with an empty reset still there (a deletion isn't a change), and every 5 min (the stalest group, one a poll).
+- **The operator's ↻ (`refresh=1`) always reads whole.** The same timer keeps retrying a saved event start.gg couldn't be reached for at boot.
 
 ---
 

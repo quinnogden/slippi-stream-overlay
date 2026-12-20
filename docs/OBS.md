@@ -2,8 +2,6 @@
 
 What OBS needs for this app, what the stream PC has (checked 2026-12-16), the plugin clean-up OBS 34 forces, and a reference for the plugins worth knowing. **The build steps themselves are elsewhere**, so they aren't kept in two places: [BAIR.md → Setting up OBS on the stream PC](BAIR.md#setting-up-obs-on-the-stream-pc) (parts C–F, both series) and [FRESH-INSTALL.md](FRESH-INSTALL.md) Phase 5 (browser sources, the dock, obs-websocket, the clip feed).
 
-This file replaces the 2026-11-20 plugin research (`docs/research/obs-plugins-for-melee-streams.md` and its five notes, still in git at `5193549`). What has changed since then: the clip feed was built on Source Record ([CLIP-FEED.md](CLIP-FEED.md)), so OBS's own replay buffer and `auto_replays.py` are retired; Bair drives the Move transition; and the overlays' Chromium 103 floor is gone (OBS 33 is CEF 150).
-
 ## What the app needs from OBS
 
 | What | Needed for | Without it |
@@ -19,7 +17,7 @@ This file replaces the 2026-11-20 plugin research (`docs/research/obs-plugins-fo
 
 ## The stream PC, checked 2026-12-16
 
-**OBS 33.0.1.** Read from the plugin files themselves. *Where*: **PF** is the legacy `C:\Program Files\obs-studio\obs-plugins\64bit`, **PD** the new `C:\ProgramData\obs-studio\plugins\<name>\`, **PD-old** ProgramData with the old `bin\64bit` layout. OBS 33 marks PF and PD-old plugins **Legacy**; they load until OBS 34. "Latest" is as of the 2026-11-20 research, not re-checked.
+**OBS 33.0.1.** Read from the plugin files themselves. *Where*: **PF** is the legacy `C:\Program Files\obs-studio\obs-plugins\64bit`, **PD** the new `C:\ProgramData\obs-studio\plugins\<name>\`, **PD-old** ProgramData with the old `bin\64bit` layout. OBS 33 marks PF and PD-old plugins **Legacy**; they load until OBS 34. "Latest" is as of the 2026-11-20 plugin research (`docs/research/obs-plugins-for-melee-streams.md`, still in git at `5193549`), not re-checked.
 
 | Plugin | Installed | Where | Latest (Nov 20) | The app uses it? | What to do |
 |---|---|---|---|---|---|

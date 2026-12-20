@@ -13,7 +13,7 @@ The [main README](../README.md) covers what the app does and how to run a stream
 | 🖼️ | [**OVERLAYS.md**](OVERLAYS.md) | **Working on an overlay page**: the side panel's rotation, the bracket's pages and camera, the scoreboard, the highlights frame, the motion helpers and the theme packs. |
 | 🎛️ | [**DOCK.md**](DOCK.md) | **Working on the dock**: the strip's modes, folding, and what each tab does. |
 | 📼 | [**REPLAYS.md**](REPLAYS.md) | **Working on stream-set replays**: Replay Reporter's `context.json` rules, the LuckyStats upload protocol and the Replays tab. |
-| 📺 | [**BAIR.md**](BAIR.md) | **Working on the Bair Necessities CRT overlay set**: the agreed plan, each decision and its reason, the build order, and each built phase's working notes (the bake, the live parts, the screen card, the OBS script). |
+| 📺 | [**BAIR.md**](BAIR.md) | **Working on the Bair Necessities CRT overlay set**: the agreed plan, each decision and its reason, and each built phase's working notes (the bake, the live parts, the screen card, the OBS script). |
 | 🎥 | [**OBS.md**](OBS.md) | **Updating OBS or a plugin** on the stream PC: what the app needs, what's installed and where, the move before OBS 34, and what the other plugins could do. |
 | ✂️ | [**CLIP-FEED.md**](CLIP-FEED.md) | **Working on clips**: Source Record's clip feed, the clip library, the break scene's player and ZAINITH. |
 | 🕹️ | [**WII.md**](WII.md) | **Setting up a Wii's network** at a venue, or working on the app's own Wii link. |

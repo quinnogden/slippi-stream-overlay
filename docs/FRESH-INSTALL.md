@@ -75,6 +75,9 @@ TSH is **not** needed.
 - [ ] **[you]** Optional: a luckystats.gg API key as `LUCKYSTATS_KEY` in `config.local.js` — create it in your luckystats.gg account settings (the account must be claimed). It adds Lucky Rank, class and region to the player cards and the win probability to the head-to-head card. Without it those just don't appear. Preflight checks it live.
 - [ ] **[you]** Optional: a luckystats.gg **upload** key as `LUCKYSTATS_UPLOAD_KEY` — Account → API → App uploads (it begins `l7u_`; the API key above can't upload). Connect the start.gg account that admins the tournament on LuckyStats' game data tab. Each reported stream set's replays then go to LuckyStats (the dock's Replays tab). Optional too: `REPLAY_ARCHIVE_FOLDER`, a folder to copy each stream set's replays into. Preflight checks the key live.
 - [ ] **[you]** Set `SLP_FOLDER` in `config.local.js` to this machine's Slippi spectate folder. The committed default is another machine's, and the app exits at startup if the folder doesn't exist.
+
+  > The token, both LuckyStats keys, `SLP_FOLDER` and `REPLAY_ARCHIVE_FOLDER` can also be set from the dock (Setup → Accounts & folders, or Log in for LuckyStats). They are saved in `app/data/settings.json`, gitignored, which wins over `config.local.js`.
+
 - [ ] **The player DB.** It is TSH's `local_players.json` format, and each machine has its own:
   - copy another machine's (or a TSH install's `user_data/local_players.json`) to `app/data/local_players.json` — preflight prints the exact `copy` command when it finds a TSH one beside the repo. **Copy, don't point at it**: TSH rewrites the whole file on save;
   - or set `PLAYERS_FILE` in `config.local.js` to wherever this machine keeps it;

@@ -225,6 +225,10 @@ const assertInSync = (client, store, msg) =>
     const channel = createOverlayChannel({ io, store });
     const pages = [];
     for (const page of ["side-panel", "bracket", "casters", "highlights"]) pages.push([page, await sandbox.loadOverlay({ page, nsps })]);
+    // overlay.css hides every page until it's drawn; highlights draws no state, so it reveals itself.
+    const highlights = pages.at(-1)[1];
+    for (let i = 0; i < 100 && !highlights.document.body.classList.contains("ready"); i++) await sandbox.sleep(5);
+    assert.ok(highlights.document.body.classList.contains("ready"), "the highlights frame never revealed itself");
 
     channel.emit("theme_changed", { pack: "salty-suite" });
     channel.emit("theme_changed", { pack: "hundred-acres" }); // mid-fade: still one reload

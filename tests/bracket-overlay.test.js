@@ -80,6 +80,18 @@ function allFeeds() {
 }
 const FEEDS = allFeeds();
 
+// Each view of each group laid out, and cut into pages, once for every case that reads it.
+const memo = (fn) => {
+  const cache = new Map();
+  return (feed, v) => {
+    if (!cache.has(feed)) cache.set(feed, {});
+    const byView = cache.get(feed);
+    return (byView[v] ??= fn(feed, v));
+  };
+};
+const laidOut = memo((feed, v) => L.layoutBracket(feed, v));
+const pagesOf = memo((feed, v) => L.paginate(feed, v).map((page) => ({ page, lay: L.layoutPage(feed, page) })));
+
 /** The viewport bracket.css gives the board: 1920 × 1080 less its insets. */
 function viewportSize() {
   const css = fs.readFileSync(path.join(__dirname, "..", "overlays", "bracket", "bracket.css"), "utf8");
@@ -97,7 +109,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 
   await test("every set in every view has a card, and no two cards in a column overlap", () => {
     for (const { label, feed } of FEEDS) for (const v of VIEWS) {
-      const lay = L.layoutBracket(feed, v);
+      const lay = laidOut(feed, v);
       assert.deepStrictEqual(Object.keys(lay.cards).sort(), [...feed.views[v].setIds].sort(), `${label} ${v}: cards ≠ the view's sets`);
       const byCol = {};
       for (const [id, c] of Object.entries(lay.cards)) (byCol[c.x] ??= []).push([id, c.y]);
@@ -116,7 +128,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 
   await test("every winner's path inside a side is a connector from the feeder to the row it fills", () => {
     for (const { label, feed } of FEEDS) for (const v of VIEWS) {
-      const lay = L.layoutBracket(feed, v);
+      const lay = laidOut(feed, v);
       const inView = new Set(feed.views[v].setIds);
       const side = (s) => (s.side === "L" ? "L" : "W");
       const want = new Set();
@@ -192,8 +204,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
     const { w, h } = L.VIEWPORT;
     const floor = M.floorNamePx / M.nameSize;
     for (const { label, feed } of FEEDS) for (const v of VIEWS) {
-      for (const page of L.paginate(feed, v)) {
-        const lay = L.layoutPage(feed, page);
+      for (const { page, lay } of pagesOf(feed, v)) {
         const scale = Math.min(1, w / lay.width, h / lay.height);
         assert.ok(scale >= floor - 1e-9, `${label} ${v} ${page.key}: ${lay.width}×${lay.height} only fits at ${scale.toFixed(2)}`);
         assert.ok(Math.abs(scale - page.scale) < 0.005, `${label} ${v} ${page.key}: paginate measured ${page.scale}, the layout is ${scale}`);
@@ -203,16 +214,16 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 
   await test("every set worth drawing is on exactly one page, and a page draws every line between its own sets", () => {
     for (const { label, feed } of FEEDS) for (const v of VIEWS) {
-      const pages = L.paginate(feed, v);
+      const cut = pagesOf(feed, v);
       const want = L.prunedView(feed, v)?.setIds ?? [];
-      assert.deepStrictEqual([...flat(pages)].sort(), [...want].sort(), `${label} ${v}: pages ≠ the view's sets`);
+      assert.deepStrictEqual([...flat(cut.map((c) => c.page))].sort(), [...want].sort(), `${label} ${v}: pages ≠ the view's sets`);
       // Pages are cut between rounds (the line back to the previous band goes)
       // and, wrapped k-up, between subtrees — never through a subtree: every
       // line the whole board draws between two sets on one page is on it.
       const lines = L.layoutView(feed, L.prunedView(feed, v)).links.map((l) => `${l.from}>${l.to}`);
-      for (const p of pages) {
+      for (const { page: p, lay } of cut) {
         const on = new Set(p.setIds);
-        const drawn = new Set(L.layoutPage(feed, p).links.map((l) => `${l.from}>${l.to}`));
+        const drawn = new Set(lay.links.map((l) => `${l.from}>${l.to}`));
         for (const line of lines) {
           const [a, b] = line.split(">");
           if (on.has(a) && on.has(b)) assert.ok(drawn.has(line), `${label} ${v} ${p.key}: the line ${line} is cut`);
@@ -395,7 +406,9 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
     const env = await directorEnv(capture);
     const { io, nsps } = fakeIo();
     createOverlayChannel({ io, store: env.store });
-    const page = await loadOverlay({ page: "bracket", nsps, search });
+    // The old board goes on a setTimeout at Overlay.motion.ms(), which timeScale
+    // doesn't touch: at the sandbox's fallback tempo, every switch waits 570ms.
+    const page = await loadOverlay({ page: "bracket", nsps, search, tempo: 0.1 });
     await until(() => cardsOn(page) > 0, "the first board is drawn");
     return { ...env, page };
   }
@@ -477,7 +490,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
   await test("a held page stays until Auto; a view switch while held opens held on the action", async () => {
     const { store, director, tick, timerSet } = await directorEnv("hundred-acres-50");
     store.setBracketView("full");
-    await sleep(20);
+    await until(() => store.bracketShot().view === "full" && (store.bracket().pages.full || []).length > 0, "the full view's pages");
     const pages = store.bracket().pages.full;
     const r = director.command({ action: "page", page: pages[2].key });
     assert.ok(r.ok);
@@ -503,7 +516,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
   await test("a page that's gone (the pages were cut again) gives way to the page with the action", async () => {
     const { store, director } = await directorEnv("hundred-acres-50");
     store.setBracketView("full");
-    await sleep(20);
+    await until(() => store.bracketShot().view === "full" && (store.bracket().pages.full || []).length > 0, "the full view's pages");
     const pages = store.bracket().pages.full;
     director.command({ action: "page", page: pages[pages.length - 1].key });
     const b = store.bracket();

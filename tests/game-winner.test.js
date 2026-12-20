@@ -145,8 +145,10 @@ async function watcher() {
     const source = createFolderSource({ SLP_FOLDER: dir });
     const ends = [];
     source.on("game-end", (e) => ends.push(e));
+    // Its game start is the moment the watcher holds a.slp.
+    const held = new Promise((r, no) => { source.once("game-start", r); setTimeout(() => no(new Error("a.slp's game never started")), 4000).unref(); });
     fs.writeFileSync(path.join(dir, "a.slp"), full.subarray(0, full.length >> 1));
-    await new Promise((r) => setTimeout(r, 1200));
+    await held;
     fs.unlinkSync(path.join(dir, "a.slp"));
     fs.writeFileSync(path.join(dir, "b.slp"), full);
     for (const end = Date.now() + 4000; !ends.length && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
