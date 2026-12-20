@@ -464,7 +464,7 @@ async function main() {
     // The channel change travels by the Move transition, which only OBS's own UI can add.
     const tr = await obs.transitions();
     const move = tr.ok && tr.transitions.find((t) => t.name === MOVE);
-    if (!move) console.warn(`\nNo transition named "${MOVE}": add one (Exeldro's Move plugin: Scene Transitions → + → Move, named "${MOVE}"). The dock's channel keys stay off until it's there.`);
+    if (!move) console.warn(`\nNo transition named "${MOVE}": add one (Exeldro's Move plugin: Scene Transitions → + → Move, named "${MOVE}"). Until it's there the channels change by a fade, without the wall's zoom.`);
     else if (move.kind !== "move_transition") console.warn(`\n"${MOVE}" is a ${move.kind}, not a Move transition: the camera would cut, not travel.`);
     else {
       must(await obs.setTransitionSettings(MOVE, MOVE_PATH), `setting "${MOVE}"`);

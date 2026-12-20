@@ -30,7 +30,7 @@
   const $ = (sel) => document.querySelector(sel);
   const still = () => !document.body || document.body.classList.contains("no-animate") || !document.body.animate;
 
-  const SLAP_GAP_MS = 260;  // between one caster's tapes and the next's
+  const SLAP_GAP_MS = 260;  // between one caster's tapes and the next's (at tempo 3)
   const OSD_MS = 3500;      // the channel's number on the glass (a dwell: no tempo)
 
   // ── The glass: the room camera's flip and the channel's number, under the plate ──
@@ -81,7 +81,7 @@
     build(layoutFor(casters.length));
     tapes.forEach((t, i) => {
       if (still()) { t.update(board()); return; }
-      timers.push(setTimeout(() => { if (namesOn()) t.slapOn(board()); }, after + i * SLAP_GAP_MS));
+      timers.push(setTimeout(() => { if (namesOn()) t.slapOn(board()); }, after + i * L.at3(SLAP_GAP_MS)));
     });
   }
 

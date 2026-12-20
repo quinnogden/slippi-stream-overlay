@@ -216,7 +216,8 @@ function makeEl(doc, tag, ns = null) {
           reject(Object.assign(new Error("The animation was cancelled"), { name: "AbortError" }));
         },
       };
-      const timer = setTimeout(() => {
+      // An endless one (a roll looping) never finishes, as in a browser.
+      const timer = opts?.iterations === Infinity ? null : setTimeout(() => {
         if (anim.playState !== "running") return;
         anim.playState = "finished";
         el._anims.splice(el._anims.indexOf(anim), 1);

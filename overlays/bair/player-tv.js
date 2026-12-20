@@ -61,7 +61,7 @@
   const flip = new L.GlassFlip(glass);
 
   const OSD_MS = 3500;   // the channel's number on screen after a change (a dwell: no tempo)
-  const SLAP_GAP_MS = 260;   // between one side's tapes and the other's, going back on after the room
+  const SLAP_GAP_MS = 260;   // between one side's tapes and the other's, going back on after the room (at tempo 3)
   let view = "both";     // what the app has on the glass (bair-tv): a camera view or the room
   let tvSeq = null;      // its last change seen: null until the first, which draws without a flip
   let statsUp = false;   // the stats popup is up, with stats
@@ -143,7 +143,7 @@
     slapTimers = [];
     if (!tapesOn()) { tapes.forEach((t) => (animate && !still() ? t.peelOff() : t.clear())); return; }
     if (!animate || still()) { tapes.forEach((t) => t.update(sb)); return; }
-    tapes.forEach((t, i) => slapTimers.push(setTimeout(() => { if (tapesOn()) t.slapOn(sb); }, after + i * SLAP_GAP_MS)));
+    tapes.forEach((t, i) => slapTimers.push(setTimeout(() => { if (tapesOn()) t.slapOn(sb); }, after + i * at3(SLAP_GAP_MS))));
   }
 
   /** The room up or down: the tapes go back on once the cameras are back on the glass. */
