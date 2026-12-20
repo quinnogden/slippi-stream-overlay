@@ -5,33 +5,40 @@
  *   node scripts/clip-feed-obs.js --list
  *       the scenes and inputs OBS has, to find the names below (changes nothing)
  *   node scripts/clip-feed-obs.js [--game "<input>"] [--cam-left "<input>"] [--cam-right "<input>"]
+ *                                 [--cam-split "<input>"]   (one camera with both players, instead of the two)
  *                                 [--crop-from "<scene>"] [--audio "<input>"] [--folder "<path>"]
- *                                 [--clip x,y,w,h] [--cam y,w,h] [--camx left,right] [--dry-run]
+ *                                 [--clip x,y,w,h] [--cam y,w,h] [--camx left,right] [--no-break | --break] [--dry-run]
  *
  * Makes or updates, bottom up:
  *
  *   "Clip Feed"             the game and both player cameras at the feed's
  *                           layout (lib/clips/feed.js), nothing else, with a
- *                           Source Record filter, "Clip Feed · Buffer": a 30s
+ *                           Source Record filter, "Clip Feed · Buffer": a 15s
  *                           replay buffer of the scene, with the game's sound
- *                           only, saved to --folder. The app saves clips from
- *                           it (lib/obs-client.js saveClip).
- *   "Clip Feed · Playback"  "Clip Feed · Clip", the media source the app plays
- *                           the clips in one by one (lib/clips/clip-tv.js),
- *                           muted, stretched to the frame.
+ *                           only and a keyframe every second, saved to
+ *                           --folder. The app saves clips from it
+ *                           (lib/obs-client.js saveClip).
+ *   "Clip Feed · Playback"  "Clip Feed · Clip" and "Clip Feed · Clip B", the
+ *                           two media sources the app plays the clips in,
+ *                           taking turns so a change never blanks
+ *                           (lib/clips/clip-tv.js), muted, stretched to the
+ *                           frame. The app decides which one shows.
  *   "Clip Feed · Break …"   Hundred Acres' break: the playback cropped three
  *                           ways into the highlights frame's holes (its
  *                           defaults, or the same --clip/--cam/--camx as its
  *                           url's ?clip= ?cam= ?camx=), and "Clip Feed · Break"
  *                           holding them. Nest that under the highlights page
  *                           in the break scene, and name the break scene on
- *                           the Clips tab.
+ *                           the Clips tab. --no-break leaves these out (Bair's
+ *                           collection: ZAINITH is its break), remembered
+ *                           for the collection until --break.
  *
  * Bair's ZAINITH crops the same playback (app/scripts/bair-obs.js, run after this).
  *
  * The game and cameras default to the ones app/scripts/bair-obs.js was given
  * (app/data/bair-obs.json); the names given here are kept in
- * app/data/clip-feed-obs.json. --crop-from takes the game's crop (the capture
+ * app/data/clip-feed-obs.json, per scene collection (scripts/obs-saved.js:
+ * each event's collection has its own cameras and its own feed). --crop-from takes the game's crop (the capture
  * card's black bars) from a scene that already has it. --audio is the input
  * carrying the game's sound: the Clips tab's game audio, else the game input.
  *
@@ -46,27 +53,44 @@ const os = require("os");
 const path = require("path");
 
 const APP = path.resolve(__dirname, "..");
-const { FEED, NAMES, SOURCE_RECORD, SECONDS, cropsInto, highlightsHoles } = require(path.join(APP, "lib", "clips", "feed.js"));
-const { holeTransform, exactTransform, cropScene, buildScene } = require(path.join(APP, "scripts", "bair-obs.js"));
+const { FEED, NAMES, SOURCE_RECORD, SECONDS, KEYFRAME_SEC, cropsInto, highlightsHoles } = require(path.join(APP, "lib", "clips", "feed.js"));
+const { PLAYER } = require(path.join(APP, "lib", "clips", "clip-tv.js"));
+const { holeTransform, exactTransform, cropScene, buildScene, describe } = require(path.join(APP, "scripts", "bair-obs.js"));
+const { readSaved, writeSaved } = require(path.join(APP, "scripts", "obs-saved.js"));
 
 const SAVED = path.join(APP, "data", "clip-feed-obs.json");
 const BAIR_SAVED = path.join(APP, "data", "bair-obs.json");
 
-/** Every scene to make, bottom up. */
-function feedScenes({ game, camLeft, camRight, cropFrom = null, holes = highlightsHoles() }) {
+/**
+ * Every scene to make, bottom up. `camSplit`, one camera with both players
+ * side by side (Hundred Acres), takes the place of the two cameras: its left
+ * half is the left player's camera and its right half the right player's, each
+ * fitted whole in its place in the feed (a half is too tall for the place's
+ * 16:9, and trimming it would cut heads; the break's crop takes the middle of
+ * the place). A break hole wider than a half (the highlights frame's 466×504
+ * against a 1920×1080 camera's 960×1080) widens each half into the middle
+ * until the half fills the break's crop, with two feed pixels to spare each side
+ * so no edge of black shows in the hole.
+ */
+function feedScenes({ game, camLeft, camRight, camSplit = null, cropFrom = null, holes = highlightsHoles() }) {
   const whole = { x: 0, y: 0, w: FEED.w, h: FEED.h };
   const crops = cropsInto(holes);
+  const minAspect = (i) => (crops.cams[i].from.w + 4) / FEED.cams[i].h;
+  const halves = camSplit ? [
+    { name: NAMES.camHalves.left, plan: [{ source: camSplit, hole: FEED.cams[0], half: "left", minAspect: minAspect(0) }] },
+    { name: NAMES.camHalves.right, plan: [{ source: camSplit, hole: FEED.cams[1], half: "right", minAspect: minAspect(1) }] },
+  ] : [];
+  const cams = camSplit
+    ? Object.values(NAMES.camHalves).map((source) => ({ source, transform: exactTransform(whole), note: "whole" }))
+    : [{ source: camLeft, hole: FEED.cams[0] }, { source: camRight, hole: FEED.cams[1] }];
   return [
-    { name: NAMES.feed, plan: [
-      { source: game, hole: FEED.game, borrow: cropFrom },
-      { source: camLeft, hole: FEED.cams[0] },
-      { source: camRight, hole: FEED.cams[1] },
-    ] },
-    { name: NAMES.playback, plan: [{
-      source: NAMES.clip, muted: true,
-      make: { kind: "ffmpeg_source", settings: { is_local_file: true, looping: false, restart_on_activate: false, close_when_inactive: false, clear_on_media_end: false }, initial: { local_file: "" } },
-      transform: holeTransform(whole, { left: 0, right: 0, top: 0, bottom: 0 }), note: "the clips, muted, stretched to the frame (the app plays them one by one)",
-    }] },
+    ...halves,
+    { name: NAMES.feed, plan: [{ source: game, hole: FEED.game, borrow: cropFrom }, ...cams] },
+    { name: NAMES.playback, plan: [NAMES.clip, NAMES.clipB].map((source) => ({
+      source, muted: true,
+      make: { kind: "ffmpeg_source", settings: PLAYER, initial: { local_file: "" } },
+      transform: holeTransform(whole, { left: 0, right: 0, top: 0, bottom: 0 }), note: "the clips, muted, stretched to the frame (the app shows one of the two)",
+    })) },
     cropScene(NAMES.breakCrops.game, crops.game, "the game"),
     cropScene(NAMES.breakCrops.left, crops.cams[0], "the left camera"),
     cropScene(NAMES.breakCrops.right, crops.cams[1], "the right camera"),
@@ -74,9 +98,13 @@ function feedScenes({ game, camLeft, camRight, cropFrom = null, holes = highligh
   ];
 }
 
-/** The Source Record filter's settings: the buffer on, 30s, the game's sound only, into `folder`. */
+/**
+ * The Source Record filter's settings: the buffer on, 15s, the game's sound
+ * only, a keyframe every second (the encoder's own setting, which the filter
+ * holds with the rest of the encoder's), into `folder`.
+ */
 function filterSettings({ folder, audio }) {
-  return { replay_buffer: true, replay_duration: SECONDS, path: folder, different_audio: true, audio_source: audio };
+  return { replay_buffer: true, replay_duration: SECONDS, path: folder, different_audio: true, audio_source: audio, keyint_sec: KEYFRAME_SEC };
 }
 
 const nums = (v, n, what) => {
@@ -91,7 +119,9 @@ function args(argv) {
     const a = argv[i];
     if (a === "--list") out.list = true;
     else if (a === "--dry-run") out.dryRun = true;
-    else if (["--game", "--cam-left", "--cam-right", "--crop-from", "--audio", "--folder", "--clip", "--cam", "--camx"].includes(a)) {
+    else if (a === "--no-break") out.noBreak = true;
+    else if (a === "--break") out.noBreak = false;
+    else if (["--game", "--cam-left", "--cam-right", "--cam-split", "--crop-from", "--audio", "--folder", "--clip", "--cam", "--camx"].includes(a)) {
       out[a.slice(2).replace(/-(\w)/g, (_, ch) => ch.toUpperCase())] = argv[++i];
     } else {
       throw new Error(`unknown argument: ${a}`);
@@ -129,12 +159,15 @@ async function main() {
       throw new Error(`OBS's canvas is ${layout.canvas.w}×${layout.canvas.h}; the clip feed is ${FEED.w}×${FEED.h}`);
     }
 
-    const read = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {});
-    const bair = read(BAIR_SAVED), saved = read(SAVED);
+    const bair = readSaved(BAIR_SAVED, layout.collection), saved = readSaved(SAVED, layout.collection);
     const from = (k) => opts[k] ?? saved[k] ?? bair[k] ?? null;
-    const pick = { game: from("game"), camLeft: from("camLeft"), camRight: from("camRight"), cropFrom: from("cropFrom") };
+    // Two cameras named on the command line replace a saved split, and a split replaces two cameras.
+    const camSplit = opts.camSplit ?? (opts.camLeft || opts.camRight ? null : saved.camSplit ?? null);
+    const pick = camSplit
+      ? { game: from("game"), camSplit, cropFrom: from("cropFrom") }
+      : { game: from("game"), camLeft: from("camLeft"), camRight: from("camRight"), cropFrom: from("cropFrom") };
     const names = new Set(layout.inputs.map((i) => i.name));
-    for (const k of ["game", "camLeft", "camRight"]) {
+    for (const k of camSplit ? ["game", "camSplit"] : ["game", "camLeft", "camRight"]) {
       if (!pick[k]) throw new Error(`which input is ${k}? (--${k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase())}; --list shows them)`);
       if (!names.has(pick[k])) throw new Error(`OBS has no input "${pick[k]}" (--list shows them)`);
     }
@@ -147,13 +180,16 @@ async function main() {
       cam: opts.cam ? nums(opts.cam, 3, "--cam") : saved.cam,
       camx: opts.camx ? nums(opts.camx, 2, "--camx") : saved.camx,
     };
-    const scenes = feedScenes({ ...pick, holes: highlightsHoles(Object.fromEntries(Object.entries(hl).filter(([, v]) => v))) });
+    const noBreak = opts.noBreak ?? saved.noBreak ?? false;
+    const isBreak = (name) => name === NAMES.break || Object.values(NAMES.breakCrops).includes(name);
+    const scenes = feedScenes({ ...pick, holes: highlightsHoles(Object.fromEntries(Object.entries(hl).filter(([, v]) => v))) })
+      .filter((sc) => !(noBreak && isBreak(sc.name)));
     const filter = filterSettings({ folder, audio });
 
     if (opts.dryRun) {
       for (const sc of scenes) {
         console.log(`Would make or update "${sc.name}" (bottom to top):`);
-        for (const p of sc.plan) console.log(`  ${p.note ? `${p.source} → ${p.note}` : `${p.source} → ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y})${p.borrow ? `, its crop from "${p.borrow}"` : ""}`}`);
+        for (const p of sc.plan) console.log(`  ${describe(p)}`);
       }
       console.log(`Would put "${NAMES.filter}" (${SOURCE_RECORD.kind}) on "${NAMES.feed}": ${JSON.stringify(filter)}`);
       return;
@@ -164,11 +200,17 @@ async function main() {
     const f = await obs.ensureSourceFilter(NAMES.feed, NAMES.filter, SOURCE_RECORD.kind, filter);
     if (!f.ok) throw new Error(`the Source Record filter: ${f.error}`);
     console.log(`${NAMES.filter}: ${f.created ? "made" : "updated"} — ${SECONDS}s, the sound of "${audio}", into ${folder}`);
+    // Source Record keeps a running encoder as it was: a new keyframe
+    // interval takes only once the buffer restarts (which empties it).
+    if (!f.created && f.before?.replay_buffer === true && Number(f.before.keyint_sec) !== KEYFRAME_SEC) {
+      const r = await obs.restartFeedBuffer();
+      if (!r.ok) throw new Error(`restarting the buffer: ${r.error}`);
+      console.log(`  restarted its buffer so the encoder takes a keyframe every ${KEYFRAME_SEC}s (what it held is gone)`);
+    }
     console.log(`\nIn OBS: check the filter's encoder (the stream's, e.g. NVENC), turn OBS's own replay buffer off,`);
-    console.log(`and nest "${NAMES.break}" under the highlights page in the break scene (Hundred Acres).`);
+    if (!noBreak) console.log(`and nest "${NAMES.break}" under the highlights page in the break scene (Hundred Acres).`);
 
-    fs.mkdirSync(path.dirname(SAVED), { recursive: true });
-    fs.writeFileSync(SAVED, JSON.stringify({ ...pick, audio, folder, ...hl }, null, 2));
+    writeSaved(SAVED, layout.collection, { ...pick, audio, folder, ...hl, ...(noBreak ? { noBreak } : {}) });
   } finally {
     obs.close();
   }

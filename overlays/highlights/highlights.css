@@ -23,8 +23,12 @@
    scene's OBS transforms:
 
      Gameplay clip   480, 140    960 × 800
-     Left cam          0, 288    400 × 504
-     Right cam      1520, 288    400 × 504
+     Left cam          0, 288    466 × 504
+     Right cam      1454, 288    466 × 504
+
+   Each cam window runs right up to the clip's plate (466 = 480 − the
+   14px --frame-pad), so the bay has no open strip of background in it;
+   a narrower cam brings the --join-* overhang back.
 
    These MUST equal the OBS source transforms or the plate misses
    the footage and leaves a gap — the one failure this layout can
@@ -34,9 +38,9 @@
 
    The cams sit flush against the canvas edges, so their plates run
    off it — handled by the .bleed-* rules at the bottom rather than
-   by faking an inset the sources don't have. Moving the two OBS
-   sources inboard — say to x=40 and x=1480, then ?camx=40,1480 —
-   turns them back into fully floating cards.
+   by faking an inset the sources don't have. Narrower cams moved
+   inboard — say ?cam=288,400,504&camx=40,1480 — turn them back into
+   fully floating cards.
 
    Both cam centres and the clip centre land on y = 540, so the
    row reads optically level. Keep it that way when retuning.
@@ -50,11 +54,11 @@
   --clip-w:   960px;
   --clip-h:   800px;
 
-  --cam-w:    400px;
+  --cam-w:    466px;
   --cam-h:    504px;
   --cam-y:    288px;
   --cam-l-x:    0px;
-  --cam-r-x: 1520px;
+  --cam-r-x: 1454px;
 
   /* Plate thickness — the visible ring around each window. */
   --frame-pad: 14px;

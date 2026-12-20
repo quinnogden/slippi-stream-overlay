@@ -45,6 +45,7 @@ One line per file. **The file's own header comment says exactly what it pins and
 | `dock.test.js` | The dock, run against a real app: the strip, the tabs, folding, input that survives pushes, autocomplete, Up next following the app's reads, a crew battle, the Replays tab. |
 | `dock-static.test.js` | The dock's wiring: every id, route and file it uses exists. |
 | `hotkey.test.js` | Global hotkeys match exactly, fire once, and never crash the app. |
+| `stream-deck.test.js` | The Stream Deck follows the scene: the app sends the program scene (and the Break scene) to the dock once per change, each scene or Bair channel picks the right profile and page, and every Dock key and laid-out key names a real command with the right confirm, gating and offline look. |
 
 ### 🏁 Scoring, ports and players
 

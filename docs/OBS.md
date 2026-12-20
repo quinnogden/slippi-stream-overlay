@@ -15,6 +15,29 @@ What OBS needs for this app, what the stream PC has (checked 2026-12-16), the pl
 
 **If OBS relaunches in Safe Mode after a crash, obs-websocket is off** (OBS 33 stopped Safe Mode from starting it). Clips, the health lights and Bair's channels all go dark at once, and the dock's "OBS unreachable" is the only sign. Restart OBS normally.
 
+## The two events in OBS
+
+Each event has a **scene collection of its own** on the stream PC (Scene Collection menu), and the app's **series** has to match the one loaded (dock: Setup → Theme). With Bair on, the app switches Bair's scenes and cameras, which don't exist in the Hundred Acres collection; with Hundred Acres on, it asks OBS nothing about Bair. BAIR.md's plan allowed both in one collection; the owner keeps them apart (2026-12-16).
+
+| | **Hundred Acres** | **Bair Necessities** |
+|---|---|---|
+| Scene collection | **MeleeTournament(HundredAcres)** | **BairSceneCollection** |
+| Dock: Setup → Theme | Hundred Acres (the `hundred-acres` pack) | Bair Necessities (the series; `theme.css` untouched) |
+| Scenes | Built by hand: Game, Player, Commentators, Bracket, PlayerRoom, ReplayScene, Starting Soon Stages, SideCam, Sponsor, MultiView, over nested GameScene, PlayerCamScene, CommentatorCamScene, PlayerRoomCamScene and OverlayScene | **Only the scripts' scenes** (rebuilt 2026-12-17: the TSH-era scenes, groups and meme overlays are gone; the old file is in the gitignored `.scratch/obs-backup/`): every "Bair …" scene from `app/scripts/bair-obs.js`, and "Clip Feed" and "Clip Feed · Playback". Re-run both after an app update |
+| The game | `Slippi`, a capture of the Launcher's Dolphin mirror, in GameScene (cropped L251 R243); its sound is `MeleeAudio` | `Slippi` too, its capture matching **Slippi Dolphin.exe** rather than the window's title (the title carries Dolphin's version and renderer, so an update unhooked it), cropped L306 R299 into the 73:60 frame; its sound is `MeleeAudio` |
+| Player cameras | **One**: `PlayerCam` (OBSBOT Tail Air) with both players side by side, shown whole | **Two**: `Player1Cam` (HDPro 2) and `Player2Cam` (HDPro 3), capture-card inputs. Plus `CommentatorCam` (Anker PowerConf C200) for TOSHIBAIR and `PlayerRoomCam` (the OBSBOT Tail Air) for the room |
+| Sound | Each scene's own mics | **"Bair Audio"**: `MeleeAudio`, `CommentaryMic` and `Yeti`, nested at the bottom of every channel's scene, so every channel, the Den and each move carry it. Mute in the mixer |
+| Clip feed (`clip-feed-obs.js`) | `--cam-split "PlayerCam"`: its left half is the left player's camera, its right half the right's, each reaching ~50px past the middle so it fills the highlights frame's 466×504 camera hole. Clips go to `C:\Stream Stuff\Videos\Clip Feed`, 15s each | `--cam-left "Player1Cam" --cam-right "Player2Cam" --no-break` (no break scenes: ZAINITH is the break), into the same folder |
+| Where clips play | The break scene (**ReplayScene**): "Clip Feed · Break" nested under the highlights page (`ReplayOverlay`, `/o/highlights`); the Clips tab's **Break scene** names it | ZAINITH, on the Den's wall and its own channel; no break scene |
+| Move plugin | Not used | `Bair Move`, the channel change's zoom (a fade without it) |
+| Hotkeys | The score, ports, sides, stats, Save clip and the clip queue (Ctrl+Shift+, . - = /) | The same, plus the Bair channels (Ctrl+Alt+3/4/5/6/1/0) and the player TV's cameras (Ctrl+Alt+7/8/9) |
+
+**The clip feed is built once per collection.** OBS keeps a scene collection's scenes to itself, so run `clip-feed-obs.js` with that collection loaded, once in each. Both scripts remember the names they were given **per collection** (`app/data/clip-feed-obs.json` and `bair-obs.json`, keyed by the collection's name: `app/scripts/obs-saved.js`), so a re-run in either needs none. Names saved before that (2026-12-17) are the fallback for a collection with none of its own: they were Hundred Acres'.
+
+**Switching collections with the app running is fine.** OBS loading another collection is, to the app, a fresh connection (`obs-client.js` on `CurrentSceneCollectionChanged`): the Bair cameras and channels, the clip player and the health lights read the new collection at once. Before 2026-12-17 the clip player kept what it had been playing in the old collection and left the new one's empty until the app restarted. Then switch the dock's series to match (Setup → Theme).
+
+**Before the clip feed, the Hundred Acres replay scene was OBS's replay buffer**: `ReplaySource` playing the program output's clips, and two Source Clone inputs of it (`ReplaySourceCloneCam1`/`2`) cropping each half of the player camera out of the program picture, the left half mirrored. "Clip Feed · Break" replaces those three (and `InstantReplay`).
+
 ## The stream PC, checked 2026-12-16
 
 **OBS 33.0.1.** Read from the plugin files themselves. *Where*: **PF** is the legacy `C:\Program Files\obs-studio\obs-plugins\64bit`, **PD** the new `C:\ProgramData\obs-studio\plugins\<name>\`, **PD-old** ProgramData with the old `bin\64bit` layout. OBS 33 marks PF and PD-old plugins **Legacy**; they load until OBS 34. "Latest" is as of the 2026-11-20 plugin research (`docs/research/obs-plugins-for-melee-streams.md`, still in git at `5193549`), not re-checked.
@@ -38,6 +61,7 @@ What OBS needs for this app, what the stream PC has (checked 2026-12-16), the pl
 | Quick Access Utility | 1.0.4 | PF | 1.1.1 ("OBS 33 support") | no | Update |
 | 3D Effect | 0.1.4 | PF | 0.1.5 (OBS 33 folders) | no | Update |
 | Source Clone | 0.2.3 | PF | 0.2.3 | no | Relocate |
+| Scene Tree (jcocano/obs-scene-tree) | 0.1.1 (added 2026-12-16) | PD | 0.1.1 | no | Keep: folders in the scene list (Docks → Scene Tree); loads on 33.0.3 |
 | Source Copy | 0.3.0 | PF | 0.4.0 | no | Update |
 | Time Warp Scan | 0.1.8 | PF | 0.1.8 | no | Relocate |
 | Freeze Filter | 0.3.5 | PF | 0.3.5 | no | Relocate |
@@ -77,7 +101,9 @@ From **OBS 34.0 (due around August 2027) plugins in Program Files stop loading**
 
 How the app uses it is [CLIP-FEED.md](CLIP-FEED.md); the scene and filter are built by `app/scripts/clip-feed-obs.js`. What bites in OBS:
 
-- **The filter's replay length defaults to 5s.** The script sets 30; the app wants 20 or more (the Clips tab's OBS card says when it's short).
+- **The filter's replay length defaults to 5s.** The script sets 15; the app wants 15 or more (the Clips tab's OBS card says when it's short). A re-run lays its settings over the filter's (the encoder and its options are kept), so the folder and length are whatever the script was last given: `app/data/clip-feed-obs.json`.
+- **The script also sets the encoder's keyframe interval to 1s** (`keyint_sec`, which the filter holds with the encoder's other options). The encoder's default, 250 frames (~4.2s at 60fps), made a slowed or sped-up clip jump back up to 4s: OBS's media source seeks only to keyframes. **Source Record never updates an encoder that's running**, so the setting takes only once the buffer restarts: the script restarts it when it changes the interval (which empties the buffer), and a hand edit of the filter needs its buffer turned off and on. Measured 2026-12-16: the setting saved but clips still ~4.2s apart until the restart, then 1.0s.
+- **The clips play in two media sources, "Clip Feed · Clip" and "Clip Feed · Clip B"**, stacked in "Clip Feed · Playback". The app shows one and hides the other, so leave their eyes alone: a media source blanks for 2–5 frames whenever its settings change, and the app loads each change in the hidden one, then cuts.
 - **Each Source Record output is one more encode**, always running. If the Stats dock shows frames skipped by encoding lag, lower the "Clip Feed · Buffer" filter's output size (BAIR.md step 20).
 - **Odd output resolutions error out.** Keep the size even in both directions.
 - **Enabling the filter starts its outputs; disabling it stops them.** The app turns it on at connect when **Start the feed's buffer** is on.
@@ -156,6 +182,7 @@ StreamFX is Patreon-only, with no confirmed OBS 32/33 build; the free FreeFX for
 | Aitum Vertical | Only with a plan for vertical clips. |
 | Color Monitor | Scopes, for matching cameras and a CRT capture. |
 | Tuna, Teleport, Source Dock, Ashmanix Countdown, win-capture-audio | Skip: the app or OBS itself covers them, or they're reported flaky. |
+| Scene Tree View (folders in the scene list) | **jcocano/obs-scene-tree 0.1.1 installed 2026-12-16** in `C:\ProgramData\obs-studio\plugins\obs-tree` (its own notes say `%AppData%`, the old per-user folder: don't). Built for OBS 30+, needs only Qt and libobs DLLs OBS 33 ships; **loads on OBS 33.0.3** (the log's `[obs-tree] loaded (v0.1.1)`, 2026-12-16), and the operator is using it. Docks → Scene Tree. Removing it is deleting that folder. Not the others: DigitOtter's original (v0.1.6, 2023, for OBS 29.1) fails to load from OBS 32 (its issue #40); TheThirdRail's fork (v0.2.0) is built against Qt 6.8.3 *exactly* and libobs 32, with a "cannot be loaded" report on 32.1.2, and OBS 33.0.3 ships Qt 6.11; ronplanken/gd-scene-tree (OBS 31+) is the fallback. |
 
 There is **no Melee- or Slippi-specific OBS plugin**: grassroots Melee production lives in external tools (TournamentStreamHelper, Melee Stream Tool, Project Clippi), which this app replaces.
 

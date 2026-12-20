@@ -8,7 +8,7 @@
  * @param {object} deps — { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv,
  *   bairChannels, playerTvCams, castersCam }
  */
-function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv, bairChannels, playerTvCams, castersCam }) {
+function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv, obsScene, bairChannels, playerTvCams, castersCam }) {
   app.get("/api/clipper", (req, res) => {
     res.json({ ok: true, ...clipperSnapshot() });
   });
@@ -19,6 +19,7 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
     // and the operator's change should still take effect for this session.
     obs.applySettings();
     clipTv?.sync();   // the break scene may have changed
+    obsScene?.publish();   // …and with it the Stream Deck's replay page
     refreshControlStatus();
     res.json(result);
   });
@@ -58,7 +59,20 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
     res.json(result);
   });
 
-  // A clip of the last 30s, by hand: also what proves the whole OBS chain
+  // The clips' queue (lib/clips/clip-tv.js): the dock's ◀ ▶, speed keys and Clear.
+  app.post("/api/clips/step", async (req, res) => {
+    const by = Number(req.body?.by);
+    if (by !== 1 && by !== -1) return res.status(400).json({ ok: false, error: "by: 1 or -1" });
+    res.json(clipTv ? await clipTv.step(by) : { ok: false, error: "No clip player" });
+  });
+  app.post("/api/clips/speed", async (req, res) => {
+    res.json(clipTv ? await clipTv.setSpeed(req.body?.speed) : { ok: false, error: "No clip player" });
+  });
+  app.post("/api/clips/clear", (req, res) => {
+    res.json(clipTv ? clipTv.clear() : { ok: false, error: "No clip player" });
+  });
+
+  // A clip of the feed's buffer, by hand: also what proves the whole OBS chain
   // (websocket → the feed's buffer → file) at a venue before the bracket starts.
   app.post("/api/clipper/save", async (req, res) => {
     const clip = await saveClip();

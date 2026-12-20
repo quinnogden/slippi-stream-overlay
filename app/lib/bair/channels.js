@@ -14,9 +14,14 @@
  *            whole scene, so the camera at full zoom is the same picture)
  *
  * Move alone would pan straight across the wall at full zoom; through the
- * wide shot it reads as a pull back and a push in. A move is over when OBS
- * says SceneTransitionEnded, never on a timer of its own (a timer only stops
- * a lost event from hanging the change). The operator's own transition and
+ * wide shot it reads as a pull back and a push in. Every switch, a cut too,
+ * is over when OBS says its transition ended: SceneTransitionEnded after the
+ * SceneTransitionStarted it caused, never on a timer of its own (a timer only
+ * stops a lost event from hanging the change). A cut's program change comes
+ * ~15ms before its end, and the next switch sent in between swaps the
+ * transition mid-cut: the cut's late end was taken for the move's, which then
+ * ended at once and left every later step one behind (seen on the stream PC,
+ * 2026-12-17). The operator's own transition and
  * its duration are put back when the change ends.
  *
  * A press while the camera is still pulling back changes where it goes
@@ -40,7 +45,7 @@
 const { CHANNELS, MOVE, OFF } = require("./scenes");
 
 const MOVE_MS = 1200;          // each hop; config.BAIR_MOVE_MS overrides
-const CUT_SETTLE_MS = 600;     // a cut that OBS never confirms is taken as done after this
+const CUT_SETTLE_MS = 600;     // a cut whose end OBS never says is taken as done after this
 const MOVE_SLACK_MS = 4000;    // …and a move, after its own length plus this
 const FADE_MS = 300;           // the change with no Move transition
 
@@ -169,17 +174,20 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
   }
 
   async function step({ scene, how }) {
-    let transition, duration = null, wait;
+    let transition, duration = null, ms;
     if (how === "move") {
-      transition = MOVE; duration = moveMs;
-      wait = waitFor(({ event }) => event === "SceneTransitionEnded", moveMs + MOVE_SLACK_MS);
+      transition = MOVE; duration = moveMs; ms = moveMs + MOVE_SLACK_MS;
     } else if (how === "fade" && kindOf("fade_transition")) {
-      transition = kindOf("fade_transition"); duration = FADE_MS;
-      wait = waitFor(({ event }) => event === "SceneTransitionEnded", FADE_MS + MOVE_SLACK_MS);
+      transition = kindOf("fade_transition"); duration = FADE_MS; ms = FADE_MS + MOVE_SLACK_MS;
     } else {
-      transition = kindOf("cut_transition");
-      wait = waitFor(({ event, data }) => event === "CurrentProgramSceneChanged" && data.sceneName === scene, CUT_SETTLE_MS);
+      transition = kindOf("cut_transition"); ms = CUT_SETTLE_MS;
     }
+    // This switch's own end: an end with no start after the switch was sent is an earlier one's.
+    let began = false;
+    const wait = waitFor(({ event }) => {
+      if (event === "SceneTransitionStarted") began = true;
+      return began && event === "SceneTransitionEnded";
+    }, ms);
     const r = await obs.switchScene(scene, transition, duration);
     if (!r.ok) throw new Error(r.error);
     program = scene;   // as OBS will say: the next step plans from here even if its event is late
@@ -232,7 +240,7 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
 
   return {
     start() {
-      for (const ev of ["CurrentProgramSceneChanged", "SceneTransitionEnded"]) obs.onObsEvent(ev, (d) => hear(ev, d));
+      for (const ev of ["CurrentProgramSceneChanged", "SceneTransitionStarted", "SceneTransitionEnded"]) obs.onObsEvent(ev, (d) => hear(ev, d));
       for (const ev of ["SceneListChanged", "SceneCreated", "SceneRemoved", "SceneNameChanged",
         "SceneTransitionCreated", "SceneTransitionRemoved", "SceneTransitionNameChanged", "CurrentSceneTransitionChanged"]) {
         obs.onObsEvent(ev, refreshSoon);

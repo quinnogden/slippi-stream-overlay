@@ -696,7 +696,7 @@ async function probeObs(settings) {
   }
 
   try {
-    const { NAMES, SOURCE_RECORD, MIN_SECONDS } = require(path.join(APP_DIR, "lib", "clips", "feed.js"));
+    const { NAMES, SOURCE_RECORD, MIN_SECONDS, SECONDS } = require(path.join(APP_DIR, "lib", "clips", "feed.js"));
     const { sourceFilterKinds } = await obs.call("GetSourceFilterKindList");
     if (!sourceFilterKinds.includes(SOURCE_RECORD.kind)) {
       warn("Source Record", "not installed — no clips can be saved", "Install Exeldro's Source Record (0.5 or newer), restart OBS, run app/scripts/clip-feed-obs.js");
@@ -714,7 +714,7 @@ async function probeObs(settings) {
         else if (st.replay_buffer !== true) warn("Clip feed", "its replay buffer is off", "Tick Replay buffer in the filter, or leave 'Start the feed's buffer' on");
         else pass("Clip feed", `recording${st.path ? ` into ${st.path}` : ""}`);
         if (secs >= MIN_SECONDS) pass("Buffer length", `${secs}s`);
-        else warn("Buffer length", `${secs}s — too short; combos run 6-9s and the clipper waits ~${settings.saveDelayMs}ms after detection`, `The filter's replay duration: at least ${MIN_SECONDS}s (clip-feed-obs.js sets 30)`);
+        else warn("Buffer length", `${secs}s — too short; combos run 6-9s and the clipper waits ~${settings.saveDelayMs}ms after detection`, `The filter's replay duration: at least ${MIN_SECONDS}s (clip-feed-obs.js sets ${SECONDS})`);
         if (st.different_audio !== true) warn("Clip sound", "the whole scene's sound, cameras' mics included", "node app/scripts/clip-feed-obs.js (the game's sound only)");
         else info("Clip sound", st.audio_source || "(no input picked)");
       }

@@ -287,6 +287,7 @@ What each term is for:
   - The 5 s rule keeps "hit once, SD much later" at 1. A conversion stays open while the victim is in the air, so slippi-js calls that a kill (Section 5).
 - **O credits edgeguards (problem 2).** Each hit on an offstage victim is worth 1.5, up to two hits. It uses slippc's offstage test [7] and the ledge table the app already has (`fun-stats.js` `LEDGE_X`, the same values as slippc's).
 - **The 20 s window keeps what is judged inside the clip.** With a 30 s buffer and a 2.5 s save delay, every counted move is in the footage. This is `comboWindowSec`'s point, made a fixed rule.
+  - *2026-12-17:* the clip feed's buffer is 15 s (`feed.js`), so the window is now 15 s (`combo-score.js` `WINDOW_SEC`), the operator's call over lengthening the buffer. The save delay still costs the last 2.5 s of reach.
 
 The bar is the one control. Five grades, named like rwing's [2], with their rate in the sample:
 

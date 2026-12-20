@@ -554,6 +554,31 @@
         </div>
         </div>
         <div class="col">
+        <!-- The clips' media source (lib/clips/clip-tv.js): which clip plays, the queue, its speed. -->
+        <div class="card" data-fold="clips.queue">
+          <div class="card-head">
+            <span class="label">Clip queue</span>
+            <span class="fold-sum" id="sum-clip-queue"></span>
+            <span class="fold-keys fold-only">
+              <button class="key mini" type="button" data-proxy="btn-clipq-back">◀</button>
+              <button class="key mini" type="button" data-proxy="btn-clipq-next">▶</button>
+            </span>
+          </div>
+          <div class="hint" id="clipq-status">—</div>
+          <div class="clipq-now" id="clipq-now"></div>
+          <div class="key-row">
+            <button class="key" id="btn-clipq-back" type="button" title="The clip before this one in the list playing">◀ Back</button>
+            <button class="key" id="btn-clipq-next" type="button" title="The next clip in the list playing">Next ▶</button>
+          </div>
+          <div class="key-row clipq-speed">
+            <button class="key" id="btn-clipq-slower" type="button" title="Slow the clip playing down (25% at the slowest)">Slower</button>
+            <button class="key" id="btn-clipq-normal" type="button" title="The clip playing at normal speed">1×</button>
+            <button class="key" id="btn-clipq-faster" type="button" title="Speed the clip playing up (200% at the fastest)">Faster</button>
+          </div>
+          <div class="key-row">
+            <button class="key" id="btn-clipq-clear" type="button" title="Empty the queue now; the next clip saved starts a new one">Clear queue</button>
+          </div>
+        </div>
         <div class="card" data-fold="clips.clipper">
           <div class="card-head">
             <span class="label">Combo clipper</span>
@@ -571,7 +596,7 @@
           <div class="clip-fields" id="clip-fields"></div>
           <div class="key-row">
             <button class="key go" id="btn-clip-save" type="button">Save settings</button>
-            <button class="key" id="btn-clip-test" type="button" title="Save the clip feed's last 30s now (Ctrl+Shift+C) — also proves the OBS chain works">Save clip</button>
+            <button class="key" id="btn-clip-test" type="button" title="Save the clip feed's buffer now (Ctrl+Shift+C) — also proves the OBS chain works">Save clip</button>
           </div>
           <div class="hint" id="clip-hint"></div>
         </div>

@@ -1,6 +1,6 @@
 # Bair Necessities: the CRT overlay set
 
-The Bair Necessities overlay set: the decisions and their reasons, each phase's working notes, and the checklist for [setting it up in OBS on the stream PC](#setting-up-obs-on-the-stream-pc) (not done yet).
+The Bair Necessities overlay set: the decisions and their reasons, each phase's working notes, and the checklist for [setting it up in OBS on the stream PC](#setting-up-obs-on-the-stream-pc). **The OBS collection was built on the stream PC on 2026-12-17** ([The collection, built](#the-collection-built-2026-12-17)): every scene draws there and the channel change runs; the cameras in their holes and a rehearsal are still to do.
 
 ## What it is
 
@@ -288,18 +288,20 @@ The wall. `/o/bair/den` is the 70s den's TV wall as one baked plate, the OBS scr
 
 ### The Den in OBS
 
-One scene, **"Bair Den · Wall"**, bottom to top:
+The wall, bottom to top (each camera scene holds these pieces itself; there is no wall scene since 2026-12-17, below):
 
 1. **"Bair Den · Screen black"**, a black colour source the size of the frame.
 2. **"Bair · Den page"**, the plate.
 3. **Every channel's scene nested whole** on its set's front (`geometry.js` `den.faces`, `den.nested`; see [The wall nests whole scenes](#the-wall-nests-whole-scenes), phase 7).
 
-**"Bair Den"** is the wall at 1:1, and each **camera** ("Bair Den · Gameplay camera", "· Player TV camera", "· Bracket camera", "· Commentary camera", "· Replay camera", "· Starting Soon camera") is the wall scaled until its set fills the frame. A camera holds the wall with no crop: OBS draws a nested scene's items through the composed transform, so the set at full zoom is its real scene, pixel for pixel (a crop would render the wall to a texture at 1920×1080 first, and the zoom would blur it). Move matches items by name, and every camera holds one item, the wall, so the move between two cameras is the wall's transform interpolated.
+**"Bair Den"** is the wall at 1:1, and each **camera** ("Bair Den · Gameplay camera", "· Player TV camera", "· Bracket camera", "· Commentary camera", "· Replay camera", "· Starting Soon camera") is the wall scaled until its set fills the frame. **A camera holds the wall's pieces, each at its place composed with the camera's** (`denScenes` in `scripts/bair-obs.js`), never the wall nested as a scene of its own. **OBS draws every nested scene into a texture the canvas's size first** (`item_texture_enabled` in libobs' `obs-scene.c`: true for any scene item that is a scene), so until 2026-12-17, when each camera held one "Bair Den · Wall", the zoom was the wall at 1920×1080 blown up 2.5–6×: the push-in ended on a soft, pixelated TV, and the rest jumped to the sharp real scene. Now each channel's scene is its own canvas-sized texture drawn at the camera's scale, so at full zoom it is 1:1, the same picture as the rest (checked on the stream PC: every camera's frame against its real scene, no pixel different). Only the plate (the den page, a 1920×1080 browser source) is still blown up on the way in, round the set.
+
+Move matches items by name and moves each on its own path, from one camera's place to the other's. With every piece on a straight line and the same easing, that is the whole wall zooming as one; **a curve would bend a near piece's path more than a far one's and warp the wall mid-move**, so the script sets **"Bair Move"**'s `curve_match` to 0, turns off part-of-name matching and leaves nested scenes whole (`MOVE_PATH`; the easing and duration are the operator's). obs-websocket only reaches the current transition's settings, so the script makes "Bair Move" current for that and puts the operator's back. A re-run takes the old "Bair Den · Wall" out of each camera and removes the scene.
 
 ### The channel change
 
 - **A press** (the dock's row, Ctrl+Alt+3/4/5/6/1/2/0, `POST /api/bair/channel`) is up to four switches, each waited out: a cut from the real scene to its camera (the same picture), a move ("Bair Move") to "Bair Den", a move to the target's camera, and the rest on the target's real scene, a cut. The Den's own channel stops at the wide shot.
-- **A move is over when OBS says `SceneTransitionEnded`**, never on a timer of its own; the timer (the move plus 4s) only stops a lost event from hanging the change. A cut waits for `CurrentProgramSceneChanged`, or 600ms.
+- **Every switch, a cut too, is over when OBS says its own transition ended**: the `SceneTransitionEnded` after the `SceneTransitionStarted` it caused, never on a timer of its own; the timer (the move plus 4s, a cut 600ms) only stops a lost event from hanging the change. **Until 2026-12-17 a cut waited only for `CurrentProgramSceneChanged`**, which comes ~15ms before the cut ends: the next switch swapped the transition mid-cut, the cut's late end was taken for the move's, and on the stream PC every change after the first cut short its moves and ran a step behind (the rest went out as a 1.2s move). The stand-in OBS in `tests/bair.test.js` and the showcase now send the events in OBS's order, and the test fails a switch sent while a transition is still running.
 - **A press while the camera pulls back** changes where it goes. **One while it pushes in is refused**, so a burst of presses is never a queue of moves.
 - **The operator's transition and its duration are put back** when the change ends. From a scene that isn't Bair's, the change is one cut.
 - Each move is 1200ms (`config.BAIR_MOVE_MS` overrides). The move's easing is the transition's own setting in OBS.
@@ -373,10 +375,10 @@ From the canvas's `ReplayTV-Ursa` board: the wall's pearl set with speaker strip
 
 - **One clip, three crops.** A clip is the **clip feed** ([CLIP-FEED.md](CLIP-FEED.md)): the game and the two cameras, clean, at a fixed layout, recorded by Source Record whatever is on air. "Bair Replay" shows it three times: the game in the middle at the glass's full height (the feed's game is the glass's shape exactly), and each player's camera, its middle cropped to its band's hole. No stickers, bezel or page are in a clip any more. In OBS each crop is a scene of its own ("Bair Replay · Game", "· Left cam", "· Right cam"), each holding **"Clip Feed · Playback"**: the media source "Clip Feed · Clip" (muted) stretched to the frame, so a clip saved at a smaller output size crops the same.
 - **What's banked:** every clip saved from the feed, by the clipper or by hand (Ctrl+Shift+C, the Clips tab's Save clip), whatever is on air. A clip keeps both sides' names and characters as they were at the save, and when the clipper saved it, the side whose combo it was. A hand-saved clip has no combo. In doubles each side is its team's name, with no character.
-- **Two lists:** the **last 20** (the wall's) and the **bank**, the clips since ZAINITH was last shown (the newest 60 if it never is). Both survive a restart.
+- **Two lists:** the **last 20** (the wall's) and the **bank**, the clips since the last showing (the newest 60 if it never is). Both survive a restart.
 - **Off air** the source loops the last 20, oldest first, from where it was. The wall's ZAINITH is that picture, characters included, with no names.
 - **Once the camera has come to rest on "Bair Replay"** (the app's `bair-channel`: it's the program scene and nothing is moving), the source cuts to the bank's first clip and plays the bank oldest first, looping. No channel number on arrival (decision 11). An empty bank: the last 20 go on as they were.
-- **Leaving dumps only what was shown:** the bank's clips that started playing (OBS's `MediaInputPlaybackStarted`). The clip playing finishes on the wall, then the last 20 take over again.
+- **The next clip dumps only what was shown** (since 2026-12-16; before, leaving did): leaving keeps the bank, so ZAINITH shown again with nothing new plays it again, and the first clip saved off air after a showing drops the bank's clips that started playing (OBS's `MediaInputPlaybackStarted`). The clip playing finishes on the wall, then the last 20 take over again. The Clips tab's Clip queue card and its hotkeys step through the clips and change their speed here too ([CLIP-FEED.md](CLIP-FEED.md)).
 - **On the wall the names and the counter are off** unless ZAINITH is the channel picked (Labels on the wall, below); PLAY waits for the rest.
 - **The page, on air only:** each player's name in tape under their camera (the tag, the prefix above it, the pronouns under it), the combo's player with a gold **COMBO** strip above the tag where the [L] goes elsewhere, peeled and slapped on again for each clip, and "▶ PLAY" top right for a few seconds. The counter ("2 OF 5") is which clip of how many in the list playing. With no word from OBS the names just stay on.
 - **The dock:** the strip's Replay key counts the bank in its corner.
@@ -388,7 +390,7 @@ The two sets are kept apart by one setting, the **series** (`app/lib/series.js`)
 - **Hundred Acres on:** nothing of Bair's runs. The app asks OBS nothing about the Bair scenes (the gameplay and player TV cameras, the channel change, ZAINITH's clips), the strip's Channel and Glass rows are gone, and the Bair hotkeys (Ctrl+Alt+3/4/5/6/1/2/0/7/8/9/R) answer only with a log line saying Bair is off. The global hook never swallows a key, so the chords still reach whatever window has focus.
 - **Bair on:** all of that runs, and switching to it tells OBS the cameras the set needs at once. The dock hides what only the Hundred Acres popup reads: the Stats tab's Layout, Look, Style, Portraits, ★ Save and the Layouts card. Show, Hide, Auto, Reads, Wait and Hold stay: they drive the player TV's stats channel.
 - **`overlays/theme.css` isn't touched by Bair**: the Hundred Acres pages keep their pack, and picking that same pack again only switches the series back (no overlay reloads).
-- **OBS isn't switched** (the owner's choice): both sets of scenes can live in one scene collection, and you pick the scenes in OBS.
+- **OBS isn't switched** (the owner's choice): you pick the scenes in OBS. Both sets of scenes could live in one scene collection, but on the stream PC each event has its own (2026-12-16): Bair's is **BairSceneCollection**. How the two differ in OBS is [OBS.md → The two events](OBS.md#the-two-events-in-obs).
 - Every page is still served either way; the switch is about the app and the dock.
 
 ### Still to check for phase 6
@@ -515,29 +517,30 @@ Every set's maker is a Melee pun on a real CRT-era brand, printed the way that b
 
 ## The OBS script
 
-`app/scripts/bair-obs.js` makes or updates every Bair scene from `geometry.js`, through `obs-client.js` at the Clips tab's OBS address and password. **Not yet run against the stream PC's OBS** (checklist part E, step 14).
+`app/scripts/bair-obs.js` makes or updates every Bair scene from `geometry.js`, through `obs-client.js` at the Clips tab's OBS address and password. **First run on the stream PC on 2026-12-17** ([The collection, built](#the-collection-built-2026-12-17)).
 
 ```powershell
 node scripts/bair-obs.js --list
 ```
 
 ```powershell
-node scripts/bair-obs.js --game "<capture>" --cam-left "<cam>" --cam-right "<cam>" --cam-casters "<casters cam>" --cam-room "<room cam>" --crop-from "<a Hundred Acres scene>" --dry-run
+node scripts/bair-obs.js --game "<capture>" --cam-left "<cam>" --cam-right "<cam>" --cam-casters "<casters cam>" --cam-room "<room cam>" --audio "<input>,<input>" --crop-from "<a Hundred Acres scene>" --dry-run
 ```
 
 - **`--list`** shows OBS's canvas, scenes and inputs, to find the names. It changes nothing.
-- **The full command** makes or updates every scene below; `--dry-run` prints the plan without changing anything. `--cam-top` and `--cam-bottom` pick the doubles team cameras (they default to `--cam-left` and `--cam-right`; either can be swapped in OBS afterwards, decision 15). Without `--cam-casters` TOSHIBAIR's glass stays black; without `--cam-room` there's no room scene and the dock's Room keys say so. The script's header has the full usage.
+- **The full command** makes or updates every scene below; `--dry-run` prints the plan without changing anything. `--cam-top` and `--cam-bottom` pick the doubles team cameras (they default to `--cam-left` and `--cam-right`; either can be swapped in OBS afterwards, decision 15). Without `--cam-casters` TOSHIBAIR's glass stays black; without `--cam-room` there's no room scene and the dock's Room keys say so. `--audio` names the stream's sound (the game's and the mics; the clip feed's game sound alone if not given). The script's header has the full usage.
 - **Holes:** each source goes into its hole from `geometry.js`, cropped evenly from the middle to the hole's shape and stretched to it. A camera that overflowed its hole would show in the other camera's.
 - **Crops:** an item's own crop is kept when it's already the hole's shape, so an operator's framing survives a re-run. `--crop-from` borrows the game's crop (the capture card's bars) from a scene that has it, read only.
-- **Names:** it touches only names starting with "Bair", and adds the game and camera inputs by reference. The inputs given are kept in `app/data/bair-obs.json`, so a re-run needs none; a first run takes the game and cameras the clip feed's script was given.
+- **Names:** it touches only names starting with "Bair", and adds the game and camera inputs by reference. The inputs given are kept in `app/data/bair-obs.json`, per OBS scene collection (`scripts/obs-saved.js`), so a re-run needs none; a first run takes the game and cameras the clip feed's script was given.
 - **Refusals:** a canvas that isn't 1920×1080, and no "Clip Feed · Playback" (run `node scripts/clip-feed-obs.js` first, [CLIP-FEED.md](CLIP-FEED.md)). An input with no picture yet (a camera that isn't active) is left where it is, with a warning.
-- **It never removes anything:** a re-run adds what's new, and whatever is left over is deleted by hand.
+- **It never removes anything** (but the old "Bair Den · Wall", above): a re-run adds what's new, and whatever is left over is deleted by hand.
 - **At the end it checks for "Bair Move"**, which only OBS's own UI can add, and says what to do when it's missing.
 
 What it builds, each scene bottom to top:
 
 | Scene | What's in it |
 |---|---|
+| "Bair Audio" | The inputs `--audio` names, nested at the bottom of every channel's scene below. |
 | "Bair Gameplay" | The game; **"Bair Gameplay · Singles cams"** (the left and right cameras in the split screen) and **"· Doubles cams"** (a camera per team screen), nested whole, singles on (the app sets the right one when it connects); "Bair · Gameplay page". |
 | "Bair Player TV" | **"Bair Player TV · Both cams"**, **"· Left cam"**, **"· Right cam"**, nested whole, Both on; the room camera, off; "Bair · Player TV page". Both's holes are 808×911 each, so a 16:9 camera loses its sides; Left and Right fill the whole 1620×911 glass uncropped. |
 | "Bair Bracket" | Only "Bair · Bracket page". |
@@ -545,8 +548,29 @@ What it builds, each scene bottom to top:
 | "Bair Replay" | **"Bair Replay · Game"**, **"· Left cam"**, **"· Right cam"**, each "Clip Feed · Playback" cropped into one of ZAINITH's holes; "Bair · Replay page". |
 | "Bair Starting Soon" | Black; **"Bair Starting Soon · Video"** fitted inside the glass, off (made to loop, restart when shown and close when hidden; pick its file in OBS); the room camera, off; "Bair · Starting Soon page". |
 | "Bair Room camera" | The room camera filling the frame (only with `--cam-room`). |
-| "Bair Den · Wall" | "Bair Den · Screen black"; "Bair · Den page"; every channel's scene nested whole on its set's front. |
-| "Bair Den" and each channel's camera | The wall, at 1:1 or scaled until that set fills the frame (`den.cameras`), never cropped ([The Den in OBS](#the-den-in-obs)). |
+| "Bair Den" and each channel's camera | The wall's pieces ("Bair Den · Screen black", "Bair · Den page", every channel's scene nested whole on its set's front), at 1:1 or scaled until that set fills the frame (`den.cameras`), never cropped ([The Den in OBS](#the-den-in-obs)). |
+
+## The collection, built (2026-12-17)
+
+**BairSceneCollection** on the stream PC was the TSH-era collection (Game, Player1/2, MultiView, Commentators, Bracket, Starting Soon Stages, BRB, Sponsor, Trailer, a meme overlay scene). The owner asked for it remade from scratch, using it only as a reference, so it now holds only what the scripts build. The old file is in the gitignored `.scratch/obs-backup/`.
+
+- **What it holds:** every "Bair …" scene from `bair-obs.js`, and "Clip Feed" and "Clip Feed · Playback" from `clip-feed-obs.js --no-break` (no break scenes: ZAINITH is Bair's break). Nothing else. OBS freed the old scenes' inputs with them, so what's left are the eight real ones (below) and the scripts' own.
+- **The inputs kept from the old collection:**
+
+  | Input | What it is | Where it goes |
+  |---|---|---|
+  | `Slippi` | The Launcher's Dolphin mirror (game capture, now matched by **Slippi Dolphin.exe**: the title carries Dolphin's version and renderer, and a 3.5.1 → 3.7.0 update had unhooked it) | the gameplay's tube, cropped L306 R299; the clip feed |
+  | `Player1Cam`, `Player2Cam` | HDPro 2 and 3 (capture-card inputs) | the gameplay's cams (both layouts), the player TV, the clip feed |
+  | `CommentatorCam` | Anker PowerConf C200 | TOSHIBAIR's glass |
+  | `PlayerRoomCam` | OBSBOT Tail Air | "Bair Room camera" |
+  | `MeleeAudio`, `CommentaryMic`, `Yeti` | the game's sound and the two mics | "Bair Audio"; `MeleeAudio` is also the clip feed's sound |
+
+- **"Bair Audio"** (new, `bair-obs.js --audio`): the stream's sound, nested at the bottom of every channel's scene. The wall nests the channels, so the Den and every camera move carry it too, and OBS mixes each source once however many scenes on air hold it. Before, no Bair scene had any sound.
+- **SHINEY's break video** is the series trailer, `C:\Stream Stuff\Bair\BAIRNECESSITIESVIDEO.mp4` (the old Trailer scene's).
+- **Left out on purpose:** the old collection's mirrored cameras (each camera was flipped; the Bair holes show them unflipped, and a flip made in OBS survives a re-run of the script); the music playlist (a VLC folder on the old Starting Soon and BRB) — the wall is in every move, so music there would play for a moment in every channel change; the meme overlays; the sponsor slide (CavClash, January's) — SHINEY's pictures, on the Casters tab, take a sponsor's.
+- **Checked:** a screenshot of every channel's scene and the Den from OBS itself, each drawing its page, plate and holes. The cameras showed the capture card's "No Video" bars (nothing plugged in), the game was black (no game on the mirror) and the casters' camera wasn't connected, so the script left it unsized ("run again once it shows").
+- **The channel change, run on the stream PC** (2026-12-17, after adding **Bair Move**; the old **WebcamMove** is still there, unused): every channel to every next one, each change two 1.2s moves through the wide Den and a cut onto the real scene (2.6s; to and from the Den 1.3s), the operator's transition put back. Each camera's last frame against its real scene: the same picture, the only differences the clip moving between the two captures and transparent areas.
+- **Still to do:** with the Anker connected, `node scripts/bair-obs.js` again so it sizes the casters' camera; then part F below with the cameras and a game running (the labels on the wall, the player TV's glass, the stats channel, GPU in the Stats dock).
 
 ## Setting up OBS on the stream PC
 
@@ -588,14 +612,14 @@ What the stream PC's OBS had on 2026-12-16 (OBS 33.0.1, Move 3.2.1, no Source Re
 
 ### E. The clip feed and the scenes
 
-12. **The clip feed** (both series; the Bair script stops without it), from `app/`:
+12. **The clip feed** (both series; the Bair script stops without it), from `app/`, with **BairSceneCollection** loaded (each event's collection gets its own feed: [OBS.md](OBS.md#the-two-events-in-obs)):
     - `node scripts/clip-feed-obs.js --list` for the capture's and the cameras' input names.
-    - `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" --dry-run` (add `--crop-from "<scene>"` to borrow the capture's crop, `--audio "<input>"` if the game's sound is another input). Read the plan, then the same without `--dry-run`.
+    - `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" --no-break --dry-run` (add `--crop-from "<scene>"` to borrow the capture's crop, `--audio "<input>"` if the game's sound is another input; `--no-break` leaves out Hundred Acres' break scenes). Read the plan, then the same without `--dry-run`. The names are kept for this collection.
     - In the "Clip Feed · Buffer" filter's properties, pick the stream's encoder.
     - Check: press **Save clip** on the Clips tab, and the recent list shows the clip's file name. [CLIP-FEED.md](CLIP-FEED.md) has the rest.
 13. **Hundred Acres' break** ([FRESH-INSTALL.md](FRESH-INSTALL.md) Phase 6): in the break scene, replace the old playlist source (and any live cameras in the frame's holes) with **"Clip Feed · Break"**, nested whole, under the highlights page; the Clips tab's **Break scene** names that scene. Check: put the break scene on air, and the clip from step 12 plays with its own cameras.
 14. **Run the Bair script**, from `app/`:
-    - `node scripts/bair-obs.js --list`, then the full command with `--dry-run`, and read the plan. The game and the two cameras default to the ones the clip feed was given; name the rest: `--cam-top`/`--cam-bottom` for doubles, `--cam-casters`, `--cam-room`.
+    - `node scripts/bair-obs.js --list`, then the full command with `--dry-run`, and read the plan. The game and the two cameras default to the ones the clip feed was given; name the rest: `--cam-top`/`--cam-bottom` for doubles, `--cam-casters`, `--cam-room`, and `--audio "<input>,<input>,…"` for the stream's sound (the game's and the mics; the clip feed's game sound alone if not given).
     - The same without `--dry-run`. The names are kept, so a later re-run is `node scripts/bair-obs.js`.
     - Check what it printed: no "no picture size" warnings (start any camera that wasn't active, then run it again), and "Bair Move: there." (or its warning, with the fade fallback).
     - **A re-run after an app update** adds what a new phase needs and never removes anything: delete whatever its output says is left over.
@@ -611,7 +635,7 @@ What the stream PC's OBS had on 2026-12-16 (OBS 33.0.1, Move 3.2.1, no Source Re
 21. **The tempo:** the gameplay cameras' timing assumes the pages' `--motion-tempo` 3. Watch a doubles set load with "Bair Gameplay" on air.
 22. **The player TV's channels:** with "Bair Player TV" on air, press each Glass key (Room too) and watch for the old camera showing after the black lifts (phase 6's notes). Then put the stats up from the Stats tab and take them down.
 23. **TOSHIBAIR:** fill in the Casters tab, then press 6 on the strip's channel row from another channel. The wall's TOSHIBAIR shows the casters' camera with their names. Press Room on the Glass row: the names peel off and the room comes up with "CH 06 · ROOM"; press Casters to go back. Frame the casters' camera and the room camera for the glass.
-24. **ZAINITH:** save two or three clips (the clipper, Ctrl+Shift+C, or the Clips tab's Save clip), any channel on air. The strip's Replay key counts them, and the wall's ZAINITH plays them with the characters under the cameras. Press 1: once the camera comes to rest the bank plays from its first clip with the names on the chin. Leave and come back: what was shown is gone, and with nothing banked ZAINITH goes on with the last 20. Check the crops (phase 6's notes).
+24. **ZAINITH:** save two or three clips (the clipper, Ctrl+Shift+C, or the Clips tab's Save clip), any channel on air. The strip's Replay key counts them, and the wall's ZAINITH plays them with the characters under the cameras. Press 1: once the camera comes to rest the bank plays from its first clip with the names on the chin. Leave and come back: the same bank plays again. Leave, save another clip, come back: only the new one plays. Check the crops (phase 6's notes).
 25. **SHINEY:** press 2. The title card and the pictures take turns, and the chin runs the venue and start time with the clock. Pick **Video** under On the glass on the Casters tab's Starting Soon TV card: the video plays on the glass, on the wall too; **Room** puts the room camera there instead, **Cards** the screen again. Then pick each mode on the card and watch the glass change (phase 7's notes).
 26. **The live rehearsal:** two people play a Bo3 on the real setup, **recording, not streaming**. Load the set from start.gg (a test tournament you own, so Report can go through; on a real bracket, stop at Report's confirm). Over the set: Bair Gameplay with the game and both cameras; after game 1, the stats channel on the player TV; a clip saved and played on ZAINITH; every channel at least once; the set reported. Then **Setup → Theme → Hundred Acres**: its scenes still draw, and the break plays a clip. Switch back to Bair.
 27. **Go/no-go.** Bair is ready when all of these hold through the rehearsal:

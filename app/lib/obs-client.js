@@ -70,6 +70,23 @@ function overlayPage(url, port) {
   return u.pathname + u.search;
 }
 
+/** A BMP's mean brightness, 0–255 (24- or 32-bit, either row order); 0 for anything it can't read. */
+function bmpLevel(b) {
+  if (b.length < 54 || b.toString("latin1", 0, 2) !== "BM") return 0;
+  const off = b.readUInt32LE(10), w = b.readInt32LE(18), h = Math.abs(b.readInt32LE(22)), bpp = b.readUInt16LE(28) / 8;
+  if (!(w > 0 && h > 0 && (bpp === 3 || bpp === 4))) return 0;
+  const row = Math.ceil((w * bpp) / 4) * 4;
+  let sum = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = off + y * row + x * bpp;
+      if (p + 2 >= b.length) return 0;
+      sum += b[p] + b[p + 1] + b[p + 2];
+    }
+  }
+  return sum / (w * h * 3);
+}
+
 function freshHealth() {
   return {
     connectedAt: null,
@@ -172,6 +189,15 @@ class ObsClient {
         inputs.delete(oldInputName);
       }
       this._listSourcesSoon();
+    });
+    // Each event has a collection of its own (docs/OBS.md): loading another
+    // changes every scene and source at once, with no InputRemoved for the
+    // old ones, so it's handled like a connect.
+    this._obs.on("CurrentSceneCollectionChanged", ({ sceneCollectionName }) => {
+      console.log(`[obs] Scene collection: ${sceneCollectionName}`);
+      this._health.inputs = new Map();
+      this._listSourcesSoon();
+      this._fresh({ collection: true });
     });
     this._obs.on("InputRemoved", ({ inputName }) => {
       this._health.inputs.delete(inputName);
@@ -338,6 +364,25 @@ class ObsClient {
     return this._feedReading;
   }
 
+  /**
+   * Stop the feed's buffer and start it again, which empties it. Source
+   * Record never updates an encoder that's running, so a change to the
+   * encoder's own settings (the keyframe interval) waits for this: off, then
+   * off again once the stop has landed (that's when the idle encoder is
+   * dropped), then on, which makes a new one from the filter's settings.
+   */
+  restartFeedBuffer() {
+    return this._ask(async () => {
+      const set = (replay_buffer) => this._obs.call("SetSourceFilterSettings", { ...FEED, filterSettings: { replay_buffer }, overlay: true });
+      await set(false);
+      await new Promise((r) => setTimeout(r, 1500));
+      await set(false);
+      await new Promise((r) => setTimeout(r, 300));
+      await set(true);
+      return {};
+    });
+  }
+
   /** Turn the feed's filter and its buffer on. */
   async _startFeed() {
     await this._obs.call("SetSourceFilterSettings", { ...FEED, filterSettings: { replay_buffer: true }, overlay: true });
@@ -361,8 +406,27 @@ class ObsClient {
     }
   }
 
-  /** Run fn each time the socket connects (and reconnects). */
+  /**
+   * Run fn each time the socket connects (and reconnects), and each time OBS
+   * loads another scene collection: either way every scene and source may be
+   * new. fn gets { collection: true } for the second, when what a module
+   * believed about its sources (a clip playing, a camera shown) is stale
+   * though the socket never dropped.
+   */
   onConnected(fn) { this._connectedHandlers.push(fn); }
+
+  /** OBS is new to us: a connect, or another scene collection loaded. */
+  _fresh(why) {
+    for (const fn of this._connectedHandlers) {
+      try { fn(why); } catch (err) { console.error("[obs] a connect handler threw:", err); }
+    }
+    // The feed's state, and with the clipper on, its buffer started now
+    // rather than at the first combo (which it would then miss).
+    const s = this._getSettings() || {};
+    this._readFeed()
+      .then(() => (s.enabled && s.autoStartBuffer && this._bufferActive === false && !this._feed.missing ? this._startFeed() : null))
+      .catch(() => { /* cosmetic here; a save reads it again */ });
+  }
 
   /**
    * Turn a scene's items on or off by their source's name: { [sourceName]: bool }.
@@ -431,6 +495,24 @@ class ObsClient {
     });
   }
 
+  /**
+   * Lay `settings` over a transition's own. obs-websocket only reaches the
+   * current transition's, so it's made current for the change and the one
+   * before put back.
+   */
+  setTransitionSettings(name, settings) {
+    return this._ask(async () => {
+      const before = await this._obs.call("GetCurrentSceneTransition");
+      await this._obs.call("SetCurrentSceneTransition", { transitionName: name });
+      try {
+        await this._obs.call("SetCurrentSceneTransitionSettings", { transitionSettings: settings, overlay: true });
+      } finally {
+        if (before.transitionName !== name) await this._obs.call("SetCurrentSceneTransition", { transitionName: before.transitionName });
+      }
+      return {};
+    });
+  }
+
   /** The current transition by name, and its duration when given. */
   setTransition(name, durationMs) {
     return this._ask(async () => {
@@ -464,6 +546,42 @@ class ObsClient {
     });
   }
 
+  /** Where a media source is in its file: { state, cursor, duration } (ms, the file's own time whatever the speed). */
+  mediaStatus(inputName) {
+    return this._ask(async () => {
+      const m = await this._obs.call("GetMediaInputStatus", { inputName });
+      return { state: m.mediaState, cursor: m.mediaCursor, duration: m.mediaDuration };
+    });
+  }
+
+  /** A scene's items: [{ source, id, enabled }], bottom first. */
+  sceneItems(sceneName) {
+    return this._ask(async () => {
+      const { sceneItems } = await this._obs.call("GetSceneItemList", { sceneName });
+      return { items: sceneItems.map((i) => ({ source: i.sourceName, id: i.sceneItemId, enabled: Boolean(i.sceneItemEnabled) })) };
+    });
+  }
+
+  /**
+   * How bright a source's picture is now, 0–255 (an 8×8 screenshot of the
+   * source itself, shown or not): 0 is no picture. lib/clips/clip-tv.js waits
+   * on it for a hidden media source's first frame.
+   */
+  sourcePicture(sourceName) {
+    return this._ask(async () => {
+      const { imageData } = await this._obs.call("GetSourceScreenshot", { sourceName, imageFormat: "bmp", imageWidth: 8, imageHeight: 8 });
+      return { level: bmpLevel(Buffer.from(String(imageData).split(",").pop(), "base64")) };
+    });
+  }
+
+  /** Jump a media source to `ms` into its file. */
+  setMediaCursor(inputName, ms) {
+    return this._ask(async () => {
+      await this._obs.call("SetMediaInputCursor", { inputName, mediaCursor: Math.max(0, Math.round(ms)) });
+      return {};
+    });
+  }
+
   // ── Scene building ──────────────────────────────────────────────────────────
   //
   // For a script run by hand to lay out scenes (app/scripts/bair-obs.js), never
@@ -492,14 +610,16 @@ class ObsClient {
     }
   }
 
-  /** The scene names, every input's name and kind, and the canvas size. */
+  /** The scene collection's name, the scene names, every input's name and kind, and the canvas size. */
   sceneLayout() {
     return this._ask(async () => {
       const { scenes } = await this._obs.call("GetSceneList");
       const { inputs } = await this._obs.call("GetInputList");
       const { baseWidth, baseHeight } = await this._obs.call("GetVideoSettings");
       const { inputKinds } = await this._obs.call("GetInputKindList");
+      const { currentSceneCollectionName } = await this._obs.call("GetSceneCollectionList");
       return {
+        collection: currentSceneCollectionName,
         scenes: scenes.map((s) => s.sceneName),
         inputs: inputs.map((i) => ({ name: i.inputName, kind: i.inputKind })),
         canvas: { w: baseWidth, h: baseHeight },
@@ -559,6 +679,28 @@ class ObsClient {
     });
   }
 
+  /** Take every item of `sourceName` out of a scene: { removed } (0 when there were none, or no such scene). */
+  removeSceneItems(sceneName, sourceName) {
+    return this._ask(async () => {
+      const { scenes } = await this._obs.call("GetSceneList");
+      if (!scenes.some((s) => s.sceneName === sceneName)) return { removed: 0 };
+      const { sceneItems } = await this._obs.call("GetSceneItemList", { sceneName });
+      const mine = sceneItems.filter((i) => i.sourceName === sourceName);
+      for (const i of mine) await this._obs.call("RemoveSceneItem", { sceneName, sceneItemId: i.sceneItemId });
+      return { removed: mine.length };
+    });
+  }
+
+  /** Remove a scene: { removed } (false when OBS had none by that name). */
+  removeScene(sceneName) {
+    return this._ask(async () => {
+      const { scenes } = await this._obs.call("GetSceneList");
+      if (!scenes.some((s) => s.sceneName === sceneName)) return { removed: false };
+      await this._obs.call("RemoveScene", { sceneName });
+      return { removed: true };
+    });
+  }
+
   /** The filter kinds OBS has (a plugin's filter is there only once it's installed). */
   filterKinds() {
     return this._ask(async () => {
@@ -573,10 +715,11 @@ class ObsClient {
       const { filters } = await this._obs.call("GetSourceFilterList", { sourceName });
       const had = filters.find((f) => f.filterName === filterName);
       if (had && had.filterKind !== filterKind) throw new Error(`"${filterName}" on "${sourceName}" is a ${had.filterKind}, not a ${filterKind}`);
+      const before = had ? (await this._obs.call("GetSourceFilter", { sourceName, filterName })).filterSettings || {} : null;
       if (!had) await this._obs.call("CreateSourceFilter", { sourceName, filterName, filterKind, filterSettings });
       else await this._obs.call("SetSourceFilterSettings", { sourceName, filterName, filterSettings, overlay: true });
       await this._obs.call("SetSourceFilterEnabled", { sourceName, filterName, filterEnabled: true });
-      return { created: !had };
+      return { created: !had, before };
     });
   }
 
@@ -656,15 +799,7 @@ class ObsClient {
         this._appliedPassword = s.obsPassword;
         console.log(`[obs] Connected to OBS at ${url}`);
         this._startWatching();
-        for (const fn of this._connectedHandlers) {
-          try { fn(); } catch (err) { console.error("[obs] a connect handler threw:", err); }
-        }
-
-        // The feed's state, and with the clipper on, its buffer started now
-        // rather than at the first combo (which it would then miss).
-        this._readFeed()
-          .then(() => (s.enabled && s.autoStartBuffer && this._bufferActive === false && !this._feed.missing ? this._startFeed() : null))
-          .catch(() => { /* cosmetic here; a save reads it again */ });
+        this._fresh({ collection: false });
       } catch (e) {
         this._connected = false;
         this._lastError = this._describeConnectError(e, url);
@@ -884,4 +1019,4 @@ class ObsClient {
   }
 }
 
-module.exports = { ObsClient, overlayPage };
+module.exports = { ObsClient, overlayPage, bmpLevel };

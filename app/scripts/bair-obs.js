@@ -5,7 +5,8 @@
  *   node scripts/bair-obs.js --list
  *       the scenes and inputs OBS has, to find the names below (changes nothing)
  *   node scripts/bair-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" [--crop-from "<scene>"]
- *                            [--cam-top "<input>"] [--cam-bottom "<input>"] [--cam-casters "<input>"] [--cam-room "<input>"] [--dry-run]
+ *                            [--cam-top "<input>"] [--cam-bottom "<input>"] [--cam-casters "<input>"] [--cam-room "<input>"]
+ *                            [--audio "<input>,<input>,…"] [--dry-run]
  *       make or update "Bair Gameplay", "Bair Player TV", "Bair Bracket",
  *       "Bair Commentary", "Bair Replay", "Bair Starting Soon", the Den's
  *       wall, "Bair Den" and the channels' camera scenes
@@ -22,8 +23,14 @@
  * It touches only scenes and inputs whose names start with "Bair", and adds
  * the existing game and camera inputs to them by reference: nothing of the
  * Hundred Acres scenes changes. The names given are kept in
- * app/data/bair-obs.json, so a re-run needs none; a first run takes the game
- * and cameras the clip feed's script was given. Talks to OBS through
+ * app/data/bair-obs.json, per scene collection (scripts/obs-saved.js), so a
+ * re-run needs none; a first run takes the game and cameras the clip feed's
+ * script was given.
+ *
+ * "Bair Audio" is the stream's sound: the inputs --audio names (the game's
+ * and the mics; the clip feed's game audio unless given), nested at the
+ * bottom of every channel's scene, so every channel, the Den and the camera
+ * moves (the wall nests the channels) carry it. Talks to OBS through
  * lib/obs-client.js, at the Clips tab's OBS address and password.
  *
  * "Bair Gameplay" holds each layout's cameras as a nested scene of its own:
@@ -60,26 +67,43 @@
  * (lib/bair/soon.js, casters-cam.js, player-tv-cams.js). Without one the
  * dock's Room keys say there's no room camera.
  *
- * The Den (phases 5 and 7) is one scene, "Bair Den · Wall", bottom to top:
- * black, the den page, and every channel's scene nested whole over its set's
- * front. "Bair Den" is the wall at 1:1, and each channel's camera scene is the wall
- * scaled until that set fills the frame (geometry.js den.cameras), with no
- * crop: OBS draws a nested scene's items through the composed transform, so
- * a camera at full zoom is the real scene, pixel for pixel. The Move
- * transition the cameras travel by ("Bair Move") can't be made from here:
- * the script says so when it's missing (docs/BAIR.md, setting up OBS).
+ * The Den (phases 5 and 7) is the wall: bottom to top, black, the den page,
+ * and every channel's scene nested whole over its set's front. "Bair Den" is
+ * the wall at 1:1, and each channel's camera scene is the wall scaled until
+ * that set fills the frame (geometry.js den.cameras). **Each camera holds
+ * the wall's pieces themselves**, each at its place composed with the
+ * camera's, never the wall as a scene of its own: OBS draws every nested
+ * scene into a texture the canvas's size first, so a nested wall zoomed 2.5–6×
+ * was the TVs at a few hundred pixels blown up, and the rest jumped from that
+ * to the sharp real scene. Now each channel's scene is drawn from its own
+ * full-size texture at the camera's scale: at full zoom, 1:1. Move matches
+ * the pieces by name between two cameras and moves each in a straight line,
+ * which is the wall's zoom exactly, so its path must have no curve (the
+ * script sets that). The transition itself ("Bair Move") can't be made
+ * from here: the script says so when it's missing (docs/BAIR.md, setting up
+ * OBS). A camera that still holds the old nested wall ("Bair Den · Wall",
+ * before 2026-12-17) has it taken out, and the wall scene removed.
  */
 "use strict";
 
-const fs = require("fs");
 const path = require("path");
 
 const APP = path.resolve(__dirname, "..");
 const { FRAME, gameplay, gameplayDoubles, casters, replay, soon, den, splitCams, tvViews } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
-const { CHANNELS, GAMEPLAY_CAMS: CAMS, PLAYER_TV_CAMS: TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, SOON_VIDEO, ROOM_CAM, MOVE } = require(path.join(APP, "lib", "bair", "scenes.js"));
+const { AUDIO, CHANNELS, GAMEPLAY_CAMS: CAMS, PLAYER_TV_CAMS: TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, SOON_VIDEO, ROOM_CAM, MOVE } = require(path.join(APP, "lib", "bair", "scenes.js"));
 const { NAMES: FEED_NAMES, cropsInto } = require(path.join(APP, "lib", "clips", "feed.js"));
 
+const { readSaved, writeSaved } = require(path.join(APP, "scripts", "obs-saved.js"));
+
 const SAVED = path.join(APP, "data", "bair-obs.json");
+
+/**
+ * "Bair Move"'s settings for the wall: every piece on a straight path (a
+ * curve bends a near piece's path more than a far one's, and the wall would
+ * warp mid-move), matched by its whole name only, and nested scenes moved
+ * whole (their insides are never matched). The easing is the operator's.
+ */
+const MOVE_PATH = { curve_match: 0, name_part_match: false, name_number_match: false, name_last_word_match: false, nested_scenes: false };
 const ALIGN_TOP_LEFT = 5;   // OBS_ALIGN_LEFT | OBS_ALIGN_TOP
 
 /**
@@ -108,6 +132,27 @@ function holeTransform(hole, crop) {
     boundsType: "OBS_BOUNDS_STRETCH", boundsWidth: hole.w, boundsHeight: hole.h, boundsAlignment: 0,
     cropLeft: crop.left, cropRight: crop.right, cropTop: crop.top, cropBottom: crop.bottom,
   };
+}
+
+/**
+ * Half of a camera that has both players side by side: the crop that leaves
+ * its left or right half. Always from the source's whole picture, so a re-run
+ * doesn't halve it again.
+ *
+ * `minAspect` (width ÷ height) widens a half that's too narrow for where it's
+ * shown: it reaches on past the middle, into the other player's half, until
+ * it's that shape (never past the far edge). The two halves then share a strip
+ * in the middle of the shot.
+ */
+function halfCrop(src, half, minAspect = 0) {
+  const halfW = half === "left" ? Math.floor(src.w / 2) : Math.ceil(src.w / 2);
+  const keep = Math.min(src.w, Math.max(halfW, Math.ceil(minAspect * src.h)));
+  return half === "left" ? { left: 0, right: src.w - keep, top: 0, bottom: 0 } : { left: src.w - keep, right: 0, top: 0, bottom: 0 };
+}
+
+/** An item's transform for a hole, fitted whole and centred in it, unstretched: a half camera, not trimmed to the hole's shape. */
+function fitTransform(hole, crop) {
+  return { ...holeTransform(hole, crop), boundsType: "OBS_BOUNDS_SCALE_INNER", boundsAlignment: 0 };
 }
 
 /** An item's transform at a fixed place and scale (its top-left), with an optional crop of its own pixels. */
@@ -196,27 +241,37 @@ function soonScene({ port, room = false }) {
 }
 
 /**
- * The Den's scenes, bottom to top, from geometry.js den: the wall, then
- * "Bair Den" and each camera holding it.
+ * The wall's pieces at 1:1, bottom to top, from geometry.js den: black, the
+ * den page, then every channel's scene whole over its set's front.
+ */
+function wallPieces({ port }) {
+  const N = den.nested;
+  const { make: blackMake } = BLACK;
+  const { make: pageMake } = page(DEN_PAGE, "/o/bair/den", port);
+  return [
+    { source: DEN_BLACK, make: blackMake, at: { x: 0, y: 0 }, scale: 1, what: "black" },
+    { source: DEN_PAGE, make: pageMake, at: { x: 0, y: 0 }, scale: 1, what: "the den page" },
+    ...CHANNELS.filter((c) => N[c.id]).map((c) => ({ source: c.scene, at: N[c.id], scale: N[c.id].scale, what: `${c.label}, on its set` })),
+  ];
+}
+
+/**
+ * The Den's scenes: "Bair Den" (the wall at 1:1) and each channel's camera,
+ * each holding the wall's pieces at the camera's scale and place (see the
+ * header: never the wall nested whole).
  */
 function denScenes({ port }) {
-  const N = den.nested;
-  const wall = { name: WALL, plan: [
-    BLACK,
-    page(DEN_PAGE, "/o/bair/den", port),
-    ...CHANNELS.filter((c) => N[c.id]).map((c) => ({
-      source: c.scene, transform: exactTransform(N[c.id], N[c.id].scale),
-      note: `whole, over its set: ${N[c.id].w}×${N[c.id].h} at (${N[c.id].x}, ${N[c.id].y})`,
-    })),
-  ] };
-  const cameras = CHANNELS.map((c) => {
+  const pieces = wallPieces({ port });
+  return CHANNELS.map((c) => {
     const cam = den.cameras[c.id];
-    return { name: c.camera, plan: [{
-      source: WALL, transform: exactTransform(cam, cam.scale),
-      note: cam.scale === 1 ? "the wall at 1:1" : `the wall ×${cam.scale.toFixed(4)} at (${cam.x.toFixed(2)}, ${cam.y.toFixed(2)}): ${c.label} fills the frame`,
-    }] };
+    return { name: c.camera, drop: [WALL], plan: pieces.map((p) => {
+      const at = { x: cam.x + cam.scale * p.at.x, y: cam.y + cam.scale * p.at.y }, scale = cam.scale * p.scale;
+      return {
+        source: p.source, ...(p.make ? { make: p.make } : {}), transform: exactTransform(at, scale),
+        note: `${p.what} ×${scale.toFixed(4)} at (${at.x.toFixed(2)}, ${at.y.toFixed(2)})${p.source === c.scene ? ": fills the frame" : ""}`,
+      };
+    }) };
   });
-  return [wall, ...cameras];
 }
 
 const cropOf = (t) => ({ left: t.cropLeft, right: t.cropRight, top: t.cropTop, bottom: t.cropBottom });
@@ -227,9 +282,13 @@ const must = (r, what) => { if (!r.ok) throw new Error(`${what}: ${r.error}`); r
  * in a hole at the hole's shape (`hole`, cropped from its own picture size),
  * or at a fixed `transform`; `make` makes the input if OBS hasn't got it.
  */
-async function buildScene(obs, { name, plan, enabled }) {
+async function buildScene(obs, { name, plan, enabled, drop = [] }) {
   const scene = must(await obs.ensureScene(name), `making "${name}"`);
   console.log(`${name}: ${scene.created ? "made" : "updating"}`);
+  for (const source of drop) {
+    const r = must(await obs.removeSceneItems(name, source), `taking "${source}" out`);
+    if (r.removed) console.log(`  ${source}: taken out (from before)`);
+  }
 
   for (const [index, p] of plan.entries()) {
     const item = p.make
@@ -240,6 +299,12 @@ async function buildScene(obs, { name, plan, enabled }) {
       const { transform: t } = must(await obs.sceneItemTransform(name, item.sceneItemId), `reading "${p.source}"`);
       if (!(t.sourceWidth > 0 && t.sourceHeight > 0)) {
         console.warn(`  ${p.source}: OBS reports no picture size (is it active?) — left where it is; run again once it shows`);
+        continue;
+      }
+      if (p.half) {
+        const crop = halfCrop({ w: t.sourceWidth, h: t.sourceHeight }, p.half, p.minAspect);
+        must(await obs.placeSceneItem(name, item.sceneItemId, fitTransform(p.hole, crop), index), `placing "${p.source}"`);
+        console.log(`  ${p.source}, its ${p.half} half → fitted in ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y}), crop ${crop.left}/${crop.right}/0/0`);
         continue;
       }
       let start = item.created ? {} : cropOf(t);
@@ -263,7 +328,7 @@ async function buildScene(obs, { name, plan, enabled }) {
 /** What an entry will do, for --dry-run. */
 function describe(p) {
   if (p.note) return `${p.source} → ${p.note}`;
-  return `${p.source} → ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y})${p.borrow ? `, its crop from "${p.borrow}"` : ""}`;
+  return `${p.source}${p.half ? `, its ${p.half} half,` : ""} → ${p.hole.w}×${p.hole.h} at (${p.hole.x}, ${p.hole.y})${p.borrow ? `, its crop from "${p.borrow}"` : ""}`;
 }
 
 function args(argv) {
@@ -272,7 +337,7 @@ function args(argv) {
     const a = argv[i];
     if (a === "--list") out.list = true;
     else if (a === "--dry-run") out.dryRun = true;
-    else if (["--game", "--cam-left", "--cam-right", "--cam-top", "--cam-bottom", "--cam-casters", "--cam-room", "--crop-from", "--port"].includes(a)) {
+    else if (["--game", "--cam-left", "--cam-right", "--cam-top", "--cam-bottom", "--cam-casters", "--cam-room", "--crop-from", "--audio", "--port"].includes(a)) {
       out[a.slice(2).replace(/-(\w)/g, (_, ch) => ch.toUpperCase())] = argv[++i];
     } else {
       throw new Error(`unknown argument: ${a}`);
@@ -307,10 +372,9 @@ async function main() {
       throw new Error(`OBS's canvas is ${layout.canvas.w}×${layout.canvas.h}; the Bair pages are ${FRAME.w}×${FRAME.h}`);
     }
 
-    const read = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {});
-    const saved = read(SAVED);
+    const saved = readSaved(SAVED, layout.collection);
     // A first run takes the game and cameras the clip feed's script was given (it runs first).
-    const feed = read(path.join(APP, "data", "clip-feed-obs.json"));
+    const feed = readSaved(path.join(APP, "data", "clip-feed-obs.json"), layout.collection);
     const pick = { ...Object.fromEntries(["game", "camLeft", "camRight", "cropFrom"].filter((k) => feed[k]).map((k) => [k, feed[k]])), ...saved, ...Object.fromEntries(["game", "camLeft", "camRight", "camTop", "camBottom", "camCasters", "camRoom", "cropFrom"].filter((k) => opts[k]).map((k) => [k, opts[k]])) };
     pick.camTop = pick.camTop || pick.camLeft;
     pick.camBottom = pick.camBottom || pick.camRight;
@@ -325,7 +389,13 @@ async function main() {
     if (!pick.camCasters) console.warn("No casters' camera (--cam-casters): TOSHIBAIR, the commentary TV, stays a black screen");
     if (pick.camRoom && !names.has(pick.camRoom)) throw new Error(`OBS has no input "${pick.camRoom}" (--list shows them)`);
     if (!pick.camRoom) console.warn("No room camera (--cam-room): the dock's Room keys say so");
+    const audio = (opts.audio ? opts.audio.split(",").map((s) => s.trim()).filter(Boolean) : saved.audio) || (feed.audio ? [feed.audio] : []);
+    for (const a of audio) if (!names.has(a)) throw new Error(`OBS has no input "${a}" for the sound (--audio; --list shows them)`);
+    if (!audio.length) console.warn("No sound (--audio): no Bair scene carries the game's sound or the mics");
     const room = !!pick.camRoom;
+    // The sound at the bottom of each channel's scene (none without --audio).
+    const sound = audio.length ? [{ source: AUDIO, transform: exactTransform({ x: 0, y: 0 }), note: "the stream's sound" }] : [];
+    const withSound = (sc) => ({ ...sc, plan: [...sound, ...sc.plan] });
 
     const port = Number(opts.port) || config.BRIDGE_PORT || 5001;
     const [camL, camR] = splitCams(gameplay.cams);
@@ -333,7 +403,10 @@ async function main() {
     const whole = { x: 0, y: 0, w: FRAME.w, h: FRAME.h };
     // Each scene bottom to top: what goes in its holes, then its page over them.
     // The gameplay's two camera scenes first: "Bair Gameplay" holds them.
+    const channelScenes = new Set(CHANNELS.map((c) => c.scene));
     const scenes = [
+      // The stream's sound: every channel's scene nests it.
+      ...(audio.length ? [{ name: AUDIO, plan: audio.map((source) => ({ source, transform: exactTransform({ x: 0, y: 0 }), note: "on air on every channel" })) }] : []),
       // The room camera, filling the frame: SHINEY, TOSHIBAIR and the player TV nest it in their glass.
       ...(room ? [{ name: ROOM_CAM, plan: [{ source: pick.camRoom, hole: whole }] }] : []),
       { name: CAMS.singles, plan: [
@@ -374,7 +447,7 @@ async function main() {
       soonScene({ port, room }),
       // The Den last: its wall nests the six above.
       ...denScenes({ port }),
-    ];
+    ].map((sc) => (channelScenes.has(sc.name) && sc.name !== "Bair Den" ? withSound(sc) : sc));
 
     if (opts.dryRun) {
       for (const sc of scenes) {
@@ -385,16 +458,20 @@ async function main() {
     }
 
     for (const sc of scenes) await buildScene(obs, sc);
+    // The wall as a scene of its own, from before 2026-12-17: no camera holds it now.
+    if (must(await obs.removeScene(WALL), `removing "${WALL}"`).removed) console.log(`${WALL}: removed (the cameras hold its pieces now)`);
 
     // The channel change travels by the Move transition, which only OBS's own UI can add.
     const tr = await obs.transitions();
     const move = tr.ok && tr.transitions.find((t) => t.name === MOVE);
     if (!move) console.warn(`\nNo transition named "${MOVE}": add one (Exeldro's Move plugin: Scene Transitions → + → Move, named "${MOVE}"). The dock's channel keys stay off until it's there.`);
     else if (move.kind !== "move_transition") console.warn(`\n"${MOVE}" is a ${move.kind}, not a Move transition: the camera would cut, not travel.`);
-    else console.log(`\n${MOVE}: there.`);
+    else {
+      must(await obs.setTransitionSettings(MOVE, MOVE_PATH), `setting "${MOVE}"`);
+      console.log(`\n${MOVE}: there; its paths set straight and its matching to whole names.`);
+    }
 
-    fs.mkdirSync(path.dirname(SAVED), { recursive: true });
-    fs.writeFileSync(SAVED, JSON.stringify({ game: pick.game, camLeft: pick.camLeft, camRight: pick.camRight, camTop: opts.camTop ?? saved.camTop ?? null, camBottom: opts.camBottom ?? saved.camBottom ?? null, camCasters: pick.camCasters ?? null, camRoom: pick.camRoom ?? null, cropFrom: pick.cropFrom ?? null }, null, 2));
+    writeSaved(SAVED, layout.collection, { game: pick.game, camLeft: pick.camLeft, camRight: pick.camRight, camTop: opts.camTop ?? saved.camTop ?? null, camBottom: opts.camBottom ?? saved.camBottom ?? null, camCasters: pick.camCasters ?? null, camRoom: pick.camRoom ?? null, cropFrom: pick.cropFrom ?? null, audio });
   } finally {
     obs.close();
   }
@@ -404,4 +481,4 @@ if (require.main === module) {
   main().then(() => process.exit(0), (err) => { console.error(`[bair-obs] ${err.message}`); process.exit(1); });
 }
 
-module.exports = { coverCrop, holeTransform, exactTransform, cropScene, buildScene, denScenes, replayScenes, replayHoles, soonScene, roomIn };
+module.exports = { coverCrop, halfCrop, fitTransform, describe, holeTransform, exactTransform, cropScene, buildScene, denScenes, replayScenes, replayHoles, soonScene, roomIn };

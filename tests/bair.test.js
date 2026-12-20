@@ -656,7 +656,15 @@ const TEMPO = 0.15;
     // The real OBS client, its socket faked at obs-websocket's call() and events.
     const filter = { filterEnabled: true, filterSettings: { replay_buffer: true, replay_duration: 30 } };
     let program = "Gameplay", nextPath = null;
-    const asked = [];
+    const asked = [], speeds = [], cursors = [], told = [], cuts = [];
+    // The two sources taking turns: which shows, and what each has.
+    const players = { [NAMES.clip]: { id: 1, on: true, file: "" }, [NAMES.clipB]: { id: 2, on: true, file: "" } };
+    const byId = (id) => Object.values(players).find((p) => p.id === id);
+    const showing = () => Object.keys(players).filter((n) => players[n].on);
+    // An 8×8 grey BMP: the hidden source's first frame is there.
+    const bmp = Buffer.alloc(54 + 8 * 8 * 3, 128);
+    bmp.write("BM", 0, "latin1"); bmp.writeUInt32LE(bmp.length, 2); bmp.writeUInt32LE(54, 10); bmp.writeUInt32LE(40, 14);
+    bmp.writeInt32LE(8, 18); bmp.writeInt32LE(8, 22); bmp.writeUInt16LE(1, 26); bmp.writeUInt16LE(24, 28);
     const mkObs = () => {
       const o = new ObsClient(() => ({ enabled: true, autoStartBuffer: true }));
       o._connected = true;
@@ -670,10 +678,35 @@ const TEMPO = 0.15;
           assert.deepStrictEqual([d.vendorName, d.requestType, d.requestData], ["source-record", "replay_buffer_save", { source: NAMES.feed, filter: NAMES.filter }]);
           setImmediate(() => obs._obs.emit("VendorEvent", { vendorName: "source-record", eventType: "replay_buffer_saved", eventData: { path: nextPath, source: NAMES.feed } }));
           return { responseData: { success: true } };
-        case "GetInputSettings": return { inputSettings: {} };
-        case "SetInputSettings": asked.push(path.basename(d.inputSettings.local_file)); return {};
-        case "TriggerMediaInputAction": asked.push("restart"); return {};
+        case "GetInputSettings": return { inputSettings: { local_file: players[d.inputName].file } };
+        case "SetInputSettings": {
+          const p = players[d.inputName];
+          const file = d.inputSettings.local_file;
+          assert.ok(file != null, "every load names its file");
+          if (file && p.on) throw new Error(`${d.inputName} loaded while it shows: a blank on air`);
+          p.file = file;
+          if (!file) return {};
+          asked.push(path.basename(file));
+          speeds.push(d.inputSettings.speed_percent);
+          setImmediate(() => obs._obs.emit("MediaInputPlaybackStarted", { inputName: d.inputName }));
+          return {};
+        }
+        case "GetSceneItemList":
+          assert.strictEqual(d.sceneName, NAMES.playback);
+          return { sceneItems: Object.entries(players).map(([sourceName, p]) => ({ sourceName, sceneItemId: p.id, sceneItemEnabled: p.on })) };
+        case "GetSceneItemId": return { sceneItemId: players[d.sourceName].id };
+        case "SetSceneItemEnabled": {
+          const p = byId(d.sceneItemId);
+          if (d.sceneItemEnabled && !p.on) cuts.push(d.sceneItemId);
+          p.on = d.sceneItemEnabled;
+          assert.ok(showing().length >= 1, "never a frame with neither source showing");
+          return {};
+        }
+        case "GetSourceScreenshot": return { imageData: `data:image/bmp;base64,${bmp.toString("base64")}` };
+        case "GetMediaInputStatus": return { mediaState: "OBS_MEDIA_STATE_PLAYING", mediaCursor: 6400, mediaDuration: 15000 };
+        case "SetMediaInputCursor": assert.ok(!players[d.inputName].on, "the seek is on the hidden source"); cursors.push(d.mediaCursor); return {};
         case "GetSceneList": return { scenes: [], currentProgramSceneName: program };
+        case "GetInputList": return { inputs: [] };
         case "SetSourceFilterSettings": Object.assign(filter.filterSettings, d.filterSettings); return {};
         case "SetSourceFilterEnabled": filter.filterEnabled = d.filterEnabled; return {};
         default: throw new Error(`unexpected ${req}`);
@@ -694,22 +727,24 @@ const TEMPO = 0.15;
     series.set("bair");
     const make = () => {
       const library = createClipLibrary({ store, file: path.join(dir, "clips.json"), exists: (f) => !gone.has(path.basename(f)), now: () => t, log: quiet });
-      const tv = createClipTv({ obs, io: { emit() {} }, library, channels, series, breakScene: () => "Break", file: path.join(dir, "clip-tv.json"), now: () => t, log: quiet });
+      const tv = createClipTv({ obs, io: { emit: (ev, d) => told.push([ev, d]) }, library, channels, series, breakScene: () => "Break", file: path.join(dir, "clip-tv.json"), now: () => t, log: quiet });
       tv.start();
       return { library, tv };
     };
     let { library, tv } = make();
     const ctx = { obs, clipperSettings: { get: () => ({ notifySidePanel: false }) }, store, portMap: {}, io: { emit() {} }, state: { recentClips: [] } };
-    const recorder = createClipRecorder(ctx, () => {}, library);
+    let recorder = createClipRecorder(ctx, () => {}, library);
     const save = async (name, combo = null) => {
       nextPath = `C:/clips/${name}`;
       const r = await obs.saveClip();
       assert.deepStrictEqual(r, { ok: true, path: nextPath }, "the path from the plugin's event");
       recorder.recordClip(combo == null ? null : { moveCount: 5, damage: 60 }, { name: "", teamNum: combo == null ? null : combo + 1 }, r);
-      await sleep(5);
+      await sleep(5); await tv.idle();
     };
-    const end = async () => { t += 1000; event("MediaInputPlaybackStarted", { inputName: NAMES.clip }); event("MediaInputPlaybackEnded", { inputName: NAMES.clip }); await sleep(5); };
-    await sleep(5);
+    const settle = async () => { await sleep(5); await tv.idle(); };
+    const end = async () => { t += 1000; event("MediaInputPlaybackEnded", { inputName: showing()[0] }); await settle(); };
+    await settle();
+    assert.deepStrictEqual(showing(), [NAMES.clip], "at connect, one source shows");
 
     // Any channel on air: every clip is the feed's, so every clip is banked.
     await save("c1.mp4");
@@ -722,24 +757,29 @@ const TEMPO = 0.15;
 
     onAir = "replay";
     hear({ onAir: "replay", moving: true });
-    await sleep(5);
+    await settle();
     assert.strictEqual(asked.length, 2, "still pushing in: the wall's clip plays on");
     hear({ onAir: "replay", moving: false });
-    await sleep(5);
+    await settle();
     let s = tv.snapshot();
     assert.deepStrictEqual([asked.at(-1), s.playing, s.index, s.count], ["c1.mp4", "bank", 1, 3], "at rest: the bank, oldest first");
     assert.deepStrictEqual(plain(s.clip.sides.map((x) => [x.tag, x.character?.codename ?? null])), [["Rivet", "fox"], ["Splice", null]], "the names and characters at the save");
     await end();
     s = tv.snapshot();
     assert.deepStrictEqual([asked.at(-1), s.index, s.clip.combo], ["c2.mp4", 2, 1], "the next, with the combo's side");
-    event("MediaInputPlaybackStarted", { inputName: NAMES.clip });
 
     hear({ onAir: "replay", moving: true });   // leaving
-    await sleep(5);
-    assert.strictEqual(tv.snapshot().banked, 1, "the two that started playing are dumped; c3 stays banked");
+    await settle();
+    s = tv.snapshot();
+    assert.deepStrictEqual([s.queued, s.banked, s.dumpOnSave], [3, 1, true], "leaving keeps the bank (c3 never shown); the next clip clears what was");
     assert.strictEqual(asked.at(-1), "c2.mp4", "the clip playing finishes");
     await end();
     assert.strictEqual(asked.at(-1), "c3.mp4", "then the wall's loop goes on from where it was");
+    hear({ onAir: "replay", moving: false });
+    await settle();
+    assert.deepStrictEqual([asked.at(-1), tv.snapshot().count], ["c1.mp4", 3], "shown again with nothing new: the same bank again, from its first");
+    hear({ onAir: "replay", moving: true });
+    await settle();
 
     // Hundred Acres: the bank shows when the program scene is the Clips tab's break scene. A restart
     // reads the bank back; a file gone from disk is dropped.
@@ -748,17 +788,68 @@ const TEMPO = 0.15;
     gone.add("c3.mp4");
     obs = mkObs();
     ({ library, tv } = make());
-    await sleep(5);
+    recorder = createClipRecorder(ctx, () => {}, library);
+    await settle();
     assert.strictEqual(tv.snapshot().banked, 1, "c4 banked, c3 gone");
     program = "Break";
     event("CurrentProgramSceneChanged", { sceneName: "Break" });
-    await sleep(5);
+    await settle();
     s = tv.snapshot();
-    assert.deepStrictEqual([asked.at(-1), s.playing, s.count], ["c4.mp4", "bank", 1], "the break: the bank");
+    assert.deepStrictEqual([asked.at(-1), s.playing, s.count], ["c4.mp4", "bank", 1], "the break: the bank (c1 and c2 cleared by c4, c3 gone from disk)");
+
+    // On air, a new clip joins the bank and plays in its turn; ◀ ▶ step through it, looping.
+    await save("c5.mp4");
+    s = tv.snapshot();
+    assert.deepStrictEqual([asked.at(-1), s.index, s.count, s.dumpOnSave], ["c4.mp4", 1, 2, false], "saved on air: banked, nothing cleared");
+    await end();
+    assert.strictEqual(asked.at(-1), "c5.mp4", "its turn");
+    await tv.step(-1);
+    assert.strictEqual(asked.at(-1), "c4.mp4", "back");
+    await tv.step(-1);
+    assert.strictEqual(asked.at(-1), "c5.mp4", "back from the first: the last");
+    await tv.step(1);
+    assert.strictEqual(asked.at(-1), "c4.mp4", "on from the last: the first");
+    // Pressed again while the last press is loading: the newer press wins, and one source shows.
+    await Promise.all([tv.step(1), tv.step(1)]);
+    assert.deepStrictEqual([showing().length, path.basename(players[showing()[0]].file), tv.snapshot().clip.file], [1, "c4.mp4", "c4.mp4"], "on twice: c5, then c4");
+
+    // Each change loads in the hidden source and cuts to it; the one taken off is emptied.
+    assert.deepStrictEqual([showing().length, Object.values(players).filter((p) => p.file).length], [1, 1], "one shows, and only it has a clip");
+    const before = cuts.length;
+    // The speed: the same clip at the new speed in the other source, sent to where this one is; a new clip plays at 100%.
+    let r = await tv.setSpeed("slower");
+    assert.deepStrictEqual([r.ok, r.speed, speeds.at(-1), cursors.at(-1), asked.at(-1)], [true, 75, 75, 6400, "c4.mp4"], "slower, and back where it was");
+    assert.strictEqual(cuts.length, before + 1, "a cut to the other source");
+    await tv.setSpeed("slower"); await tv.setSpeed("slower"); r = await tv.setSpeed("slower");
+    assert.deepStrictEqual([r.speed, r.already], [25, true], "25% is the slowest");
+    r = await tv.setSpeed("normal");
+    assert.strictEqual(r.speed, 100);
+    await tv.setSpeed("faster");
+    await end();
+    assert.deepStrictEqual([asked.at(-1), speeds.at(-1), tv.snapshot().speed], ["c5.mp4", 100, 100], "the next clip at normal speed");
+    assert.ok(told.some(([ev, d]) => ev === "clip_tv" && d.speed === 150), "the dock hears the speed");
+    assert.ok(!told.some(([ev, d]) => ev === "bair_replay" && d.speed === 150), "ZAINITH's page hears nothing with Hundred Acres on");
+
+    // Off the break the bank stays; the next clip clears what was shown. Clear empties it.
+    program = "Gameplay";
+    event("CurrentProgramSceneChanged", { sceneName: "Gameplay" });
+    await settle();
+    assert.strictEqual(tv.snapshot().queued, 2, "left: still there");
+    await save("c6.mp4");
+    assert.deepStrictEqual(plain(JSON.parse(fs.readFileSync(path.join(dir, "clip-tv.json"), "utf8")).bank.map((b) => b.id.split("-").pop())), ["c6.mp4"], "the next clip starts a new bank");
+    assert.deepStrictEqual([tv.clear().cleared, tv.snapshot().queued], [1, 0], "Clear empties it");
+    // OBS loads another scene collection (each event has its own): its clip
+    // sources are new, both shown and empty, with no InputRemoved for the old
+    // ones. The player forgets what it had playing and starts again in them.
+    for (const p of Object.values(players)) { p.on = true; p.file = ""; }
+    event("CurrentSceneCollectionChanged", { sceneCollectionName: "Bair" });
+    await settle();
+    assert.strictEqual(showing().length, 1, "another collection: one source shows");
+    assert.ok(players[showing()[0]].file, "another collection: the clips play again");
 
     // The feed's buffer off: nothing saved, the buffer started, and the operator told the combo was lost.
     filter.filterSettings = { replay_duration: 30 };
-    const r = await obs.saveClip();
+    r = await obs.saveClip();
     assert.ok(r.ok === false && /started it now/.test(r.error), `buffer off: ${JSON.stringify(r)}`);
     assert.strictEqual(filter.filterSettings.replay_buffer, true, "the buffer turned on");
   });
@@ -797,35 +888,47 @@ const TEMPO = 0.15;
 
   // ── The Den ────────────────────────────────────────────────────────────────
 
-  await test("the Den: every channel's scene nested whole; each camera puts it back where it is on air, at 1:1", () => {
+  await test("the Den: every channel's scene on its set; each camera holds the wall's pieces and puts its own scene back where it is on air, at 1:1", async () => {
     const { den, FRAME } = require("../overlays/bair/geometry");
     const { denScenes } = require("../app/scripts/bair-obs");
     const { CHANNELS, WALL } = require("../app/lib/bair/scenes");
     const scenes = denScenes({ port: 5001 });
-    const wall = scenes.find((s) => s.name === WALL).plan;
-    // A nested scene's item is the parent's transform composed.
+    // "Bair Den" is the wall at 1:1: the plate at the bottom, every set over it.
+    const wall = scenes.find((s) => s.name === "Bair Den").plan;
+    assert.deepStrictEqual(wall.map((p) => p.source).slice(0, 2), ["Bair Den · Screen black", "Bair · Den page"], "the plate at the bottom, every set over it");
     for (const c of CHANNELS.filter((x) => x.id !== "den")) {
       const item = wall.find((p) => p.source === c.scene).transform;
-      const cam = scenes.find((s) => s.name === c.camera).plan[0].transform;
-      const scale = item.scaleX * cam.scaleX;
-      const x = cam.positionX + item.positionX * cam.scaleX, y = cam.positionY + item.positionY * cam.scaleY;
-      assert.ok(Math.abs(scale - 1) < 1e-9 && Math.abs(item.scaleY * cam.scaleY - 1) < 1e-9, `${c.label}: at ${scale}×, not 1:1`);
-      assert.ok(Math.abs(x) < 0.01 && Math.abs(y) < 0.01, `${c.label}: lands at (${x}, ${y}), not (0, 0)`);
       assert.ok(!item.cropLeft && !item.cropTop && !item.cropRight && !item.cropBottom, `${c.label}: nested whole, uncropped`);
       const f = den.faces[c.id];
       assert.deepStrictEqual([item.positionX, item.positionY, FRAME.w * item.scaleX, FRAME.h * item.scaleY].map((n) => Math.round(n * 100) / 100),
         [f.x, f.y, f.w, Math.round(FRAME.h * f.w / FRAME.w * 100) / 100], `${c.label}: on its set's front`);
     }
-    const den1 = scenes.find((s) => s.name === "Bair Den").plan[0];
-    assert.ok(den1.source === WALL && den1.transform.scaleX === 1 && den1.transform.positionX === 0);
-    assert.deepStrictEqual(wall.map((p) => p.source).slice(0, 2), ["Bair Den · Screen black", "Bair · Den page"], "the plate at the bottom, every set over it");
+    // Each camera holds the same pieces, never the wall nested whole: OBS draws a nested
+    // scene into a canvas-sized texture first, so a zoomed wall was its TVs blown up.
+    for (const c of CHANNELS) {
+      const plan = scenes.find((s) => s.name === c.camera).plan;
+      assert.ok(!plan.some((p) => p.source === WALL), `${c.label}: the wall nested whole`);
+      assert.deepStrictEqual(plan.map((p) => p.source), wall.map((p) => p.source), `${c.label}: the same pieces in the same order, for Move to match by name`);
+      const cam = den.cameras[c.id];
+      // Every piece is where the wall put it, seen through this camera: one zoom of the whole wall.
+      for (const [i, p] of plan.entries()) {
+        const w = wall[i].transform, t = p.transform;
+        for (const [got, want, what] of [[t.positionX, cam.x + cam.scale * w.positionX, "x"], [t.positionY, cam.y + cam.scale * w.positionY, "y"], [t.scaleX, cam.scale * w.scaleX, "scale"]]) {
+          assert.ok(Math.abs(got - want) < 1e-6, `${c.label}: ${p.source}'s ${what} is ${got}, not ${want}`);
+        }
+      }
+      if (c.id === "den") continue;
+      const own = plan.find((p) => p.source === c.scene).transform;
+      assert.ok(Math.abs(own.scaleX - 1) < 1e-9 && Math.abs(own.scaleY - 1) < 1e-9, `${c.label}: at ${own.scaleX}×, not 1:1`);
+      assert.ok(Math.abs(own.positionX) < 0.01 && Math.abs(own.positionY) < 0.01, `${c.label}: lands at (${own.positionX}, ${own.positionY}), not (0, 0)`);
+    }
 
 
     // The clip feed's crops (ZAINITH's and the Hundred Acres break's): each shows only its part of the
     // feed — the game, or that player's camera — in its hole, unstretched.
     const { replayScenes, replayHoles } = require("../app/scripts/bair-obs");
     const { feedScenes } = require("../app/scripts/clip-feed-obs");
-    const { FEED, NAMES, highlightsHoles } = require("../app/lib/clips/feed");
+    const { FEED, NAMES, highlightsHoles, cropsInto } = require("../app/lib/clips/feed");
     const inside = (r, o) => r.x >= o.x && r.y >= o.y && r.x + r.w <= o.x + o.w && r.y + r.h <= o.y + o.h;
     for (const [what, scenes, holes] of [["ZAINITH", replayScenes({ port: 5001 }).slice(0, 3), replayHoles()],
       ["the break", feedScenes({ game: "g", camLeft: "l", camRight: "r" }).slice(2, 5), highlightsHoles()]]) {
@@ -839,6 +942,54 @@ const TEMPO = 0.15;
         assert.ok(Math.abs(from.w / from.h / (hole.w / hole.h) - 1) < 0.005, `${what} crop ${i} stretched`);
       }
     }
+
+    // Hundred Acres' one camera (--cam-split): each half in a scene of its own at its camera's place,
+    // fitted whole; the break's crop of that place stays inside the half's picture, so no empty edge
+    // shows in the frame's hole. Built through the real buildScene against a stand-in OBS.
+    const { buildScene, halfCrop } = require("../app/scripts/bair-obs");
+    const split = feedScenes({ game: "g", camSplit: "PlayerCam" });
+    const two = feedScenes({ game: "g", camLeft: "l", camRight: "r" });
+    assert.deepStrictEqual(split.slice(0, 2).map((sc) => sc.name), [NAMES.camHalves.left, NAMES.camHalves.right]);
+    assert.deepStrictEqual(split[2].plan.map((x) => x.source), ["g", NAMES.camHalves.left, NAMES.camHalves.right], "the feed holds the game and both halves");
+    assert.deepStrictEqual(split.slice(4).map((sc) => sc.plan), two.slice(2).map((sc) => sc.plan), "the break crops the feed the same either way");
+    for (const w of [1920, 1281]) {
+      const l = halfCrop({ w, h: 1080 }, "left"), r = halfCrop({ w, h: 1080 }, "right");
+      assert.strictEqual((w - l.right) + (w - r.left), w, `a ${w}-wide camera's halves cover it once`);
+    }
+    const placed = {};
+    const fake = {
+      ensureScene: async () => ({ ok: true, created: true }),
+      ensureSceneItem: async (scene, source) => ({ ok: true, sceneItemId: `${scene}/${source}`, created: true }),
+      sceneItemTransform: async () => ({ ok: true, transform: { sourceWidth: 1920, sourceHeight: 1080, cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0 } }),
+      placeSceneItem: async (scene, id, t) => { placed[id] = t; return { ok: true }; },
+    };
+    const log = console.log; console.log = () => {};
+    try { for (const sc of split.slice(0, 2)) await buildScene(fake, sc); } finally { console.log = log; }
+    const crops = cropsInto(highlightsHoles());
+    for (const [i, half] of ["left", "right"].entries()) {
+      const t = placed[`${NAMES.camHalves[half]}/PlayerCam`];
+      const slot = FEED.cams[i];
+      assert.strictEqual(t.boundsType, "OBS_BOUNDS_SCALE_INNER", `the ${half} half is fitted, not stretched or trimmed`);
+      assert.deepStrictEqual([t.positionX, t.positionY, t.boundsWidth, t.boundsHeight, t.boundsAlignment], [slot.x, slot.y, slot.w, slot.h, 0]);
+      // The frame's camera hole (466×504) is wider than a half (960×1080): each half reaches into the
+      // middle, the outer edge kept, far enough that its picture covers the break's crop with pixels to spare (the crop is rounded).
+      const keep = 1920 - t.cropLeft - t.cropRight;
+      assert.ok(keep > 960 && keep < 1100, `the ${half} half reaches a little into the middle: ${keep}`);
+      assert.strictEqual(half === "left" ? t.cropLeft : t.cropRight, 0, "the outer edge is kept");
+      const picW = slot.h * keep / 1080, pic = { x: slot.x + (slot.w - picW) / 2, y: slot.y, w: picW, h: slot.h };
+      const c = crops.cams[i].from, pad = { x: c.x - 0.9, y: c.y, w: c.w + 1.8, h: c.h };
+      assert.ok(inside(pad, pic), `the break's ${half} crop reaches past the half's picture: ${JSON.stringify(c)} vs ${JSON.stringify(pic)}`);
+    }
+
+    // The frame's defaults are the holes the script crops for, and each camera's hole runs to the clip's
+    // plate: no strip of background between them.
+    const css = fs.readFileSync(path.join(__dirname, "..", "overlays", "highlights", "highlights.css"), "utf8");
+    const v = (name) => Number(css.match(new RegExp(`--${name}:\\s*(-?\\d+)px`))[1]);
+    const { HIGHLIGHTS } = require("../app/lib/clips/feed");
+    assert.deepStrictEqual([[v("clip-x"), v("clip-y"), v("clip-w"), v("clip-h")], [v("cam-y"), v("cam-w"), v("cam-h")], [v("cam-l-x"), v("cam-r-x")]],
+      [HIGHLIGHTS.clip, HIGHLIGHTS.cam, HIGHLIGHTS.camx], "highlights.css's defaults are feed.js's HIGHLIGHTS");
+    assert.strictEqual(v("cam-l-x") + v("cam-w"), v("clip-x") - v("frame-pad"), "the left camera meets the clip's plate");
+    assert.strictEqual(v("cam-r-x"), v("clip-x") + v("clip-w") + v("frame-pad"), "and so does the right");
   });
 
   await test("channels: pull back to the wall, push into the set, rest on its scene; a late press retargets or is refused", async () => {
@@ -859,12 +1010,19 @@ const TEMPO = 0.15;
       transitions: async () => ({ ok: true, current, transitions: [
         { name: "Cut", kind: "cut_transition" }, { name: "Fade", kind: "fade_transition" }, { name: MOVE, kind: "move_transition" }] }),
       setTransition: async (name, durationMs) => { current = { name, durationMs }; return { ok: true }; },
+      // As OBS does it: the transition starts, the program changes (a cut's at
+      // once, a move's at its end), then it ends; a cut ends a moment after
+      // its program change. A switch sent while one is still running swaps the
+      // transition mid-way on the stream PC, so it fails here.
       switchScene: async (scene, transition, durationMs) => {
+        assert.ok(!program.active, `${transition}→${scene} sent while ${program.active} was still running`);
         switches.push(`${transition}→${scene}`);
+        program.active = transition;
         setImmediate(() => {
-          program.scene = scene;
-          emit("CurrentProgramSceneChanged", { sceneName: scene });
-          if (transition !== "Cut") setTimeout(() => emit("SceneTransitionEnded", {}), 15);
+          emit("SceneTransitionStarted", { transitionName: transition });
+          const cut = transition === "Cut";
+          setTimeout(() => { program.scene = scene; emit("CurrentProgramSceneChanged", { sceneName: scene }); }, cut ? 0 : 15);
+          setTimeout(() => { program.active = null; emit("SceneTransitionEnded", { transitionName: transition }); }, cut ? 8 : 16);
         });
         return { ok: true };
       },

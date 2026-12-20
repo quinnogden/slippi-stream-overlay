@@ -5,9 +5,9 @@
  * these names (gameplay-cams.js, player-tv-cams.js, casters-cam.js, soon.js, channels.js). Everything
  * starts with "Bair", the only names the script touches.
  *
- * A channel rests on its real scene. Its camera is a scene of the wall
- * ("Bair Den · Wall") scaled up until that set fills the frame
- * (overlays/bair/geometry.js den.cameras), used only while the camera
+ * A channel rests on its real scene. Its camera is a scene of the wall's
+ * pieces (black, the den page, every channel's scene) scaled up until that
+ * set fills the frame (overlays/bair/geometry.js den.cameras), used only while the camera
  * travels: OBS's Move transition between two cameras is the pull back to
  * the wall and the push into the next set. The Den's camera is the Den: the
  * wall at 1:1, which is also on air before the event and in breaks.
@@ -29,6 +29,7 @@ const GAMEPLAY_CAMS = { singles: "Bair Gameplay · Singles cams", doubles: "Bair
 /** The player TV's camera views (lib/bair/player-tv-cams.js): both cameras split, or one on the whole glass. */
 const PLAYER_TV_CAMS = { both: "Bair Player TV · Both cams", left: "Bair Player TV · Left cam", right: "Bair Player TV · Right cam" };
 
+/** The wall as a scene of its own, before 2026-12-17: the OBS script takes it out of the cameras and removes it. */
 const WALL = "Bair Den · Wall";
 /** The wall's own sources. */
 const DEN_PAGE = "Bair · Den page";
@@ -49,10 +50,17 @@ const SOON_VIDEO = "Bair Starting Soon · Video";
  * be told apart in a scene three times.
  */
 const REPLAY_CROPS = { game: "Bair Replay · Game", left: "Bair Replay · Left cam", right: "Bair Replay · Right cam" };
+/**
+ * The stream's sound: the game's and the mics (bair-obs.js --audio), one scene
+ * nested at the bottom of every channel's scene. The wall nests those, so the
+ * Den and the cameras carry it too, and a move never drops the sound. OBS
+ * mixes a source once however many scenes on air hold it.
+ */
+const AUDIO = "Bair Audio";
 /** The transition the operator adds in OBS (obs-websocket can't make one): Exeldro's Move. */
 const MOVE = "Bair Move";
 
 /** Why a Bair key does nothing while Hundred Acres is on (lib/series.js). */
 const OFF = "Bair is off: pick Bair Necessities in Setup → Theme";
 
-module.exports = { OFF, CHANNELS, GAMEPLAY_CAMS, PLAYER_TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, SOON_VIDEO, ROOM_CAM, MOVE };
+module.exports = { OFF, AUDIO, CHANNELS, GAMEPLAY_CAMS, PLAYER_TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, SOON_VIDEO, ROOM_CAM, MOVE };

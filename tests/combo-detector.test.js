@@ -204,11 +204,26 @@ test("score: under three real hits never clips, however early the kill; a three-
   assert.ok(s.score >= DEFAULT_BAR, `edgeguard scored ${s.score}`);
 });
 
-test("score: a hit long before the death, or outside the 20 s window, earns little", () => {
+test("score: a hit long before the death, or outside the 15 s window, earns little", () => {
   const late = punish([[13, 10, 8, true]], { killPct: 120 });
   assert.strictEqual(score(late).K, 1, "hit, then dead 8 s later, is not a full kill");
   const old = punish([[11, 18, 25], [13, 10, 1]]);
   assert.strictEqual(score(old).counted, 1, "a move 25 s back is outside the clip");
+  // An unbroken string (a hit every 1.2 s) from 16.6 s back: only the last 15 s count.
+  const string = [];
+  for (let sec = 16.6, i = 0; sec >= 1; sec = Math.round((sec - 1.2) * 10) / 10, i++) string.push([13 + (i % 5), 8, sec]);
+  assert.strictEqual(string.length, 14);
+  assert.strictEqual(score(punish(string)).counted, 12, "the two hits over 15 s back are cut");
+});
+
+test("score: a combo never reaches further back than the clip feed's buffer", () => {
+  // The buffer is what a clip holds (lib/clips/feed.js). A combo judged further
+  // back than that clips without its opening hits (operator's call 2026-12-17:
+  // cap combos at 15 s rather than lengthen the buffer).
+  const { WINDOW_SEC } = require("../app/lib/combo-score");
+  const { SECONDS } = require("../app/lib/clips/feed");
+  assert.strictEqual(WINDOW_SEC, 15);
+  assert.ok(WINDOW_SEC <= SECONDS, `combo window ${WINDOW_SEC}s, buffer ${SECONDS}s`);
 });
 
 test("score: an edgeguard needs four real hits", () => {
