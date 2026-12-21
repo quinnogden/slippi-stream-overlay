@@ -1336,7 +1336,7 @@
       const chord = chords[c.action] ? ` (${chords[c.action]})` : "";
       b.title = !s.ready ? (s.problem || "OBS isn't ready")
         : s.moving && s.target === c.id ? `The camera is on its way to ${c.label}`
-        : `Put ${c.label} on air: ${s.moves ? "the camera pulls back to the wall and pushes in" : "a fade, no wall zoom (OBS has no Bair Move transition)"}${chord}${c.id === "replay" ? (banked ? `. ${banked} clip${banked === 1 ? "" : "s"} banked since it was last shown` : ". No clips banked: it plays the last 20") : ""}`;
+        : `Put ${c.label} on air: ${!s.moves ? "a fade, no wall zoom (OBS has no Bair Move transition)" : c.tilt && c.tilt === s.onAir ? "the camera tilts across to it" : "the camera pulls back to the wall and pushes in"}${chord}${c.id === "replay" ? (banked ? `. ${banked} clip${banked === 1 ? "" : "s"} banked since it was last shown` : ". No clips banked: it plays the last 20") : ""}`;
     });
     $("bair-row").title = s.ready && s.problem ? s.problem : "";
     renderBairTv();

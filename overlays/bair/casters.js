@@ -30,7 +30,6 @@
   const $ = (sel) => document.querySelector(sel);
   const still = () => !document.body || document.body.classList.contains("no-animate") || !document.body.animate;
 
-  const SLAP_GAP_MS = 260;  // between one caster's tapes and the next's (at tempo 3)
   const OSD_MS = 3500;      // the channel's number on the glass (a dwell: no tempo)
 
   // ── The glass: the room camera's flip and the channel's number, under the plate ──
@@ -59,8 +58,8 @@
   let casters = [];      // the casters with a tag, in order, at most four
   let layout = null;     // "two" | "four": the anchors the tapes are on
   let tapes = [];
-  let timers = [];
-  let room = false;      // the room is on the glass: the names are off
+  let timer = null;      // the names going (back) on: after a layout's peel, the room or the pick
+  let room = false;     // the room is on the glass: the names are off
   let away = false;      // another channel is picked: the names are off
   const namesOn = () => !room && !away;
 
@@ -74,30 +73,36 @@
     tapes = G.tapes[name].map((a, i) => new L.Tapes(layer, { ...a, side: i }));
   }
 
-  function stopTimers() { timers.forEach(clearTimeout); timers = []; }
+  function stopTimer() { clearTimeout(timer); timer = null; }
 
-  /** Slap every name on, one caster after another, `after` ms from now. */
+  /**
+   * Lay every name on `after` ms from now, the casters one after another in
+   * live.js's rhythm (each Tapes is a side of its own, so each lags the last).
+   */
   function slapAll(after = 0) {
+    stopTimer();
     build(layoutFor(casters.length));
-    tapes.forEach((t, i) => {
-      if (still()) { t.update(board()); return; }
-      timers.push(setTimeout(() => { if (namesOn()) t.slapOn(board()); }, after + i * L.at3(SLAP_GAP_MS)));
-    });
+    if (still()) { tapes.forEach((t) => t.update(board())); return; }
+    timer = setTimeout(() => { timer = null; if (namesOn()) tapes.forEach((t) => t.slapOn(board())); }, after);
   }
 
-  /** The names changed: reprint, slap on or peel what changed; a new layout peels and starts over. */
+  /**
+   * The names changed: the tapes peel what changed and lay on its new
+   * print. A new layout (a third caster, or back to two) peels every name,
+   * then lays the new layout on once they're off.
+   */
   function redraw() {
     if (!namesOn()) return;   // they go on with the casters' camera, or when this channel is picked
+    if (timer) return;        // on their way on: they read the latest names when they go
     if (layoutFor(casters.length) === layout) { tapes.forEach((t) => t.update(board())); return; }
-    stopTimers();
     const gone = Math.max(0, ...tapes.map((t) => t.peelOff()));
-    timers.push(setTimeout(() => slapAll(), gone));
+    timer = setTimeout(() => { timer = null; slapAll(); }, gone + L.at3(120));
   }
 
   /** The names off (peeled, or at once), or back on `after` ms from now, once the room or another channel's turn is over. */
   function putNames(was, animate, after) {
     if (namesOn() === was) return;
-    stopTimers();
+    stopTimer();
     if (!namesOn()) { tapes.forEach((t) => (animate && !still() ? t.peelOff() : t.clear())); return; }
     if (animate && !still()) slapAll(after);
     else { build(layoutFor(casters.length)); tapes.forEach((t) => t.update(board())); }
@@ -137,6 +142,7 @@
     away = !picked;
     if (ready) putNames(was, animate, 0);
   });
+  L.hiss(ov, "casters");
 
   // For poking at from OBS's devtools.
   root.BairCasters = { state: () => ({ layout, names: casters.map((c) => c.tag), room, away, covered: flip.covered }) };

@@ -30,24 +30,23 @@
 
   const ORDER = root.SideCards.ORDER.filter((id) => !id.startsWith("crew-"));
 
-  /** Each card's channel and the title the set prints top right. */
+  /** The title each card prints top right. No channel number: the operator's call, 2026-12-20. */
   const OSD = {
-    "logo-primary":   ["CH 02", "BAIR NECESSITIES"],
-    "logo-sponsor":   ["CH 09", "SPONSORED BY"],
-    "player-1":       ["CH 03", "PLAYER 1"],
-    "player-2":       ["CH 04", "PLAYER 2"],
-    "recent-sets":    ["CH 05", "HEAD TO HEAD"],
-    "last-game":      ["CH 06", "LAST GAME"],
-    "set-recap":      ["CH 07", "SET RECAP"],
-    "completed-sets": ["CH 08", "JUST FINISHED"],
+    "logo-primary":   "BAIR NECESSITIES",
+    "logo-sponsor":   "SPONSORED BY",
+    "player-1":       "PLAYER 1",
+    "player-2":       "PLAYER 2",
+    "recent-sets":    "HEAD TO HEAD",
+    "last-game":      "LAST GAME",
+    "set-recap":      "SET RECAP",
+    "completed-sets": "JUST FINISHED",
   };
   /** The logo's channel is a lit, near-white screen; the rest are dark. */
   const isBright = (id) => id === "logo-primary";
 
   // The Motion board's card change (ms at tempo 3).
-  const OUT_MS = 300, SWAP_AT_MS = 330, IN_MS = 460, STATIC_MS = 780;
-  const REDRAW_STATIC_MS = 520;
-  const OSD_MS = 3500;   // the card's channel on screen after a change (a dwell: no tempo), as on the player TV
+  const OUT_MS = 300, SWAP_AT_MS = 330, IN_MS = 460, STATIC_MS = Tuner.STATIC_MS;
+  const REDRAW_STATIC_MS = Tuner.STATIC_MS;
 
   const still = () => document.body.classList.contains("no-animate") || !document.body.animate;
 
@@ -128,7 +127,7 @@
       const pane = screen.appendChild(h("div", `scr-pane off card-${id}`));
       pane.dataset.card = id;
       const osd = pane.appendChild(h("div", "scr-osd"));
-      osd.append(h("span", "scr-ch", OSD[id][0]), h("span", "scr-title", OSD[id][1]));
+      osd.append(h("span", "scr-title", OSD[id]));
       pane.__body = pane.appendChild(h("div", "scr-body"));
       panes[id] = pane;
     }
@@ -143,15 +142,6 @@
     // ── The channel flip ─────────────────────────────────────────────────────
 
     let gen = 0;
-    let osdTimer = null;
-
-    /** The channel's number in the corner for OSD_MS: only after a change, never on a screen that's just sitting there. */
-    function flashOsd(el) {
-      clearTimeout(osdTimer);
-      for (const p of Object.values(panes)) p.classList.remove("osd");
-      el.classList.add("osd");
-      osdTimer = setTimeout(() => el.classList.remove("osd"), OSD_MS);
-    }
 
     function tone(id) { screen.classList.toggle("bright", isBright(id)); }
 
@@ -197,7 +187,6 @@
           tone(to);
           show(toEl);
           rollIn(toEl);
-          flashOsd(toEl);
         }, swapAt);
         return { out: new Promise((ok) => setTimeout(ok, swapAt)), end: Math.max(swapAt + at3(IN_MS), at3(STATIC_MS)) };
       },

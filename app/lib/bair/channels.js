@@ -14,7 +14,15 @@
  *            whole scene, so the camera at full zoom is the same picture)
  *
  * Move alone would pan straight across the wall at full zoom; through the
- * wide shot it reads as a pull back and a push in. Every switch, a cut too,
+ * wide shot it reads as a pull back and a push in. Two sets stacked one on
+ * the other (TILTS: the gameplay console and the player TV, the change made
+ * most, between games) skip the wide shot: one Move from camera to camera,
+ * the camera tilting up or down the stack (HOPS.tilt), then the rest.
+ * The two hops aren't the
+ * same move: the pull back is quick (HOPS.out, quartic in-out), the push in
+ * longer with a soft landing (HOPS.in, quintic in-out). "Bair Move" is the
+ * app's own transition, so each hop sets its easing and length on it as it
+ * goes and the stream PC's OBS needs no setting for it. Every switch, a cut too,
  * is over when OBS says its transition ended: SceneTransitionEnded after the
  * SceneTransitionStarted it caused, never on a timer of its own (a timer only
  * stops a lost event from hanging the change). A cut's program change comes
@@ -44,7 +52,25 @@
 
 const { CHANNELS, MOVE, OFF } = require("./scenes");
 
-const MOVE_MS = 1200;          // each hop; config.BAIR_MOVE_MS overrides
+// Each hop's length and easing. config.BAIR_MOVE_MS overrides the lengths:
+// a number for the pull back and the push in, or { out, in, tilt }. Move's
+// easing is its own enum (move-transition.h): EASE_IN_OUT 3; EASING_CUBIC 2,
+// EASING_QUARTIC 3, EASING_QUINTIC 4.
+const HOPS = {
+  out:  { ms: 900, easing: "quartic" },   // quick out of the set it leaves
+  in:   { ms: 1150, easing: "quintic" },  // a soft landing on the next
+  tilt: { ms: 700, easing: "cubic" },     // straight to the set stacked on it: short, so it eases gently and keeps moving
+};
+const EASING_FUNCTION = { cubic: 2, quartic: 3, quintic: 4 };
+/** Sets stacked one on the other on the wall (geometry.js den.faces): the camera tilts between them, no wide shot. */
+const TILTS = [["gameplay", "playerTv"]];
+const tilts = (a, b) => TILTS.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+/** The set stacked on channel `id`, or null. */
+const tiltOf = (id) => TILTS.flat().find((x) => x !== id && tilts(id, x)) ?? null;
+const EASE_IN_OUT = 3;
+/** The settings "Bair Move" takes for a hop: the easing of the items it matches (every set's front). */
+const moveSettings = (easing) => ({ easing_match: EASE_IN_OUT, easing_function_match: EASING_FUNCTION[easing] });
+
 const CUT_SETTLE_MS = 600;     // a cut whose end OBS never says is taken as done after this
 const MOVE_SLACK_MS = 4000;    // …and a move, after its own length plus this
 const FADE_MS = 300;           // the change with no Move transition
@@ -57,8 +83,9 @@ function channelOf(sceneName) {
 }
 
 /**
- * The switches from `program` to channel `to`, as [{ scene, how, phase }]:
- * how is "cut" | "move" | "rest" | "fade", phase "out" (pulling back) or "in".
+ * The switches from `program` to channel `to`, as [{ scene, how, phase, hop }]:
+ * how is "cut" | "move" | "rest" | "fade", phase "out" (pulling back) or "in",
+ * and a move's hop is "out", "in" or "tilt" (HOPS).
  * `moves` false: no Move transition, so one fade straight there.
  * Pure, so the rules are testable without OBS.
  */
@@ -69,12 +96,13 @@ function plan(program, to, moves = true) {
   if (!from) return [{ scene: target.scene, how: "cut", phase: "in" }];
   if (from === to) return program === target.scene ? [] : [{ scene: target.scene, how: "cut", phase: "in" }];
   const steps = [];
+  const tilt = tilts(from, to);
   if (from !== "den") {
     if (program === byId[from].scene) steps.push({ scene: byId[from].camera, how: "cut", phase: "out" });
-    steps.push({ scene: byId.den.scene, how: "move", phase: "out" });
+    if (!tilt) steps.push({ scene: byId.den.scene, how: "move", phase: "out", hop: "out" });
   }
   if (to !== "den") {
-    steps.push({ scene: target.camera, how: "move", phase: "in" });
+    steps.push({ scene: target.camera, how: "move", phase: "in", hop: tilt ? "tilt" : "in" });
     steps.push({ scene: target.scene, how: "rest", phase: "in" });
   }
   return steps;
@@ -83,12 +111,17 @@ function plan(program, to, moves = true) {
 /** `series` (lib/series.js): with Hundred Acres on, the row is hidden and a change refused. */
 function createChannels({ obs, io, config = {}, series = null, timers = { setTimeout, clearTimeout }, log = console }) {
   const on = () => !series || series.isBair();
-  const moveMs = Number(config.BAIR_MOVE_MS) > 0 ? Number(config.BAIR_MOVE_MS) : MOVE_MS;
+  const given = config.BAIR_MOVE_MS;
+  const lengthOf = (hop) => {
+    const n = Number(typeof given === "object" && given ? given[hop] : hop === "tilt" ? null : given);
+    return n > 0 ? n : HOPS[hop].ms;
+  };
+  const moveMs = Object.fromEntries(Object.keys(HOPS).map((hop) => [hop, lengthOf(hop)]));
   let connected = false;
   let scenes = new Set();
   let program = null;
   let transitions = [];          // [{ name, kind }]
-  let moving = null;             // { target, phase }
+  let moving = null;             // { from, target, phase, landed, wide }: wide once it has pulled back to the wall
   let lastError = null;
   const waiters = new Set();     // ({ event, data }) => bool: true when it's what they waited for
 
@@ -119,10 +152,14 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
       onAir: (() => { const c = CHANNELS.find((x) => x.scene === program); return c ? c.id : null; })(),
       target: moving?.target ?? null,
       moving: !!moving,
-      // Whose labels show on the wall (the pages, live.js picked()): the set the camera is on or
-      // pushing into, "den" while it pulls back, null with no Bair scene on air.
-      selected: moving ? (moving.phase === "in" ? moving.target : "den") : channelOf(program),
-      channels: CHANNELS.map(({ id, label, ch, action }) => ({ id, label, ch, action })),
+      // Whose labels show on the wall (the pages, live.js picked(), which counts the set stacked on
+      // it too): the set the camera rests on; "den" from the press until the push in has landed (the
+      // set being left peels as the camera leaves it, the next one's go on once it's there, at full
+      // size), but a tilt between the stacked sets is the one it's going to, so the pair keep theirs
+      // throughout; null with no Bair scene on air.
+      selected: !moving ? channelOf(program)
+        : moving.landed || (!moving.wide && tilts(moving.from, moving.target)) ? moving.target : "den",
+      channels: CHANNELS.map(({ id, label, ch, action }) => ({ id, label, ch, action, tilt: tiltOf(id) })),
     };
   }
   let sent = null;
@@ -173,10 +210,11 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
     });
   }
 
-  async function step({ scene, how }) {
-    let transition, duration = null, ms;
+  async function step({ scene, how, hop }) {
+    let transition, duration = null, ms, settings = null;
     if (how === "move") {
-      transition = MOVE; duration = moveMs; ms = moveMs + MOVE_SLACK_MS;
+      transition = MOVE; duration = moveMs[hop]; ms = duration + MOVE_SLACK_MS;
+      settings = moveSettings(HOPS[hop].easing);
     } else if (how === "fade" && kindOf("fade_transition")) {
       transition = kindOf("fade_transition"); duration = FADE_MS; ms = FADE_MS + MOVE_SLACK_MS;
     } else {
@@ -188,9 +226,10 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
       if (event === "SceneTransitionStarted") began = true;
       return began && event === "SceneTransitionEnded";
     }, ms);
-    const r = await obs.switchScene(scene, transition, duration);
+    const r = await obs.switchScene(scene, transition, duration, settings);
     if (!r.ok) throw new Error(r.error);
     program = scene;   // as OBS will say: the next step plans from here even if its event is late
+    if (hop === "out" && moving && !moving.wide) { moving.wide = true; publish(); }
     if (!(await wait) && how !== "cut" && how !== "rest") log.warn(`[bair] OBS never said the ${how} to "${scene}" ended; going on`);
   }
 
@@ -198,11 +237,18 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
     const before = await obs.transitions();
     const operator = before.ok ? before.current : null;
     try {
-      // Pull back. The target can change until the push in starts.
-      for (const s of plan(program, to, moves()).filter((x) => x.phase === "out")) await step(s);
+      // Pull back. The target can change until the push in starts, so each step is planned
+      // afresh: a press for the set stacked on this one, made while pulling back, tilts there
+      // from the camera without going on to the wall.
+      for (let s; (s = plan(program, moving.target, moves())[0])?.phase === "out";) await step(s);
       moving.phase = "in";
       publish();
-      for (const s of plan(program, moving.target, moves()).filter((x) => x.phase === "in")) await step(s);
+      // The first switch in reaches the set (the push in, or the one cut or fade): the labels go
+      // on from there. The rest after it is the same picture.
+      for (const s of plan(program, moving.target, moves())) {
+        await step(s);
+        if (!moving.landed) { moving.landed = true; publish(); }
+      }
       lastError = null;
       log.log(`[bair] On air: ${byId[moving.target].label}`);
     } catch (err) {
@@ -232,7 +278,7 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
       return { ok: false, error: `Already moving into ${byId[moving.target].label}` };
     }
     if (!plan(program, id, moves()).length) return { ok: true, already: true };
-    moving = { target: id, phase: "out" };
+    moving = { from: channelOf(program), target: id, phase: "out" };
     publish();
     run(id).catch((e) => log.error("[bair] channel change:", e));
     return { ok: true };
@@ -258,4 +304,4 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
   };
 }
 
-module.exports = { createChannels, plan, channelOf, MOVE_MS };
+module.exports = { createChannels, plan, channelOf, HOPS, TILTS, moveSettings };

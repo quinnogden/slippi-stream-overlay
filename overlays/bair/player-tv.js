@@ -16,7 +16,7 @@
  * unless this is the channel picked (live.js picked()), and the channel
  * window and badge fade. A change
  * is the set's tuner change (live.js Tuner): the black rolls down over the
- * glass behind the roll bar and static comes up in steps; the cameras switch
+ * glass behind the roll bar and static comes up in one step; the cameras switch
  * under the black (geometry.js TV_FLIP, the app's clock too); then the black
  * rolls off downwards, the picture locks with a small lift, and the channel's
  * number is on the screen for a few seconds (with the player's name, ROOM or
@@ -61,7 +61,8 @@
   const flip = new L.GlassFlip(glass);
 
   const OSD_MS = 3500;   // the channel's number on screen after a change (a dwell: no tempo)
-  const SLAP_GAP_MS = 260;   // between one side's tapes and the other's, going back on after the room (at tempo 3)
+  /** Each picture's own channel: the cameras' match their hotkeys (Ctrl+Alt+7/8/9), and none is one of the wall's (0–6). */
+  const CHANNEL = { both: "CH 07", left: "CH 08", right: "CH 09", stats: "CH 10", room: "CH 11" };
   let view = "both";     // what the app has on the glass (bair-tv): a camera view or the room
   let tvSeq = null;      // its last change seen: null until the first, which draws without a flip
   let statsUp = false;   // the stats popup is up, with stats
@@ -94,7 +95,7 @@
     clearTimeout(osdTimer);
     const side = t === "left" ? 0 : t === "right" ? 1 : null;
     const label = { room: "ROOM", stats: "STATS" }[t] ?? null;
-    $(".tv-osd-ch").textContent = side == null ? "CH 04" : `CH 04-${side + 1}`;
+    $(".tv-osd-ch").textContent = CHANNEL[t] ?? CHANNEL.both;
     const p = side == null ? null : sb?.sides?.[side]?.players?.[0];
     const name = $(".tv-osd-name");
     name.replaceChildren();
@@ -122,35 +123,49 @@
 
   let sb = null;
   let liveGame = false;   // a game is on: its character is a sticker already
-  let roomUp = false;     // the room is on the glass: the tapes are off
-  let away = false;       // another channel is picked (live.js picked()): no tapes or stickers
-  let slapTimers = [];
-  const tapesOn = () => !roomUp && !away;
+  let roomUp = false;     // the room is on the glass: the labels are off
+  let away = false;       // another channel is picked (live.js picked()): the labels are off
+  let slapTimer = null;
+  const labelsOn = () => !roomUp && !away;
 
   function drawSets() {
-    if (tapesOn()) tapes.forEach((t) => t.update(sb));
-    if (!away) stickers.forEach((s) => s.update(sb, liveGame));
+    if (!labelsOn()) return;
+    tapes.forEach((t) => t.update(sb));
+    stickers.forEach((s) => s.update(sb, liveGame));
   }
 
   /**
-   * The name tapes off or back on, after the room or another channel's
-   * turn changed whether they're wanted: `animate` peels, or slaps on
-   * `after` ms from now, else at once.
+   * The labels (the name tapes and the sticker stacks, always together) off
+   * or back on, after the room or another channel's turn changed whether
+   * they're wanted: `animate` peels them, or lays them on `after` ms from now
+   * in live.js's rhythm (the right side after the left); else at once.
    */
-  function putTapes(was, animate, after) {
-    if (tapesOn() === was) return;
-    slapTimers.forEach(clearTimeout);
-    slapTimers = [];
-    if (!tapesOn()) { tapes.forEach((t) => (animate && !still() ? t.peelOff() : t.clear())); return; }
-    if (!animate || still()) { tapes.forEach((t) => t.update(sb)); return; }
-    tapes.forEach((t, i) => slapTimers.push(setTimeout(() => { if (tapesOn()) t.slapOn(sb); }, after + i * at3(SLAP_GAP_MS))));
+  function putLabels(was, animate, after) {
+    if (labelsOn() === was) return;
+    clearTimeout(slapTimer);
+    const moving = animate && !still();
+    if (!labelsOn()) {
+      tapes.forEach((t) => (moving ? t.peelOff() : t.clear()));
+      stickers.forEach((s) => (moving ? s.peelOff() : s.clear()));
+      return;
+    }
+    if (!moving) {
+      tapes.forEach((t) => { t.clear(); t.update(sb); });
+      stickers.forEach((s) => { s.clear(); s.update(sb, liveGame); });
+      return;
+    }
+    slapTimer = setTimeout(() => {
+      if (!labelsOn()) return;
+      tapes.forEach((t) => t.slapOn(sb));
+      stickers.forEach((s) => s.slapOn(sb, liveGame));
+    }, after);
   }
 
-  /** The room up or down: the tapes go back on once the cameras are back on the glass. */
-  function roomTapes(on, animate) {
-    const was = tapesOn();
+  /** The room up or down: the labels go back on once the cameras are back on the glass. */
+  function roomLabels(on, animate) {
+    const was = labelsOn();
     roomUp = on;
-    putTapes(was, animate, at3(TV_FLIP.doneMs));
+    putLabels(was, animate, at3(TV_FLIP.doneMs));
   }
 
   const ov = Overlay.connect({ tag: "bair-player-tv" });
@@ -177,20 +192,19 @@
     const fresh = tvSeq !== null && t.seq !== tvSeq;
     tvSeq = t.seq;
     view = t.view;
-    roomTapes(view === "room", fresh);
+    roomLabels(view === "room", fresh);
     // Under the stats the cameras just switch: the glass changes when the stats go.
     if (statsUp) return;
     if (fresh) change();
     else draw(view);
   });
   ov.ready.then(() => { if (shown === null) draw(target()); });
-  ov.select("tournament", (t) => badge.set(P.editionOf(t?.name)));
   L.picked(ov, "playerTv", (picked, animate) => {
-    const was = tapesOn();
+    const was = labelsOn();
     away = !picked;
-    putTapes(was, animate, 0);
-    stickers.forEach((s) => (picked ? s.update(sb, liveGame) : animate && !still() ? s.peelOff() : s.clear()));
+    putLabels(was, animate, 0);
   });
+  L.hiss(ov, "playerTv");
   // As on the gameplay page: wait a moment for the patch that carries the
   // game's characters (or the recorded game) before redrawing the stickers.
   let gameTimer = null;

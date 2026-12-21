@@ -122,10 +122,13 @@
    * The player TV changing channel, at tempo 3: the glass goes to black and
    * static over `coverMs`, holds while the app switches the cameras in OBS
    * (`switchAtMs` after the change), and the next channel comes up at
-   * `revealAtMs`, done by `doneMs`. The hold is long on purpose: the switch
-   * is a request to OBS, and the black has to outlast it.
+   * `revealAtMs`, done by `doneMs`. Quick on purpose, for quick swapping
+   * between cameras (the operator's call, 2026-12-20): the reveal lands
+   * inside the tuner's 420ms static (live.js Tuner.STATIC_MS). The switch is
+   * a request to OBS and the black has to outlast it, so 150ms is left
+   * between the two (260 / 520 / 900 before).
    */
-  const TV_FLIP = { coverMs: 120, switchAtMs: 260, revealAtMs: 520, doneMs: 900 };
+  const TV_FLIP = { coverMs: 60, switchAtMs: 110, revealAtMs: 260, doneMs: 480 };
 
   // ── Player TV ──────────────────────────────────────────────────────────────
   //

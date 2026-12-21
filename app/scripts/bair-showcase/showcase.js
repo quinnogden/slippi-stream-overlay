@@ -72,6 +72,7 @@ function createStandInObs(tell) {
   ];
   let program = CHANNELS[0].scene;
   let current = { name: "Fade", durationMs: 300 };
+  let moveEasing = 2;         // Move's default, cubic (move-transition.h EASING_CUBIC)
   const items = {};           // scene → { source: on }
   const handlers = new Map();
   const connected = [];
@@ -80,12 +81,16 @@ function createStandInObs(tell) {
   return {
     scenes: async () => ({ ok: true, scenes, program }),
     transitions: async () => ({ ok: true, transitions, current }),
-    /** As OBS: SceneTransitionStarted, the program change, then SceneTransitionEnded (a cut's a moment after). */
-    async switchScene(scene, transition, durationMs) {
+    /**
+     * As OBS: SceneTransitionStarted, the program change, then SceneTransitionEnded (a cut's a
+     * moment after). A Move's easing is the setting the app gives each hop (lib/bair/channels.js).
+     */
+    async switchScene(scene, transition, durationMs, settings) {
       const kind = transitions.find((t) => t.name === transition)?.kind ?? "cut_transition";
       const ms = kind === "cut_transition" ? 0 : durationMs ?? current.durationMs;
+      if (settings?.easing_function_match) moveEasing = settings.easing_function_match;
       program = scene;
-      tell("program", { scene, kind, ms });
+      tell("program", { scene, kind, ms, easing: kind === "move_transition" ? moveEasing : null });
       setImmediate(() => {
         fire("SceneTransitionStarted", { transitionName: transition });
         fire("CurrentProgramSceneChanged", { sceneName: scene });

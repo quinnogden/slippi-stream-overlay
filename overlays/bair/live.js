@@ -6,7 +6,8 @@
  * Each part's static half is on the page's plate (bake/kit.js); these draw
  * what moves, at the places geometry.js gives, from the rules in parts.js.
  * The moves are the Motion board's own — a tape or sticker peeled off from a
- * corner and smoothed on, a knob turning past its mark and settling — run through
+ * corner, or carried in and smoothed on; a knob turning past its mark
+ * and settling — run through
  * Overlay.motion.play() and timed for --motion-tempo: each is written as the
  * board's time / 3, so at today's tempo (3) it lands on the board's timing
  * and follows the tempo if that ever changes. Every wait is a timer, never an
@@ -24,11 +25,19 @@
   /** A Motion-board duration (ms at tempo 3), at the overlays' tempo. */
   const at3 = (n) => ms(n / 3);
 
-  const PEEL_MS = 650, LAY_MS = 650, DIGIT_MS = 240, LIP_MS = 520;
+  const PEEL_MS = 650, LAY_MS = 600, DIGIT_MS = 240, LIP_MS = 520;
   const KNOB_STEP_MS = 420, KNOB_NEXT_MS = 210, KNOB_MAX_MS = 1300;   // one detent, each one after, the most a turn takes
+  // One rhythm for every page's labels. A side's pieces go on in this order: its tag, then the strips and
+  // the stickers between them; each side after the one before by SIDE_LAG (the casters too, one by one).
   const LAY_STAGGER = [0, 190, 340, 480];   // tag, prefix, [L], pronoun (a team: tag, tag2, [L]); each piece adds up to 80 of its own
-  const SIDE_LAG = 120;                      // the right side lays on this much after the left
+  const STICKER_LAY = [260, 370, 480];      // the stickers, bottom first
+  const SIDE_LAG = 150;
   const PEEL_STAGGER = 80, STICKER_STAGGER = 90;
+  // A change peels what changed and lays the new pieces on this long after: past the slowest peel
+  // (its pace, the last piece's stagger) and a beat. One clock for both sides' tapes and stickers, so a
+  // Switch Sides comes off together and goes back on together.
+  const RELAY_MS = Math.ceil(PEEL_MS * 1.12) + 3 * PEEL_STAGGER + 120;
+  const layDelay = (side, order, seed) => at3(SIDE_LAG * (side ?? 0) + order + Math.round(P.rnd(seed, 5, 9) * 80));
   const EASE = {
     slap: "cubic-bezier(0.2, 0.8, 0.2, 1)",
     detentIn: "cubic-bezier(0.45, 0, 0.6, 1)",   // a turn gathering towards the next detent
@@ -48,6 +57,18 @@
     setTimeout(() => anim.cancel(), delay + duration + 50);
   }
 
+  /**
+   * Keyframes that run on the main thread. Chrome composites a clip-path
+   * animation (it paints the clip's mask off the main thread) and, as one
+   * ends, can draw a frame of it at an earlier keyframe: a tape just laid
+   * blinked to a sliver of its far end and back, about one show in three
+   * (recorded in the showcase, 2026-12-20: 3 shows in 10 on Replay, 0 in 10
+   * on the main thread). A custom property is never composited, so one in
+   * the keyframes keeps the whole animation off the compositor. Every Bair
+   * clip-path animation goes through this.
+   */
+  const onMain = (frames) => frames.map((f, i) => ({ ...f, "--bair-main": String(i) }));
+
   // ── Peeling ────────────────────────────────────────────────────────────────
   //
   // A tape or a sticker goes on and comes off by its own corner, pinned where
@@ -57,9 +78,10 @@
   // the fold's normal by its cosine), its front while it's under 90°, its back
   // (a tape's dull adhesive, a sticker's white) once it's folded over.
   //
-  //   On:  the piece touches down along the edge opposite its corner, held up
-  //        at an angle, and the fold rolls across to the corner, pressing it
-  //        flat as it goes.
+  //   On:  the piece is carried in by its corner, a few px off and its shadow
+  //        loose, until the edge opposite the corner touches down; the fold
+  //        rolls across to the corner, smoothing it flat as it goes, and the
+  //        shadow settles to rest with it. Once it's down, nothing moves.
   //   Off: the corner lifts and folds back, the fold rolls across the whole
   //        piece, and it leaves a few px the way the fold went, fading.
   //
@@ -69,7 +91,9 @@
   // the crease move as one; the fold's lean never changes within a move, so
   // every clip keeps its four points and every transform its list.
 
-  const SAMPLES = 16;
+  const SAMPLES = 16, LAY_SAMPLES = 31;
+  const CARRY = 0.275;   // laid on: carried in until CARRY, then smoothed across to the end
+  const LAID_PAST = 16;  // px past the corner the fold ends laid on: past the resting shadow, inside the clip's reach
   // Each kind's lean off square (degrees, a range the seed picks in).
   const LEANS = { tape: [5, 15], sticker: [28, 56] };
   const clamp01 = (t) => Math.min(1, Math.max(0, t));
@@ -150,10 +174,12 @@
     for (const k of ["clipPath", "webkitMaskImage", "webkitMaskSize", "webkitMaskRepeat"]) if (back[k]) shade.style[k] = back[k];
     const crease = shade.appendChild(h("i", "flap-crease"));
     crease.style.height = `${F.L}px`;
-    const fr = { surface: [], flip: [], half: [], crease: [], face: [], rear: [], el: [] };
-    for (let i = 0; i < SAMPLES; i++) {
-      const offset = i / (SAMPLES - 1);
-      let s, deg, fade, leave, lifted;
+    const fr = { surface: [], flip: [], half: [], crease: [], face: [], rear: [], el: [], wrap: [] };
+    // Laid on, the samples are closer: the roll shares the move with the carry.
+    const samples = off ? SAMPLES : LAY_SAMPLES;
+    for (let i = 0; i < samples; i++) {
+      const offset = i / (samples - 1);
+      let s, deg, fade, leave, lifted, near = 0, size = 1;
       if (off) {
         // The corner comes up past upright and is held there while the fold rolls most of the way across
         // (seen from in front, the raised part is a short foreshortened strip of its back); then it leaves.
@@ -165,13 +191,22 @@
         fade = 1 - Math.pow(span(offset, 0.7, 1), 1.4);
         lifted = inOut(span(offset, 0.1, 0.8));
       } else {
-        // Down along the far edge, held up; the fold rolls to the corner, the angle easing down as it's pressed.
-        const roll = inOut(offset);
-        s = offset === 1 ? -40 : F.far + 2 - (F.far + 4) * roll;
-        deg = mix(style.held, 14, outC(offset));
-        leave = 0;
-        fade = span(offset, 0, 0.16);
-        lifted = 1 - inOut(span(offset, 0.4, 1));
+        // Carried in: the whole piece is the flap, hinged on the far edge and held up, drifting in from
+        // the corner's side and coming down until that edge touches (CARRY). Smoothed: the fold rolls
+        // to the corner, the angle easing down as less is left to lay, and the shadow tightens to rest
+        // with it, so the piece is still the moment it's down: no press, no sheen (2026-12-20, they read
+        // as flashing). The fold ends LAID_PAST beyond the corner, rolled there, not jumped: the stuck
+        // part's clip must take in the whole resting shadow at both ends (the clip is only L deep), or a
+        // strip of shadow at one end is cut off while the move holds and grows back when it ends.
+        const smooth = span(offset, CARRY, 1);
+        near = 1 - outC(span(offset, 0, CARRY));
+        s = F.far + 2 - (F.far + 2 + LAID_PAST) * inOut(smooth);
+        deg = offset < CARRY ? mix(style.held + 14, style.held, 1 - near) : mix(style.held, 10, Math.pow(smooth, 1.6));
+        leave = -near;
+        fade = outC(span(offset, 0, 0.15));
+        lifted = mix(0.8, 0, inOut(smooth));
+        size = 1 + 0.05 * near;
+        fr.wrap.push({ offset, filter: `drop-shadow(${f1(1 + 2 * near)}px ${f1(2 + 6 * near)}px ${f1(2 + 6 * near)}px rgba(0,0,0,${(0.4 - 0.14 * near).toFixed(3)}))` });
       }
       const c = Math.cos(deg * Math.PI / 180);
       const g = F.at(s, c);
@@ -181,14 +216,23 @@
       fr.crease.push({ offset, transform: g.crease, opacity: f1(0.35 + 0.65 * Math.min(1, Math.abs(1 - c))) });
       fr.face.push({ offset, opacity: c > 0 ? 1 : 0 });
       fr.rear.push({ offset, opacity: c > 0 ? 0 : 1 });
-      // Leaving, the piece goes a few px the way the fold went (away from its corner).
-      fr.el.push({ offset, opacity: f1(fade), transform: `translate(${f1(-F.n.x * 14 * leave)}px, ${f1(-F.n.y * 14 * leave)}px)` });
+      // Leaving, the piece goes a few px the way the fold went (away from its corner); carried in, it
+      // comes from a few px the other way (towards it).
+      const shift = leave * (off ? 14 : 12);
+      fr.el.push({ offset, opacity: f1(fade), transform: `translate(${f1(-F.n.x * shift)}px, ${f1(-F.n.y * shift)}px) scale(${size.toFixed(4)})` });
     }
-    const opts = { duration: Math.round(duration * style.pace), delay, easing: "linear" };
-    for (const [node, frames] of [[surface, fr.surface], [flip, fr.flip], [half, fr.half], [crease, fr.crease], [face, fr.face], [rear, fr.rear], [el, fr.el]]) {
-      run(node, frames, opts);
-    }
-    setTimeout(() => wrap.remove(), delay + opts.duration + 50);
+    const opts = { duration: Math.round(duration * style.pace), delay, easing: "linear", fill: "both" };
+    // The fold on the main thread (onMain: its clips must be), all of it, so the clips, the turn and the
+    // crease draw from one clock and a busy frame can't open a seam between them. The flap's shadow is
+    // a filter, never composited anyway. The carry (el) moves the whole piece, flap and all, so it
+    // stays on the compositor.
+    const folding = [[surface, fr.surface], [flip, fr.flip], [half, fr.half], [crease, fr.crease], [face, fr.face], [rear, fr.rear]];
+    const anims = [...folding.map(([node, frames]) => play(node, onMain(frames), opts)), play(el, fr.el, opts)];
+    if (!off) anims.push(play(wrap, fr.wrap, opts));
+    // Ended in one task, the flap and every animation together. Each on its own timer, a frame could
+    // fall between them (2 pieces in 58 in the showcase) and show the flap half taken down: its clip
+    // off and its back or its crease still drawn over the piece, a blink once it was laid.
+    setTimeout(() => { wrap.remove(); for (const a of anims) a.cancel(); }, delay + opts.duration + 50);
     return delay + opts.duration;
   }
 
@@ -346,12 +390,31 @@
 
   const PIECES = ["tag", "prefix", "losers", "pronoun"];
   const TEAM_PIECES = ["tag", "tag2", "losers"];
-  const same = (a, b) => a && b && a.text === b.text && a.size === b.size && a.tone === b.tone && a.w === b.w;
+  // A piece is the same only where it is, too: a tag that grew moves the strips around it, and a
+  // strip that has to move is peeled and laid on again, never slid.
+  const same = (a, b) => a && b && a.text === b.text && a.size === b.size && a.tone === b.tone && a.w === b.w && a.x === b.x && a.y === b.y;
+  const setOf = (sb) => sb?.setId || `manual:${sb?.round ?? ""}`;
 
   /**
-   * One side's tapes. A new set peels the old ones off and slaps the new
-   * ones on; within a set a changed name is reprinted where it is, a strip
-   * that's new is slapped on and one that's gone is peeled.
+   * One side's labels coming off and going on: what's peeling until when,
+   * and the relay that lays the new pieces on once it's off. A change asked
+   * for during the relay waits for it: the relay draws the latest.
+   */
+  class LabelClock {
+    constructor() { this.timer = null; this.until = 0; }
+    get busy() { return !!this.timer; }
+    /** A piece peeling, done `gone` ms from now. */
+    peeling(gone) { this.until = Math.max(this.until, Date.now() + gone); }
+    /** How long until what's peeling is off, and a beat (0 with nothing peeling). */
+    wait() { const left = this.until - Date.now(); return left > 0 ? left + at3(120) : 0; }
+    relay(fn) { clearTimeout(this.timer); this.timer = setTimeout(() => { this.timer = null; fn(); }, at3(RELAY_MS)); }
+    stop() { clearTimeout(this.timer); this.timer = null; }
+  }
+
+  /**
+   * One side's tapes. Whatever changed (a new set, a name, a strip that
+   * moved, Switch Sides) is peeled first, and the new pieces are laid on
+   * once it's off (RELAY_MS); what didn't change stays put.
    */
   class Tapes {
     constructor(layer, anchor) {
@@ -360,75 +423,72 @@
       this.pieces = anchor.team ? TEAM_PIECES : PIECES;
       this.set = undefined;   // the set the tapes are for
       this.on = {};           // piece → { spec, el }
-      this.timer = null;
+      this.clock = new LabelClock();
       this.latest = null;
     }
 
     update(sb) {
       this.latest = sb;
-      const set = sb?.setId || `manual:${sb?.round ?? ""}`;
       if (this.set === undefined) {           // the first draw: the page's entrance shows it
-        this.set = set;
+        this.set = setOf(sb);
         this._draw(tapePlan(sb, this.a), false);
         return;
       }
-      if (this.timer) return;                 // a new set is going on: it draws the latest when it does
-      if (set !== this.set) {
-        this.set = set;
-        const gone = this._peelAll();
-        this.timer = setTimeout(() => {
-          this.timer = null;
-          this._draw(tapePlan(this.latest, this.a), true);
-        }, gone);
-        return;
-      }
+      if (this.clock.busy) return;            // something's coming off: the relay draws the latest
+      this.set = setOf(sb);
       this._draw(tapePlan(sb, this.a), true);
     }
 
     /** Peel everything off and forget the set (the layout is going); returns when the last is gone. */
     peelOff() {
-      clearTimeout(this.timer);
-      this.timer = null;
+      this.clock.stop();
       this.set = undefined;
       return this._peelAll();
     }
 
     /** Take everything off at once, unseen (TOSHIBAIR going off air); forgets the set. */
     clear() {
-      clearTimeout(this.timer);
-      this.timer = null;
+      this.clock.stop();
       this.set = undefined;
       for (const { el } of Object.values(this.on)) el.remove();
       this.on = {};
     }
 
-    /** Slap the set's tapes on fresh (the layout has come in). */
+    /** Lay the set's tapes on fresh (the layout has come in, the channel is picked): once anything still peeling is off. */
     slapOn(sb) {
       this.latest = sb;
-      this.set = sb?.setId || `manual:${sb?.round ?? ""}`;
+      this.set = setOf(sb);
       this._draw(tapePlan(sb, this.a), true);
     }
 
-    /** Bring the tapes to `plan`: reprint what changed, slap on what's new, peel what's gone. */
+    /** Bring the tapes to `plan`: peel what changed or went, then lay on what's new. */
     _draw(plan, animate) {
+      animate = animate && !still();
+      let peeled = 0;
+      const coming = [];
       this.pieces.forEach((name, i) => {
         const want = plan[name], have = this.on[name];
-        if (!want) {
-          if (have) peelTape(have.el, 0);
+        if (have && same(have.spec, want)) return;
+        if (have) {
+          if (animate) this.clock.peeling(peelTape(have.el, at3(PEEL_STAGGER * peeled)));
+          else have.el.remove();
+          peeled++;
           delete this.on[name];
-          return;
         }
-        if (have && same(have.spec, want)) {
-          Object.assign(have.el.style, { left: `${want.x}px`, top: `${want.y}px` });
-          have.spec = want;
-          return;
-        }
-        const el = tapeEl(want);
-        if (have) have.el.replaceWith(el);    // reprinted in place, at the same tilt
-        else this.layer.appendChild(el);
-        this.on[name] = { spec: want, el };
-        if (!have && animate) curlTape(el, false, at3(SIDE_LAG * (this.a.side ?? 0) + LAY_STAGGER[i] + Math.round(P.rnd(want.seed, 5, 9) * 80)));
+        if (want) coming.push([name, i, want]);
       });
+      // What changed comes off first; the relay lays its new pieces on (with the latest names).
+      if (animate && peeled) {
+        if (coming.length) this.clock.relay(() => this._draw(tapePlan(this.latest, this.a), true));
+        return;
+      }
+      const wait = animate ? this.clock.wait() : 0;
+      for (const [name, i, want] of coming) {
+        const el = tapeEl(want);
+        this.layer.appendChild(el);
+        this.on[name] = { spec: want, el };
+        if (animate) curlTape(el, false, wait + layDelay(this.a.side, LAY_STAGGER[i], want.seed));
+      }
       // The strips go on over the tag (and the second tag over the first).
       for (const name of this.pieces) if (this.on[name]) this.layer.appendChild(this.on[name].el);
     }
@@ -439,6 +499,7 @@
         const have = this.on[name];
         if (have) gone = Math.max(gone, peelTape(have.el, at3(i * PEEL_STAGGER)));
       });
+      this.clock.peeling(gone);
       this.on = {};
       return gone;
     }
@@ -450,8 +511,10 @@
   function curlTape(el, off, delay = 0) {
     if (still()) return 0;
     const tilt = el.firstChild, band = tilt.firstChild;
+    // The flap goes beside the tilt, turned as it is, not in it: in it, the stuck part's clip cut away
+    // every flap still on the corner's side of the fold (all of one being laid on).
     return curl({
-      el, surface: tilt, host: tilt, fw: parseFloat(el.style.width), fh: parseFloat(el.style.height),
+      el, surface: tilt, host: el, turn: tilt.style.transform, fw: parseFloat(el.style.width), fh: parseFloat(el.style.height),
       style: curlStyle(el.__seed ?? 0, "tape", TAPE_CORNERS), shadow: [0.5, 0.25], off, delay,
       duration: at3(off ? PEEL_MS : LAY_MS), front: band,
       // The back: the tape's own colour under a film of dull adhesive, cut like the tape.
@@ -481,61 +544,91 @@
 
   /**
    * One side's sticker stack: what it has played this set, newest on top
-   * (parts.js stickerStack). A switch sticks a new one on, a new set peels
-   * them all, and a sticker never slides: it keeps its spot while it's on.
+   * (parts.js stickerStack). A switch sticks a new one on; whatever changed
+   * (a new set, a costume, the player on this side after Switch Sides) is
+   * peeled, top first, and the new ones laid on, bottom first, on the tapes'
+   * clock (RELAY_MS). A sticker never slides: it keeps its spot while it's on.
    */
   class Stickers {
     constructor(layer, anchor) {
       this.layer = layer;
       this.a = anchor;
-      this.pieces = anchor.team ? TEAM_PIECES : PIECES;
-      this.on = new Map();   // key → { el, skin }
+      this.on = new Map();   // key → { el }
       this.first = true;
+      this.clock = new LabelClock();
+      this.latest = [null, false];
     }
 
     update(sb, liveGame) {
-      const set = sb?.setId || `manual:${sb?.round ?? ""}`;
-      const stack = sb?.isDoubles || sb?.crew ? [] : P.stickerStack(P.playedBy(sb, this.a.side, liveGame));
-      const seed = P.seedFor(sb, this.a.side, "sticker");
-      const wanted = new Map(stack.map((s, z) => [`${set}|${s.codename}|${s.n}`, { ...s, z }]));
-      // The top one comes off first: one under another can't lift until it's clear.
-      let gone = 0, clear = 0;
-      const going = [...this.on].filter(([key]) => !wanted.has(key)).sort((a, b) => +b[1].el.style.zIndex - +a[1].el.style.zIndex);
-      for (const [key, it] of going) {
-        clear = Math.max(clear, this._peel(it.el, at3(STICKER_STAGGER * gone++)));
-        this.on.delete(key);
-      }
-      for (const [key, s] of wanted) {
-        const have = this.on.get(key);
-        if (have) {
-          if (have.skin !== s.skin) { have.img.src = P.stickerUrl(s.codename, s.skin); have.skin = s.skin; }
-          have.el.style.zIndex = String(10 + s.z);
-          continue;
-        }
-        const el = this._make(s, seed);
-        el.style.zIndex = String(10 + s.z);
-        this.layer.appendChild(el);
-        this.on.set(key, { el, img: el.querySelector("img"), skin: s.skin });
-        if (!this.first) this._stick(el, clear);   // on once what's coming off is off
-      }
+      this.latest = [sb, liveGame];
+      if (this.clock.busy) return;            // something's coming off: the relay draws the latest
+      this._draw(sb, liveGame, !this.first);
       this.first = false;
+    }
+
+    /** Lay the stack on fresh, in the tapes' rhythm (the layout has come in, the channel is picked). */
+    slapOn(sb, liveGame) {
+      this.latest = [sb, liveGame];
+      this.first = false;
+      this._draw(sb, liveGame, true);
     }
 
     /** Peel the whole stack off, top first (another channel picked); returns when the last is gone. */
     peelOff() {
+      this.clock.stop();
       let gone = 0, i = 0;
-      for (const [, it] of [...this.on].sort((a, b) => +b[1].el.style.zIndex - +a[1].el.style.zIndex)) {
+      for (const [, it] of this._topFirst([...this.on])) {
         gone = Math.max(gone, this._peel(it.el, at3(STICKER_STAGGER * i++)));
       }
+      this.clock.peeling(gone);
       this.on.clear();
       return gone;
     }
 
     /** Take the stack off at once, unseen; the next update puts it back without a move. */
     clear() {
+      this.clock.stop();
       for (const { el } of this.on.values()) el.remove();
       this.on.clear();
       this.first = true;
+    }
+
+    _topFirst(entries) { return entries.sort((a, b) => +b[1].el.style.zIndex - +a[1].el.style.zIndex); }
+
+    _draw(sb, liveGame, animate) {
+      animate = animate && !still();
+      const side = sb?.sides?.[this.a.side];
+      // Whose stack it is: the side's entrant (a typed name's tag), so Switch Sides changes every sticker.
+      const who = side?.entrantId ?? side?.players?.[0]?.tag ?? "";
+      const stack = sb?.isDoubles || sb?.crew ? [] : P.stickerStack(P.playedBy(sb, this.a.side, liveGame));
+      const seed = P.seedFor(sb, this.a.side, "sticker");
+      const wanted = new Map(stack.map((s, z) => [`${setOf(sb)}|${who}|${s.codename}|${s.n}|${s.skin}`, { ...s, z }]));
+      // The top one comes off first: one under another can't lift until it's clear.
+      let peeled = 0;
+      for (const [key, it] of this._topFirst([...this.on].filter(([key]) => !wanted.has(key)))) {
+        if (animate) this.clock.peeling(this._peel(it.el, at3(STICKER_STAGGER * peeled)));
+        else it.el.remove();
+        peeled++;
+        this.on.delete(key);
+      }
+      const coming = [];
+      for (const [key, s] of wanted) {
+        const have = this.on.get(key);
+        if (have) have.el.style.zIndex = String(10 + s.z);
+        else coming.push([key, s]);
+      }
+      if (animate && peeled) {
+        if (coming.length) this.clock.relay(() => this._draw(...this.latest, true));
+        return;
+      }
+      const wait = animate ? this.clock.wait() : 0;
+      coming.forEach(([key, s], i) => {                  // bottom first
+        const el = this._make(s, seed);
+        el.style.zIndex = String(10 + s.z);
+        this.layer.appendChild(el);
+        this.on.set(key, { el });
+        if (animate) this._stick(el, wait + layDelay(this.a.side, STICKER_LAY[Math.min(i, STICKER_LAY.length - 1)], el.__seed));
+      });
     }
 
     _make(s, seed) {
@@ -768,7 +861,7 @@
   // Every Bair screen changes channel the same way: the picture stays where
   // it is, loses horizontal hold (snapping a few px side to side, skewed like
   // a torn line) and dims out under a black bar rolling down the glass;
-  // static comes up in two or three hard steps; at the swap the next channel
+  // static comes up in one hard step and fades; at the swap the next channel
   // comes up in place, tearing less each time, and locks with a small lift
   // of brightness. Nothing travels up or down but the bar. The screen card, SAMUSUNG and the player TV use these parts on
   // their own clocks (a screen with no picture of its own, the player TV's
@@ -792,11 +885,91 @@
     ], { duration, delay, easing });
   }
 
+  // ── The hiss ───────────────────────────────────────────────────────────────
+  //
+  // The tuner change's sound: off-air hiss, its level stepping with the snow.
+  // Only on a page that turns it on (hiss(ov, channel): every TV but the
+  // gameplay page) and only while that page's channel is the one picked, so
+  // the wall's TVs changing behind the one on air stay quiet. Made from noise
+  // here, no file: white noise with a little crackle, the lows and the very
+  // top cut so it sits under the casters. Its source in OBS has "Control audio
+  // via OBS" on (bair-obs.js), so it's in the stream's mix, on its own fader.
+  // `?hiss=` sets its level (0 is off). An AudioContext waits for a click in a
+  // browser; OBS's browser sources play without one.
+
+  const HISS_LEVEL = 0.1;
+  const hissState = { on: false, onAir: true, level: HISS_LEVEL, ctx: null, noise: null };
+
+  function hissContext() {
+    if (hissState.ctx) return hissState.ctx;
+    const AC = root.AudioContext || root.webkitAudioContext;
+    if (!AC) return null;
+    const ctx = hissState.ctx = new AC();
+    const len = ctx.sampleRate * 2;
+    hissState.noise = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = hissState.noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.003 ? 2.4 : 1);
+    return ctx;
+  }
+
+  /**
+   * A voice of hiss, or null when it mustn't sound. `steps` are [ms from
+   * now, level 0–1], each a step (a few ms soft, so it doesn't click); it
+   * holds the last until `end`.
+   */
+  function hissVoice(steps) {
+    if (!hissState.on || !hissState.onAir || !(hissState.level > 0) || still()) return null;
+    const ac = hissContext();
+    if (!ac) return null;
+    if (ac.state === "suspended") ac.resume().catch(() => {});
+    const src = ac.createBufferSource();
+    src.buffer = hissState.noise;
+    src.loop = true;
+    const low = ac.createBiquadFilter();
+    low.type = "highpass"; low.frequency.value = 650;
+    const top = ac.createBiquadFilter();
+    top.type = "lowpass"; top.frequency.value = 7000;
+    const gain = ac.createGain();
+    gain.gain.value = 0;
+    src.connect(low).connect(top).connect(gain).connect(ac.destination);
+    src.start(ac.currentTime, Math.random() * 1.5);
+    const voice = {
+      to(more) {
+        const now = ac.currentTime;
+        for (const [t, v] of more) gain.gain.setTargetAtTime(hissState.level * v, now + t / 1000, 0.004);
+        return voice;
+      },
+      /** Fade out over `fade` ms, starting `after` ms from now, and stop. */
+      end(after, fade) {
+        const at = ac.currentTime + after / 1000;
+        gain.gain.cancelScheduledValues(at);
+        gain.gain.setTargetAtTime(0, at, Math.max(0.01, fade / 3000));
+        try { src.stop(at + fade / 1000 + 0.05); } catch { /* already stopping */ }
+      },
+    };
+    return voice.to(steps);
+  }
+
+  /** The set picked, or not knowing (picked()'s rule, without the stacked partner). */
+  const isPicked = (c, channel) => !c?.show || c.selected == null || c.selected === channel;
+
+  /** Turn the hiss on for this page, sounding while `channel` is the set picked. */
+  function hiss(ov, channel) {
+    hissState.on = true;
+    const given = root.Overlay.param("hiss");
+    if (given !== null && Number.isFinite(Number(given))) hissState.level = Math.max(0, Math.min(1, Number(given)));
+    // The set itself, not its stacked partner: off air, its static mustn't hiss into the mix.
+    ov.on("bair-channel", (c) => { hissState.onAir = isPicked(c, channel); });
+  }
+
   /**
    * Static over the glass in hard steps (`levels`, each held for an equal
-   * share of the first 80%), then gone over the rest. `on` runs its jitter.
+   * share of the first 80%), then gone over the rest, the hiss stepping with
+   * it. `on` runs the snow. One pulse by default (the operator's call,
+   * 2026-12-20: three read as stuttering).
    */
-  function staticSteps(snow, duration, levels = [0.55, 0.28, 0.5]) {
+  const STATIC_MS = 420;   // at tempo 3: every screen's tuner static, SAMUSUNG's length (the operator's call, 2026-12-20)
+  function staticSteps(snow, duration, levels = [0.7]) {
     if (still()) return;
     snow.classList.add("on");
     const frames = [{ opacity: 0, offset: 0, easing: "steps(1, end)" }];
@@ -805,6 +978,8 @@
     frames.push({ opacity: levels[levels.length - 1], offset: 0.8 }, { opacity: 0, offset: 1 });
     run(snow, frames, { duration, easing: "linear" });
     setTimeout(() => snow.classList.remove("on"), duration);
+    const top = Math.max(...levels);
+    hissVoice(levels.map((o, i) => [duration * (0.06 + i * share), o / top]))?.end(duration * 0.8, duration * 0.2);
   }
 
   // Each change of a tear is a snap, not a drift: a fast curve between its frames.
@@ -838,22 +1013,21 @@
     ], { duration, easing: "linear" });
   }
 
-  const Tuner = { roll, staticSteps, tuneOut, tuneIn };
+  const Tuner = { roll, staticSteps, tuneOut, tuneIn, STATIC_MS };
 
   /** Hold `el` on `frames` (fill: forwards) in place of whatever it was holding. */
   const hold = (el, frames, opts) => {
     for (const a of el.getAnimations()) a.cancel();
     return play(el, frames, { ...opts, fill: "forwards" });
   };
-  const STEP = "steps(1, end)";
 
   /**
    * A TV's glass changing channel over what OBS shows under the page (the
    * player TV's cameras, the room camera on TOSHIBAIR and SHINEY): the black
-   * rolls down over the glass behind the roll bar and static comes up in
-   * steps; OBS switches under the black (geometry.js TV_FLIP, the app's clock
-   * too); then the black rolls off downwards, the static steps away and the
-   * picture locks with a small lift. `glass` holds a `.tv-blank` and a
+   * rolls down over the glass behind the roll bar with the tuner's one pulse
+   * of static (staticSteps, SAMUSUNG's); OBS switches under the black
+   * (geometry.js TV_FLIP, the app's clock too); then the black rolls off
+   * downwards and the picture locks with a small lift. `glass` holds a `.tv-blank` and a
    * `.kd-static`; everything is under the plate, so its scanlines lie over it.
    */
   class GlassFlip {
@@ -876,41 +1050,29 @@
       if (!this.covered) {
         this.covered = true;
         const cover = at3(F.coverMs);
-        hold(this.blank, [
+        hold(this.blank, onMain([
           { opacity: 1, clipPath: "inset(0% 0% 100% 0%)" },
           { opacity: 1, clipPath: "inset(0% 0% 0% 0%)" },
-        ], { duration: cover, easing: "cubic-bezier(0.4, 0, 1, 1)" });
+        ]), { duration: cover, easing: "cubic-bezier(0.4, 0, 1, 1)" });
         roll(this.snow, cover, { from: -1, to: 4.2 });
-        // The static's steps over the hold: up as the black lands, down, up again at the switch.
-        this.snow.classList.add("on");
-        hold(this.snow, [
-          { opacity: 0, easing: STEP },
-          { opacity: 0.62, offset: F.coverMs / F.revealAtMs, easing: STEP },
-          { opacity: 0.34, offset: 0.48, easing: STEP },
-          { opacity: 0.6, offset: F.switchAtMs / F.revealAtMs + 0.04, easing: STEP },
-          { opacity: 0.6 },
-        ], { duration: at3(F.revealAtMs) });
+        staticSteps(this.snow, at3(STATIC_MS));   // the same pulse as SAMUSUNG's, its hiss with it
       }
       clearTimeout(this.timer);
       this.timer = setTimeout(() => this._reveal(reveal, locked), at3(F.revealAtMs));
     }
 
-    /** The next channel: the black rolls off downwards behind the bar, the static steps away, the picture locks. */
+    /** The next channel: the black rolls off downwards behind the bar, the picture locks. */
     _reveal(reveal, locked) {
       const F = root.BairGeometry.TV_FLIP;
       this.covered = false;
       reveal();
       const out = at3(F.doneMs - F.revealAtMs);
       const catchMs = Math.round(out * 0.55);
-      hold(this.blank, [
+      hold(this.blank, onMain([
         { opacity: 1, clipPath: "inset(0% 0% 0% 0%)" },
         { opacity: 1, clipPath: "inset(100% 0% 0% 0%)" },
-      ], { duration: catchMs, easing: "cubic-bezier(0.3, 0, 0.2, 1)" });
+      ]), { duration: catchMs, easing: "cubic-bezier(0.3, 0, 0.2, 1)" });
       roll(this.snow, catchMs, { from: -1, to: 4.2, easing: "cubic-bezier(0.3, 0, 0.2, 1)" });
-      hold(this.snow, [
-        { opacity: 0.6, easing: STEP }, { opacity: 0.78, offset: 0.2, easing: STEP }, { opacity: 0.3, offset: 0.45 }, { opacity: 0 },
-      ], { duration: out });
-      setTimeout(() => this.snow.classList.remove("on"), out);
       hold(this.pump, [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 0.09, offset: 0.68 }, { opacity: 0 }], { duration: out, easing: "ease-in-out" });
       setTimeout(() => { if (!this.covered) locked(); }, catchMs);
     }
@@ -943,7 +1105,7 @@
 
   // ── Badge ──────────────────────────────────────────────────────────────────
 
-  /** "BAIR NECESSITIES Nº n", stamped in a brass (or chrome) plate; n from the tournament's name, or none. */
+  /** "BAIR NECESSITIES Nº 2" (parts.js EDITION), stamped in a brass (or chrome) plate. */
   class Badge {
     constructor(layer, b, finish = "brass") {
       const fs = b.fs;
@@ -966,14 +1128,7 @@
       this.divider.style.height = `${Math.round(fs * 0.9)}px`;
       this.edition = el.appendChild(h("span", "badge-edition"));
       screw("right", -20);
-      this.set("");
-    }
-
-    set(edition) {
-      const n = String(edition ?? "");
-      this.divider.style.display = n ? "" : "none";
-      this.edition.style.display = n ? "" : "none";
-      this.edition.textContent = n ? `Nº ${n}` : "";
+      this.edition.textContent = `Nº ${P.EDITION}`;
     }
   }
 
@@ -984,7 +1139,11 @@
    * labels: the tapes, the stickers, the channel window, the badge and the
    * chins' readouts (docs/BAIR.md, "Labels on the wall"). The app says which
    * set that is (`bair-channel` `selected`, lib/bair/channels.js): the one on
-   * air or being pushed into, "den" while the camera pulls back. Not knowing
+   * air, "den" from the press until the camera has landed on the next, so a
+   * set's labels go on only once the camera rests on it. The sets stacked one
+   * on the other (`channels[].tilt`: the gameplay console and the player TV)
+   * are picked together, so going back and forth between them peels nothing;
+   * only another channel takes both pairs of labels off. Not knowing
    * (no word yet, OBS away, Hundred Acres on, no Bair scene on air) counts as
    * picked, so a page on air never loses its labels to a lost connection.
    *
@@ -995,7 +1154,7 @@
   function picked(ov, channel, fn) {
     let was = true, heard = false;
     ov.on("bair-channel", (c) => {
-      const now = !c?.show || c.selected == null || c.selected === channel;
+      const now = isPicked(c, channel) || c.channels?.find((x) => x.id === c.selected)?.tilt === channel;
       const animate = heard;
       heard = true;
       if (now === was) return;
@@ -1005,5 +1164,5 @@
     });
   }
 
-  root.BairLive = { Tapes, Stickers, Knob, Readout, TeamLip, Channel, Badge, Tuner, GlassFlip, tapePlan, tapeEl, curlTape, peelTape, picked, at3, run, EASE };
+  root.BairLive = { Tapes, Stickers, Knob, Readout, TeamLip, Channel, Badge, Tuner, GlassFlip, tapePlan, tapeEl, curlTape, peelTape, picked, hiss, at3, run, EASE };
 })(window);

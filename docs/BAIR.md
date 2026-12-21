@@ -43,7 +43,7 @@ Each decision with its reason. Items marked † are defaults filled in during pl
 8. **Stickers, singles only.** A side's stickers are what it has played this set: the recorded games' characters plus the live game's. The newest goes on top, up to 3 distinct. A switch slaps a new one on, and a new set peels them all. Doubles has no stickers; the team colour goes on the cam lip.
 9. **Score.** The walnut knobs show games won on a 0–5 face, turning with a small overshoot, and stay at 5 above that. The player TV's readouts are one seven-segment digit, 0–9.
 10. **The channel window** shows the round on line 1 and the best-of on line 2, hidden when the best-of is None. Both come from the scoreboard, overrides included.
-11. **The maker's badge**, "BAIR NECESSITIES Nº n": n is read from the loaded tournament's name. If no number is found, the badge shows without one. **A live screen shows a channel number** ("CH 05") **only for a few seconds after it changes to that channel**: the player TV's cameras and stats, the room camera on the player TV, TOSHIBAIR and SHINEY, and the screen card's rotation. Nothing shows one for arriving on air, and nothing live has one baked on (TOSHIBAIR's readout reads AV; SAMUSUNG's chin has no BRACKET tape). The den's TVs keep theirs: they're the wall's art.
+11. **The maker's badge**, "BAIR NECESSITIES Nº 2": the number is fixed, since Bair is one event. **A live screen shows a channel number** ("CH 05") **only for a few seconds after it changes to that channel**: the player TV's cameras and stats, the room camera on the player TV, TOSHIBAIR and SHINEY. The screen card's rotation shows none (the operator's call, 2026-12-20): only each card's title. Nothing shows one for arriving on air, and nothing live has one baked on (TOSHIBAIR's readout reads AV; SAMUSUNG's chin has no BRACKET tape). The den's TVs keep theirs: they're the wall's art.
 
 ### Scenes
 
@@ -89,7 +89,7 @@ What phase 1 built, and the rules settled while building it. `/o/bair/gameplay` 
 | Path | What it is |
 |---|---|
 | `overlays/bair/geometry.js` | Every position on the page, in page pixels. The bake, the page and the OBS script all read it. |
-| `overlays/bair/parts.js` | The parts' rules, with no DOM: the tube outline, the seeds, the tape look and sizes, the sticker stack, the knob's angles, the best-of line, the edition. Loaded by the page, the bake and the tests. |
+| `overlays/bair/parts.js` | The parts' rules, with no DOM: the tube outline, the seeds, the tape look and sizes, the sticker stack, the knob's angles, the best-of line. Loaded by the page, the bake and the tests. |
 | `overlays/bair/live.js` | The live parts: `Tapes`, `Stickers`, `Knob`, `Readout` (phase 2), `Channel`, `Badge`. |
 | `overlays/bair/screen-card.js` | The screen card on the shared engine (`overlays/shared/side-cards.js`). |
 | `overlays/bair/gameplay.html`, `gameplay.js` | The page: the plate, then the screen card, stickers, tapes and controls, in that order. |
@@ -108,7 +108,7 @@ What phase 1 built, and the rules settled while building it. `/o/bair/gameplay` 
 - **Canvas-made images** come back from `textures.html` as data urls in the page's text (`--dump-dom`):
   - **A die-cut sticker for every stock icon**, ported from the canvas's sticker maker: 8× nearest-neighbour, a 13px white border from an exact distance transform, a shaded cut edge and a faint gloss.
   - **The glass dust**, as white whose alpha is the smudge's brightness × 8%. The canvas screen-blended the smudge at 8%, which is exactly this over a camera, and OBS blends it normally.
-  - **The tapes' grain tile** (`tape-grain.png`) and **the static** (`static.png`).
+  - **The tapes' grain tile** (`tape-grain.png`) and **the static** (`static.png`): off-air snow, fine grain streaked along the scanlines. `bair.css` runs it as a CRT's: a new noise frame about every 33ms (the tile jumping in 24 steps), the brightness flickering, and a soft bright band drifting down the glass.
 - **The badge's grain** (`badge-grain.png`) is the canvas's own noise, screenshotted unblended as a seamless tile (`part.html?part=badge-grain`).
 - **Re-bake when** a look changes in `bake/` or a position changes in `geometry.js`. Re-bake too when an icon is added: `overlays-static` fails on a character or costume with no sticker.
 
@@ -120,21 +120,29 @@ What phase 1 built, and the rules settled while building it. `/o/bair/gameplay` 
   - **Size:** a tag wider than 226px steps down from the tag size to the small one, then condenses as far as it takes to fit (a squeezed name beats one cut off; a 20-character tag, start.gg's limit, is about 85%). A tag a size down is centred on the line. Widths are worked out from the font's 0.6em advance, never measured, so every source agrees: each character prints in a slot of exactly that, and an emoji or a CJK character, which come from a fallback font, in two (`parts.js` `glyphs`).
   - **The small strips sit clear of the tag, spread out.** The prefix (teal) sits above the outer end. [L] (gold) sits above the inner end, or the outer one when there's no prefix; on a tag short enough that it would meet the prefix, it goes on just past it. The pronoun (green, mini) sits under the inner end. None laps the tag: each is set in 0–10px from its end and 3–7px off the tag, seeded per piece, and stays on the panel (`bounds`) and on its own side of the middle (`limit`): two long tags never meet.
   - **Tilts:** ±3° for the tag and ±7° for the strips. Each is seeded from the set id, the side and the piece, never the text.
-  - **Changes:** a new set peels every tape off (staggered, away from the middle), then lays the new ones on. Within a set a changed name is reprinted where it is, a new strip is laid on and a gone one peeled.
+  - **Changes:** whatever changed (a new set, a name, a strip that moved, Switch Sides) peels off first, and its new piece is laid on once it's off: the relay, 1088ms after the change (the slowest peel, the last piece's stagger and a beat; `live.js` `LabelClock`). What didn't change stays on. A change that lands while pieces are coming off waits, and the relay lays on the latest. The tapes and the stickers keep the same clock, so Switch Sides takes both sides' tapes and stickers off together and lays them all back on together.
 - **Peeling** (`live.js` `curl`) is a pinned curl, for tapes and stickers alike: **nothing slides**, the piece stays where it's stuck and only the fold moves. A fold line at a lean crosses the piece; behind it the piece is down (a `clip-path` half-plane), past it is the flap, turned up about the fold and drawn foreshortened (scaled along the fold's normal by the angle's cosine): its front under 90°, its back once folded over (a tape's dull adhesive in its own colour, a sticker's white die-cut back, masked to its outline), with a crease shading along the fold, cut to the piece's own shape (a strip across the whole half-plane showed, with its shadow, far outside the piece).
-  - **On:** the piece touches down along the edge opposite its corner, held up at 48–66°, and the fold rolls across to the corner, pressing it flat; the shadow tightens as it goes.
+  - **On** (600ms × pace, a little quicker than the peel): **carried in, then smoothed down.** The piece arrives held by its corner, turned up and a few px off, its shadow loose, until the edge opposite the corner touches down (the first 27.5%); then the fold rolls across to the corner, smoothing it flat, and the shadow tightens to rest with it, so the piece is still the moment it's down. **No press and no sheen** (removed 2026-12-20): the lay used to end with a press (the shadow snapping tighter than rest, a squash to 98%, then 100.4%) and a bar of light across the piece, and with up to ten pieces going on within a second, that motion and light after each one was down read as flashing, even with the sheen faint. The carry and the smoothing kept their speed: the lay is 750ms less the press.
+  - **The blink after it's down** (fixed 2026-12-20): pieces still blinked out and back now and then after they were laid. Three causes, each measured in the showcase (a frame probe, and a check that holds every piece on its last frame and diffs it against the piece at rest), and each now pinned to zero:
+    - **The end was spread over nine timers**, one per animation and then the flap's removal, and a frame could fall between them (2 pieces in 58). It showed the flap half taken down, its clip off while its back or its crease was still drawn over the piece. `curl` now ends everything in one task.
+    - **Stickers shifted when they came to rest.** While its clip and shadow animate, the picture is on its own GPU layer, and Chrome filters a turned picture differently there than painted into the page: up to 31 levels across the whole sticker the moment it was down. `.bair-sticker > img` stays on a layer at rest (`will-change: transform`). Tapes come out pixel-identical either way.
+    - **A strip of shadow at one end** was cut off while the move held its last frame, then grew back: the fold jumped from 4px short of the corner to 40px past it, and the stuck part's clip, only the diagonal + 40 deep, then stopped short of the far end's shadow. The fold now rolls to 16px past the corner (`LAID_PAST`), clear of the shadow at both ends.
+  - **The blink as it's laid** (fixed 2026-12-20, the fourth cause, and the one behind most of the flicker): about one show in three, on every scene, a piece blinked for a frame as its lay ended, to a slanted sliver of its far end (MOSSBACK down to its K) and back. **Chrome composites a `clip-path` animation**, painting its mask off the main thread, and as the animation ends it can draw a frame of that mask at an early keyframe. Recorded in the showcase (CDP screencast at about 60fps, every piece's box diffed frame by frame against the piece at rest, each blink matched to its own piece's animations): 3 shows in 10 on Replay, each blink within a frame or two of the end of that piece's clip. With the clips on the main thread, 0 in 10. **Every Bair `clip-path` animation runs on the main thread** (`live.js` `onMain`: a custom property in the keyframes, which Chrome never composites, so the trace shows `compositeFailed` 8192). The lay's fold goes with them, all of it (the turn and the crease too), so a busy frame can't open a seam between the clip and the flap; the piece's carry stays on the compositor, since it moves the whole piece. The TV's channel-change black (`GlassFlip`) is a held clip too and goes the same way. `tests/bair.test.js` fails if a clip or a part of the fold is left to the compositor. The stats popup's wipes are composited clip-paths too, left as they are: they need the compositor while the popup builds, and nobody has seen them blink.
+  - **A tape's flap is drawn beside its tilt, turned as the tilt is, not inside it**: inside, the stuck part's clip cut away every flap still on the corner's side of the fold, which is all of one being laid on, so until 2026-12-20 a tape only wiped in while a sticker curled.
   - **Off:** the corner comes up just past upright (95–106°) and is held there while the fold rolls across the piece (a flatter fold read as a slab sliding off), then it leaves a few px the way the fold went, fading.
   - **Seeded:** each piece's corner, lean (tapes 5–15°, stickers 28–56°), angles and pace (0.9–1.12 of the base time) come from its seed, so no two pieces of a set move alike and every source moves them the same.
-  - The keyframes are sampled (16 points, linear), so the clip, the flap and the crease move as one and every clip and transform list keeps its shape. The half-planes are sized to the piece's diagonal: clips thousands of px wide under the drop-shadow filter cost 150–990ms frames.
+  - The keyframes are sampled (16 points off, 31 on, for the carry and the smoothing; linear between), so the clip, the flap and the crease move as one and every clip and transform list keeps its shape. The half-planes are sized to the piece's diagonal: clips thousands of px wide under the drop-shadow filter cost 150–990ms frames.
 - **Stickers.** `stickerStack()` is what the side has played: each recorded game's character, then the live game's.
-  - **The stack:** newest on top, three different characters at most. A character played again goes back on top, and a costume change only changes the picture.
+  - **The stack:** newest on top, three different characters at most. A character played again goes back on top, and a costume change peels that sticker and lays the new one on.
   - **Spots:** each sticker keeps one of three spots while it's on, so nothing slides, and a new sticker takes a free spot.
-  - **Order:** stickers come off top first (one under another can't lift until it's clear), and a new one goes on once the ones coming off are off, so it's never laid under a sticker still on its way off.
+  - **Order:** stickers come off top first (one under another can't lift until it's clear), and the new ones go on bottom first, on the tapes' relay, once the ones coming off are off, so one is never laid under a sticker still on its way off.
+  - **Whose stack it is:** the side's entrant (a typed name's tag), so Switch Sides peels both stacks and lays them back on the other sides.
+  - **They come off and go on with the tapes, every time:** the layout change, the room camera on the player TV, and another channel picked (Labels on the wall).
   - **Timing:** the page waits a moment after `game:start` (300ms) and `game:end` (1.5s) before redrawing, because the event can land before the state patch that carries the characters or the recorded game. Drawing in between would peel a sticker and stick it on again.
   - **No stickers** in doubles or a crew battle.
 - **Knobs** turn the numbers and the grip bar together, **clicking through every detent they pass**: up to just past each (2.5°), then dropped into it. One step takes 420ms, each further one 210ms more, never past 1300ms. A number lights as the dial drops into its last detent.
 - **The channel window** prints the round and the best-of line ("Bo5" → "BEST OF 5", none for None). Its font sizes are worked out from the text's length, like the canvas's, and a change is `swap()`'s new `phosphor` motion: the text dims out and blooms back in where it stands.
-- **The badge**'s edition is the last number in the tournament's name; with none it prints "BAIR NECESSITIES" alone.
+- **The badge** reads "BAIR NECESSITIES Nº 2", fixed (`parts.js` `EDITION`): Bair is one event, so the loaded tournament's name doesn't set it (the operator's call, 2026-12-20).
 - **A doubles set** gets the doubles layout (phase 4). The player TV has none: there a doubles set shows each team's name (or its players' tags) on its tape, and no stickers.
 
 ### The screen card
@@ -142,8 +150,8 @@ What phase 1 built, and the rules settled while building it. `/o/bair/gameplay` 
 The screen card shows the side panel's cards, through the same engine and by the same rules: the logo, the sponsor, each player, the head-to-head, Last Game, Set Recap and Just Finished.
 - **No crew cards.** Crew battles aren't Bair's.
 - **The popup check is off** (`respectPopup: false`, decision 22). `tests/bair.test.js` pins that raising the popup leaves Last Game in the rotation.
-- **Channels:** each card has its own, CH 02–09, top left for a few seconds after the card rotates to it; its title stays top right. The logo is a lit, near-white screen; the rest are dark glass in teal (left player) and gold (right player).
-- **A card change is the tuner change** (`live.js` `Tuner`, which SAMUSUNG and the player TV use too). **The picture stays where it is**: it loses horizontal hold, snapping a few px side to side and skewed like a torn line, and dims out (300ms) under a black roll bar; static comes up in three hard steps (780ms); at 330ms the next comes up in place, tearing less each time, and locks with a small lift of brightness (460ms), as a second bar runs down the glass. Nothing travels up or down but the bar. New data for the card on screen gets a shorter change.
+- **Titles:** each card's title sits top right, with no channel number. The logo is a lit, near-white screen; the rest are dark glass in teal (left player) and gold (right player).
+- **A card change is the tuner change** (`live.js` `Tuner`, which SAMUSUNG and the player TV use too). **The picture stays where it is**: it loses horizontal hold, snapping a few px side to side and skewed like a torn line, and dims out (300ms) under a black roll bar; static comes up in one hard step and fades (420ms); at 330ms the next comes up in place, tearing less each time, and locks with a small lift of brightness (460ms), as a second bar runs down the glass. Nothing travels up or down but the bar. New data for the card on screen gets a shorter change.
 - **The luckystats credit** sits on the player and head-to-head cards whenever their numbers show.
 - **Long text:** names, tournaments and stages shrink to their floor (`fitText`/`fitGroup`), then end in an ellipsis, never cut mid-letter. A round prints abbreviated (WQF, R2); one the screen doesn't know prints as it is, capped at a third of its row (Current Run) or in a 96px badge (Just Finished). A region too long for its box gives way before its place.
 
@@ -153,11 +161,22 @@ Durations are the Motion board's, written as its time ÷ 3, so at today's `--mot
 
 | Move | Board time | Curve |
 |---|---|---|
-| Tape or sticker laid on (tapes 0/190/340/480 + up to 80 each, seeded; the right side 120 after the left) | 650ms × the piece's pace (0.9–1.12) | pinned curl: fold rolls in-out to the corner, angle eases down from 48–66° |
+| Tape or sticker laid on (tapes 0/190/340/480, stickers 260/370/480 bottom first, + up to 80 each, seeded; the right side 150 after the left, and each caster 150 after the one before) | 600ms × the piece's pace (0.9–1.12) | carried in by the corner (the first 27.5%), then the fold rolls in-out to 16px past the corner and the shadow settles with it; it ends in one task, and nothing moves or changes once it's down |
 | Tape or sticker peel (tapes 80ms apart, stickers 90) | 650ms × pace | pinned curl: corner held at 95–106°, fold rolls in-out to 80%, then leaves |
+| A label changed: off, then its new one on | the relay, 1088ms after the change | |
+| Channel change: pull back / push in | 900 / 1150ms (OBS's clock, not the tempo) | Move's quartic in-out / quintic in-out, set by the app on each hop |
+| Channel change between the stacked sets (Gameplay ↔ Player TV): the tilt | 700ms (OBS's clock) | Move's cubic in-out |
 | Knob turn | 420ms + 210ms a further detent, at most 1300ms | per detent: `(0.45, 0, 0.6, 1)` to just past, `(0.2, 0.9, 0.3, 1)` into it |
-| Tuner change: out / in / static | 300 / 460 / 780ms | sideways tears, each a snap `(0.6, 0, 0.4, 1)`; in locks with a brightness lift |
+| Tuner change: out / in / static | 300 / 460 / 420ms | sideways tears, each a snap `(0.6, 0, 0.4, 1)`; in locks with a brightness lift; the static one hard step up, then fading, its hiss with it |
 | Readout segment on / off | 240 / 170ms | on strikes (dim, full, dip, full); off fades its fill |
+
+### The static's sound
+
+Every static on a TV hisses with it (`live.js` `hiss()`): the tuner change on the glass (the player TV's cameras and stats, the room camera, TOSHIBAIR, SHINEY) and SAMUSUNG's page change. White noise between 650Hz and 7kHz with a little crackle, stepping with the static's levels and gone as it fades.
+- **Not on the gameplay page**: its screen card's tuner change is silent.
+- **Only while its set is picked** (Labels on the wall), so the wall's sets stay quiet during a move, and so does a page off air.
+- **Level:** 0.1 of full scale; `?hiss=` on the source's url sets it (0 is off).
+- **In the mix:** each of the four pages' sources has **Control audio via OBS** on (`bair-obs.js` `page(…, { sound: true })`, set again on every run), so the hiss is in the stream on its own fader. Without it a browser source's sound plays only on the PC's speakers. A browser waits for a click before it plays sound; OBS doesn't, so the showcase is silent until one.
 
 ### The visual check
 
@@ -224,7 +243,7 @@ Durations are the Motion board's, written as its time ÷ 3, so at today's `--mot
 
 ### The moves
 
-- **A page, view or mode change is the tuner change**, the screen card's own: the picture (the title line, the bars and the board) stays put, tears sideways and dims under the black bar in steps of static, and the next comes up in place and locks. The channel number and the glass stay put. Anything that arrives mid-flip is drawn at the swap.
+- **A page, view or mode change is the tuner change**, the screen card's own: the picture (the title line, the bars and the board) stays put, tears sideways and dims under the black bar in a pulse of static, and the next comes up in place and locks. The channel number and the glass stay put. Anything that arrives mid-flip is drawn at the swap.
 - **A data change** (a score, a reported set) **redraws in place**, with no motion.
 - **The Board's camera glides** (1200ms on the board's clock); a jump of more than a screen, or in or out of the Overview, is a channel flip instead.
 
@@ -259,7 +278,7 @@ Durations are the Motion board's, written as its time ÷ 3, so at today's `--mot
 
 ### The change between layouts
 
-On the page's clock (`LAYOUT_SWAP`, at tempo 3): the old layout's tapes peel (970ms: the 650ms curl at its slowest pace, 728ms, and the last of four pieces' 80ms stagger), then the old layout fades off the new one (520ms), which sits whole underneath, so the bezel the two share never dims. The new tapes slap on as the fade ends. A set loaded mid-change is drawn when it ends; a change back mid-way runs again after it.
+On the page's clock (`LAYOUT_SWAP`, at tempo 3): the old layout's tapes and stickers peel (970ms: the 650ms curl at its slowest pace, 728ms, and the last of four pieces' 80ms stagger), then the old layout fades off the new one (520ms, `--ease-out`), which sits whole underneath, so the bezel the two share never dims. The new tapes and stickers go on as the fade ends. A set loaded mid-change is drawn when it ends; a change back mid-way runs again after it.
 
 The app turns OBS's cams on the same clock, assuming the page's tempo of 3: the incoming layout's cams on as the fade starts, the outgoing off as it ends. On every connect to OBS it says the layout at once. With no "Bair Gameplay" scene in OBS (a Hundred Acres setup) it does nothing and says nothing. It talks to OBS through `obs-client.js` (`setSceneItemsEnabled`, `onConnected`), which stays the only module that does. Like the clipper, it needs the OBS connection, which is open while **Watch OBS** or the clipper is on.
 
@@ -296,15 +315,16 @@ The wall, bottom to top (each camera scene holds these pieces itself; there is n
 
 **"Bair Den"** is the wall at 1:1, and each **camera** ("Bair Den · Gameplay camera", "· Player TV camera", "· Bracket camera", "· Commentary camera", "· Replay camera", "· Starting Soon camera") is the wall scaled until its set fills the frame. **A camera holds the wall's pieces, each at its place composed with the camera's** (`denScenes` in `scripts/bair-obs.js`), never the wall nested as a scene of its own. **OBS draws every nested scene into a texture the canvas's size first** (`item_texture_enabled` in libobs' `obs-scene.c`: true for any scene item that is a scene), so until 2026-12-17, when each camera held one "Bair Den · Wall", the zoom was the wall at 1920×1080 blown up 2.5–6×: the push-in ended on a soft, pixelated TV, and the rest jumped to the sharp real scene. Now each channel's scene is its own canvas-sized texture drawn at the camera's scale, so at full zoom it is 1:1, the same picture as the rest (checked on the stream PC: every camera's frame against its real scene, no pixel different). Only the plate (the den page, a 1920×1080 browser source) is still blown up on the way in, round the set.
 
-Move matches items by name and moves each on its own path, from one camera's place to the other's. With every piece on a straight line and the same easing, that is the whole wall zooming as one; **a curve would bend a near piece's path more than a far one's and warp the wall mid-move**, so the script sets **"Bair Move"**'s `curve_match` to 0, turns off part-of-name matching and leaves nested scenes whole (`MOVE_PATH`; the easing and duration are the operator's). obs-websocket only reaches the current transition's settings, so the script makes "Bair Move" current for that and puts the operator's back. A re-run takes the old "Bair Den · Wall" out of each camera and removes the scene.
+Move matches items by name and moves each on its own path, from one camera's place to the other's. With every piece on a straight line and the same easing, that is the whole wall zooming as one; **a curve would bend a near piece's path more than a far one's and warp the wall mid-move**, so the script sets **"Bair Move"**'s `curve_match` to 0, turns off part-of-name matching and leaves nested scenes whole (`MOVE_PATH`; the easing and duration are the app's, set on each hop: The channel change, below). obs-websocket only reaches the current transition's settings, so the script makes "Bair Move" current for that and puts the operator's back. A re-run takes the old "Bair Den · Wall" out of each camera and removes the scene.
 
 ### The channel change
 
 - **A press** (the dock's row, Ctrl+Alt+3/4/5/6/1/2/0, `POST /api/bair/channel`) is up to four switches, each waited out: a cut from the real scene to its camera (the same picture), a move ("Bair Move") to "Bair Den", a move to the target's camera, and the rest on the target's real scene, a cut. The Den's own channel stops at the wide shot.
+- **Gameplay ↔ Player TV tilts** (since 2026-12-20, the operator's call): it's most of the stream, between games that can be 5–10s apart, and the full pull back and push in was too much for it. The player TV sits straight above the gameplay console on the wall, so the change is the cut to the camera, **one 700ms Move from camera to camera** (cubic in-out) with no wide shot, and the rest: the camera tilts up or down the stack. **Both sets keep their labels throughout** (the operator's call, the same day): the pair are picked together, so going back and forth peels nothing, and only a change to another channel takes them off (Labels on the wall). The pairs are `channels.js` `TILTS`; every other change still goes through the wall. A press for the stacked set made while the camera is still on its way out tilts there without going on to the wall (each step is planned afresh).
 - **Every switch, a cut too, is over when OBS says its own transition ended**: the `SceneTransitionEnded` after the `SceneTransitionStarted` it caused, never on a timer of its own; the timer (the move plus 4s, a cut 600ms) only stops a lost event from hanging the change. **Until 2026-12-17 a cut waited only for `CurrentProgramSceneChanged`**, which comes ~15ms before the cut ends: the next switch swapped the transition mid-cut, the cut's late end was taken for the move's, and on the stream PC every change after the first cut short its moves and ran a step behind (the rest went out as a 1.2s move). The stand-in OBS in `tests/bair.test.js` and the showcase now send the events in OBS's order, and the test fails a switch sent while a transition is still running.
 - **A press while the camera pulls back** changes where it goes. **One while it pushes in is refused**, so a burst of presses is never a queue of moves.
 - **The operator's transition and its duration are put back** when the change ends. From a scene that isn't Bair's, the change is one cut.
-- Each move is 1200ms (`config.BAIR_MOVE_MS` overrides). The move's easing is the transition's own setting in OBS.
+- **Quick out, soft landing:** the pull back is 900ms on a quartic in-out, the push in 1150ms on a quintic in-out, which leaves the camera easing onto the set. The app sets Move's easing (`easing_match` in-out, `easing_function_match` quartic or quintic) and duration on each hop (`channels.js` `HOPS`, through `SetCurrentSceneTransitionSettings`), so whatever the transition was left on in OBS doesn't matter. `config.BAIR_MOVE_MS` overrides the lengths: one number for the pull back and the push in, or `{ out, in, tilt }`.
 - **Without "Bair Move"** (the plugin missing, or broken by an OBS update) a press is one 300ms fade straight to the target's real scene (a cut if OBS has no Fade), and the cameras aren't needed. The keys stay on; the row's tip says the zoom is off, so a plugin can't take the channels off air.
 - **The dock's row** shows only when OBS has scenes named "Bair…". The key on air is lit and the target pulses while the camera travels. With a scene, a camera or the transition missing, the keys are off and their tip says what's missing. The app tells the dock as the sticky `bair_channel` event ([BRIDGE-API.md](BRIDGE-API.md)).
 
@@ -320,7 +340,7 @@ These are all on the stream PC: the checklist below has the steps.
 
 ## Phase 6: working notes
 
-The player TV's channels, from the canvas's `PlayerTV-Stats` and `PlayerTV-OneCam` boards. The player TV now changes channel: **both cameras** split down the middle (as before), **one player's camera on the whole glass** (CH 04-1, CH 04-2), and **the stats channel** while the stats popup is up.
+The player TV's channels, from the canvas's `PlayerTV-Stats` and `PlayerTV-OneCam` boards. The player TV now changes channel: **both cameras** split down the middle (as before), **one player's camera on the whole glass**, and **the stats channel** while the stats popup is up. Each picture has its own channel number, never one of the wall's (0–6): both cameras CH 07, left CH 08, right CH 09 (their hotkeys' numbers), stats CH 10, the room CH 11 (the operator's call, 2026-12-20).
 
 ### Where things live
 
@@ -334,7 +354,7 @@ The player TV's channels, from the canvas's `PlayerTV-Stats` and `PlayerTV-OneCa
 
 ### The camera channels
 
-- **A press** (the Glass row, Ctrl+Alt+7 both, 8 left, 9 right, `POST /api/bair/tv`) sends `bair_tv` at once. The page rolls black down over the glass behind the roll bar (120ms), with static in steps; the app switches the cameras in OBS 260ms in, under the black; and the page rolls the black off downwards from 520ms, the picture locking with a small lift (the cameras are under the page, so only what's drawn over them moves), and brings the next channel up with its number on screen ("CH 04-1" and the player's tag) for a few seconds. A second press while the glass is black waits out the switch again.
+- **A press** (the Glass row, Ctrl+Alt+7 both, 8 left, 9 right, `POST /api/bair/tv`) sends `bair_tv` at once. The page rolls black down over the glass behind the roll bar (60ms), with the tuner's one 420ms pulse of static, SAMUSUNG's (`staticSteps`, `Tuner.STATIC_MS`, one length for every screen); the app switches the cameras in OBS 110ms in, under the black; and the page rolls the black off downwards from 260ms, inside the static, done by 480ms, the picture locking with a small lift (the cameras are under the page, so only what's drawn over them moves), and brings the next channel up with its number on screen ("CH 08" and the player's tag) for a few seconds. A second press while the glass is black waits out the switch again.
 - **In OBS** each view is a nested scene of "Bair Player TV": "… · Both cams", "… · Left cam", "… · Right cam". The app turns on the one asked for and the others off; the script leaves Both on.
 - **Left and right are the cameras**, not the players: the left camera is the scoreboard's left column. The keys and the screen name whoever is in that column now.
 - **A new set goes back to both cameras.** The row shows while the player TV is on air or the camera is heading for it; the hotkeys work any time.
@@ -395,7 +415,7 @@ The two sets are kept apart by one setting, the **series** (`app/lib/series.js`)
 
 ### Still to check for phase 6
 
-- **The switch under the black, in OBS.** The cameras switch 260ms after the press, the glass comes back at 520ms. If a switch shows (the old camera for a frame, or the new one before the black), lengthen `TV_FLIP` in `geometry.js`, which both sides read.
+- **The switch under the black, in OBS.** The cameras switch 110ms after the press, the glass comes back at 260ms (since 2026-12-20, for quick swapping; it was 260 / 520ms). If a switch shows (the old camera for a frame, or the new one before the black), lengthen `TV_FLIP` in `geometry.js`, which both sides read.
 - **The cameras on the whole glass:** a 16:9 camera fills it uncropped. Check each player's framing at full size.
 - **The stats channel's text** with real tags and real callouts, and the ticker's speed.
 - **TOSHIBAIR's rest:** the cut from the Commentary camera onto "Bair Commentary", with the names on. The casters' camera on the glass: a 16:9 camera loses about 2% top and bottom.
@@ -440,7 +460,7 @@ CH 2, "Soon" on the strip's channel row, Ctrl+Alt+2. The black tape deck made wi
 | `app/public/dock/` `#soon-card` | The Casters tab's **Starting Soon TV** card ([DOCK.md](DOCK.md)). |
 
 - **The glass:**
-  - **Auto** is the old den rule: STARTING SOON over the tournament's name until the event's first set is under way or a game is on the scoreboard, then BE RIGHT BACK (`parts.js soonSign`). The dock can pin STARTING SOON, BE RIGHT BACK, THANKS FOR WATCHING or the credits.
+  - **Auto** is the old den rule: STARTING SOON over BAIR NECESSITIES Nº 2 (`parts.js EVENT`, fixed, like the badge) until the event's first set is under way or a game is on the scoreboard, then BE RIGHT BACK (`parts.js soonSign`). The dock can pin STARTING SOON, BE RIGHT BACK, THANKS FOR WATCHING or the credits.
   - **The title card takes turns with the pictures:** 12s of title, then 8s of each picture in the dock's order, contain-fitted. A picture shows only once it has decoded (no half-drawn frame on the glass); one that won't decode is skipped back to the title.
   - **The credits** roll up the glass at 60px a second: COMMENTARY with the casters first, then the dock's "Role: name, name" lines, grouped by role in the order the roles first appear.
 - **The break video** is OBS's: **"Bair Starting Soon · Video"**, a media source fitted inside the glass under the page, off until the card's **On the glass** picks **Video**. One glass at a time (Cards, Video or Room, below): picking one turns the others off. The page clears its glass only once OBS says it showed the item; if OBS refuses (not connected, the source missing), the cards stay up and the dock's key turns amber with the reason. The file is picked in OBS. The app only shows and hides the item: the script sets it to loop, restart when shown and close when hidden. The pick isn't saved, so a restart of the app puts the cards back.
@@ -448,7 +468,7 @@ CH 2, "Soon" on the strip's channel row, Ctrl+Alt+2. The black tape deck made wi
   - the venue, city and state, or ONLINE, from start.gg;
   - STARTS and the start time while it's still ahead (the weekday too if it isn't today);
   - then the dock's lines. A line written "Sponsor: The Park" prints its lead in gold.
-  - With no lines at all, the tournament's name. The clock at the right end, and the start time, read in the tournament's timezone when start.gg gives one, else the PC's.
+  - With no lines at all, BAIR NECESSITIES Nº 2. The clock at the right end, and the start time, read in the tournament's timezone when start.gg gives one, else the PC's.
 - **The tournament grew** `venueName`, `city`, `addrState`, `online`, `startAt` (unix seconds) and `timezone` (`queries.js`, `event-service.js`, `store.js`). A tournament saved before phase 7 has them blank until the next read.
 - **With Hundred Acres on**, the video and the room are refused and OBS is asked nothing. The rest is only the page's.
 
@@ -465,16 +485,16 @@ One camera on the room (the crowd, the venue), a channel of its own on three TVs
 | `app/lib/bair/obs-items.js` | `showOnly`: the one item on first, then each of the others off on its own, so one missing item can't stop the rest. |
 | `overlays/bair/live.js` `GlassFlip` | The player TV's channel change, shared: black rolls down, OBS switches under it, the picture locks. |
 
-- **A press** (the strip's **Glass** row while one of the three is on air or the camera is heading for it, SHINEY's card, or **Ctrl+Alt+R**) changes the channel the player TV's way: the app tells the page at once and switches OBS `switchAtMs` in, under the black. Once the picture locks, the number for a few seconds: "CH 04 · ROOM", "CH 06 · ROOM" or "CH 06 · COMMENTARY", "CH 02 · ROOM" or "CH 02 · VIDEO".
+- **A press** (the strip's **Glass** row while one of the three is on air or the camera is heading for it, SHINEY's card, or **Ctrl+Alt+R**) changes the channel the player TV's way: the app tells the page at once and switches OBS `switchAtMs` in, under the black. Once the picture locks, the number for a few seconds: "CH 11 · ROOM", "CH 06 · ROOM" or "CH 06 · COMMENTARY", "CH 02 · ROOM" or "CH 02 · VIDEO".
 - **Ctrl+Alt+R** (`o` in the app's terminal) toggles the room on whichever of the three is on air, and goes back to what it showed before (the player TV's camera view, the casters, SHINEY's cards). On any other channel it does nothing but log.
-- **The tapes peel off while the room is up**, on the player TV and on TOSHIBAIR, and slap back on once the cameras are back. A name edit under the room waits for them. SHINEY's chin strip stays.
+- **The labels peel off while the room is up**: the player TV's tapes and stickers together, TOSHIBAIR's names. They go back on, in the labels' rhythm, once the cameras are back. A name edit under the room waits for them. SHINEY's chin strip stays.
 - **Under the room:** the player TV's cameras stay as they were (a new set puts both back under it, with no flip); TOSHIBAIR's camera stays on. SHINEY's room is one glass of three, so the video goes off.
 - **No room camera in OBS** (or OBS away): the glass stays as it was, and the dock's key turns amber with the reason. Leaving the room clears it.
 - **The script:** `--cam-room "<input>"` names the camera (remembered like the others). Without it the room scene is empty and the script says so.
 
 ### Labels on the wall
 
-The wide shot shows no labels. Every set's labels are off but the one picked, and they come and go with the camera.
+The wide shot shows no labels. Every set's labels are off but the one picked and the set stacked on it (the gameplay console and the player TV, picked together), and they come and go with the camera.
 
 | What | Where | How |
 |---|---|---|
@@ -483,9 +503,9 @@ The wide shot shows no labels. Every set's labels are off but the one picked, an
 | The round's channel window, the maker's badge | gameplay, player TV | fade |
 | SHINEY's chin line and clock, ZAINITH's counter, a channel's number | SHINEY, ZAINITH, the TVs' glass | fade |
 
-- **Which set is picked** is the app's: `bair_channel` `selected` (`lib/bair/channels.js`). The channel on air, or the one the camera is pushing into; `"den"` while it pulls back, so the set being left peels as the camera leaves it and the next one's go on as the camera pushes in. Each page asks through `live.js picked()`, which also sets `body.away` for the fades (`bair.css`).
+- **Which set is picked** is the app's: `bair_channel` `selected` (`lib/bair/channels.js`). The channel on air; `"den"` from the press until the camera has landed on the next set (its camera, before the rest cut), so the set being left peels as the camera pulls back and the next one's labels go on only once the camera rests on it, every piece played at full size. Until 2026-12-20 they went on as the push began and were done before the camera got there. During a tilt between the stacked sets it's the set it tilts to, never `"den"`. Each page asks through `live.js picked()`, which also counts the set stacked on the one selected (`channels[].tilt`) and sets `body.away` for the fades (`bair.css`). The static's hiss follows `selected` alone: a player TV camera change with the gameplay on air makes no sound.
 - **Not knowing counts as picked**: no word from the app yet, OBS away, Hundred Acres on, or a scene that isn't Bair's on air. A page on air never loses its labels to a lost connection, at the cost of the wall showing them all while OBS is away.
-- **The player TV and TOSHIBAIR** keep their tapes off for the room camera as before: they're on only with the room down *and* the channel picked.
+- **The player TV and TOSHIBAIR** keep their labels off for the room camera as before (the player TV's stickers too): they're on only with the room down *and* the channel picked.
 
 ### The makers' names and the room's wear
 
@@ -496,7 +516,7 @@ Every set's maker is a Melee pun on a real CRT-era brand, printed the way that b
 | Bracket | SAMUSUNG | small wide spaced silver print with a dark edge, as on the owner's photo of a Samsung CRT (no oval) | NTSC 1.02 |
 | Casters | TOSHIBAIR | Toshiba's wide caps in silver print, as on the owner's photo of a Toshiba TV/DVD | SERIAL 20XX, TV · DVD · GALE01 |
 | Replay | ZAINITH | Zenith's mark in silver, after the owner's reference: the Z a lightning bolt whose foot sweeps into a tail under the heavy italic name (`wordmark.zainith(h)`, an SVG; `h` is the whole mark's height) | MODEL DOL-001, WOMBO · COMBO |
-| Starting Soon | SHINEY, model line SHINITRON | Sony's slab serif, Roboto Slab (`fonts/RobotoSlab-Variable.ttf`, Apache 2.0) | |
+| Starting Soon | SHINEY, model line TIPPERTRON (Marth's tipper, for Trinitron) | Sony's slab serif, Roboto Slab (`fonts/RobotoSlab-Variable.ttf`, Apache 2.0) | |
 | The wall's silver portable (THE PARK, after the owner's silver Sanyo: the bezel stepped in round the tube, perforated speaker either side of the chin, six square keys, the remote's eye, front A/V jacks, a swivel stand) | SANYONS | Sanyo's badge: pale heavy capitals on a black slab, the first N's stems slanted and ribbed, one dropping under the slab and one standing over it | |
 | The wall's red set | Puznasonic | Panasonic's navy mixed case on a brushed plate | |
 
@@ -508,7 +528,7 @@ Every set's maker is a Melee pun on a real CRT-era brand, printed the way that b
 
 ### Still to check for phase 7
 
-- **The labels on the wall:** press each channel from the Den and back. The set being left peels as the camera pulls back, the next one's labels go on as it pushes in and are all on at the rest, and nothing is left on any other set on the wall.
+- **The labels on the wall:** press each channel from the Den and back. The set being left peels as the camera pulls back, the next one's labels go on as it pushes in and are all on at the rest, and nothing is left on any other set on the wall but the stacked pair's. Go Gameplay → Player TV → Gameplay: nothing peels on either set.
 - **GPU with the Den on air:** six whole scenes now render inside the wall, including ZAINITH's three crops of the clip feed and SHINEY's video.
 - **Each rest is a cut:** at the end of every push the camera and the real scene should be the same picture. A jump means a front or a camera is off.
 - **SHINEY's video** in OBS: that it fills the glass with no gap at the bowed edges, starts from the top each time it's shown, and that hiding it while it plays leaves no frozen frame.
@@ -607,7 +627,7 @@ What the stream PC's OBS had on 2026-12-16 (OBS 33.0.1, Move 3.2.1, no Source Re
 ### D. The app
 
 9. **Get the code:** `git pull` on master, then `start.bat` (it installs what's new). With OBS still closed, `node app/scripts/preflight.js`: everything but the live probes should pass.
-10. **Add the transition:** Scene Transitions → + → **Move**, named exactly **`Bair Move`**. In its properties pick an easing (a cubic in-out reads as a camera); the duration doesn't matter, the app sets it. Keep the stock **Cut** and **Fade** transitions: the change's other steps are cuts, and the no-Move fallback is a fade.
+10. **Add the transition:** Scene Transitions → + → **Move**, named exactly **`Bair Move`**. Its easing and duration don't matter: the app sets both on each move. Keep the stock **Cut** and **Fade** transitions: the change's other steps are cuts, and the no-Move fallback is a fade.
 11. **Start the app first, then OBS**, with **Watch OBS** on (the Clips tab's OBS card). Then **Setup → Theme → Bair Necessities**: with Hundred Acres on, the app leaves the Bair scenes alone and the Bair keys and hotkeys do nothing. It's remembered on this machine.
 
 ### E. The clip feed and the scenes
@@ -623,7 +643,7 @@ What the stream PC's OBS had on 2026-12-16 (OBS 33.0.1, Move 3.2.1, no Source Re
     - The same without `--dry-run`. The names are kept, so a later re-run is `node scripts/bair-obs.js`.
     - Check what it printed: no "no picture size" warnings (start any camera that wasn't active, then run it again), and "Bair Move: there." (or its warning, with the fade fallback).
     - **A re-run after an app update** adds what a new phase needs and never removes anything: delete whatever its output says is left over.
-15. **Browser sources:** leave **Shutdown source when not visible** off on every "Bair ·" page, or the pages reload on every channel change.
+15. **Browser sources:** leave **Shutdown source when not visible** off on every "Bair ·" page, or the pages reload on every channel change. The script turns **Control audio via OBS** on for the four pages with a static hiss (Player TV, Bracket, Commentary, Starting Soon), so each is a fader in the Audio Mixer: check they're there and not muted, and set their level against the game (The static's sound).
 16. **SHINEY's video:** in "Bair Starting Soon", open "Bair Starting Soon · Video"'s properties and pick the break video's file (leave Loop on).
 17. **Preflight again**, with the app and OBS up: `node app/scripts/preflight.js`. Every live section passes, the clip feed's included.
 

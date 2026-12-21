@@ -483,13 +483,16 @@ class ObsClient {
 
   /**
    * Put `sceneName` on the program through `transition` (its name), at
-   * `durationMs` when given. The current transition stays changed: the caller
-   * puts the operator's back when it's done (setTransition).
+   * `durationMs` when given, with `settings` laid over the transition's own
+   * first when given (the Bair Move's easing for this hop). The current
+   * transition stays changed: the caller puts the operator's back when it's
+   * done (setTransition).
    */
-  switchScene(sceneName, transition, durationMs) {
+  switchScene(sceneName, transition, durationMs, settings) {
     return this._ask(async () => {
       if (transition) await this._obs.call("SetCurrentSceneTransition", { transitionName: transition });
       if (durationMs != null) await this._obs.call("SetCurrentSceneTransitionDuration", { transitionDuration: Math.round(durationMs) });
+      if (settings) await this._obs.call("SetCurrentSceneTransitionSettings", { transitionSettings: settings, overlay: true });
       await this._obs.call("SetCurrentProgramScene", { sceneName });
       return {};
     });

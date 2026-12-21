@@ -50,7 +50,7 @@
   const SCALE = G.board.w / VIEWPORT.w;
 
   // The Motion board's channel change (ms at tempo 3), and the Board camera's glide.
-  const OUT_MS = 300, SWAP_AT_MS = 330, IN_MS = 460, STATIC_MS = 780, GLIDE_MS = 1200;
+  const OUT_MS = 300, SWAP_AT_MS = 330, IN_MS = 460, STATIC_MS = Tuner.STATIC_MS, GLIDE_MS = 1200;
   const EASE_GLIDE = "cubic-bezier(0.25, 1, 0.5, 1)";
 
   const SVG = "http://www.w3.org/2000/svg";
@@ -449,6 +449,7 @@
     viewName = v;
     schedule();
   });
+  root.BairLive.hiss(ov, "bracket");   // the tuner's static has a sound while SAMUSUNG is on air
 
   // For poking at from OBS's devtools.
   root.BairBracket = { get shown() { return shown; }, get viewName() { return viewName; }, SCALE };

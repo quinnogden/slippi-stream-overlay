@@ -87,6 +87,10 @@
   display: block; width: 100%; height: 100%;
   filter: drop-shadow(0 1px 1px rgba(0,0,0,0.55)) drop-shadow(0 3px 4px rgba(0,0,0,0.3));
 }
+/* On its own layer at rest as well: laid on or peeled, its clip and shadow move on one, and Chrome
+   filters a turned picture differently on a layer than painted into the page, so without this
+   every sticker shifted (up to 31 levels across its whole face) the moment it was down. */
+.bair-sticker > img { will-change: transform; }
 
 /* ── Peeling ──────────────────────────────────────────────────────────────
    The flap of a tape or sticker coming off or going on (live.js curl): the
@@ -202,33 +206,17 @@
 .bair-screen .scr-top.bright, .bair-screen.bright .scr-top.dark { display: none; }
 .bair-screen.bright .scr-top.bright { display: block; }
 
-/* Snow for a channel change: a baked noise tile, jumping in steps. */
-.bair-screen .scr-static { position: absolute; inset: 0; overflow: hidden; opacity: 0; }
-.bair-screen .scr-static > i {
-  position: absolute; inset: -24px; background: url("./plates/made/static.png") repeat; background-size: 256px 256px;
-}
-.bair-screen .scr-static.on > i { animation: bair-jitter calc(40ms * var(--motion-tempo)) steps(1) infinite; }
-@keyframes bair-jitter {
-  0%   { transform: translate(0, 0); }
-  25%  { transform: translate(-9px, 5px); }
-  50%  { transform: translate(7px, -8px); }
-  75%  { transform: translate(-5px, 9px); }
-}
-
 .bair-screen .scr-pane {
   position: absolute; inset: 0; box-sizing: border-box; padding: 20px 28px 24px;
   display: flex; flex-direction: column;
 }
 .bair-screen .scr-pane.off { visibility: hidden; opacity: 0; }
 .bair-screen .scr-osd {
-  display: flex; align-items: baseline; justify-content: space-between; flex: none;
+  display: flex; align-items: baseline; justify-content: flex-end; flex: none;
   height: 28px; margin-bottom: 10px; font-size: 26px; letter-spacing: 0.12em;
 }
-/* The card's channel shows only for a while after the screen changes to it (stage.change), like a set's OSD. */
-.bair-screen .scr-ch { color: var(--teal); text-shadow: var(--teal-glow); visibility: hidden; }
-.bair-screen .scr-pane.osd .scr-ch { visibility: visible; }
+/* The title top right; no channel number (docs/BAIR.md, decision 11). */
 .bair-screen .scr-title { color: var(--gold); text-shadow: var(--gold-glow); }
-.bair-screen .card-logo-primary .scr-ch { color: #116C6A; text-shadow: none; }
 .bair-screen .card-logo-primary .scr-title { color: #3a3316; text-shadow: none; }
 .bair-screen .scr-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
@@ -483,11 +471,6 @@ body.no-animate .kd-head { transition: none; }
 .kd-ucard.onstream .kd-card { border-color: var(--ph-gold); }
 .kd-ucard.live .kd-chip { color: var(--ph-gold); box-shadow: inset 0 0 0 1px rgb(from var(--ph-gold-glow) r g b / 0.6); }
 
-/* Snow for a channel change, as on the screen card. */
-.kd-static { position: absolute; inset: 0; overflow: hidden; opacity: 0; pointer-events: none; }
-.kd-static > i { position: absolute; inset: -24px; background: url("./plates/made/static.png") repeat; background-size: 256px 256px; }
-.kd-static.on > i { animation: bair-jitter calc(40ms * var(--motion-tempo)) steps(1) infinite; }
-
 /* ── The player TV's glass (/o/bair/player-tv) ──────────────────────────────
    Under the plate, so its scanlines and shade lie over all of it: the
    divider between the two cameras, the stats channel, the channel's number
@@ -623,8 +606,65 @@ body.no-animate .sb-colon { animation: none; }
 .zainith-of { font-size: 26px; letter-spacing: 0.12em; color: var(--ph-dim); }
 
 /* ── The tuner change (live.js Tuner) ───────────────────────────────────────
-   The black roll bar of a picture losing vertical hold, made once over each
-   screen's static; and the player TV's lock-in lift over its cameras. */
+   Off-air snow over a screen changing channel (the screen card's .scr-static,
+   the TVs' .kd-static; live.js steps its opacity): the baked tile, one
+   scanline tall and smeared sideways along it, jumps to a new place every
+   frame (~33ms; 24 places in no order, so a change never shows it repeat);
+   the whole screen's brightness flickers on its own clock; and a soft
+   brighter band drifts down through it. The black roll bar of a picture
+   losing vertical hold, made once over each screen's static; and the
+   player TV's lock-in lift over its cameras. */
+
+:is(.scr-static, .kd-static) { position: absolute; inset: 0; overflow: hidden; opacity: 0; pointer-events: none; }
+:is(.scr-static, .kd-static) > i { position: absolute; inset: -160px; background: url("./plates/made/static.png") repeat; background-size: 512px 512px; }
+:is(.scr-static, .kd-static)::after {
+  content: ""; position: absolute; left: 0; top: 0; width: 100%; height: 40%; translate: 0 -100%;
+  background: linear-gradient(rgba(236,242,238,0) 0%, rgba(236,242,238,0.13) 38%, rgba(236,242,238,0.17) 52%, rgba(236,242,238,0) 100%);
+}
+:is(.scr-static, .kd-static).on > i {
+  animation: bair-snow calc(264ms * var(--motion-tempo)) steps(1) infinite, bair-snow-flicker calc(242ms * var(--motion-tempo)) steps(1) infinite;
+}
+:is(.scr-static, .kd-static).on::after { animation: bair-snow-band calc(300ms * var(--motion-tempo)) linear infinite; }
+@keyframes bair-snow {
+  0%     { transform: translate(50px, -142px); }
+  4.17%  { transform: translate(142px, -20px); }
+  8.33%  { transform: translate(-63px, 84px); }
+  12.5%  { transform: translate(-9px, -100px); }
+  16.67% { transform: translate(149px, -85px); }
+  20.83% { transform: translate(-4px, -128px); }
+  25%    { transform: translate(14px, 93px); }
+  29.17% { transform: translate(-138px, -43px); }
+  33.33% { transform: translate(110px, 94px); }
+  37.5%  { transform: translate(-10px, -142px); }
+  41.67% { transform: translate(0px, -57px); }
+  45.83% { transform: translate(3px, 97px); }
+  50%    { transform: translate(-121px, 130px); }
+  54.17% { transform: translate(145px, 65px); }
+  58.33% { transform: translate(-114px, 50px); }
+  62.5%  { transform: translate(41px, 148px); }
+  66.67% { transform: translate(52px, -81px); }
+  70.83% { transform: translate(-66px, 135px); }
+  75%    { transform: translate(111px, -20px); }
+  79.17% { transform: translate(38px, -116px); }
+  83.33% { transform: translate(134px, 2px); }
+  87.5%  { transform: translate(-55px, 118px); }
+  91.67% { transform: translate(30px, 138px); }
+  95.83% { transform: translate(84px, 98px); }
+}
+@keyframes bair-snow-flicker {
+  0%     { filter: brightness(1); }
+  9.09%  { filter: brightness(0.86); }
+  18.18% { filter: brightness(1.08); }
+  27.27% { filter: brightness(0.8); }
+  36.36% { filter: brightness(0.97); }
+  45.45% { filter: brightness(1.14); }
+  54.55% { filter: brightness(0.9); }
+  63.64% { filter: brightness(1.02); }
+  72.73% { filter: brightness(0.84); }
+  81.82% { filter: brightness(1.1); }
+  90.91% { filter: brightness(0.95); }
+}
+@keyframes bair-snow-band { from { transform: translateY(0%); } to { transform: translateY(350%); } }
 
 .bair-roll {
   position: absolute; left: 0; top: 0; width: 100%; height: 24%; opacity: 0; pointer-events: none;

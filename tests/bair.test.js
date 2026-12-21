@@ -158,8 +158,6 @@ const TEMPO = 0.15;
     assert.strictEqual(P.tapeWidth("🔥AB", "tag"), P.tapeWidth("ABCD", "tag"));
     assert.strictEqual(P.tapeWidth("アイ", "tag"), P.tapeWidth("ABCD", "tag"));
     assert.strictEqual(P.tapeLook("É👍🏽", "tag", 1, 3).chars.length, 2);
-    // The badge's edition: the name's last number, unless it's a year or an id.
-    assert.deepStrictEqual(["Bair Necessities #007", "Bair Necessities 2027", "Bair Necessities", "#12345678901234567890"].map(P.editionOf), ["7", "2027", "", ""]);
   });
 
   // ── The OBS script ─────────────────────────────────────────────────────────
@@ -198,6 +196,28 @@ const TEMPO = 0.15;
     const relay = createOverlayChannel({ io, store });
     const page = await loadOverlay({ page: "bair/gameplay", htmlFile: path.join(__dirname, "..", "overlays", "bair", "gameplay.html"), nsps, tempo: TEMPO });
     const tv = await loadOverlay({ page: "bair/player-tv", htmlFile: path.join(__dirname, "..", "overlays", "bair", "player-tv.html"), nsps, tempo: TEMPO });
+    // A laid piece's flap goes in the same task as its animations end: a frame between the two
+    // showed the flap half taken down (its clip off, its back drawn over the piece), a blink.
+    // And no clip and no part of the fold on the compositor: Chrome can draw a composited clip-path
+    // animation's frame at an earlier keyframe as it ends (a laid tape blinked to a sliver of itself).
+    const onCompositor = (pg) => pg.animations.filter(({ el, anim }) => {
+      const k = anim.keyframes;
+      const fold = k.some((f) => f.clipPath !== undefined) || (el.closest(".bair-flap") && k.some((f) => f.transform !== undefined));
+      return fold && !k.every((f) => "--bair-main" in f);
+    }).length;
+    const torn = [];
+    for (const [name, pg] of [["gameplay", page], ["player-tv", tv]]) {
+      const push = pg.animations.push;
+      pg.animations.push = function (rec) {
+        const cancel = rec.anim.cancel;
+        rec.anim.cancel = function () {
+          const flap = rec.el.closest(".bair-flap");
+          if (flap) queueMicrotask(() => { for (let n = flap; n; n = n.parentNode) if (n === pg.document.documentElement) return void torn.push(name); });
+          return cancel.call(this);
+        };
+        return push.call(this, rec);
+      };
+    }
 
     // Two games, with the stats popup's numbers for them, as the app builds them.
     const reads = new Map();
@@ -218,7 +238,7 @@ const TEMPO = 0.15;
     assert.deepStrictEqual(plain(bair.knobs.map((k) => k.value)), [2, 0]);
     assert.deepStrictEqual(plain(stuck(page.$$(".bair-sticker img")).map((i) => i.src)),
       ["/o/bair/stickers/marth_00.png", "/o/bair/stickers/sheik_00.png", "/o/bair/stickers/fox_00.png"]);
-    assert.strictEqual(texts(page.$(".badge-edition")).join(""), "Nº 3");
+    assert.strictEqual(texts(page.$(".badge-edition")).join(""), "Nº 2", "the badge's number is fixed, whatever the tournament");
 
     // The player TV: the same set at its own sizes, each score lit on its readout.
     const tvTags = tv.$$(".bair-tape.size-xl, .bair-tape.size-tag").map((t) => ink(t).join("").replace(/ /g, " "));
@@ -244,17 +264,24 @@ const TEMPO = 0.15;
     assert.deepStrictEqual(plain(tv.window.BairPlayerTv.readouts.map(lit)), [2, 0].map((n) => [...P.SEGMENTS[n]].sort().join("")));
     assert.strictEqual(stuck(tv.$$(".bair-sticker img")).length, 3);
 
-    // On the wall only the set picked wears its labels; not knowing counts as picked.
+    // On the wall only the set picked wears its labels, and the set stacked on it (the gameplay
+    // console and the player TV go back and forth between games); not knowing counts as picked.
     const labels = (pg) => pg.$$(".bair-tape, .bair-sticker").length;
     const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await sleep(5); assert.ok(fn(), what); };
-    relay.emit("bair_channel", { show: true, onAir: "den", moving: false, selected: "den" });
+    const channels = require("../app/lib/bair/channels").createChannels({ obs: {}, io: { emit() {} } }).snapshot().channels;
+    relay.emit("bair_channel", { show: true, onAir: "den", moving: false, selected: "den", channels });
     await until(() => labels(page) === 0 && labels(tv) === 0, "the Den: no tapes or stickers on either set");
     assert.ok(page.$("body").classList.contains("away"), "the round window and badge fade");
-    relay.emit("bair_channel", { show: true, onAir: "den", moving: true, selected: "gameplay" });
-    await until(() => labels(page) === 7, "pushing into gameplay: its tapes and stickers go back on");
-    assert.strictEqual(labels(tv), 0, "the player TV's stay off");
+    relay.emit("bair_channel", { show: true, onAir: "den", moving: true, selected: "gameplay", channels });
+    await until(() => labels(page) === 7 && labels(tv) === 7, "landed on gameplay: its labels go back on, and the player TV's stacked on it");
+    relay.emit("bair_channel", { show: true, onAir: "bracket", moving: false, selected: "bracket", channels });
+    await until(() => labels(page) === 0 && labels(tv) === 0, "another channel: both peel");
     relay.emit("bair_channel", { show: false, onAir: null, moving: false, selected: null });
     await until(() => labels(tv) === 7, "OBS away: back on");
+    await until(() => !page.$(".bair-flap") && !tv.$(".bair-flap"), "every piece laid");
+    assert.deepStrictEqual(torn, [], "a flap still drawn after its animations were ended");
+    assert.ok(page.animations.some(({ anim }) => anim.keyframes.some((f) => f.clipPath)), "no piece was laid with a clip");
+    assert.strictEqual(onCompositor(page) + onCompositor(tv), 0, "a clip, or a part of a piece's fold, left to the compositor");
 
     const slots = () => bair.screen.cards.rotator._slots;
     assert.ok(slots().includes("last-game"), `no Last Game in ${slots().join(", ")}`);
@@ -470,7 +497,7 @@ const TEMPO = 0.15;
     // SHINEY's Auto title reads the same sections: a bracket under way is a break.
     const sign = P.soonSign({ tournament: store.tournament(), bracket: store.bracket(), scoreboard: store.scoreboard() });
     assert.strictEqual(sign.top, "BE RIGHT BACK");
-    assert.match(sign.name, /^HUNDRED ACRES Nº 50 /, `the name, its # printed Nº (${sign.name})`);
+    assert.strictEqual(sign.name, "BAIR NECESSITIES Nº 2", "the event, fixed: never the loaded tournament's name");
     assert.strictEqual(P.soonSign({ tournament: store.tournament(), bracket: null, scoreboard: { games: [] } }).top, "STARTING SOON");
     assert.strictEqual(P.soonSign({ bracket: null, scoreboard: { games: [] } }, "thanks").top, "THANKS FOR WATCHING", "a mode the dock picked wins");
   });
@@ -992,14 +1019,16 @@ const TEMPO = 0.15;
     assert.strictEqual(v("cam-r-x"), v("clip-x") + v("clip-w") + v("frame-pad"), "and so does the right");
   });
 
-  await test("channels: pull back to the wall, push into the set, rest on its scene; a late press retargets or is refused", async () => {
+  await test("channels: pull back to the wall, push into the set, rest on its scene; the stacked sets tilt; a late press retargets or is refused", async () => {
     const { createChannels, plan } = require("../app/lib/bair/channels");
     const { CHANNELS, MOVE } = require("../app/lib/bair/scenes");
     assert.deepStrictEqual(plan("Hundred Acres", "gameplay").map((x) => x.how), ["cut"], "from a scene that isn't Bair's: one cut");
     assert.deepStrictEqual(plan("Bair Den", "den"), []);
+    // Retargeted onto the set stacked on this one while pulling back: from its camera, the tilt.
+    assert.deepStrictEqual(plan("Bair Den · Player TV camera", "gameplay").map((x) => `${x.how} ${x.hop ?? ""}`.trim()), ["move tilt", "rest"]);
 
     const handlers = {};
-    const switches = [];
+    const switches = [], hops = [];
     let current = { name: "Fade", durationMs: 500 };
     const program = { scene: "Bair Gameplay" };
     const emit = (ev, d) => (handlers[ev] || []).forEach((fn) => fn(d));
@@ -1014,9 +1043,10 @@ const TEMPO = 0.15;
       // once, a move's at its end), then it ends; a cut ends a moment after
       // its program change. A switch sent while one is still running swaps the
       // transition mid-way on the stream PC, so it fails here.
-      switchScene: async (scene, transition, durationMs) => {
+      switchScene: async (scene, transition, durationMs, settings) => {
         assert.ok(!program.active, `${transition}→${scene} sent while ${program.active} was still running`);
         switches.push(`${transition}→${scene}`);
+        if (transition === MOVE) hops.push([durationMs, settings?.easing_match, settings?.easing_function_match]);
         program.active = transition;
         setImmediate(() => {
           emit("SceneTransitionStarted", { transitionName: transition });
@@ -1028,18 +1058,22 @@ const TEMPO = 0.15;
       },
     };
     const sent = [];
-    const ch = createChannels({ obs, io: { emit: (ev, s) => sent.push(s) }, log: { log() {}, warn() {}, error() {} } });
+    // Each snapshot with where OBS was when it went out: whether a switch was still running.
+    const ch = createChannels({ obs, io: { emit: (ev, s) => sent.push({ ...s, at: program.scene, active: program.active }) }, log: { log() {}, warn() {}, error() {} } });
     ch.start();
     await ch.refresh();
     assert.ok(ch.snapshot().ready && ch.snapshot().onAir === "gameplay");
 
     assert.strictEqual(ch.snapshot().selected, "gameplay");
-    assert.ok(ch.change("playerTv").ok);
+    assert.ok(ch.change("casters").ok);
     assert.strictEqual(ch.snapshot().selected, "den", "pulling back: no set's labels");
     assert.ok(ch.change("bracket").retargeted, "still pulling back: where it goes changes");
     for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
-    assert.deepStrictEqual([...new Set(sent.map((x) => x.selected))], ["gameplay", "den", "bracket"], "the labels go on as it pushes in, never on the player TV");
+    assert.deepStrictEqual([...new Set(sent.map((x) => x.selected))], ["gameplay", "den", "bracket"], "the labels go on in the set it went to, never on the one first pressed");
+    const landed = sent.find((x) => x.selected === "bracket");
+    assert.ok(landed.at === "Bair Den · Bracket camera" && !landed.active, `the labels wait for the push in to land: ${landed.at}, ${landed.active}`);
     assert.deepStrictEqual(switches, ["Cut→Bair Den · Gameplay camera", `${MOVE}→Bair Den`, `${MOVE}→Bair Den · Bracket camera`, "Cut→Bair Bracket"]);
+    assert.deepStrictEqual(hops, [[900, 3, 3], [1150, 3, 4]], "a quick pull back (quartic in-out), a longer push in with a soft landing (quintic)");
     assert.deepStrictEqual(current, { name: "Fade", durationMs: 500 }, "the operator's transition put back");
     assert.strictEqual(sent.at(-1).onAir, "bracket");
 
@@ -1055,6 +1089,19 @@ const TEMPO = 0.15;
     assert.match(String(late.error), /Already moving into Gameplay/, `pushing in: refused (${JSON.stringify(late)})`);
     for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
     assert.deepStrictEqual(switches, [`${MOVE}→Bair Den · Gameplay camera`, "Cut→Bair Gameplay"]);
+
+    // Gameplay ↔ player TV, stacked on the wall: one tilt from camera to camera, no wide shot.
+    // The pair's labels stay on throughout: the selected set is the one it tilts to, never the Den.
+    switches.length = 0; hops.length = 0; sent.length = 0;
+    assert.ok(ch.change("playerTv").ok);
+    for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
+    assert.deepStrictEqual(switches, ["Cut→Bair Den · Gameplay camera", `${MOVE}→Bair Den · Player TV camera`, "Cut→Bair Player TV"]);
+    assert.deepStrictEqual(hops, [[700, 3, 2]], "a 700ms tilt, cubic in-out");
+    assert.deepStrictEqual([...new Set(sent.map((x) => x.selected))], ["playerTv"], "never the Den: nothing peels");
+    switches.length = 0;
+    ch.change("gameplay");
+    for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
+    assert.deepStrictEqual(switches, ["Cut→Bair Den · Player TV camera", `${MOVE}→Bair Den · Gameplay camera`, "Cut→Bair Gameplay"], "and back down");
 
     // No Move transition (the plugin broken on a new OBS): a fade straight there, cameras not needed.
     const real = CHANNELS.map((c) => c.scene);

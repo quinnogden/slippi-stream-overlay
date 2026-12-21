@@ -613,7 +613,7 @@
   <div style="position:absolute;left:${S.x + S.w - c.clock.w}px;top:${S.y + 14}px;width:2px;height:${S.h - 28}px;background:rgba(102,218,203,0.12);"></div>
   <div style="position:absolute;left:${c.keys.x}px;top:${c.keys.y}px;display:flex;gap:6px;">${key(true)}${key()}${key()}${key()}${key()}${key()}</div>
   <div style="position:absolute;left:660px;top:${c.badge.y - 6}px;width:600px;display:flex;justify-content:center;">${wordmark.shiney(c.badge.fs)}</div>
-  <div style="position:absolute;left:${M.x - 210}px;top:${c.badge.y + 6}px;font-weight:700;font-style:italic;font-size:14px;line-height:1;letter-spacing:0.3em;color:#6f6c66;">SHINITRON</div>
+  <div style="position:absolute;left:${M.x - 210}px;top:${c.badge.y + 6}px;font-weight:700;font-style:italic;font-size:14px;line-height:1;letter-spacing:0.3em;color:#6f6c66;">TIPPERTRON</div>
   <div style="${box(M)}border-radius:4px;overflow:hidden;background:#d6ccae;box-shadow:inset 0 1px 3px rgba(0,0,0,0.55),0 0 0 2px #0c0b0a;">
     <div style="position:absolute;left:12%;right:12%;bottom:28%;height:1px;background:rgba(40,30,15,0.5);"></div>
     <div style="position:absolute;right:14%;bottom:28%;width:18%;height:2px;background:#b23a2a;"></div>

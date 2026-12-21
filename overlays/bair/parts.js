@@ -295,15 +295,12 @@
   }
 
   /**
-   * The badge's edition, read from the tournament's name: its last number
-   * ("Bair Necessities #3" → "3"), or "" when it has none or it's past 4
-   * digits (a year, a date: not an edition, and too wide for the plate).
+   * The event, fixed: Bair is one event, not a series, so the loaded
+   * tournament's name never prints (the operator's call, 2026-12-20).
+   * The badge prints EDITION; SHINEY prints EVENT.
    */
-  function editionOf(name) {
-    const nums = String(name ?? "").match(/\d+/g);
-    const n = nums ? nums[nums.length - 1].replace(/^0+(?=\d)/, "") : "";
-    return n.length <= 4 ? n : "";
-  }
+  const EDITION = "2";
+  const EVENT = `BAIR NECESSITIES Nº ${EDITION}`;
 
   /** SHINEY's title cards, by the dock's screen mode (lib/bair/soon.js MODES). */
   const SOON_TITLES = { soon: "STARTING SOON", brb: "BE RIGHT BACK", thanks: "THANKS FOR WATCHING" };
@@ -312,14 +309,13 @@
    * SHINEY's title card: in Auto, STARTING SOON until the event's first set
    * has started (a set in the bracket under way or done, or a game on the
    * scoreboard), then BE RIGHT BACK; any other mode, its own title. Under
-   * it the tournament's name, its "#n" printed "Nº n" as on the posters.
+   * it the event (EVENT).
    */
   function soonSign(state, mode = "auto") {
     const sets = Object.values(state?.bracket?.sets ?? {});
     const started = (!!state?.bracket && !state.bracket.preview && sets.some((s) => s.state === "live" || s.state === "done"))
       || (state?.scoreboard?.games?.length ?? 0) > 0;
-    const name = String(state?.tournament?.name ?? "").trim().toUpperCase().replace(/\s*#\s*(\d+)/g, " Nº $1");
-    return { top: SOON_TITLES[mode] ?? (started ? SOON_TITLES.brb : SOON_TITLES.soon), name };
+    return { top: SOON_TITLES[mode] ?? (started ? SOON_TITLES.brb : SOON_TITLES.soon), name: EVENT };
   }
 
   return {
@@ -328,6 +324,6 @@
     stickerStack, playedBy, stickerUrl,
     KNOB_MAX, knobValue, knobAngle, knobGeom,
     READOUT_MAX, readoutValue, SEGMENTS, readoutGeom, segmentPoints,
-    bestOfLine, channelSizes, editionOf, soonSign,
+    bestOfLine, channelSizes, EDITION, EVENT, soonSign,
   };
 });

@@ -101,7 +101,8 @@ const SAVED = path.join(APP, "data", "bair-obs.json");
  * "Bair Move"'s settings for the wall: every piece on a straight path (a
  * curve bends a near piece's path more than a far one's, and the wall would
  * warp mid-move), matched by its whole name only, and nested scenes moved
- * whole (their insides are never matched). The easing is the operator's.
+ * whole (their insides are never matched). The easing and the length are
+ * the app's: lib/bair/channels.js sets them on each hop of a channel change.
  */
 const MOVE_PATH = { curve_match: 0, name_part_match: false, name_number_match: false, name_last_word_match: false, nested_scenes: false };
 const ALIGN_TOP_LEFT = 5;   // OBS_ALIGN_LEFT | OBS_ALIGN_TOP
@@ -203,10 +204,18 @@ function replayScenes({ port }) {
   ];
 }
 
-/** A page of this app as a plan entry: a browser source the size of the frame, at its top-left. */
-function page(source, url, port) {
+/**
+ * A page of this app as a plan entry: a browser source the size of the frame,
+ * at its top-left. `sound`: the page makes a sound (its static's hiss,
+ * live.js hiss()), so its audio goes through OBS ("Control audio via OBS"),
+ * into the stream's mix on a fader of its own; a page's audio otherwise
+ * plays only on the PC's speakers.
+ */
+function page(source, url, port, { sound = false } = {}) {
+  const settings = { url: `http://localhost:${port}${url}`, width: FRAME.w, height: FRAME.h };
+  if (sound) settings.reroute_audio = true;
   return {
-    source, make: { kind: "browser_source", settings: { url: `http://localhost:${port}${url}`, width: FRAME.w, height: FRAME.h } },
+    source, make: { kind: "browser_source", settings },
     transform: exactTransform({ x: 0, y: 0 }), note: `the page, http://localhost:${port}${url}`,
   };
 }
@@ -236,7 +245,7 @@ function soonScene({ port, room = false }) {
       transform: { ...holeTransform(g, { left: 0, right: 0, top: 0, bottom: 0 }), boundsType: "OBS_BOUNDS_SCALE_INNER" },
       note: `the break video, fitted inside the glass (${g.w}×${g.h} at (${g.x}, ${g.y})); pick its file in OBS` },
     ...(room ? [roomIn(g, "the break video")] : []),
-    page("Bair · Starting Soon page", "/o/bair/soon", port),
+    page("Bair · Starting Soon page", "/o/bair/soon", port, { sound: true }),
   ], enabled: { [SOON_VIDEO]: false, ...(room ? { [ROOM_CAM]: false } : {}) } };
 }
 
@@ -433,14 +442,14 @@ async function main() {
       { name: "Bair Player TV", plan: [
         ...Object.entries(TV_CAMS).map(([view, source]) => ({ source, transform: exactTransform(whole), note: `the ${view === "both" ? "two cameras" : `${view} camera`}, whole` })),
         ...(room ? [roomIn(tv.left[0], "the cameras")] : []),
-        page("Bair · Player TV page", "/o/bair/player-tv", port),
+        page("Bair · Player TV page", "/o/bair/player-tv", port, { sound: true }),
       ], enabled: { [TV_CAMS.both]: true, [TV_CAMS.left]: false, [TV_CAMS.right]: false, ...(room ? { [ROOM_CAM]: false } : {}) } },
-      { name: "Bair Bracket", plan: [page("Bair · Bracket page", "/o/bair/bracket", port)] },
+      { name: "Bair Bracket", plan: [page("Bair · Bracket page", "/o/bair/bracket", port, { sound: true })] },
       // TOSHIBAIR: the casters' camera in the glass, under the page.
       { name: "Bair Commentary", plan: [
         ...(pick.camCasters ? [{ source: pick.camCasters, hole: casters.glass }] : []),
         ...(room ? [roomIn(casters.glass, "the casters' camera")] : []),
-        page("Bair · Commentary page", "/o/bair/casters", port),
+        page("Bair · Commentary page", "/o/bair/casters", port, { sound: true }),
       ], ...(room ? { enabled: { [ROOM_CAM]: false } } : {}) },
       // ZAINITH: the feed's playback cropped three ways, and the scene holding them.
       ...replayScenes({ port }),

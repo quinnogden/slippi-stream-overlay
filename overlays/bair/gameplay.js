@@ -18,7 +18,9 @@
  *
  * On the wall the labels are off unless this is the channel picked
  * (live.js picked()): the tapes and stickers peel as the camera pulls back
- * and go on again as it pushes in; the channel window and badge fade.
+ * and go on again as it pushes in; the channel window and badge fade. The
+ * player TV, stacked on it, counts as this channel: going between the two
+ * leaves them on.
  */
 (function (root) {
   "use strict";
@@ -80,28 +82,32 @@
     const from = layouts[on], to = layouts[name];
     if (still() || away) {
       from.tapes.forEach((t) => t.peelOff());
+      from.stickers.forEach((s) => s.peelOff());
       cut(name);
       drawSets();
       return;
     }
     switching = true;
+    // The tapes and the stickers come off together, the layout fades, and they all go on again together.
     let gone = 0;
     for (const t of from.tapes) gone = Math.max(gone, t.peelOff());
-    // The incoming layout catches up while it's still hidden under the old one.
-    if (!away) to.stickers.forEach((s) => s.update(sb, liveGame));
+    for (const s of from.stickers) gone = Math.max(gone, s.peelOff());
     const fadeAt = Math.max(gone, L.at3(GEO.LAYOUT_SWAP.peelMs));
     const fade = L.at3(GEO.LAYOUT_SWAP.fadeMs);
     setTimeout(() => {
       to.el.classList.remove("off");
       from.el.classList.add("going");      // on top, fading off the new one
       from.el.style.opacity = "0";
-      L.run(from.el, [{ opacity: 1 }, { opacity: 0 }], { duration: fade, easing: "ease-in-out" });
+      L.run(from.el, [{ opacity: 1 }, { opacity: 0 }], { duration: fade, easing: Overlay.motion.ease("out") });
       setTimeout(() => {
         on = name;
         from.el.classList.add("off");
         from.el.classList.remove("going");
         from.el.style.opacity = "";
-        if (!away) to.tapes.forEach((t) => t.slapOn(sb));
+        if (!away) {
+          to.tapes.forEach((t) => t.slapOn(sb));
+          to.stickers.forEach((s) => s.slapOn(sb, liveGame));
+        }
         switching = false;
         const want = layoutOf(sb);
         if (want !== on) switchTo(want);   // flipped back while this one ran
@@ -125,7 +131,6 @@
     if (want !== on) switchTo(want);
     else drawSets();
   });
-  ov.select("tournament", (t) => all.forEach((lay) => lay.badge.set(P.editionOf(t?.name))));
   L.picked(ov, "gameplay", (picked, animate) => {
     away = !picked;
     if (!on) return;   // the first draw sees `away`
@@ -139,7 +144,7 @@
     if (switching) return;   // its end puts them on
     const lay = layouts[on];
     lay.tapes.forEach((t) => (animate ? t.slapOn(sb) : t.update(sb)));
-    lay.stickers.forEach((s) => s.update(sb, liveGame));
+    lay.stickers.forEach((s) => (animate ? s.slapOn(sb, liveGame) : s.update(sb, liveGame)));
   });
   // game:start is sticky, so a source loaded mid-game hears it too. Each
   // waits a moment for the scoreboard: the event can land before the state

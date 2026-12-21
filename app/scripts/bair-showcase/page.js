@@ -126,13 +126,20 @@
   // ── The camera ─────────────────────────────────────────────────────────────
 
   let byScene = {};   // OBS scene name (real or camera) → channel id
-  const EASE = "cubic-bezier(0.65, 0, 0.35, 1)";   // Move's default, cubic in-out
+  // Move's in-out easings by its own number (move-transition.h), as CSS curves: the app sets
+  // quartic for the pull back, quintic for the push in and cubic for the tilt between the stacked
+  // sets (lib/bair/channels.js HOPS).
+  const EASE = {
+    2: "cubic-bezier(0.65, 0, 0.35, 1)",    // cubic, Move's default
+    3: "cubic-bezier(0.76, 0, 0.24, 1)",    // quartic
+    4: "cubic-bezier(0.83, 0, 0.17, 1)",    // quintic
+  };
 
-  function frameOn(scene, ms) {
+  function frameOn(scene, ms, easing) {
     const id = byScene[scene];
     if (!id) return;
     const c = G.den.cameras[id];
-    wall.style.transition = ms ? `transform ${ms}ms ${EASE}` : "none";
+    wall.style.transition = ms ? `transform ${ms}ms ${EASE[easing] ?? EASE[2]}` : "none";
     wall.style.transform = `translate(${c.x}px, ${c.y}px) scale(${c.scale})`;
     showTab(id);
   }
@@ -247,9 +254,9 @@
     sayState();
   });
   socket.on("items", showItems);
-  socket.on("program", ({ scene, ms }) => {
+  socket.on("program", ({ scene, ms, easing }) => {
     program = scene;
-    frameOn(scene, ms);
+    frameOn(scene, ms, easing);
     sayState();
   });
   socket.on("channel", (c) => { channelState = c; sayState(); });

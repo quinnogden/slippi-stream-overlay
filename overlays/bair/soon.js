@@ -6,7 +6,7 @@
  * lib/bair/soon.js):
  *
  *   - a title card (BairParts.soonSign: STARTING SOON, BE RIGHT BACK or
- *     THANKS FOR WATCHING over the tournament's name), turn about with each
+ *     THANKS FOR WATCHING over BAIR NECESSITIES Nº 2), turn about with each
  *     uploaded picture, contain-fitted;
  *   - the credits: the casters, then the dock's "Role: Name, Name" lines,
  *     rolling up the glass;
@@ -114,7 +114,7 @@
       const m = /^([^:]{1,40}):\s*(.+)$/.exec(l);
       out.push(m ? { lead: upper(m[1]), rest: upper(m[2]) } : { lead: "", rest: upper(l) });
     }
-    if (!out.length && t.name) out.push({ lead: "", rest: upper(t.name) });
+    if (!out.length) out.push({ lead: "", rest: P.EVENT });
     return out;
   }
 
@@ -171,9 +171,9 @@
   let roll = null;
   function credits() {
     const groups = creditGroups();
-    const name = upper(state.tournament?.name);
+    const name = P.EVENT;
     const col = el("div", "sb-roll",
-      ...(name ? [el("div", "sb-roll-head", P.soonSign(state, "credits").name)] : []),
+      el("div", "sb-roll-head", name),
       ...groups.map((x) => el("div", "sb-group",
         ...(x.role ? [el("div", "sb-role", x.role)] : []),
         ...x.names.map((n) => el("div", "sb-credit", n)))));
@@ -251,6 +251,7 @@
 
   const ov = Overlay.connect({ tag: "bair-soon" });
   root.BairLive.picked(ov, "soon", () => {});   // body.away: the chin line and the number fade on the wall (bair.css)
+  root.BairLive.hiss(ov, "soon");
   for (const key of ["tournament", "bracket", "scoreboard", "casters"]) {
     ov.select(key, (v) => {
       state[key] = v;
