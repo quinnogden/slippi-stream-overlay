@@ -206,14 +206,13 @@ function replayScenes({ port }) {
 
 /**
  * A page of this app as a plan entry: a browser source the size of the frame,
- * at its top-left. `sound`: the page makes a sound (its static's hiss,
- * live.js hiss()), so its audio goes through OBS ("Control audio via OBS"),
- * into the stream's mix on a fader of its own; a page's audio otherwise
- * plays only on the PC's speakers.
+ * at its top-left. No page makes a sound (the static's hiss is gone, the
+ * operator's call, 2026-12-20), so "Control audio via OBS" is off: set off
+ * explicitly, because OBS lays settings over the source's own and an earlier
+ * run turned it on for four pages, each a silent fader in the mixer.
  */
-function page(source, url, port, { sound = false } = {}) {
-  const settings = { url: `http://localhost:${port}${url}`, width: FRAME.w, height: FRAME.h };
-  if (sound) settings.reroute_audio = true;
+function page(source, url, port) {
+  const settings = { url: `http://localhost:${port}${url}`, width: FRAME.w, height: FRAME.h, reroute_audio: false };
   return {
     source, make: { kind: "browser_source", settings },
     transform: exactTransform({ x: 0, y: 0 }), note: `the page, http://localhost:${port}${url}`,
@@ -245,7 +244,7 @@ function soonScene({ port, room = false }) {
       transform: { ...holeTransform(g, { left: 0, right: 0, top: 0, bottom: 0 }), boundsType: "OBS_BOUNDS_SCALE_INNER" },
       note: `the break video, fitted inside the glass (${g.w}×${g.h} at (${g.x}, ${g.y})); pick its file in OBS` },
     ...(room ? [roomIn(g, "the break video")] : []),
-    page("Bair · Starting Soon page", "/o/bair/soon", port, { sound: true }),
+    page("Bair · Starting Soon page", "/o/bair/soon", port),
   ], enabled: { [SOON_VIDEO]: false, ...(room ? { [ROOM_CAM]: false } : {}) } };
 }
 
@@ -442,14 +441,14 @@ async function main() {
       { name: "Bair Player TV", plan: [
         ...Object.entries(TV_CAMS).map(([view, source]) => ({ source, transform: exactTransform(whole), note: `the ${view === "both" ? "two cameras" : `${view} camera`}, whole` })),
         ...(room ? [roomIn(tv.left[0], "the cameras")] : []),
-        page("Bair · Player TV page", "/o/bair/player-tv", port, { sound: true }),
+        page("Bair · Player TV page", "/o/bair/player-tv", port),
       ], enabled: { [TV_CAMS.both]: true, [TV_CAMS.left]: false, [TV_CAMS.right]: false, ...(room ? { [ROOM_CAM]: false } : {}) } },
-      { name: "Bair Bracket", plan: [page("Bair · Bracket page", "/o/bair/bracket", port, { sound: true })] },
+      { name: "Bair Bracket", plan: [page("Bair · Bracket page", "/o/bair/bracket", port)] },
       // TOSHIBAIR: the casters' camera in the glass, under the page.
       { name: "Bair Commentary", plan: [
         ...(pick.camCasters ? [{ source: pick.camCasters, hole: casters.glass }] : []),
         ...(room ? [roomIn(casters.glass, "the casters' camera")] : []),
-        page("Bair · Commentary page", "/o/bair/casters", port, { sound: true }),
+        page("Bair · Commentary page", "/o/bair/casters", port),
       ], ...(room ? { enabled: { [ROOM_CAM]: false } } : {}) },
       // ZAINITH: the feed's playback cropped three ways, and the scene holding them.
       ...replayScenes({ port }),

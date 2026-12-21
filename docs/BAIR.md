@@ -167,16 +167,12 @@ Durations are the Motion board's, written as its time ÷ 3, so at today's `--mot
 | Channel change: pull back / push in | 900 / 1150ms (OBS's clock, not the tempo) | Move's quartic in-out / quintic in-out, set by the app on each hop |
 | Channel change between the stacked sets (Gameplay ↔ Player TV): the tilt | 700ms (OBS's clock) | Move's cubic in-out |
 | Knob turn | 420ms + 210ms a further detent, at most 1300ms | per detent: `(0.45, 0, 0.6, 1)` to just past, `(0.2, 0.9, 0.3, 1)` into it |
-| Tuner change: out / in / static | 300 / 460 / 420ms | sideways tears, each a snap `(0.6, 0, 0.4, 1)`; in locks with a brightness lift; the static one hard step up, then fading, its hiss with it |
+| Tuner change: out / in / static | 300 / 460 / 420ms | sideways tears, each a snap `(0.6, 0, 0.4, 1)`; in locks with a brightness lift; the static one hard step up, then fading; silent |
 | Readout segment on / off | 240 / 170ms | on strikes (dim, full, dip, full); off fades its fill |
 
 ### The static's sound
 
-Every static on a TV hisses with it (`live.js` `hiss()`): the tuner change on the glass (the player TV's cameras and stats, the room camera, TOSHIBAIR, SHINEY) and SAMUSUNG's page change. White noise between 650Hz and 7kHz with a little crackle, stepping with the static's levels and gone as it fades.
-- **Not on the gameplay page**: its screen card's tuner change is silent.
-- **Only while its set is picked** (Labels on the wall), so the wall's sets stay quiet during a move, and so does a page off air.
-- **Level:** 0.1 of full scale; `?hiss=` on the source's url sets it (0 is off).
-- **In the mix:** each of the four pages' sources has **Control audio via OBS** on (`bair-obs.js` `page(…, { sound: true })`, set again on every run), so the hiss is in the stream on its own fader. Without it a browser source's sound plays only on the PC's speakers. A browser waits for a click before it plays sound; OBS doesn't, so the showcase is silent until one.
+None: every static is silent (the operator's call, 2026-12-20; the hiss it had is gone). No Bair page makes a sound, so `bair-obs.js` sets **Control audio via OBS** off on every page's source.
 
 ### The visual check
 
@@ -503,7 +499,7 @@ The wide shot shows no labels. Every set's labels are off but the one picked and
 | The round's channel window, the maker's badge | gameplay, player TV | fade |
 | SHINEY's chin line and clock, ZAINITH's counter, a channel's number | SHINEY, ZAINITH, the TVs' glass | fade |
 
-- **Which set is picked** is the app's: `bair_channel` `selected` (`lib/bair/channels.js`). The channel on air; `"den"` from the press until the camera has landed on the next set (its camera, before the rest cut), so the set being left peels as the camera pulls back and the next one's labels go on only once the camera rests on it, every piece played at full size. Until 2026-12-20 they went on as the push began and were done before the camera got there. During a tilt between the stacked sets it's the set it tilts to, never `"den"`. Each page asks through `live.js picked()`, which also counts the set stacked on the one selected (`channels[].tilt`) and sets `body.away` for the fades (`bair.css`). The static's hiss follows `selected` alone: a player TV camera change with the gameplay on air makes no sound.
+- **Which set is picked** is the app's: `bair_channel` `selected` (`lib/bair/channels.js`). The channel on air; `"den"` from the press until the camera has landed on the next set (its camera, before the rest cut), so the set being left peels as the camera pulls back and the next one's labels go on only once the camera rests on it, every piece played at full size. Until 2026-12-20 they went on as the push began and were done before the camera got there. During a tilt between the stacked sets it's the set it tilts to, never `"den"`. Each page asks through `live.js picked()`, which also counts the set stacked on the one selected (`channels[].tilt`) and sets `body.away` for the fades (`bair.css`).
 - **Not knowing counts as picked**: no word from the app yet, OBS away, Hundred Acres on, or a scene that isn't Bair's on air. A page on air never loses its labels to a lost connection, at the cost of the wall showing them all while OBS is away.
 - **The player TV and TOSHIBAIR** keep their labels off for the room camera as before (the player TV's stickers too): they're on only with the room down *and* the channel picked.
 
@@ -643,7 +639,7 @@ What the stream PC's OBS had on 2026-12-16 (OBS 33.0.1, Move 3.2.1, no Source Re
     - The same without `--dry-run`. The names are kept, so a later re-run is `node scripts/bair-obs.js`.
     - Check what it printed: no "no picture size" warnings (start any camera that wasn't active, then run it again), and "Bair Move: there." (or its warning, with the fade fallback).
     - **A re-run after an app update** adds what a new phase needs and never removes anything: delete whatever its output says is left over.
-15. **Browser sources:** leave **Shutdown source when not visible** off on every "Bair ·" page, or the pages reload on every channel change. The script turns **Control audio via OBS** on for the four pages with a static hiss (Player TV, Bracket, Commentary, Starting Soon), so each is a fader in the Audio Mixer: check they're there and not muted, and set their level against the game (The static's sound).
+15. **Browser sources:** leave **Shutdown source when not visible** off on every "Bair ·" page, or the pages reload on every channel change. The script turns **Control audio via OBS** off on every page (no page makes a sound), so no "Bair ·" page is a fader in the Audio Mixer.
 16. **SHINEY's video:** in "Bair Starting Soon", open "Bair Starting Soon · Video"'s properties and pick the break video's file (leave Loop on).
 17. **Preflight again**, with the app and OBS up: `node app/scripts/preflight.js`. Every live section passes, the clip feed's included.
 

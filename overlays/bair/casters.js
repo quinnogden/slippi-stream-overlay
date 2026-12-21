@@ -142,7 +142,6 @@
     away = !picked;
     if (ready) putNames(was, animate, 0);
   });
-  L.hiss(ov, "casters");
 
   // For poking at from OBS's devtools.
   root.BairCasters = { state: () => ({ layout, names: casters.map((c) => c.tag), room, away, covered: flip.covered }) };

@@ -449,7 +449,6 @@
     viewName = v;
     schedule();
   });
-  root.BairLive.hiss(ov, "bracket");   // the tuner's static has a sound while SAMUSUNG is on air
 
   // For poking at from OBS's devtools.
   root.BairBracket = { get shown() { return shown; }, get viewName() { return viewName; }, SCALE };

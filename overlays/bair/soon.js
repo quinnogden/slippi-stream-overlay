@@ -251,7 +251,6 @@
 
   const ov = Overlay.connect({ tag: "bair-soon" });
   root.BairLive.picked(ov, "soon", () => {});   // body.away: the chin line and the number fade on the wall (bair.css)
-  root.BairLive.hiss(ov, "soon");
   for (const key of ["tournament", "bracket", "scoreboard", "casters"]) {
     ov.select(key, (v) => {
       state[key] = v;

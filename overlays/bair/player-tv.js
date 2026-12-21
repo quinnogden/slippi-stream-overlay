@@ -204,7 +204,6 @@
     away = !picked;
     putLabels(was, animate, 0);
   });
-  L.hiss(ov, "playerTv");
   // As on the gameplay page: wait a moment for the patch that carries the
   // game's characters (or the recorded game) before redrawing the stickers.
   let gameTimer = null;

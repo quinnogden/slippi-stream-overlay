@@ -885,87 +885,13 @@
     ], { duration, delay, easing });
   }
 
-  // ── The hiss ───────────────────────────────────────────────────────────────
-  //
-  // The tuner change's sound: off-air hiss, its level stepping with the snow.
-  // Only on a page that turns it on (hiss(ov, channel): every TV but the
-  // gameplay page) and only while that page's channel is the one picked, so
-  // the wall's TVs changing behind the one on air stay quiet. Made from noise
-  // here, no file: white noise with a little crackle, the lows and the very
-  // top cut so it sits under the casters. Its source in OBS has "Control audio
-  // via OBS" on (bair-obs.js), so it's in the stream's mix, on its own fader.
-  // `?hiss=` sets its level (0 is off). An AudioContext waits for a click in a
-  // browser; OBS's browser sources play without one.
-
-  const HISS_LEVEL = 0.1;
-  const hissState = { on: false, onAir: true, level: HISS_LEVEL, ctx: null, noise: null };
-
-  function hissContext() {
-    if (hissState.ctx) return hissState.ctx;
-    const AC = root.AudioContext || root.webkitAudioContext;
-    if (!AC) return null;
-    const ctx = hissState.ctx = new AC();
-    const len = ctx.sampleRate * 2;
-    hissState.noise = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = hissState.noise.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.003 ? 2.4 : 1);
-    return ctx;
-  }
-
-  /**
-   * A voice of hiss, or null when it mustn't sound. `steps` are [ms from
-   * now, level 0–1], each a step (a few ms soft, so it doesn't click); it
-   * holds the last until `end`.
-   */
-  function hissVoice(steps) {
-    if (!hissState.on || !hissState.onAir || !(hissState.level > 0) || still()) return null;
-    const ac = hissContext();
-    if (!ac) return null;
-    if (ac.state === "suspended") ac.resume().catch(() => {});
-    const src = ac.createBufferSource();
-    src.buffer = hissState.noise;
-    src.loop = true;
-    const low = ac.createBiquadFilter();
-    low.type = "highpass"; low.frequency.value = 650;
-    const top = ac.createBiquadFilter();
-    top.type = "lowpass"; top.frequency.value = 7000;
-    const gain = ac.createGain();
-    gain.gain.value = 0;
-    src.connect(low).connect(top).connect(gain).connect(ac.destination);
-    src.start(ac.currentTime, Math.random() * 1.5);
-    const voice = {
-      to(more) {
-        const now = ac.currentTime;
-        for (const [t, v] of more) gain.gain.setTargetAtTime(hissState.level * v, now + t / 1000, 0.004);
-        return voice;
-      },
-      /** Fade out over `fade` ms, starting `after` ms from now, and stop. */
-      end(after, fade) {
-        const at = ac.currentTime + after / 1000;
-        gain.gain.cancelScheduledValues(at);
-        gain.gain.setTargetAtTime(0, at, Math.max(0.01, fade / 3000));
-        try { src.stop(at + fade / 1000 + 0.05); } catch { /* already stopping */ }
-      },
-    };
-    return voice.to(steps);
-  }
-
   /** The set picked, or not knowing (picked()'s rule, without the stacked partner). */
   const isPicked = (c, channel) => !c?.show || c.selected == null || c.selected === channel;
 
-  /** Turn the hiss on for this page, sounding while `channel` is the set picked. */
-  function hiss(ov, channel) {
-    hissState.on = true;
-    const given = root.Overlay.param("hiss");
-    if (given !== null && Number.isFinite(Number(given))) hissState.level = Math.max(0, Math.min(1, Number(given)));
-    // The set itself, not its stacked partner: off air, its static mustn't hiss into the mix.
-    ov.on("bair-channel", (c) => { hissState.onAir = isPicked(c, channel); });
-  }
-
   /**
    * Static over the glass in hard steps (`levels`, each held for an equal
-   * share of the first 80%), then gone over the rest, the hiss stepping with
-   * it. `on` runs the snow. One pulse by default (the operator's call,
+   * share of the first 80%), then gone over the rest. Silent (the operator's
+   * call, 2026-12-20). `on` runs the snow. One pulse by default (the operator's call,
    * 2026-12-20: three read as stuttering).
    */
   const STATIC_MS = 420;   // at tempo 3: every screen's tuner static, SAMUSUNG's length (the operator's call, 2026-12-20)
@@ -978,8 +904,6 @@
     frames.push({ opacity: levels[levels.length - 1], offset: 0.8 }, { opacity: 0, offset: 1 });
     run(snow, frames, { duration, easing: "linear" });
     setTimeout(() => snow.classList.remove("on"), duration);
-    const top = Math.max(...levels);
-    hissVoice(levels.map((o, i) => [duration * (0.06 + i * share), o / top]))?.end(duration * 0.8, duration * 0.2);
   }
 
   // Each change of a tear is a snap, not a drift: a fast curve between its frames.
@@ -1055,7 +979,7 @@
           { opacity: 1, clipPath: "inset(0% 0% 0% 0%)" },
         ]), { duration: cover, easing: "cubic-bezier(0.4, 0, 1, 1)" });
         roll(this.snow, cover, { from: -1, to: 4.2 });
-        staticSteps(this.snow, at3(STATIC_MS));   // the same pulse as SAMUSUNG's, its hiss with it
+        staticSteps(this.snow, at3(STATIC_MS));   // the same pulse as SAMUSUNG's
       }
       clearTimeout(this.timer);
       this.timer = setTimeout(() => this._reveal(reveal, locked), at3(F.revealAtMs));
@@ -1164,5 +1088,5 @@
     });
   }
 
-  root.BairLive = { Tapes, Stickers, Knob, Readout, TeamLip, Channel, Badge, Tuner, GlassFlip, tapePlan, tapeEl, curlTape, peelTape, picked, hiss, at3, run, EASE };
+  root.BairLive = { Tapes, Stickers, Knob, Readout, TeamLip, Channel, Badge, Tuner, GlassFlip, tapePlan, tapeEl, curlTape, peelTape, picked, at3, run, EASE };
 })(window);
