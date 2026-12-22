@@ -748,8 +748,9 @@ async function rig() {
       await until(() => r.db.find({ tag: "Player2" }).mains.ssbm.length, "saved in the DB");
       assert.deepStrictEqual(r.db.find({ tag: "Player2" }).mains.ssbm[0], ["Marth", 0, ""]);
       await until(() => !r.page.$("#picker").classList.contains("open"), "the picker closes");
-      assert.strictEqual(row().querySelector(".char img").src, "/assets/icons/chara_2_fox_02.png",
-        "what Slippi learned still comes first");
+      assert.strictEqual(row().querySelector(".char img").src, "/assets/icons/chara_2_marth_00.png",
+        "over what Slippi learned, until their next set");
+      assert.match(row().querySelector(".char").title, /^Marth/, "and the button names it");
       assert.deepStrictEqual(r.store.scoreboard().sides[0].players[0].character, null,
         "a main is for the next set — the one on stream keeps its character");
 

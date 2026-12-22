@@ -223,7 +223,7 @@ function register(app, { store, playerDb, event = null, iconsDir, refreshControl
   });
 
   // { ref, tag, codename, skin } sets the main a player's sets open on — the
-  // first of their stored mains, which what Slippi learns beats. The roster
+  // first of their stored mains, until the next set Slippi learns from. The roster
   // sends { playerId } (an entrant of the loaded event) for { ref, tag },
   // adding them to the player list if they're new.
   app.post("/api/players/main", (req, res) => {

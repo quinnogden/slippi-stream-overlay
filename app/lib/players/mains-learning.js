@@ -23,8 +23,9 @@
  *     and a typo shouldn't become a player;
  *   - a crew battle: it stays out of the normal flow (and has no game list).
  *
- * What this learns beats a main set by hand in the dock's Players tab (TSH's
- * `mains` list) on load; learning only reorders `learnedMains`.
+ * What this learns beats a main set by hand in the dock's Players tab before it
+ * (TSH's `mains` list) on load; one set by hand afterwards wins until the next
+ * set learned.
  */
 
 /**

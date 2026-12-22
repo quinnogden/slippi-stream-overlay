@@ -12,7 +12,8 @@
  *     as and only the fields this app owns are written into it.
  *   - The app's own additions go in keys TSH ignores: `startggPlayerId` and
  *     `learnedMains` (most recent first, `[displayName, skin]`). A main set in
- *     the dock is TSH's own `mains.ssbm`, first entry.
+ *     the dock is TSH's own `mains.ssbm`, first entry, plus `mainSetByHand`
+ *     when it has to beat a learned one (gone at the next set learned).
  *   - A fresh TSH ships the file as `{}` rather than `[]`; both read as empty.
  *   - TSH has written `mains` as the string "{}" and `prefix`/`name` as null;
  *     readers tolerate all of it rather than "fixing" records they don't touch.
@@ -188,13 +189,14 @@ class PlayerDb {
 
   /**
    * The character to prefill for a player on set load: what Slippi learned
-   * beats TSH's mains list (where the dock's Set main goes).
+   * beats TSH's mains list (where the dock's Set main goes), unless the main
+   * was set by hand since the last set learned.
    * @returns {{ name: string, skin: number } | null}
    */
   preferredMain(rec) {
-    return pickMain(rec?.learnedMains?.[0])
-      ?? pickMain(this._tshMains(rec)[0])
-      ?? null;
+    const stored = pickMain(this._tshMains(rec)[0]);
+    if (rec?.mainSetByHand && stored) return stored;
+    return pickMain(rec?.learnedMains?.[0]) ?? stored;
   }
 
   _tshMains(rec) {
@@ -244,12 +246,14 @@ class PlayerDb {
 
   /**
    * Make `main` the first of TSH's mains list — what a player's sets open on
-   * until Slippi has learned what they play, which then wins.
+   * until the next set Slippi learns from, which then wins. `learnedMains` is
+   * left alone: it only says what they were seen playing.
    * @param {{ name: string, skin: number }} main
    */
   setMain(rec, main) {
     if (!rec || !main?.name) return;
     this._putMain(rec, main);
+    if (pickMain(rec.learnedMains?.[0])) rec.mainSetByHand = true;
     this._scheduleSave();
   }
 
@@ -263,7 +267,7 @@ class PlayerDb {
   /**
    * Record that a player used a character, most recent first, de-duplicated by
    * character (the latest skin wins). Called once per set with the set's final
-   * port mapping, by lib/players/mains-learning.js.
+   * port mapping, by lib/players/mains-learning.js. Ends a main set by hand.
    * @param {object} rec
    * @param {{ name: string, skin: number }} main
    */
@@ -272,6 +276,7 @@ class PlayerDb {
     const list = Array.isArray(rec.learnedMains) ? rec.learnedMains : [];
     const next = [[main.name, Number(main.skin) || 0], ...list.filter((e) => e?.[0] !== main.name)];
     rec.learnedMains = next.slice(0, LEARNED_KEEP);
+    delete rec.mainSetByHand;
     this._scheduleSave();
   }
 

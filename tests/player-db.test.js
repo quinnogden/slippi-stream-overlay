@@ -109,8 +109,8 @@ test("upsert fills only what's missing — never a hand-typed field", () => {
   assert.strictEqual(db.size, 4);
 });
 
-test("preferred main: most recently learned, then TSH's mains list — where a main set by hand goes", () => {
-  const { db } = dbWith(RECORDS);
+test("preferred main: most recently learned, then TSH's mains list; one set by hand wins until the next set learned", () => {
+  const { file, db } = dbWith(RECORDS);
   const alpha = db.find({ tag: "Ålpha" });
   assert.deepStrictEqual(db.preferredMain(alpha), { name: "Fox", skin: 2 });
   db.setMain(alpha, { name: "Falco", skin: 3 });
@@ -119,7 +119,13 @@ test("preferred main: most recently learned, then TSH's mains list — where a m
   db.learnMain(alpha, { name: "Sheik", skin: 1 });
   assert.deepStrictEqual(db.preferredMain(alpha), { name: "Sheik", skin: 1 }, "what Slippi learned beats it");
   db.setMain(alpha, { name: "Marth", skin: 0 });
-  assert.deepStrictEqual(db.preferredMain(alpha), { name: "Sheik", skin: 1 }, "and still does after another set");
+  assert.deepStrictEqual(db.preferredMain(alpha), { name: "Marth", skin: 0 }, "a main set after that wins");
+  assert.deepStrictEqual(alpha.learnedMains, [["Sheik", 1]], "without counting as learned");
+  db.flush();
+  const reread = new PlayerDb(file);
+  assert.deepStrictEqual(reread.preferredMain(reread.find({ tag: "Ålpha" })), { name: "Marth", skin: 0 }, "and after a restart");
+  db.learnMain(alpha, { name: "Sheik", skin: 1 });
+  assert.deepStrictEqual(db.preferredMain(alpha), { name: "Sheik", skin: 1 }, "until the next set they play");
   assert.strictEqual(db.preferredMain(db.find({ tag: "Bravo 🎮" })), null, "mains: \"{}\" is no main");
   const bravo = db.find({ tag: "Bravo 🎮" });
   db.setMain(bravo, { name: "Peach", skin: 1 });

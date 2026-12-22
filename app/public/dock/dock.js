@@ -3872,13 +3872,13 @@
   }
 
   /**
-   * A player's main as a character button: what their sets open on, from
-   * Slippi when it has learned one (which beats a main set here).
+   * A player's main as a character button: what their sets open on, learned
+   * from Slippi or set here since.
    */
   function mainButton(p) {
     const b = button("char" + (p.main ? "" : " empty"));
     const learned = (p.learnedMains || [])[0];
-    b.title = learned ? `${learned.name}, learned from Slippi — a main set here only counts until Slippi learns one`
+    b.title = learned && p.main?.name === learned.name ? `${learned.name}, learned from Slippi — change`
       : p.main ? `${p.main.name} — change` : "Set the main their sets open on";
     const img = h("img");
     img.alt = "";
@@ -3894,10 +3894,7 @@
       toast(`Couldn't set that: ${r.error}`, false);
       return r;
     }
-    const set = characters.find((c) => c.codename === codename);
-    const learned = (r.player.learnedMains || [])[0];
-    toast(learned ? `Saved ${set ? set.name : codename} for ${p.tag} — Slippi's ${learned.name} still comes first`
-      : `${p.tag}'s sets open on ${r.player.main ? r.player.main.name : "?"}`, true);
+    toast(`${p.tag}'s sets open on ${r.player.main ? r.player.main.name : "?"}`, true);
     replacePlayer(r.player);
     return r;
   }
