@@ -583,7 +583,9 @@
           <div class="obs-checks" id="obs-checks"></div>
           <div class="key-row">
             <button class="key" id="btn-obs-reload" type="button" title="For an overlay that looks wrong or stuck: refreshes every overlay in OBS and sets Bair's cameras again. The one on air blinks off for a moment">Reload every overlay</button>
+            <button class="key" id="btn-obs-close" type="button" title="Closes OBS safely: its own X can freeze it while the clip buffer runs. The buffer comes back on by itself the next time OBS opens">Close OBS</button>
           </div>
+          <div id="obs-close-confirm"></div>
           <div class="obs-audio" id="obs-audio"></div>
           <div class="obs-settings">
             <label class="field obs-game-field"><span>Game audio</span><select id="obs-game-audio"></select></label>

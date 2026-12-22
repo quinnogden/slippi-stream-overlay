@@ -5,10 +5,10 @@
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv,
+ * @param {object} deps — { clipperSettings, obs, obsClose, refreshControlStatus, clipperSnapshot, saveClip, clipTv,
  *   bairChannels, autoChannel, playerTvCams, castersCam, syncBair }
  */
-function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv, obsScene, bairChannels, autoChannel, playerTvCams, castersCam, syncBair = () => {} }) {
+function register(app, { clipperSettings, obs, obsClose, refreshControlStatus, clipperSnapshot, saveClip, clipTv, obsScene, bairChannels, autoChannel, playerTvCams, castersCam, syncBair = () => {} }) {
   app.get("/api/clipper", (req, res) => {
     res.json({ ok: true, ...clipperSnapshot() });
   });
@@ -68,6 +68,13 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
   app.post("/api/obs/reload-overlays", async (_req, res) => {
     const result = await obs.reloadOverlays();
     syncBair();
+    refreshControlStatus();
+    res.json(result);
+  });
+
+  // Close OBS without the freeze (lib/obs-close.js). Answers once OBS has gone; a dock inside OBS goes with it.
+  app.post("/api/obs/close", async (_req, res) => {
+    const result = await obsClose.close();
     refreshControlStatus();
     res.json(result);
   });

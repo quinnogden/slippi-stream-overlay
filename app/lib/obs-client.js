@@ -44,6 +44,13 @@ const SAVED_EVENT_TIMEOUT_MS = 15000;
 // Source Record's replay_duration when its settings don't say (the plugin's default).
 const PLUGIN_DEFAULT_SECONDS = 5;
 const FEED = { sourceName: NAMES.feed, filterName: NAMES.filter };
+// Ours, kept in the filter's settings (OBS saves keys a plugin doesn't know):
+// the app turned the buffer off to close OBS, so the next connect turns it on.
+const CLOSED_BY_APP = "slippi_app_closed_obs";
+const FEED_STOP_MS = 10000;
+// OBS takes the socket while it's still loading, and refuses every request with this until it's done.
+const NOT_READY = 207;
+const READY_WAIT_MS = 60000;
 
 // While connected: the stream, the recording and the stats, this often.
 const POLL_MS = 3000;
@@ -123,6 +130,7 @@ class ObsClient {
     this._bufferActive = null;   // the clip feed's buffer running; null = not yet known
     this._feed = { missing: null, seconds: null, problem: null };
     this._feedReading = null;
+    this._feedStopped = false;   // turned off on purpose, to close OBS (stopFeedToClose)
     this._lastError = null;
     this._retryMs = RECONNECT_MIN_MS;
     this._retryTimer = null;
@@ -145,6 +153,7 @@ class ObsClient {
       const wasConnected = this._connected;
       this._connected = false;
       this._bufferActive = null;
+      this._feedStopped = false;
       this._feed = { missing: null, seconds: null, problem: null };
       this._stopWatching();
       this._dropPending();
@@ -311,6 +320,7 @@ class ObsClient {
   async saveClip() {
     const conn = await this._connect();
     if (!conn.ok) return conn;
+    if (this._feedStopped) return { ok: false, error: "OBS is closing" };
 
     try {
       await this._readFeed();
@@ -363,15 +373,15 @@ class ObsClient {
           : st.replay_buffer !== true ? `"${NAMES.filter}" has its replay buffer off`
           : seconds < MIN_SECONDS ? `the clip feed keeps only ${seconds}s (it needs ${MIN_SECONDS}s or more)`
           : null;
-        f = { missing: false, seconds, problem, active: on };
+        f = { missing: false, seconds, problem, active: on, closedByApp: st[CLOSED_BY_APP] === true };
       } catch {
         f = { missing: true, seconds: null, active: false,
           problem: `OBS has no "${NAMES.filter}" on "${NAMES.feed}" (run app/scripts/clip-feed-obs.js)` };
       }
       const was = this._bufferActive;
-      this._feed = { missing: f.missing, seconds: f.seconds, problem: f.problem };
+      this._feed = { missing: f.missing, seconds: f.seconds, problem: f.problem, closedByApp: Boolean(f.closedByApp) };
       this._bufferActive = f.active;
-      if (was !== f.active && f.active === false && this._getSettings()?.enabled) {
+      if (was !== f.active && f.active === false && !this._feedStopped && !f.closedByApp && this._getSettings()?.enabled) {
         console.warn(`[clipper] The clip feed isn't recording: ${f.problem} — clips can't be saved until it is`);
       }
     })().finally(() => { this._feedReading = null; });
@@ -399,10 +409,55 @@ class ObsClient {
 
   /** Turn the feed's filter and its buffer on. */
   async _startFeed() {
-    await this._call("SetSourceFilterSettings", { ...FEED, filterSettings: { replay_buffer: true }, overlay: true });
+    await this._call("SetSourceFilterSettings", { ...FEED, filterSettings: { replay_buffer: true, [CLOSED_BY_APP]: false }, overlay: true });
     await this._call("SetSourceFilterEnabled", { ...FEED, filterEnabled: true });
     console.log("[clipper] Started the clip feed's buffer");
     await this._readFeed();
+  }
+
+  /** What OBS is sending or recording, in words: closing it would cut these off (or ask first). */
+  busyOutputs() {
+    return this._ask(async () => {
+      const on = async (req) => { try { return Boolean((await this._call(req)).outputActive); } catch { return false; } };
+      const outputs = [];
+      if ((await this._call("GetStreamStatus")).outputActive) outputs.push("the stream");
+      if ((await this._call("GetRecordStatus")).outputActive) outputs.push("the recording");
+      // These two refuse on an OBS without them.
+      if (await on("GetVirtualCamStatus")) outputs.push("the virtual camera");
+      if (await on("GetReplayBufferStatus")) outputs.push("OBS's own replay buffer");
+      return { outputs };
+    });
+  }
+
+  /**
+   * Turn the feed's buffer off so OBS can close (lib/obs-close.js), and wait
+   * until its output has stopped, not just the setting. No feed, or one that's
+   * off already, is nothing to do. Clips are refused until OBS is back.
+   */
+  stopFeedToClose() {
+    return this._ask(async () => {
+      this._feedStopped = true;
+      await this._readFeed();
+      if (this._feed.missing || !this._bufferActive) return {};
+      await this._call("SetSourceFilterSettings", { ...FEED, filterSettings: { replay_buffer: false, [CLOSED_BY_APP]: true }, overlay: true });
+      const until = Date.now() + FEED_STOP_MS;
+      for (;;) {
+        const { outputs = [] } = await this._call("GetOutputList");
+        if (!outputs.some((o) => o.outputActive && String(o.outputName).includes(NAMES.filter))) return {};
+        if (Date.now() > until) throw new Error("the clip buffer didn't stop");
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    });
+  }
+
+  /** OBS isn't closing after all: the buffer back on, if stopFeedToClose turned it off. */
+  undoStopFeed() {
+    return this._ask(async () => {
+      this._feedStopped = false;
+      await this._readFeed();
+      if (this._feed.closedByApp) await this._startFeed();
+      return {};
+    });
   }
 
   /**
@@ -452,7 +507,8 @@ class ObsClient {
     // rather than at the first combo (which it would then miss).
     const s = this._getSettings() || {};
     this._readFeed()
-      .then(() => (s.enabled && s.autoStartBuffer && this._bufferActive === false && !this._feed.missing ? this._startFeed() : null))
+      .then(() => (this._bufferActive === false && !this._feed.missing && !this._feedStopped
+        && (this._feed.closedByApp || (s.enabled && s.autoStartBuffer)) ? this._startFeed() : null))
       .catch(() => { /* cosmetic here; a save reads it again */ });
   }
 
@@ -917,6 +973,7 @@ class ObsClient {
           // The meters are a high-volume event, left out of All.
           eventSubscriptions: EventSubscription.All | EventSubscription.InputVolumeMeters,
         });
+        await this._ready();
         this._connected = true;
         this._lastError = null;
         this._retryMs = RECONNECT_MIN_MS;
@@ -951,6 +1008,21 @@ class ObsClient {
       await Promise.race([this._obs.connect(url, password, params), late]);
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Wait for an OBS that's still loading. Connected to before that, everything
+   * asked at the connect is refused: the clip feed reads as missing, and its
+   * buffer stays off.
+   */
+  async _ready() {
+    const until = Date.now() + READY_WAIT_MS;
+    for (;;) {
+      try { await this._call("GetVersion"); return; } catch (e) {
+        if (e?.code !== NOT_READY || Date.now() > until) throw e;
+      }
+      await new Promise((r) => setTimeout(r, 250));
     }
   }
 

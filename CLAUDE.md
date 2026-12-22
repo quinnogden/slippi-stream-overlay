@@ -103,7 +103,7 @@ lib/
   bair/                    scenes.js  gameplay-cams.js  player-tv-cams.js  casters-cam.js  channels.js  game-switch.js  auto-channel.js  soon.js  soon-rotation.js  obs-items.js
   clips/                   feed.js  library.js  clip-tv.js
   console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-relay.js
-  game-source.js  combo-detector.js  combo-score.js  combo-finder.js  clip-recorder.js  obs-client.js  obs-health.js  obs-scene.js  picture-watch.js  overlay-rescue.js  log-file.js  clipper-settings.js  safe-emitter.js  atomic-file.js  series.js  slippi.js
+  game-source.js  combo-detector.js  combo-score.js  combo-finder.js  clip-recorder.js  obs-client.js  obs-health.js  obs-close.js  obs-scene.js  picture-watch.js  overlay-rescue.js  log-file.js  clipper-settings.js  safe-emitter.js  atomic-file.js  series.js  slippi.js
   startgg-client.js  luckystats-account.js  settings.js  hotkey.js  lan-urls.js  port-guard.js  handwarmer.js
   char_map.js  slippi-launcher.js
   players.js  state.js
@@ -248,6 +248,7 @@ The dock's **OBS · Live · Rec · Audio** lights and the problems bar ([docs/DO
 - **Every timed rule waits out a grace** (`GRACE`): each condition is normal for a moment. **Meters are levels before the mute**, so mute and volume are checked on their own.
 - **An overlay that didn't load:** each page sends `auth.page` (`channel.pages()`), and an OBS browser source of this app with no page after 15s is flagged with **Refresh** (OBS's own refresh of the page). A source set to shut down while hidden counts only while it shows. `overlay-rescue.js` presses that Refresh itself, up to three times.
 - **Every request to OBS goes through `obs-client.js` `_call()`**, which gives up after 8s (30s for the scripts) and when the socket closes: obs-websocket-js never settles a request a frozen OBS doesn't answer, and one left waiting held up the channel change until a restart.
+- **Close OBS from the dock** (Clips tab, `obs-close.js`), not with its X: Source Record can freeze an OBS that closes with the clip buffer running ([docs/OBS.md](docs/OBS.md)). The buffer comes back on at the next connect, by a mark in the filter's settings.
 - **`picture-watch.js`** screenshots the game and camera inputs the OBS scripts were given (160×90, every 5s, one at a time) for black and frozen pictures. A fix is an `issue.fix` action, handled in the dock's `OBS_FIXES`.
 
 ### The Wiis — `lib/console/`

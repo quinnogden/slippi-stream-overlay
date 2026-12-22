@@ -59,6 +59,7 @@ What to check before doors, and what to press when something breaks. Written for
 | What you see | Do this |
 |---|---|
 | **"OBS isn't answering"** | Look at OBS. If it's stuck, end it in Task Manager and open it again, then **start the stream again**. The app reconnects by itself. |
+| **OBS freezes as you close it** | Close it from the dock instead: Clips tab → OBS card → **Close OBS**. If it's frozen already, end it in Task Manager (its scenes are saved) and pick **Normal Mode** next time. |
 | **OBS crashed** | Open it again and start the stream. |
 | **The app crashed** | Nothing: it starts again by itself in a few seconds, with the score kept. |
 | **The app's window was closed** | Run `start.bat`. The score is kept and the overlays reconnect. |
@@ -89,5 +90,7 @@ Go back to the Hundred Acres scenes. It takes the stream off Bair for the night,
 2. Dock → Setup → Theme → **Hundred Acres**.
 
 ## Afterwards
+
+Close OBS with **Close OBS** (Clips tab → OBS card), before the app's window: OBS's own X can freeze it.
 
 Everything the app printed is in `app/data/logs/`, one file a day, the last 14 days. A line marked `!!` is an error. That's the first place to look for why a game wasn't counted or the app went down.

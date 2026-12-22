@@ -869,6 +869,84 @@ const TEMPO = 0.15;
     assert.match((await obs.switchScene("Bair Den", "Bair Move", 900, { easing_match: 3 })).error, /didn't switch to the transition "Bair Move"/);
   });
 
+  await test("Close OBS: the clip buffer has really stopped before OBS is asked to close, and it comes back on", async () => {
+    const { ObsClient } = require("../app/lib/obs-client");
+    const { createObsClose } = require("../app/lib/obs-close");
+    const { NAMES } = require("../app/lib/clips/feed");
+    // Source Record 0.5.0 freezes OBS when it closes with the buffer running, and
+    // the setting goes off before the output does.
+    let settings = { replay_buffer: true, replay_duration: 15 }, running = true, streaming = false;
+    const quiet = { log() {}, warn() {} };
+    const mk = (clipper = { enabled: false }) => {
+      const o = new ObsClient(() => clipper);
+      o._connected = true;
+      o._obs.call = async (req, d) => {
+        switch (req) {
+          case "GetSourceFilter": return { filterEnabled: true, filterSettings: { ...settings } };
+          case "SetSourceFilterSettings":
+            Object.assign(settings, d.filterSettings);
+            if (settings.replay_buffer) running = true;
+            else setTimeout(() => { running = false; }, 150);
+            return {};
+          case "SetSourceFilterEnabled": return {};
+          case "GetOutputList": return { outputs: [{ outputName: `${NAMES.feed} - ${NAMES.filter}`, outputActive: running }] };
+          case "GetStreamStatus": return { outputActive: streaming };
+          case "GetRecordStatus": return { outputActive: false };
+          default: throw new Error(`refused: ${req}`);
+        }
+      };
+      return o;
+    };
+    let says = "closed";
+    const asked = [];
+    const closer = (obs, url = "ws://127.0.0.1:4455") => createObsClose({ obs, url: () => url, log: quiet, closeWindow: async (port) => { asked.push([port, running]); return says; } });
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+
+    const obs = mk();
+    const c = closer(obs);
+    const [a, b] = await Promise.all([c.close(), c.close()]);
+    assert.deepStrictEqual([a, b], [{ ok: true }, { ok: true }]);
+    assert.deepStrictEqual(asked, [[4455, false]], "asked once, with the output stopped and not just the setting");
+    assert.match((await obs.saveClip()).error, /OBS is closing/, "a clip saved now would start the buffer again");
+
+    // OBS open again: on, even with the clipper off; one the operator turned off stays off.
+    mk()._fresh({}); await settle();
+    assert.strictEqual(settings.replay_buffer, true);
+    Object.assign(settings, { replay_buffer: false });
+    mk()._fresh({}); await settle();
+    assert.strictEqual(settings.replay_buffer, false);
+
+    // An OBS still loading takes the socket and refuses everything: waited out, or the feed reads as missing.
+    settings = { replay_buffer: false, replay_duration: 15, slippi_app_closed_obs: true };
+    const early = mk({ enabled: false, obsMonitor: true, obsUrl: "ws://127.0.0.1:4455" });
+    early._connected = false;
+    early._open = async () => {};
+    const ready = early._obs.call;
+    let refusals = 2;
+    early._obs.call = async (req, d) => {
+      if (refusals > 0) { refusals--; throw Object.assign(new Error("OBS is not ready to perform the request."), { code: 207 }); }
+      return req === "GetVersion" ? {} : ready(req, d);
+    };
+    assert.deepStrictEqual(await early._connect(), { ok: true }); await settle();
+    assert.strictEqual(settings.replay_buffer, true);
+    early.close();
+
+    // OBS stayed open: the buffer's back. Frozen: nothing more is asked of it.
+    settings.replay_buffer = running = true; says = "open";
+    assert.match((await closer(mk()).close()).error, /still open/);
+    assert.deepStrictEqual([settings.replay_buffer, running], [true, true]);
+    says = "frozen";
+    assert.match((await closer(mk()).close()).error, /Task Manager/);
+    assert.strictEqual(settings.replay_buffer, false);
+
+    // Never mid-stream, never another PC's OBS.
+    settings.replay_buffer = running = streaming = true; asked.length = 0;
+    assert.match((await closer(mk()).close()).error, /Stop the stream first/);
+    streaming = false;
+    assert.match((await closer(mk(), "ws://100.64.0.9:4455").close()).error, /another PC/);
+    assert.deepStrictEqual([asked, settings.replay_buffer], [[], true]);
+  });
+
   await test("The clip feed: Source Record's path joins the library; shown, the bank plays oldest first, and only what started is dumped (ZAINITH, then the break)", async () => {
     const { ObsClient } = require("../app/lib/obs-client");
     const { createClipRecorder } = require("../app/lib/clip-recorder");

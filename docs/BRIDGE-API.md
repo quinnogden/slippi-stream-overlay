@@ -740,6 +740,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/wii-link/forget` | `{ key }` — disconnect and forget it; its replays stay |
 | `POST` | `/api/wii-link/relay` | `{ on?, lan? }` — the relay (53741 + each Wii's place), and whether it answers other PCs |
 | `POST` | `/api/obs/refresh-source` | `{ inputName }` — press that browser source's "Refresh cache of current page" in OBS (an overlay that failed to load never retries) |
+| `POST` | `/api/obs/close` | Closes OBS on this PC, the clip buffer stopped first (`lib/obs-close.js`; why: [OBS.md](OBS.md)). Answers once OBS has gone (up to ~20s): `{ ok }`, or `{ ok: false, error }` while streaming, recording or on the virtual camera, with OBS on another PC, or if it stayed open. Never kills it |
 | `POST` | `/api/obs/reload-overlays` | Refreshes every overlay of this app in OBS, and with Bair on sets its cameras and asks for its scenes again |
 | `POST` | `/api/obs/restart-input` | `{ inputName }` — starts a black or stuck camera or capture again: a camera reopens its device, a game capture hooks the game again |
 | `POST` | `/api/obs/show-source` | `{ scene, source }` — switches a source back on in a scene |

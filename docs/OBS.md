@@ -108,6 +108,7 @@ How the app uses it is [CLIP-FEED.md](CLIP-FEED.md); the scene and filter are bu
 - **Odd output resolutions error out.** Keep the size even in both directions.
 - **Enabling the filter starts its outputs; disabling it stops them.** The app turns it on at connect when **Start the feed's buffer** is on.
 - **Source Record's own save hotkey bypasses the app**: a clip saved that way isn't in the library. Save with Ctrl+Shift+C or the Clips tab.
+- **Closing OBS with the buffer running can freeze it** (Source Record 0.5.0, and its master on 2026-12-22): 3 of 9 closes in the stream PC's logs, each ending on `Source Record: synchronous stop timed out`. **Close it with the Clips tab's Close OBS instead** (`lib/obs-close.js`), which stops the buffer first. The cause, from the frozen process's stacks: at exit the plugin stops the buffer inside its update, on OBS's graphics thread, and then `obs_output_destroy` waits there with no limit; a replay buffer only stops on its next encoded packet (`obs-ffmpeg-mux.c replay_buffer_data`), which needs that thread to draw a frame. Stopped while OBS runs normally, the plugin does the waiting on a thread of its own. **Changing scene collection takes the same path** (one freeze in the logs looks like it) and has no such button. A frozen OBS has already saved its scenes: end it in Task Manager, then pick Normal Mode.
 - Forum reports: crackling audio in some setups, and about +7ms of render time just from installing it. Measure on this PC.
 
 ### Move: `Bair Move`

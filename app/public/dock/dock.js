@@ -4338,6 +4338,20 @@
   $("btn-obs-reload").addEventListener("click", () => {
     act("/api/obs/reload-overlays", {}, "Every overlay in OBS is reloading", "Couldn't reload them");
   });
+  $("btn-obs-close").addEventListener("click", () => {
+    confirmIn($("obs-close-confirm"), {
+      html: rich("Close OBS on the stream PC? It takes a few seconds."),
+      yes: "Close OBS",
+      onYes: async () => {
+        const btn = $("btn-obs-close");
+        btn.disabled = true;
+        btn.textContent = "Closing…";
+        await act("/api/obs/close", {}, "OBS closed", "OBS didn't close");
+        btn.disabled = false;
+        btn.textContent = "Close OBS";
+      },
+    });
+  });
   $("obs-game-audio").addEventListener("change", () => {
     const v = $("obs-game-audio").value;
     gameAudioKey = "";

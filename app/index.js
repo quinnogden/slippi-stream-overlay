@@ -61,6 +61,7 @@ const { createSoon }         = require("./lib/bair/soon");
 const { createClipLibrary }  = require("./lib/clips/library");
 const { createClipTv }       = require("./lib/clips/clip-tv");
 const { createObsScene }     = require("./lib/obs-scene");
+const { createObsClose }     = require("./lib/obs-close");
 const { createPictureWatch } = require("./lib/picture-watch");
 const { createOverlayRescue } = require("./lib/overlay-rescue");
 const { readSaved }          = require("./scripts/obs-saved");
@@ -156,6 +157,8 @@ const modes         = createModes(ctx);
 const bairChannels  = createChannels({ obs: ctx.obs, io: ctx.io, config, series });
 // The scene on OBS's program: the Stream Deck's pages (streamdeck/, docs/STREAM-DECK.md) and OBS's health.
 const obsScene      = createObsScene({ obs: ctx.obs, io: ctx.io, breakScene: () => ctx.clipperSettings.get().breakScene });
+// The dock's Close OBS: the clip buffer stopped first, or Source Record can freeze OBS on its way out.
+const obsClose      = createObsClose({ obs: ctx.obs, url: () => clipperSettings.get().obsUrl });
 // The input names the OBS scripts were given for this scene collection.
 const obsInputs = (collection) => {
   const names = {};
@@ -395,6 +398,7 @@ registerRoutes(app, {
   savedCrews: new SavedCrews(path.join(__dirname, "data", "crews.json")),
   clipperSettings,
   obs: ctx.obs,
+  obsClose,
   bairChannels,
   autoChannel,
   playerTvCams,
