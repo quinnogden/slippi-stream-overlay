@@ -64,7 +64,7 @@ const RELAY = {
   bair_replay:       { overlay: "bair-replay", dock: "bair-replay", sticky: true },
   // The clips' media source (lib/clips/clip-tv.js), either series: the Clips tab's queue card.
   clip_tv:           {                        dock: "clip-tv",    sticky: true },
-  // SHINEY, the Starting Soon TV (lib/bair/soon.js): its glass (screen, video or room), lines, credits and pictures.
+  // SHINEY, the Starting Soon TV (lib/bair/soon.js): its glass (screen, video or room), the rows of its screen, lower third and credits, and which are up.
   bair_soon:         { overlay: "bair-soon",  dock: "bair-soon",  sticky: true },
   // Hundred Acres or Bair (lib/series.js): what the dock shows and hides.
   series_changed:    {                        dock: "series",     sticky: true },

@@ -2,14 +2,16 @@
  * soon.js — /o/bair/soon: SHINEY, the Starting Soon TV.
  *
  * The black tape-deck set is one baked plate (plates/soon-tv.png). Under it,
- * on the glass, the screen the dock's card picks (the app's `bair-soon`,
+ * on the glass, what the dock's Soon tab picks (the app's `bair-soon`,
  * lib/bair/soon.js):
  *
- *   - a title card (BairParts.soonSign: STARTING SOON, BE RIGHT BACK or
- *     THANKS FOR WATCHING over BAIR NECESSITIES Nº 2), turn about with each
- *     uploaded picture, contain-fitted;
- *   - the credits: the casters, then the dock's "Role: Name, Name" lines,
- *     rolling up the glass;
+ *   - the main screen's row that's up (`screen.at`): the title card
+ *     (BairParts.soonSign: STARTING SOON, BE RIGHT BACK or THANKS FOR
+ *     WATCHING over BAIR NECESSITIES Nº 2), or an item, its text and picture
+ *     laid out by soon-fit.js. The app turns them; the page only draws;
+ *   - the credits, rolling up the glass. Where they are is the page's: a jump
+ *     (`credits.jump`) puts a row mid-glass and rolls on from it, and with
+ *     auto-scroll off they stop there;
  *   - with the break video or the room camera on (once OBS has said so:
  *     `shown`), nothing: OBS's source is under the page.
  *
@@ -19,10 +21,9 @@
  * seconds once the picture locks, with ROOM or VIDEO. It never shows on a
  * glass that hasn't changed.
  *
- * In the chin's window, over the plate: the venue, the start time (until it
- * passes), and the dock's lines, one at a time, with the clock at the right.
- * Both clocks read in the tournament's timezone when start.gg gives one.
- * The wall nests this whole scene as its SHINEY (geometry.js
+ * In the chin's window, over the plate: the line that's up (`lines.at`), and
+ * the clock at the right, in the tournament's timezone when start.gg gives
+ * one. The wall nests this whole scene as its SHINEY (geometry.js
  * den.nested.soon), where the chin's window is dark unless this is the
  * channel picked.
  */
@@ -37,9 +38,6 @@
   const still = () => !document.body || document.body.classList.contains("no-animate") || !document.body.animate;
 
   // Dwells: no tempo.
-  const TITLE_MS = 12000;     // a title card between pictures
-  const PICTURE_MS = 8000;    // a picture
-  const LINE_MS = 7000;       // a line in the chin
   const OSD_MS = 3500;        // the channel's number on the glass
   const ROLL_PX_S = 60;       // the credits' climb
 
@@ -60,8 +58,9 @@
   Object.assign(osd.style, { left: `${G.osd.x}px`, top: `${G.osd.y}px` });
   const flip = new root.BairLive.GlassFlip(glass);
 
-  const state = {};       // tournament, bracket, scoreboard, casters
-  let soon = { mode: "auto", glass: "cards", shown: false, lines: [], credits: [], slides: [] };
+  const state = {};       // tournament, bracket, scoreboard
+  let soon = { mode: "auto", glass: "cards", shown: false, screen: { at: null, items: [] }, lines: { at: null, items: [] }, credits: { auto: true, jump: { id: null, seq: 0 }, items: [] } };
+  const rowUp = (list) => list.items.find((i) => i.id === list.at) ?? null;
 
   // ── Time ───────────────────────────────────────────────────────────────────
 
@@ -88,45 +87,17 @@
     );
   }
 
-  /** "7:00 PM", or "SAT 7:00 PM" on another day; null once it's passed. */
-  function startTime() {
-    const at = Number(state.tournament?.startAt) * 1000;
-    if (!at || at <= Date.now()) return null;
-    const day = format({ year: "numeric", month: "numeric", day: "numeric" });
-    const sameDay = day.format(at) === day.format(Date.now());
-    return format({ hour: "numeric", minute: "2-digit", ...(sameDay ? {} : { weekday: "short" }) }).format(at).toUpperCase();
-  }
-
   // ── The chin ───────────────────────────────────────────────────────────────
 
   const upper = (s) => String(s ?? "").trim().toUpperCase();
 
-  /** Each line the chin runs: { lead, rest }, the lead in gold. */
-  function chinLines() {
-    const t = state.tournament || {};
-    const out = [];
-    const place = [upper(t.city), upper(t.addrState)].filter(Boolean).join(", ");
-    if (t.online) out.push({ lead: "ONLINE", rest: "" });
-    else if (t.venueName || place) out.push({ lead: upper(t.venueName) || place, rest: t.venueName ? place : "" });
-    const start = startTime();
-    if (start) out.push({ lead: "STARTS", rest: start });
-    for (const l of soon.lines) {
-      const m = /^([^:]{1,40}):\s*(.+)$/.exec(l);
-      out.push(m ? { lead: upper(m[1]), rest: upper(m[2]) } : { lead: "", rest: upper(l) });
-    }
-    if (!out.length) out.push({ lead: "", rest: P.EVENT });
-    return out;
-  }
-
-  let lineAt = 0;
+  /** The line up, "Sponsor: The Park" with its lead in gold; the event's name with none. */
   function drawLine() {
-    const list = chinLines();
-    const one = list.length ? list[lineAt % list.length] : { lead: "", rest: "" };
-    Overlay.swap(line, `${one.lead}|${one.rest}`, (n) => {
-      n.replaceChildren(
-        ...(one.lead ? [el("span", "sb-lead", one.lead)] : []),
-        ...(one.rest ? [el("span", "sb-rest", one.rest)] : []),
-      );
+    const text = rowUp(soon.lines)?.text ?? P.EVENT;
+    const m = /^([^:]{1,40}):\s*(.+)$/.exec(text);
+    const [lead, rest] = m ? [upper(m[1]), upper(m[2])] : ["", upper(text)];
+    Overlay.swap(line, `${lead}|${rest}`, (n) => {
+      n.replaceChildren(...(lead ? [el("span", "sb-lead", lead)] : []), el("span", "sb-rest", rest));
       Overlay.fitText(n, 34);
     }, { motion: "phosphor" });
   }
@@ -143,92 +114,114 @@
     };
   }
 
-  /** A picture, with `decoded`: it goes on the glass only once it's ready to paint, never mid-swap. */
-  function picture(slide) {
-    const img = Overlay.h("img");
-    img.src = slide.url;
-    img.alt = "";
-    const decoded = img.decode ? img.decode() : Promise.resolve();
-    return { key: `pic|${slide.url}`, node: el("div", "sb-pic", img), decoded };
-  }
+  const place = (node, box) => Object.assign(node.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
 
-  /** The casters, then the dock's lines: "Role: Name, Name" groups by role in the order first given; a line with no role stands alone. */
-  function creditGroups() {
-    const groups = [];
-    const casters = (state.casters || []).filter((c) => String(c?.tag ?? "").trim());
-    if (casters.length) groups.push({ role: "COMMENTARY", names: casters.map((c) => upper(c.tag)) });
-    for (const l of soon.credits) {
-      const m = /^([^:]{1,40}):\s*(.+)$/.exec(l);
-      if (!m) { groups.push({ role: "", names: [upper(l)] }); continue; }
-      const role = upper(m[1]);
-      const names = m[2].split(",").map(upper).filter(Boolean);
-      const same = groups.find((x) => x.role === role);
-      if (same) same.names.push(...names); else groups.push({ role, names });
+  /** An item: a picture alone fills the glass, text alone is centred, both go side by side. */
+  function itemCard({ heading, body, image }) {
+    const key = `item|${heading}|${body.join("|")}|${image?.url ?? ""}`;
+    const img = image && Overlay.h("img");
+    if (img) { img.src = image.url; img.alt = ""; }
+    if (!heading && !body.length) return { key, img, node: el("div", "sb-pic", img) };
+    const fit = root.BairSoonFit.fit({ heading: upper(heading), body, image });
+    const words = el("div", "sb-words");
+    place(words, fit.text);
+    words.style.gap = `${fit.gap}px`;
+    if (heading) {
+      const h = el("div", "sb-heading", upper(heading));
+      h.style.fontSize = `${fit.heading}px`;
+      words.append(h);
     }
-    return groups;
+    if (body.length) {
+      const b = el("div", "sb-body", ...body.map((l) => el("div", "", l)));
+      b.style.fontSize = `${fit.body}px`;
+      b.style.gap = `${fit.lineGap}px`;
+      words.append(b);
+    }
+    if (!img) return { key, node: el("div", "sb-item", words) };
+    const pic = el("div", "sb-beside", img);
+    place(pic, fit.picture);
+    return { key, img, node: el("div", "sb-item with-pic", pic, words) };
   }
 
-  let roll = null;
+  // ── The credits ────────────────────────────────────────────────────────────
+
+  let roll = null;        // the climb: from under the glass (time 0) up past its top
+  let rollFrom = null;    // the credit it was sent to, kept in this pass though it's skipped
+  let held = false;
+  const rowY = (row) => row.offsetTop + row.offsetHeight / 2;
+  /** How long after the start a point `y` down the roll is at mid-glass. */
+  const timeOf = (y) => ((g.h / 2 + y) / ROLL_PX_S) * 1000;
+
+  const creditRows = () => soon.credits.items.filter((c) => !c.skip || c.id === rollFrom);
+
   function credits() {
-    const groups = creditGroups();
-    const name = P.EVENT;
+    const rows = creditRows();
     const col = el("div", "sb-roll",
-      el("div", "sb-roll-head", name),
-      ...groups.map((x) => el("div", "sb-group",
-        ...(x.role ? [el("div", "sb-role", x.role)] : []),
-        ...x.names.map((n) => el("div", "sb-credit", n)))));
-    const key = `credits|${name}|${JSON.stringify(groups)}`;
-    return {
-      key, node: el("div", "sb-credits", col),
-      after: () => {
-        if (roll) roll.cancel();
-        roll = null;
-        if (still()) return;
-        const climb = g.h + col.offsetHeight;
-        roll = col.animate([{ transform: `translateY(${g.h}px)` }, { transform: `translateY(${-col.offsetHeight}px)` }],
-          { duration: (climb / ROLL_PX_S) * 1000, iterations: Infinity });
-      },
+      el("div", "sb-roll-head", P.EVENT),
+      ...rows.map((c) => {
+        const group = el("div", "sb-group", ...(c.role ? [el("div", "sb-role", upper(c.role))] : []), ...c.names.map((n) => el("div", "sb-credit", upper(n))));
+        group.dataset.id = c.id;
+        return group;
+      }));
+    return { key: `credits|${soon.credits.jump.seq}|${JSON.stringify(rows.map((c) => [c.id, c.role, c.names]))}`, node: el("div", "sb-credits", col), after: () => runRoll(roll?.currentTime ?? null) };
+  }
+
+  /** The credits climbing from `time`; from the row they were sent to when it's null, else from the start. Held, they stop there. */
+  function runRoll(time = null) {
+    const col = $(".sb-roll");
+    if (!col) return;   // still fading over from what was up: credits()'s own `after` runs it
+    leaveRoll();
+    col.__roll?.cancel();
+    held = !soon.credits.auto;
+    const groups = [...col.querySelectorAll(".sb-group")];
+    const sent = groups.find((n) => n.dataset.id === rollFrom) ?? (held ? groups[0] : null);
+    const at = time ?? (sent ? timeOf(rowY(sent)) : 0);
+    if (still()) { col.style.transform = sent ? `translateY(${g.h / 2 - rowY(sent)}px)` : ""; return; }
+    const climb = g.h + col.offsetHeight;
+    roll = col.__roll = col.animate([{ transform: `translateY(${g.h}px)` }, { transform: `translateY(${-col.offsetHeight}px)` }],
+      { duration: (climb / ROLL_PX_S) * 1000, fill: "both" });
+    roll.currentTime = at;
+    if (held) roll.pause();
+    // The next pass, from under the glass, without a skipped row that was only shown.
+    roll.onfinish = () => {
+      rollFrom = null;
+      roll = null;
+      const view = credits();
+      if (view.key === screen.__ovKey) runRoll(); else show(view);
     };
   }
 
+  /** Done with the roll, which climbs on under the fade that takes it off: cancelled, it would jump to its top. */
+  function leaveRoll() {
+    if (roll) roll.onfinish = null;
+    roll = null;
+  }
+
   function show(view) {
-    Overlay.swap(screen, view.key, (n) => {
+    return Overlay.swap(screen, view.key, (n) => {
       n.replaceChildren(view.node);
       if (view.after) view.after();
     }, { motion: "phosphor" });
   }
 
-  // The cycle: the title card, a picture, the title card, the next picture…
-  let cycleTimer = null;
-  let cycleRun = 0;       // a picture still decoding when the cycle moves on is dropped
-  let picAt = 0;
-  let onPicture = false;
-  function cycle(restart) {
-    clearTimeout(cycleTimer);
-    const run = ++cycleRun;
-    if (soon.mode === "credits") { onPicture = false; show(credits()); return; }
-    if (restart) onPicture = false;
-    const slides = soon.slides;
-    if (onPicture && slides.length) {
-      const view = picture(slides[picAt % slides.length]);
-      picAt = (picAt + 1) % slides.length;
-      // One that won't decode (a file gone from disk) is skipped: back to the title card.
-      view.decoded.then(() => {
-        if (run !== cycleRun) return;
-        show(view);
-        cycleTimer = setTimeout(() => { onPicture = false; cycle(); }, PICTURE_MS);
-      }, () => {
-        if (run === cycleRun) { onPicture = false; cycle(); }
-      });
-    } else {
-      show(titleCard());
-      if (slides.length) cycleTimer = setTimeout(() => { onPicture = true; cycle(); }, TITLE_MS);
+  let drawing = 0;        // a picture still decoding when the next row comes up is dropped
+  /** What the app says is up, on the glass: it's the same swap for a turn, a Show and an edit. */
+  function drawScreen() {
+    const run = ++drawing;
+    if (soon.mode === "credits") {
+      if (!show(credits()) && held === soon.credits.auto) runRoll(roll?.currentTime ?? null);   // only the switch changed
+      return;
     }
-  }
-  /** What the screen shows changed underneath it: redraw the title card or the credits; a picture waits its turn. */
-  function refresh() {
-    if (soon.mode === "credits") show(credits());
-    else if (!onPicture) show(titleCard());
+    leaveRoll();
+    rollFrom = null;
+    const item = rowUp(soon.screen);
+    if (!item || item.id === "title") return show(titleCard());
+    const view = itemCard(item);
+    if (!view.img) return show(view);
+    // On the glass only once it's ready to paint. One that won't decode leaves the item's text, or the title card.
+    const decoded = view.img.decode ? view.img.decode() : Promise.resolve();
+    decoded.then(() => view, () => (item.heading || item.body.length ? itemCard({ ...item, image: null }) : titleCard()))
+      .then((ready) => { if (run === drawing) show(ready); });
   }
 
   // ── The channel's number ───────────────────────────────────────────────────
@@ -251,37 +244,33 @@
 
   const ov = Overlay.connect({ tag: "bair-soon" });
   root.BairLive.picked(ov, "soon", () => {});   // body.away: the chin line and the number fade on the wall (bair.css)
-  for (const key of ["tournament", "bracket", "scoreboard", "casters"]) {
+  for (const key of ["tournament", "bracket", "scoreboard"]) {
     ov.select(key, (v) => {
       state[key] = v;
-      if (!ready) return;
-      if (key !== "casters" || soon.mode === "credits") refresh();
-      if (key === "tournament") drawLine();
+      if (ready) drawScreen();
     });
   }
   ov.on("bair-soon", (s) => {
-    const modeChanged = s.mode !== soon.mode;
-    const slidesChanged = JSON.stringify(s.slides) !== JSON.stringify(soon.slides);
     const fresh = seq !== null && s.seq !== seq;
+    const first = seq === null;
+    const sent = !first && s.credits.jump.seq !== soon.credits.jump.seq;
     seq = s.seq;
     soon = s;
     if (fresh && !still()) { hideOsd(); flip.change({ reveal: drawGlass, locked: showOsd }); }
     else if (!flip.covered) drawGlass();   // under the black, the reveal draws it
+    if (sent || (first && !s.credits.auto)) { leaveRoll(); rollFrom = s.credits.jump.id; }
     if (!ready) return;
-    if (modeChanged) cycle(true);
-    else if (slidesChanged) { picAt = 0; cycle(true); }
-    else refresh();
+    drawScreen();
     drawLine();
   });
   ov.ready.then(() => {
     ready = true;
-    cycle(true);
+    drawScreen();
     drawLine();
-    setInterval(() => { lineAt += 1; drawLine(); }, LINE_MS);
     drawClock();
     setInterval(drawClock, 1000);
   });
 
   // For poking at from OBS's devtools.
-  root.BairSoon = { state: () => ({ mode: soon.mode, glass: soon.glass, shown: soon.shown, covered: flip.covered, onPicture, lines: chinLines() }) };
+  root.BairSoon = { state: () => ({ mode: soon.mode, glass: soon.glass, shown: soon.shown, covered: flip.covered, at: soon.screen.at, line: soon.lines.at, credit: rollFrom, rolling: !!roll && !held }) };
 })(window);

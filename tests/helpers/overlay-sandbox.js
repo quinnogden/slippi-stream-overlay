@@ -132,6 +132,7 @@ function makeEl(doc, tag, ns = null) {
     get parentElement() { return el.parentNode && el.parentNode.nodeType === 1 ? el.parentNode : null; },
     get elementChildren() { return el.children.filter((c) => c.nodeType === 1); },
     get firstChild() { return el.children[0] ?? null; },
+    get nextSibling() { const all = el.parentNode?.children ?? []; return all[all.indexOf(el) + 1] ?? null; },
     get lastChild() { return el.children[el.children.length - 1] ?? null; },
     get previousElementSibling() {
       const sibs = el.parentNode ? el.parentNode.elementChildren : [];
@@ -142,6 +143,9 @@ function makeEl(doc, tag, ns = null) {
     // Markup is parsed by the same small parser as the page (the stats popup
     // draws escaped markup this way); the dock is kept off innerHTML by dock-static.
     set innerHTML(v) { el.replaceChildren(); if (v !== "" && v != null) parseInto(doc, String(v), el); },
+    // No layout: everything is 0 tall, rather than NaN in a page's sums.
+    offsetHeight: 0,
+    offsetTop: 0,
     set src(v) { el.attrs.src = String(v); },
     get src() { return el.attrs.src ?? ""; },
 
@@ -208,8 +212,9 @@ function makeEl(doc, tag, ns = null) {
       finished.catch(() => {});
       const anim = {
         keyframes, opts, playState: "running", finished, onfinish: null,
+        pause() { anim.playState = "paused"; clearTimeout(timer); },
         cancel() {
-          if (anim.playState !== "running") return;
+          if (anim.playState !== "running" && anim.playState !== "paused") return;
           anim.playState = "idle";
           clearTimeout(timer);
           el._anims.splice(el._anims.indexOf(anim), 1);

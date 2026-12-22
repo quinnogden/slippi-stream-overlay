@@ -74,6 +74,7 @@ function createStandInObs(tell) {
   let current = { name: "Fade", durationMs: 300 };
   let moveEasing = 2;         // Move's default, cubic (move-transition.h EASING_CUBIC)
   const items = {};           // scene → { source: on }
+  const media = {};           // input → its settings
   const handlers = new Map();
   const connected = [];
   const fire = (event, data) => (handlers.get(event) ?? []).forEach((fn) => fn(data));
@@ -104,6 +105,11 @@ function createStandInObs(tell) {
       tell("items", items);
       return { ok: true };
     },
+    inputSettings: async (name) => ({ ok: true, settings: { ...media[name] } }),
+    async setInputSettings(name, settings) { media[name] = { ...media[name], ...settings }; return { ok: true }; },
+    restartMedia: async () => ({ ok: true }),
+    /** A media source reached its end. */
+    endMedia(inputName) { fire("MediaInputPlaybackEnded", { inputName }); },
     onObsEvent(name, fn) { if (!handlers.has(name)) handlers.set(name, []); handlers.get(name).push(fn); },
     onConnected(fn) { connected.push(fn); },
     connect() { connected.forEach((fn) => fn()); },
@@ -295,9 +301,23 @@ const MOVES = {
     ["S5", "Break video", () => must(bairSoon.set({ glass: "video" }))],
     ["S6", "Room camera", () => must(bairSoon.set({ glass: "room" }))],
     ["S7", "Its own screen", () => must(bairSoon.set({ glass: "cards" }))],
+    ["S8", "The next item", () => must(bairSoon.showItem({ list: "screen", id: nextSoon("screen") }))],
+    ["S9", "The next line", () => must(bairSoon.showItem({ list: "lines", id: nextSoon("lines") }))],
+    ["S10", "Hold ↔ auto-scroll", () => {
+      const auto = !bairSoon.snapshot().screen.auto;
+      for (const list of ["screen", "lines", "credits"]) must(bairSoon.setList({ list, auto }));
+    }],
+    ["S11", "Jump to the last credit", () => must(bairSoon.showItem({ list: "credits", id: bairSoon.snapshot().credits.items.at(-1).id }))],
+    ["S12", "The video, once", () => must(bairSoon.setVideo({ loop: false, show: true }))],
+    ["S13", "The video ends", () => obs.endMedia(SOON_VIDEO)],
   ],
   den: [],
 };
+/** The row after the one up. */
+function nextSoon(list) {
+  const { items, at } = bairSoon.snapshot()[list];
+  return items[(items.findIndex((i) => i.id === at) + 1) % items.length].id;
+}
 // The channel changes, numbered as the wall's tapes: C3 is CH 3.
 const CHANNEL_MOVES = CHANNELS.map((c) => [`C${c.ch}`, c.label, () => must(bairChannels.change(c.id))]);
 
@@ -337,13 +357,23 @@ showcase.on("connection", (socket) => {
   bracketFeed.start();
   director.start();
   playerStats.start();
-  // SHINEY's chin: the capture has no venue, so one goes on the loaded tournament.
-  store.setTournament({ ...store.snapshot().tournament, venueName: "The Park Arcade", city: "Lehi", addrState: "UT", online: false,
-    startAt: Math.floor(Date.now() / 1000) + 3 * 3600, timezone: "America/Denver" });
+  store.setTournament({ ...store.snapshot().tournament, timezone: "America/Denver" });
   store.setCasters(CASTERS.two);
   store.setBracketView("top8");
   await loadSet(SETS[setAt], [0, 1, 0]);
-  must(bairSoon.set({ mode: "auto", lines: ["Sponsor: The Park Arcade", "Follow @bairnecessities"], credits: ["Bracket: Thistle", "Production: Juniper, Wrenfield"] }));
+  // SHINEY's rows: the longest text its fit allows beside short ones, with and without a picture.
+  const picture = bairSoon.snapshot().screen.items.find((i) => i.image?.name === "sponsor").image;
+  for (const item of [
+    { heading: "Friendlies open", body: ["Setups 5 to 8 until 7:00 PM", "Ask a TO to join"] },
+    { heading: "The Park", body: ["Food and drinks at the front desk", "Show your venue pass for 10% off"], image: picture, seconds: 20 },
+    { heading: "Before your set", body: ["Check in with a TO when your name is called. Three minutes late is a game, eight is the set.",
+      "Bring your own controller and unplug it when you leave the setup.", "Winners report the score at the desk before starting friendlies."] },
+    { heading: "", body: ["Wi-Fi: ThePark-Guest", "Password: Bair2026"], image: picture },
+  ]) must(bairSoon.saveItem({ list: "screen", ...item }));
+  for (const text of ["Venue: The Park Arcade, Lehi, UT", "Sponsor: The Park Arcade", "Follow @bairnecessities"]) must(bairSoon.saveItem({ list: "lines", text }));
+  for (const [role, ...names] of [["Commentary", "Rivet", "Oatmeal"], ["Bracket", "Thistle"], ["Production", "Juniper", "Wrenfield"], ["", "Thank you for coming"]]) {
+    must(bairSoon.saveItem({ list: "credits", role, names }));
+  }
   sendZainith();
   gameplayCams.start();
   playerTvCams.start();

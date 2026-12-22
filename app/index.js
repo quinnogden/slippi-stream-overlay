@@ -145,10 +145,10 @@ const playerTvCams  = createPlayerTvCams(ctx);
 const castersCam    = createCastersCam(ctx);
 // The Bair channel change (the pull back to the wall and the push into the next set).
 const bairChannels  = createChannels({ obs: ctx.obs, io: ctx.io, config, series });
-// SHINEY, the Starting Soon TV: its screen, break video, chin lines, credits and pictures.
+// SHINEY, the Starting Soon TV: its glass, its screen's items, lower-third lines, credits and break video.
 const bairSlidesDir = path.join(__dirname, "data", "bair-slides");
 const bairSoon      = createSoon({
-  obs: ctx.obs, io: ctx.io, series, slidesDir: bairSlidesDir,
+  obs: ctx.obs, io: ctx.io, config, series, slidesDir: bairSlidesDir,
   file: path.join(__dirname, "data", "bair-soon.json"),
   seed: ["logo.png", "sponsor.png"].map((f) => path.resolve(__dirname, "..", "overlays", "bair", f)),
 });

@@ -574,51 +574,144 @@ const TEMPO = 0.15;
     });
   });
 
-  await test("SHINEY: pictures are known by their bytes and kept in order; the credits group by role; the video or the room clears the glass only once OBS shows it", async () => {
+  await test("SHINEY's rotation: each row its own time, skipped ones passed over, Show for a full turn, off holds", () => {
+    const { createRotation } = require("../app/lib/bair/soon-rotation");
+    let clock = 0, due = null, changes = 0;
+    const timers = { setTimeout: (fn, ms) => (due = { fn, at: clock + ms }), clearTimeout: () => { due = null; } };
+    const pass = (sec) => { const to = clock + sec * 1000; while (due && due.at <= to) { const d = due; due = null; clock = d.at; d.fn(); } clock = to; };
+    const r = createRotation({ timers, now: () => clock, onChange: () => changes++ });
+    const rows = [{ id: "a" }, { id: "b", seconds: 20 }, { id: "c", skip: true }, { id: "d" }];
+    const say = (over = {}) => r.update({ rows, auto: true, seconds: 10, ...over });
+    say();
+    r.start();
+    assert.strictEqual(r.at, "a");
+    pass(10);
+    assert.strictEqual(r.at, "b");
+    pass(19);
+    assert.strictEqual(r.at, "b", "b has its own 20 seconds");
+    pass(1);
+    assert.strictEqual(r.at, "d", "c is skipped");
+    r.show("c");
+    pass(9);
+    assert.strictEqual(r.at, "c", "a skipped row shown gets its full time");
+    say({ rows: [rows[3], rows[2], rows[1], rows[0]] });
+    assert.strictEqual(r.at, "c", "a reorder leaves what's up");
+    pass(1);
+    assert.strictEqual(r.at, "b", "and what was left of its turn; the rotation carries on from there");
+    say({ auto: false });
+    pass(600);
+    assert.strictEqual(r.at, "b", "off: it holds");
+    say();
+    pass(19);
+    assert.strictEqual(r.at, "b", "back on: a full turn");
+    say({ rows: [rows[0], rows[2], rows[3]] });
+    assert.strictEqual(r.at, "d", "deleted while up: the next one still here, past the skipped");
+    const only = rows.map((x) => ({ ...x, skip: x.id !== "d" }));
+    say({ rows: only });
+    changes = 0;
+    pass(60);
+    assert.deepStrictEqual([r.at, changes], ["d", 0], "one row left to show: it stays, and nothing is sent");
+    say({ rows: rows.map((x) => ({ ...x, skip: true })) });
+    pass(10);
+    assert.strictEqual(r.at, null, "every row skipped: nothing, once its turn is over");
+    r.stop();
+    assert.strictEqual(due, null);
+    r.start("c");
+    assert.strictEqual(r.at, "c", "what was held comes back");
+  });
+
+  await test("SHINEY: rows are saved, shown and ordered; an old file is converted; the video or the room clears the glass only once OBS shows it", async () => {
     const { createSoon, SCENE } = require("../app/lib/bair/soon");
     const { SOON_VIDEO, ROOM_CAM } = require("../app/lib/bair/scenes");
     const { TV_FLIP } = require("../overlays/bair/geometry");
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "soon-"));
-    const file = path.join(dir, "bair-soon.json"), slidesDir = path.join(dir, "slides");
+    const file = path.join(dir, "bair-soon.json"), slidesDir = path.join(dir, "slides"), videoDir = path.join(dir, "videos");
     const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
     const jpg = Buffer.from("ffd8ffe000104a46494600", "hex");
     fs.writeFileSync(path.join(dir, "logo.png"), png);
+    fs.mkdirSync(videoDir);
+    for (const f of ["trailer 10.mp4", "trailer 2.mp4", "notes.txt"]) fs.writeFileSync(path.join(videoDir, f), "");
+    fs.writeFileSync(path.join(dir, "outside.mp4"), "");
     const calls = [];
     let obsAnswer = { ok: true };
-    const obs = { onConnected: (fn) => { obs.connect = fn; }, setSceneItemsEnabled: async (scene, on) => { calls.push([scene, on]); return obsAnswer; } };
-    let bair = true;
+    const media = { looping: true };   // the source's own settings, as OBS keeps them
+    const obs = {
+      onConnected: (fn) => { obs.connect = fn; },
+      onObsEvent: (name, fn) => { if (name === "MediaInputPlaybackEnded") obs.ended = () => fn({ inputName: SOON_VIDEO }); },
+      setSceneItemsEnabled: async (scene, on) => { calls.push([scene, on]); return obsAnswer; },
+      inputSettings: async () => ({ ok: true, settings: { ...media } }),
+      setInputSettings: async (name, s) => { calls.push([name, s]); Object.assign(media, s); return { ok: true }; },
+      restartMedia: async (name) => { calls.push([name, "restart"]); return { ok: true }; },
+    };
+    let bair = true, clock = 0;
     const timers = [];
-    const flush = async () => { timers.splice(0).forEach((t) => t.fn()); await sleep(1); };
-    const make = (fake) => createSoon({ obs, io: { emit() {} }, series: { isBair: () => bair }, file, slidesDir,
-      seed: [path.join(dir, "logo.png")], log: { log() {}, warn() {}, error() {} },
-      ...(fake ? { timers: { setTimeout: (fn, ms) => timers.push({ fn, ms }) && timers.length, clearTimeout() {} } } : {}) });
+    // Only the glass's own switch: the rotations have a test of their own.
+    const flush = async () => { timers.splice(0).filter((t) => t.ms === TV_FLIP.switchAtMs).forEach((t) => t.fn()); await sleep(5); };
+    const make = () => createSoon({ obs, io: { emit() {} }, config: { BAIR_VIDEO_FOLDER: videoDir }, series: { isBair: () => bair, onChange() {} }, file, slidesDir,
+      seed: [path.join(dir, "logo.png")], log: { log() {}, warn() {}, error() {} }, now: () => clock,
+      timers: { setTimeout: (fn, ms) => timers.push({ fn, ms }) && timers.length, clearTimeout() {} } });
 
-    const soon = make(true);
+    const soon = make();
     soon.start();
-    await sleep(1);   // the start's own say to OBS
-    assert.deepStrictEqual(soon.snapshot().slides.map((x) => x.name), ["logo"], "a first start seeds the logo");
-    assert.match(soon.addSlide(Buffer.from("<svg/>"), "sneaky.png").error, /Not a picture/, "the name doesn't make it a picture");
-    const added = soon.addSlide(jpg, "sponsor.png");
-    assert.match(added.slides[1].url, /^\/assets\/bair-slides\/[a-f0-9]{12}\.jpg$/, "the bytes pick the extension");
-    const [a, b] = added.slides.map((x) => x.id);
-    assert.match(soon.orderSlides([b]).error, /every picture/, "an order that drops one is refused");
-    assert.ok(soon.orderSlides([b, a]).ok);
+    await flush();
+    const items = () => soon.snapshot().screen.items;
+    assert.deepStrictEqual(items().map((i) => i.image?.name ?? i.id), ["title", "logo"], "a first start: the title card and the logo");
+    assert.match(soon.addPicture(Buffer.from("<svg/>"), "sneaky.png").error, /Not a picture/, "the name doesn't make it a picture");
+    const { picture } = soon.addPicture(jpg, "sponsor.png");
+    assert.match(picture.url, /^\/assets\/bair-slides\/[a-f0-9]{12}\.jpg$/, "the bytes pick the extension");
+    const park = soon.saveItem({ list: "screen", heading: "  The   Park ", body: ["Open late", " "], image: picture, seconds: 20 });
+    assert.deepStrictEqual([items()[2].heading, items()[2].body, items()[2].seconds], ["The Park", ["Open late"], 20]);
+    assert.match(soon.saveItem({ list: "screen", heading: "" }).error, /Nothing to show/);
+    assert.match(soon.saveItem({ list: "screen", heading: "x".repeat(81) }).error, /81 characters/, "too long is refused, never cut");
+    assert.match(soon.saveItem({ list: "screen", image: { file: "../../config.js" } }).error, /isn't here/);
+    assert.match(soon.saveItem({ list: "lines", text: "x", seconds: 1 }).error, /3 to 300/);
+    assert.match(soon.removeItem({ list: "screen", id: "title" }).error, /not deleted/);
+    assert.match(soon.order({ list: "screen", ids: ["title"] }).error, /every row/, "an order that drops one is refused");
+    assert.ok(soon.order({ list: "screen", ids: [park.id, "title", items()[1].id] }).ok);
+
+    // Show brings back the cards; a credit brings up the credits, from that row.
+    const june = soon.saveItem({ list: "credits", role: "Bracket", names: ["June", "Moss"] });
+    let r = soon.showItem({ list: "credits", id: june.id });
+    assert.deepStrictEqual([r.mode, r.credits.jump], ["credits", { id: june.id, seq: 1 }]);
+    r = soon.showItem({ list: "screen", id: park.id });
+    assert.deepStrictEqual([r.mode, r.screen.at], ["auto", park.id]);
+    assert.strictEqual(soon.set({ mode: "brb" }).screen.at, "title", "a title picked: its card is up");
     assert.match(soon.set({ mode: "later" }).error, /No mode/);
     assert.match(soon.set({ glass: "tv" }).error, /No glass/);
-    const r = soon.set({ mode: "credits", glass: "video", lines: ["  Sponsor:   The Park ", "", "x".repeat(200)] });
-    assert.deepStrictEqual(r.lines, ["Sponsor: The Park", "x".repeat(120)]);
+
+    // The video: from its folder only, loaded into OBS's source before it's shown.
+    assert.deepStrictEqual(soon.videos().files, ["trailer 2.mp4", "trailer 10.mp4"]);
+    for (const f of ["../outside.mp4", "notes.txt", "gone.mp4"]) assert.match(soon.setVideo({ file: f, show: true }).error, /No "/);
+    timers.length = calls.length = 0;
+    r = soon.setVideo({ file: "trailer 2.mp4", loop: false, show: true });
     assert.deepStrictEqual([r.glass, r.shown], ["video", false], "the cards stay up until OBS answers");
     assert.deepStrictEqual(timers.map((t) => t.ms), [TV_FLIP.switchAtMs], "OBS switches under the page's black");
-    calls.length = 0;
     await flush();
-    assert.deepStrictEqual(calls, [[SCENE, { [SOON_VIDEO]: true }], [SCENE, { [ROOM_CAM]: false }]], "the video on, the room off");
+    const full = path.join(videoDir, "trailer 2.mp4").replace(/\\/g, "/");
+    assert.deepStrictEqual(calls, [[SOON_VIDEO, { is_local_file: true, local_file: full, looping: false }], [SCENE, { [SOON_VIDEO]: true }], [SCENE, { [ROOM_CAM]: false }]]);
     assert.strictEqual(soon.snapshot().shown, true, "OBS showed it: the glass clears");
+    calls.length = 0;
+    await obs.connect();
+    assert.ok(!calls.some(([name]) => name === SOON_VIDEO), "OBS says hello again: the file isn't set twice, which would start it over");
+    obs.ended();
+    assert.strictEqual(soon.snapshot().glass, "video", "an end right after the change is the old video's");
+    clock = 5000;
+    soon.setVideo({ loop: true });
+    await flush();
+    clock = 10000;
+    obs.ended();
+    assert.strictEqual(soon.snapshot().glass, "video", "Loop on: it goes round");
+    soon.setVideo({ loop: false });
+    await flush();
+    clock = 15000;
+    obs.ended();
+    assert.strictEqual(soon.snapshot().glass, "cards", "Loop off: the cards come back");
+    await flush();
     // One picks the glass: the room turns the video off.
     soon.toggleRoom();
     calls.length = 0;
     await flush();
     assert.deepStrictEqual(calls, [[SCENE, { [ROOM_CAM]: true }], [SCENE, { [SOON_VIDEO]: false }]]);
-    assert.deepStrictEqual([soon.snapshot().glass, soon.snapshot().shown], ["room", true]);
     soon.toggleRoom();
     await flush();
     assert.deepStrictEqual([soon.snapshot().glass, soon.snapshot().shown], ["cards", false], "Ctrl+Alt+R again: the cards");
@@ -632,45 +725,104 @@ const TEMPO = 0.15;
     await obs.connect();
     assert.deepStrictEqual([soon.snapshot().shown, soon.snapshot().error], [true, null], "the next OBS connect tries again");
 
+    // A restart: the order, and the row held with auto-scroll off. An upload never saved is swept.
+    soon.addPicture(png, "never saved.png");
+    soon.setList({ list: "screen", auto: false });
+    soon.showItem({ list: "screen", id: park.id });
     const again = make();
-    assert.deepStrictEqual(plain(again.snapshot()).slides.map((x) => x.id), [b, a], "the order survives a restart");
-    assert.strictEqual(again.snapshot().mode, "credits");
+    again.start();
+    assert.deepStrictEqual([again.snapshot().screen.at, again.snapshot().screen.items[0].id], [park.id, park.id]);
     assert.strictEqual(again.snapshot().glass, "cards", "a restart puts the cards back");
-    assert.ok(again.removeSlide(a).ok);
-    assert.strictEqual(fs.readdirSync(slidesDir).length, 1, "a removed picture's file goes");
+    assert.strictEqual(fs.readdirSync(slidesDir).length, 2);
+    assert.ok(again.removeItem({ list: "screen", id: park.id }).ok);
+    assert.strictEqual(fs.readdirSync(slidesDir).length, 1, "a picture's file goes with its item");
+
+    // A file from before the lists becomes rows, and is kept.
+    const logo = fs.readdirSync(slidesDir)[0];
+    const v1 = { mode: "credits", lines: ["Sponsor: The Park"], credits: ["Production: Ace, June", "Thank you"], slides: [{ id: "x", file: logo, name: "logo" }] };
+    fs.writeFileSync(file, JSON.stringify(v1));
+    const old = make().snapshot();
+    assert.deepStrictEqual(old.screen.items.map((i) => i.image?.name ?? i.id), ["title", "logo"]);
+    assert.deepStrictEqual([old.mode, old.lines.items[0].text], ["credits", "Sponsor: The Park"]);
+    assert.deepStrictEqual(old.credits.items.map((c) => [c.role, c.names]), [["Production", ["Ace", "June"]], ["", ["Thank you"]]]);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(dir, "bair-soon.v1.json"), "utf8")), v1);
+
     bair = false;
-    assert.match(again.set({ glass: "room" }).error, /Bair is off/);
+    calls.length = timers.length = 0;
+    const away = make();
+    away.start();
+    assert.match(away.set({ glass: "room" }).error, /Bair is off/);
+    assert.match(away.setVideo({ show: true }).error, /Bair is off/);
+    assert.deepStrictEqual([calls, timers], [[], []], "Hundred Acres on: OBS asked nothing, nothing turning");
     fs.writeFileSync(file, "{");
     make();
     assert.ok(fs.existsSync(file + ".bad"), "an unreadable file is moved aside, not overwritten");
+    assert.ok(fs.existsSync(path.join(slidesDir, logo)), "and its pictures are left alone");
+  });
 
-    // The page: the credits, the chin's typed line, and the video's clear glass.
+  await test("SHINEY's page: an item's three layouts, the lines, the credits' jump and hold, and the clear glass", async () => {
     const store = new ScoreboardStore();
     store.setCasters([{ tag: "Rivet" }]);
-    store.setTournament({ name: "Bair Necessities #2" });
+    store.setTournament({ name: "Bair Necessities #2", venueName: "The Park Arcade", startAt: Date.now() / 1000 + 3600 });
     const { io, nsps } = fakeIo();
     const relay = createOverlayChannel({ io, store });
+    // Whether an item's text fits is counted, for the page and the dock alike.
+    const { fit } = require("../overlays/bair/soon-fit");
+    const short = fit({ heading: "FRIENDLIES", body: ["Setups 5 to 8"], image: null });
+    assert.deepStrictEqual([short.fits, short.heading], [true, 168]);
+    const long = Array(6).fill("word ".repeat(24).trim());
+    assert.ok(fit({ heading: "RULES", body: long, image: null }).body < short.body, "more text, smaller");
+    assert.ok(!fit({ heading: "RULES", body: long, image: {} }).fits, "beside a picture it's too long at the smallest that reads");
+
     const page = await loadOverlay({ page: "bair/soon", htmlFile: path.join(__dirname, "..", "overlays", "bair", "soon.html"), nsps, tempo: TEMPO });
     const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await sleep(5); assert.ok(fn(), what); };
     const text = (sel) => page.$$(sel).map((n) => n.textContent);
-    relay.emit("bair_soon", { mode: "credits", glass: "cards", shown: false, seq: 0, lines: ["Sponsor: The Park"], credits: ["Bracket: June", "Production: Ace", "Bracket: Moss"], slides: [] });
-    await until(() => text(".sb-role").length === 3, "the credits");
-    assert.deepStrictEqual(plain(text(".sb-role")), ["COMMENTARY", "BRACKET", "PRODUCTION"]);
-    assert.deepStrictEqual(plain(text(".sb-credit")), ["RIVET", "JUNE", "MOSS", "ACE"], "one role's names together, in the order given");
-    await until(() => text(".sb-lead")[0] === "SPONSOR", "the chin's line, its role in gold");
-    assert.ok(!page.$(".sb-screen").classList.contains("off"));
-    const covered = () => page.window.BairSoon.state().covered;
+    const image = { url: "/assets/bair-slides/a.png" };
+    const SCREEN = [{ id: "title" }, { id: "text", heading: "Friendlies", body: ["Setups 5 to 8", "Ask a TO"], image: null },
+      { id: "both", heading: "The Park", body: [], image }, { id: "pic", heading: "", body: [], image }];
+    const LINES = [{ id: "l", text: "Sponsor: The Park" }];
+    const CREDITS = [{ id: "c1", role: "Bracket", names: ["June", "Moss"] }, { id: "c2", role: "Production", names: ["Ace"], skip: true }, { id: "c3", role: "", names: ["Thank you"] }];
+    let msg = { mode: "auto", glass: "cards", shown: false, error: null, seq: 0, screen: { at: "title", items: SCREEN }, lines: { at: null, items: LINES }, credits: { auto: true, jump: { id: null, seq: 0 }, items: CREDITS } };
+    const say = (over) => { msg = { ...msg, ...over }; relay.emit("bair_soon", msg); };
+    const up = (at) => say({ mode: "auto", screen: { at, items: SCREEN } });
+
+    say({});
+    await until(() => text(".sb-top")[0] === "STARTING SOON", "the title card");
+    await until(() => text(".sb-rest")[0] === "BAIR NECESSITIES Nº 2", "no line up: the event, and no venue or start time of its own");
+    say({ lines: { at: "l", items: LINES } });
+    await until(() => text(".sb-lead")[0] === "SPONSOR", "a line, its role in gold");
+    up("text");
+    await until(() => text(".sb-heading")[0] === "FRIENDLIES", "text alone");
+    assert.deepStrictEqual(plain(text(".sb-body div")), ["Setups 5 to 8", "Ask a TO"], "the body as typed: a password keeps its case");
+    assert.ok(!page.$(".sb-item img"));
+    up("both");
+    await until(() => page.$(".sb-item.with-pic img") && text(".sb-heading")[0] === "THE PARK", "a picture beside its text");
+    up("pic");
+    await until(() => page.$(".sb-pic img") && !page.$(".sb-item"), "a picture alone");
+    say({ screen: { at: null, items: SCREEN } });
+    await until(() => text(".sb-top")[0] === "STARTING SOON", "every row skipped: the title card");
+
+    say({ mode: "credits" });
+    await until(() => text(".sb-credit").length === 3, "the credits");
+    assert.deepStrictEqual(plain(text(".sb-credit")), ["JUNE", "MOSS", "THANK YOU"], "no casters of its own, and none skipped");
+    const S = () => page.window.BairSoon.state();
+    say({ credits: { ...msg.credits, jump: { id: "c3", seq: 1 } } });
+    await until(() => S().credit === "c3" && S().rolling, "a jump: from that row, still rolling");
+    say({ credits: { ...msg.credits, auto: false } });
+    await until(() => !S().rolling, "auto-scroll off: it holds");
+
+    const covered = () => S().covered;
     const osdText = () => (page.$(".tv-osd").classList.contains("off") ? "" : page.$(".tv-osd").textContent);
-    const glassMsg = (glass, shown, seq) => ({ mode: "credits", glass, shown, error: shown ? null : "OBS isn't connected", seq, lines: [], credits: [], slides: [] });
-    relay.emit("bair_soon", glassMsg("video", false, 1));
+    const off = () => page.$(".sb-screen").classList.contains("off");
+    say({ glass: "video", seq: 1, error: "OBS isn't connected" });
     await until(covered, "the glass changes channel");
     await until(() => !covered(), "and comes up");
-    assert.ok(!page.$(".sb-screen").classList.contains("off"), "asked for but not shown: the cards stay up");
-    relay.emit("bair_soon", glassMsg("video", true, 1));
-    await until(() => page.$(".sb-screen").classList.contains("off"), "the video on: the glass clear for OBS's media source");
-    relay.emit("bair_soon", glassMsg("room", true, 2));
+    assert.ok(!off(), "asked for but not shown: the cards stay up");
+    say({ shown: true, error: null });
+    await until(off, "the video on: the glass clear for OBS's media source");
+    say({ glass: "room", seq: 2 });
     await until(() => osdText() === "CH 02ROOM", "the room: its channel once the picture locks");
-    assert.ok(page.$(".sb-screen").classList.contains("off"));
+    assert.ok(off());
   });
 
   await test("The clip feed: Source Record's path joins the library; shown, the bank plays oldest first, and only what started is dumped (ZAINITH, then the break)", async () => {

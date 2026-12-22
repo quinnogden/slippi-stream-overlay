@@ -28,7 +28,7 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `bair-casters` | app → page, dock | The `bair_casters` payload: TOSHIBAIR's casters' camera or the room. Sticky |
 | `bair-replay` | app → page, dock | The `bair_replay` payload: ZAINITH's clip; the strip counts the bank. Sticky |
 | `clip-tv` | app → dock | The `clip_tv` payload, either series: the same snapshot as `bair_replay`, for the Clips tab's Clip queue card. Sticky |
-| `bair-soon` | app → page, dock | The `bair_soon` payload: SHINEY's screen, glass, lines, credits and pictures; the Casters tab's Starting Soon TV card. Sticky |
+| `bair-soon` | app → page, dock | The `bair_soon` payload: SHINEY's lists, what's up in each, its glass and its video; the dock's Soon tab. Sticky |
 | `series` | app → dock | `{ series: "hundred-acres" \| "bair" }` (from `series_changed`, `lib/series.js`): the dock hides the other series' controls (`body.series-bair`, `.ha-only` / `.bair-only`). Sticky |
 | `obs-scene` | app → dock | The `obs_scene` payload: the scene on OBS's program. Only the Stream Deck plugin reads it (`streamdeck/`, [STREAM-DECK.md](STREAM-DECK.md)); the dock ignores it. Sticky |
 | `sets:changed` | app → dock | `event_sets` `{ at }`: the set picker changed (a report's next set, a read that caught up). The dock fetches `/api/sets` again. Not sticky — a dock that connects fetches anyway |
@@ -383,18 +383,27 @@ Overlay and dock (`bair-soon`), sticky; sent at the start and on each change (`l
 ```js
 {
   mode: "auto" | "soon" | "brb" | "thanks" | "credits",   // auto: STARTING SOON until the event's first set has started, then BE RIGHT BACK
-  video: false,                       // the break video ("Bair Starting Soon · Video") is asked for; never saved
+  title: "auto" | "soon" | "brb" | "thanks",              // what the title card says; mode comes back to it from the credits
+  glass: "cards" | "video" | "room",  // what's asked for; never saved
   shown: false,                       // OBS said it showed the glass's source: the page clears its cards on this, not on glass
   error: null,                        // why it isn't shown ("OBS isn't connected", no such source in the scene), for the dock
   seq: 3,                             // bumps on each change of glass: the page flips on a new one, not on the replay
-  lines: ["Sponsor: The Park"],       // the chin's typed lines, cleaned (single-spaced, ≤120 chars, ≤30)
-  credits: ["Bracket: a name"],       // the credits' typed lines, the same rules
-  slides: [{ id: "a1b2c3d4e5f6", name: "logo", url: "/assets/bair-slides/a1b2c3d4e5f6.png" }],   // in the cycle's order
+  screen: {                           // the main screen
+    auto: true, seconds: 10,
+    at: "title",                      // the row that's up; null: nothing to show (the page draws the title card)
+    items: [{ id: "title", seconds: null, skip: false },
+      { id: "a1b2c3d4e5f6", heading: "The Park", body: ["Open late"], image: { file, name, url } | null, seconds: 20, skip: false }],   // seconds null: the list's
+  },
+  lines: { auto: true, seconds: 7, at: "…" | null, items: [{ id, text, seconds, skip }] },   // the lower third; at null: BAIR NECESSITIES Nº 2
+  credits: { auto: true, jump: { id: null, seq: 0 }, items: [{ id, role, names: ["…"], skip }] },   // a new jump.seq: roll from that row; auto false: hold
+  video: { file: "Trailer.mp4" | null, loop: true },   // null: the file set in OBS
 }
 ```
 
 - **The glass clears on `shown`, never on `glass`.** Asked for and refused (OBS down, the source missing), the cards stay up rather than going black over nothing; the dock's key turns amber with `error`. A reconnect to OBS asks again.
-- **The page reads the rest from state:** the tournament (`venueName`, `city`, `addrState`, `online`, `startAt`, `timezone`, `name`) for the chin and the title, `casters` for the credits, and the bracket and scoreboard for Auto.
+- **The app runs the clock, the page draws `at`.** Only the credits' position is the page's: `jump` says where to go, never where it is.
+- **The page reads the rest from state:** the tournament's `timezone` for the clock, and the bracket and scoreboard for Auto.
+
 ### `obs_scene`
 
 Dock only (`obs-scene`), sticky; sent only when it changes (`lib/obs-scene.js`): on connect to OBS, every `CurrentProgramSceneChanged` (a scene collection switch included), OBS going away, and a save of the Clips tab's settings. Whatever the series. The Stream Deck plugin turns it into a page; nothing in the dock reads it.
@@ -630,7 +639,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/api/tournaments` | The Tournaments card: `{ ok, via: "token" \| "luckystats", picked, shortLink, tournaments: [{ slug, name, startAt, endAt, online, city, upcoming }] }`, upcoming soonest first, then the last 30 days. `slug` is bare (no `tournament/`). Without a token or a LuckyStats login: `{ ok: false, signIn: true, error }` |
 | `GET` | `/api/tournaments/:slug/events` | `{ ok, name, slug, events: [{ id, name, slug, numEntrants, startAt, kind }] }`: `kind` is the button (`singles` / `doubles`) whose keywords pick that event alone, else null |
 | `POST` | `/api/tournament` | `{ slug, eventSlug? }` → Singles / Doubles look in that tournament from now on, and its event loads; `{ slug: null }` → back to the short link. Same reply as `/api/bracket`, plus `choose: true` and `events` when no event could be picked |
-| `GET` | `/api/settings` | The Setup tab's Accounts & folders card (`lib/server/api/settings.js`): `SLP_FOLDER`, `REPLAY_ARCHIVE_FOLDER` and the three keys, each secret only as `{ set, source, last4 }`, and the LuckyStats login |
+| `GET` | `/api/settings` | The Setup tab's Accounts & folders card (`lib/server/api/settings.js`): `SLP_FOLDER`, `REPLAY_ARCHIVE_FOLDER`, `BAIR_VIDEO_FOLDER` and the three keys, each secret only as `{ set, source, last4 }`, and the LuckyStats login |
 | `POST` | `/api/settings` | `{ values: { KEY: "value" \| null } }` → saved into `data/settings.json` and applied live; `null` goes back to `config.local.js`'s. `{ ok, changed, … }` with the card's view; 400 for a bad value, 409 for a new upload key while a set uploads with the current one |
 | `GET` | `/api/settings/launcher` | The Slippi Launcher's replay folders on this PC, the likeliest first (to offer as `SLP_FOLDER`): `{ ok, folders: [{ path, label, newestMs }] }` |
 | `POST` | `/api/replays/pause` | `{ paused: boolean }`: the Replays tab's switch. Sets keep queuing; nothing is sent while paused |
@@ -700,10 +709,16 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/bair/channel` | `{ channel: "gameplay" \| "playerTv" \| "bracket" \| "casters" \| "replay" \| "soon" \| "den" }` — change the Bair channel (the pull back to the wall and the push in; Gameplay ↔ Player TV, a tilt between the two). Answers at once: `{ ok }`, `{ ok, retargeted }` (pressed while the camera pulls back: it goes here instead), `{ ok, already }`, or `{ ok: false, error }` (not connected, a scene or the transition missing, or already pushing into another set). The change itself is followed on `bair_channel` |
 | `POST` | `/api/bair/tv` | `{ view: "both" \| "left" \| "right" \| "room" }` — the player TV's cameras: both split, one on the whole glass, or the room camera over them. `{ ok, view }`, `{ ok, already }`, or `{ ok: false, error }` for an unknown view. The switch is followed on `bair_tv` |
 | `POST` | `/api/bair/casters-tv` | `{ room: true \| false }` — TOSHIBAIR's room camera up or down. `{ ok, room }`, `{ ok, already }`, or `{ ok: false, error }` while Hundred Acres is on. Followed on `bair_casters` |
-| `POST` | `/api/bair/soon` | `{ mode?, glass?, lines?, credits? }` — SHINEY: each one sent changes (`glass`: `"cards"`, `"video"` or `"room"`). `lines` and `credits` are lists of text, cleaned (the answer has what was kept). `{ ok, …snapshot, warning? }` (`warning`: not saved to disk), or `{ ok: false, error }` for an unknown mode or glass, lines that aren't a list, or the video or room while Hundred Acres is on |
-| `POST` | `/api/bair/soon/slides` | The picture's bytes as the body (any content type), its file name URI-encoded in `X-File-Name`. PNG, JPEG, GIF or WebP by its bytes, up to 15 MB and 40 pictures; goes last in the cycle. `{ ok, …snapshot, slide }` or `{ ok: false, error }`; over the size limit, a **413 with no JSON** (express's own) |
-| `POST` | `/api/bair/soon/slides/remove` | `{ id }` — takes the picture out of the cycle and deletes its file |
-| `POST` | `/api/bair/soon/slides/order` | `{ ids }` — the cycle's new order: every picture's id, each once (else refused: the list changed) |
+| `POST` | `/api/bair/soon` | `{ mode?, glass? }` — SHINEY: each one sent changes, and a title's mode puts the title card up. Every route here answers `{ ok, …snapshot, warning? }` (`warning`: not saved to disk) or `{ ok: false, error }`; the video and the room are refused while Hundred Acres is on |
+| `POST` | `/api/bair/soon/item` | `{ list, id?, …fields }` — adds a row (no `id`; its id comes back) or replaces one's fields. `list`: `screen` (`heading`, `body`, `image`, `seconds`), `lines` (`text`, `seconds`) or `credits` (`role`, `names`). Over a limit (40 items, 30 lines, 30 credits, 3–300 s, a heading of 80 characters, 6 lines of 120) it's refused, never cut |
+| `POST` | `/api/bair/soon/item/skip` | `{ list, id, skip }` — in or out of auto-scroll |
+| `POST` | `/api/bair/soon/item/show` | `{ list, id }` — that row now, skipped or not; brings the cards or the credits back for it |
+| `POST` | `/api/bair/soon/item/remove` | `{ list, id }` — and its picture's file, once no row uses it. The title card is refused |
+| `POST` | `/api/bair/soon/order` | `{ list, ids }` — every row's id, each once (else refused: the list changed) |
+| `POST` | `/api/bair/soon/list` | `{ list, auto?, seconds? }` |
+| `POST` | `/api/bair/soon/picture` | The picture's bytes as the body (any content type), its file name URI-encoded in `X-File-Name`. PNG, JPEG, GIF or WebP by its bytes, up to 15 MB. `{ ok, picture }`: send it as an item's `image`; one never saved with an item is deleted at the next start. Over the size limit, a **413 with no JSON** (express's own) |
+| `GET` | `/api/bair/soon/videos` | The videos in `BAIR_VIDEO_FOLDER`: `{ ok, folder, files }`; `folder: null` when it isn't set, `{ ok: false, error }` when it can't be read |
+| `POST` | `/api/bair/soon/video` | `{ file?, loop?, show? }` — the pick (a name from that list, nothing else), Loop, and the video on the glass from its start |
 | `GET` | `/api/wii-network` | The Wii network card's view (the setup, the address, the Wiis heard). Every `/api/wii-network/*` answer is the same view; 503 when the card isn't running |
 | `POST` | `/api/wii-network/mode` | `{ mode: "direct" \| "switch" }`: the stream Wii's setup today, direct cable or through a switch |
 | `POST` | `/api/wii-network/adapter` | `{ name }`: the network adapter to plan for |
@@ -724,7 +739,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/o/set-stats[?layout=][&style=][&pack=][&stages=][&show=1]` | The stats popup as its own 1920×1080 source. Each parameter pins what the dock would pick (`?stages=none` drops the stage pictures); `?show=1` keeps it up |
 | `GET` | `/assets/icons/chara_2_<codename>_<NN>.png` | The stock character icons |
 | `GET` | `/assets/packs/<pack>/<file>.png` | The stats popup's portraits and stage pictures, from the art packs downloaded into `overlays/assets/packs/` |
-| `GET` | `/assets/bair-slides/<file>` | SHINEY's uploaded pictures, from `app/data/bair-slides/` (the urls in `bair_soon`'s `slides`) |
+| `GET` | `/assets/bair-slides/<file>` | SHINEY's uploaded pictures, from `app/data/bair-slides/` (the urls in `bair_soon`'s items) |
 | `GET` | `/assets/luckystats/<file>` | luckystats.gg's class badges and Region artwork, saved once into `stats-cache/luckystats/` (the urls in `lucky.ratings`' `badge` and `regionIcon`) |
 
 ### The two swaps are not interchangeable

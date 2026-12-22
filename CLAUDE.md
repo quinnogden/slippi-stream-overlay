@@ -41,7 +41,8 @@ Config is [app/config.js](app/config.js) (committed defaults), with the gitignor
 - `LUCKYSTATS_UPLOAD_KEY` — **never in `config.js`**. A luckystats.gg *upload* key (`l7u_…`, Account → API → App uploads; a player-data key can't upload). Missing key: stream sets are still kept (and archived), just not uploaded.
 - `REPLAY_ARCHIVE_FOLDER` — where each stream set's replays + context.json are copied, one folder per set. `null` = no copy.
 - `WII_FOLDER` — where the app's own Wii link writes each Wii's games, one folder per Wii. `null` = `~/Slippi Wii`. Not under OneDrive.
-- **`data/settings.json` wins over both** for `SLP_FOLDER`, `REPLAY_ARCHIVE_FOLDER` and the three keys: Setup → Accounts & folders writes it (`lib/settings.js applySaved`, from `config.js`), and the dock is only ever told a secret's last four.
+- `BAIR_VIDEO_FOLDER` — the folder the Soon tab's break videos are picked from. `null` = the file set in OBS.
+- **`data/settings.json` wins over both** for `SLP_FOLDER`, `REPLAY_ARCHIVE_FOLDER`, `BAIR_VIDEO_FOLDER` and the three keys: Setup → Accounts & folders writes it (`lib/settings.js applySaved`, from `config.js`), and the dock is only ever told a secret's last four.
 
 Three keys have their defaults in their module, not `config.js`, and are only set from `config.local.js`, merged per key: `HOTKEYS` (`lib/hotkey.js`), `CLIPPER` (`lib/clipper-settings.js`; starting values only — the Clips tab's gitignored `clipper-settings.json` wins) and `SET_TEXT` (`lib/scoreboard/set-text.js`: `{ singles, doubles }` — singles "Bo5" once the set's loser is guaranteed top 6, "Flex" before, doubles Bo3 into Bo5 at grand finals; starting values only — the Set tab's **Best-of** card saves `setRules` in `live-state.json`, which wins). `BRACKETS` overridden in `config.local.js` replaces the whole object, so `event-target.js`'s `normalizeBrackets` fills missing keys. A `config.local.js` that fails to load throws rather than being skipped.
 
@@ -98,7 +99,7 @@ lib/
   set-stats/               index.js  game-stats.js  worker.js  set-view.js  director.js  portraits.js
                            art-packs.js  catalog.js  stages.js  fun-stats.js  accolades.js  stories.js  history.js
   replays/                 index.js  stream-sets.js  context.js  bundle.js  archive.js  uploader.js  slp-file.js
-  bair/                    scenes.js  gameplay-cams.js  player-tv-cams.js  casters-cam.js  channels.js  soon.js  obs-items.js
+  bair/                    scenes.js  gameplay-cams.js  player-tv-cams.js  casters-cam.js  channels.js  soon.js  soon-rotation.js  obs-items.js
   clips/                   feed.js  library.js  clip-tv.js
   console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-relay.js
   game-source.js  combo-detector.js  combo-score.js  combo-finder.js  clip-recorder.js  obs-client.js  obs-health.js  obs-scene.js  clipper-settings.js  safe-emitter.js  atomic-file.js  series.js  slippi.js
@@ -221,7 +222,7 @@ Setup's **Log in** is Lucky Stats Live's PKCE browser login, answered on a one-s
 
 ### The dock — `app/public/dock/`
 
-A pinned **live strip** over nine tabs (**Set · Bracket · Stats · Casters · Players · Clips · Replays · Crew · Setup**), fed by the `/dock` namespace's state plus `status`. **What each does, the two layouts, folding, tooltips, autocomplete and text fitting are in [docs/DOCK.md](docs/DOCK.md)**; the rules every change keeps:
+A pinned **live strip** over ten tabs (**Set · Bracket · Stats · Casters · Soon · Players · Clips · Replays · Crew · Setup**; Soon only with Bair on), fed by the `/dock` namespace's state plus `status`. **What each does, the two layouts, folding, tooltips, autocomplete and text fitting are in [docs/DOCK.md](docs/DOCK.md)**; the rules every change keeps:
 
 - **No `innerHTML`** (nodes built with `Overlay.h()`), and **every renderer is wrapped in `guard()`**, so one that throws shows in the dock instead of freezing it. `tests/dock-static.test.js` checks every id the script looks up and every route it calls.
 - **A layout that depends on a box's width is a container query on it** (`@container strip`, `@container desk`), never a class set from script. **A new card goes in its panel's `.col` group.**

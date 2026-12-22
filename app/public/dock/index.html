@@ -127,6 +127,7 @@
       <button class="tab" type="button" role="tab" id="tab-bracket" aria-selected="false" aria-controls="panel-bracket" data-tab="bracket">Bracket</button>
       <button class="tab" type="button" role="tab" id="tab-stats" aria-selected="false" aria-controls="panel-stats" data-tab="stats">Stats</button>
       <button class="tab" type="button" role="tab" id="tab-casters" aria-selected="false" aria-controls="panel-casters" data-tab="casters">Casters</button>
+      <button class="tab bair-only" type="button" role="tab" id="tab-soon" aria-selected="false" aria-controls="panel-soon" data-tab="soon">Soon</button>
       <button class="tab" type="button" role="tab" id="tab-players" aria-selected="false" aria-controls="panel-players" data-tab="players">Players</button>
       <button class="tab" type="button" role="tab" id="tab-clips" aria-selected="false" aria-controls="panel-clips" data-tab="clips">Clips</button>
       <button class="tab" type="button" role="tab" id="tab-replays" aria-selected="false" aria-controls="panel-replays" data-tab="replays">Replays</button>
@@ -461,34 +462,72 @@
           <div class="hint">Caster 1 is <b>/o/casters?i=0</b>, caster 2 <b>?i=1</b> — keep each under their own cam. A blank tag hides that card. Pick a tag from the suggestions to fill in the rest.</div>
         </div>
         </div>
-        <!-- SHINEY, Bair's Starting Soon TV (lib/bair/soon.js). The lines are
-             a draft until Save, like the casters. -->
-        <div class="col bair-only">
-        <div class="card" id="soon-card" data-fold="casters.soon">
+      </div>
+
+      <!-- ── Soon ── SHINEY, Bair's Starting Soon TV (lib/bair/soon.js). A row's
+           form is a draft until Save, like the casters. -->
+      <div class="panel" id="panel-soon" role="tabpanel" aria-labelledby="tab-soon">
+        <div class="col">
+        <div class="card" data-fold="soon.tv">
           <div class="card-head">
-            <span class="label">Starting Soon TV</span>
-            <span class="fold-sum" id="sum-soon"></span>
+            <span class="label">On the TV</span>
+            <span class="fold-sum" id="sum-soon-tv"></span>
           </div>
-          <div class="seg" id="soon-modes"></div>
+          <div class="seg" id="soon-on-tv" role="group" aria-label="On the TV"></div>
+          <div class="soon-why gone" id="soon-why" role="status"></div>
           <div class="field">
-            <span>On the glass</span>
-            <div class="seg" id="soon-glass" role="group" aria-label="On SHINEY's glass"></div>
+            <span>Title card says</span>
+            <div class="seg" id="soon-titles" role="group" aria-label="Title card says"></div>
           </div>
-          <div class="soon-why gone" id="soon-glass-why" role="status"></div>
-          <div class="field">
-            <span>Pictures</span>
-            <div class="soon-slides" id="soon-slides"></div>
-            <div id="soon-slide-confirm"></div>
-            <button class="key ghost wide" id="btn-soon-add" type="button">+ Pictures</button>
-            <input type="file" id="soon-file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden />
+        </div>
+        <div class="card" data-fold="soon.screen">
+          <div class="card-head">
+            <span class="label">Main screen</span>
+            <span class="fold-sum" id="sum-soon-screen"></span>
+            <label class="switch" title="Move to the next item by itself. Off: what's up stays"><input type="checkbox" id="soon-screen-auto" /> <span>Auto-scroll</span></label>
           </div>
-          <label class="field"><span>Chin lines</span><textarea id="soon-lines" rows="4" spellcheck="false" placeholder="Sponsor: The Park"></textarea></label>
-          <label class="field"><span>Credits</span><textarea id="soon-credits" rows="4" spellcheck="false" placeholder="Bracket: a name&#10;Production: a name, another"></textarea></label>
+          <label class="soon-every">Each item for <input type="number" id="soon-screen-seconds" min="3" max="300" /> seconds</label>
+          <div class="soon-rows" id="soon-screen-rows"></div>
           <div class="key-row">
-            <button class="key go" id="btn-soon-save" type="button">Save lines</button>
-            <button class="key" id="btn-soon-revert" type="button">Revert</button>
+            <button class="key" id="btn-soon-screen-add" type="button">Add item</button>
+            <button class="key" id="btn-soon-pictures" type="button" title="Add several pictures at once, each an item of its own">Add pictures</button>
           </div>
-          <div class="hint">One per line; "Role: name" prints the role in gold. The chin also runs the venue and start time from start.gg, with the clock; the credits open with the casters. Break video shows OBS's <b>Bair Starting Soon · Video</b> on the glass: pick its file in OBS.</div>
+          <input type="file" id="soon-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
+        </div>
+        </div>
+        <div class="col">
+        <div class="card" data-fold="soon.lines">
+          <div class="card-head">
+            <span class="label">Lower third</span>
+            <span class="fold-sum" id="sum-soon-lines"></span>
+            <label class="switch" title="Move to the next line by itself. Off: what's up stays"><input type="checkbox" id="soon-lines-auto" /> <span>Auto-scroll</span></label>
+          </div>
+          <label class="soon-every">Each line for <input type="number" id="soon-lines-seconds" min="3" max="300" /> seconds</label>
+          <div class="soon-rows" id="soon-lines-rows" data-empty="No lines: it reads BAIR NECESSITIES Nº 2."></div>
+          <div class="key-row"><button class="key" id="btn-soon-lines-add" type="button">Add line</button></div>
+          <div class="hint">In "Sponsor: The Park", the part before the colon is gold. The clock is always at the right.</div>
+        </div>
+        <div class="card" data-fold="soon.credits">
+          <div class="card-head">
+            <span class="label">Credits</span>
+            <span class="fold-sum" id="sum-soon-credits"></span>
+            <label class="switch" title="Roll by themselves. Off: they stop where they are"><input type="checkbox" id="soon-credits-auto" /> <span>Auto-scroll</span></label>
+          </div>
+          <div class="soon-rows" id="soon-credits-rows" data-empty="No credits yet."></div>
+          <div class="key-row"><button class="key" id="btn-soon-credits-add" type="button">Add credit</button></div>
+        </div>
+        <div class="card" data-fold="soon.video">
+          <div class="card-head">
+            <span class="label">Video</span>
+            <span class="fold-sum" id="sum-soon-video"></span>
+            <label class="switch" title="On: it repeats until you switch away. Off: it plays once, then the cards come back"><input type="checkbox" id="soon-video-loop" /> <span>Loop</span></label>
+          </div>
+          <div class="soon-rows" id="soon-videos" role="radiogroup" aria-label="Break video"></div>
+          <div class="hint" id="soon-video-note"></div>
+          <div class="key-row">
+            <button class="key" id="btn-soon-videos" type="button" title="Read the folder again">Refresh list</button>
+            <button class="key gone" id="btn-soon-folder" type="button">Open Setup</button>
+          </div>
         </div>
         </div>
       </div>
@@ -871,6 +910,8 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/o/shared/overlay-client.js"></script>
   <script src="/o/bracket/layout.js"></script>
+  <script src="/o/bair/geometry.js"></script>
+  <script src="/o/bair/soon-fit.js"></script>
   <script src="/dock/dock.js"></script>
 </body>
 </html>

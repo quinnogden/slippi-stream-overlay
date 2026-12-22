@@ -30,7 +30,9 @@
  *     for a team colour, and back to singles asks before dropping a partner;
  *   - folded, the strip's ⇆ ⇄ Report keys and every card's folded keys press
  *     the real key and show its state — a proxy that drifts is a Report that
- *     looks live and isn't — and a folded card opens for a question it asks.
+ *     looks live and isn't — and a folded card opens for a question it asks;
+ *   - the Soon tab is there only with Bair on, and a push never moves or
+ *     empties the form open in one of its lists.
  *
  * Usage: node tests/dock.test.js
  */
@@ -57,6 +59,7 @@ const { activeThemePack } = require("../app/lib/server/api/setup");
 const { SavedCrews } = require("../app/lib/crew/saved-crews");
 const { createReplays } = require("../app/lib/replays");
 const { createSeries } = require("../app/lib/series");
+const { createSoon } = require("../app/lib/bair/soon");
 
 const ROOT = path.resolve(__dirname, "..");
 const PUBLIC = path.join(ROOT, "app", "public");
@@ -194,6 +197,14 @@ async function rig() {
   }, { file: path.join(TMP, `stream-sets-${dbNo + 1}.json`), uploads });
 
   const db = playerDb();
+  const series = createSeries({ file: path.join(TMP, `series-${dbNo}.json`) });
+  series.onChange(() => channel.emit("series_changed", { series: series.get() }));
+  // The real Starting Soon lists, with no OBS and no clock: a row changes only when the test says.
+  const bairSoon = createSoon({
+    obs: { setSceneItemsEnabled: async () => ({ ok: true }), onConnected() {}, onObsEvent() {} },
+    io: channel, series, timers: { setTimeout: () => 0, clearTimeout() {} },
+    file: path.join(TMP, `soon-${dbNo}.json`), slidesDir: path.join(TMP, `slides-${dbNo}`),
+  });
   const app = express();
   app.use(express.json());
   registerRoutes(app, {
@@ -205,7 +216,8 @@ async function rig() {
     savedCrews: new SavedCrews(path.join(TMP, `crews-${dbNo}.json`)),
     setupInfo: () => SETUP,
     overlaysDir: THEME_DIR,
-    series: createSeries({ file: path.join(TMP, `series-${dbNo}.json`) }),
+    series,
+    bairSoon,
     emit: channel.emit,
     clipperSettings: { save: () => ({ ok: true }), get: () => ({}) },
     obs: { applySettings() {} },
@@ -240,7 +252,7 @@ async function rig() {
   const button = (root, label) => root.querySelectorAll("button").find((b) => b.textContent === label);
   const status = (s) => channel.emit("control_status", s);
 
-  return { store, db, base, channel, nsps, page, Dock, calls, event, side, tagInput, scoreText, keys, button, status, replays, close: () => server.close() };
+  return { store, db, base, channel, nsps, page, Dock, calls, event, side, tagInput, scoreText, keys, button, status, replays, series, bairSoon, close: () => server.close() };
 }
 
 (async () => {
@@ -1176,6 +1188,60 @@ async function rig() {
       assert.ok(!folds()["crew.start"], "opened by the question, and remembered open");
       fold(card("set.ports"));
       assert.ok(!folds()["set.ports"] && folds()["setup.machine"]);
+    } finally { r.close(); }
+  });
+
+  await test("the Soon tab is Bair's; its rows act by id, and a push leaves an open form alone", async () => {
+    const r = await rig();
+    try {
+      const onBar = () => r.page.$("#tabbar-list").querySelectorAll(".tabbar-name").map((n) => n.textContent);
+      const rows = () => r.page.$("#soon-lines-rows").querySelectorAll(".soon-row");
+      const names = () => rows().map((n) => n.querySelector(".s-name").textContent);
+      const rowOf = (name) => rows().find((n) => n.querySelector(".s-name").textContent === name);
+      const press = (name, label) => fire(r.button(rowOf(name), label), "click");
+
+      r.channel.emit("series_changed", { series: "hundred-acres" });
+      await until(() => !onBar().includes("Soon"), "no Soon tab with Hundred Acres on");
+      r.Dock.showTab("soon");
+      assert.ok(!r.page.$("#panel-soon").classList.contains("on"), "nor by name");
+
+      r.series.set("bair");
+      r.bairSoon.start();
+      await until(() => onBar().includes("Soon"), "the Soon tab with Bair on");
+      for (const text of ["One", "Two", "Three"]) r.bairSoon.saveItem({ list: "lines", text });
+      r.Dock.showTab("soon");
+      await until(() => rows().length === 3, "the lines");
+
+      press("Two", "↑");
+      await until(() => r.bairSoon.snapshot().lines.items.map((i) => i.text).join() === "Two,One,Three", "the new order in the app");
+      press("Three", "Skip");
+      await until(() => rowOf("Three").classList.contains("skipped"), "Three skipped");
+      press("Three", "Show");
+      await until(() => rowOf("Three").classList.contains("now"), "a skipped row still shows");
+
+      // A form open and half typed, while another dock reorders and deletes.
+      press("One", "Edit");
+      const form = () => r.page.$("#soon-lines-rows").querySelector(".soon-form");
+      const input = form().querySelector("input");
+      input.value = "One more";
+      fire(input, "input");
+      const items = () => r.bairSoon.snapshot().lines.items;
+      const id = items().find((i) => i.text === "One").id;
+      r.bairSoon.order({ list: "lines", ids: items().map((i) => i.id).reverse() });
+      await until(() => names()[0] === "Three", "the other dock's order");
+      assert.strictEqual(form().querySelector("input"), input, "the same field, not a new one");
+      assert.strictEqual(input.value, "One more");
+      assert.ok(items().some((i) => i.text === "One"), "nothing sent before Save");
+      r.bairSoon.removeItem({ list: "lines", id });
+      await until(() => /Deleted on another dock/.test(texts(form()).join(" ")), "the form says its row is gone");
+      fire(r.button(form(), "Save"), "click");
+      await until(() => !form() && names().includes("One more"), "Save adds it back");
+
+      // Hundred Acres again: off the tab, and its place on the bar kept.
+      r.series.set("hundred-acres");
+      await until(() => r.page.$("#panel-set").classList.contains("on"), "the dock moved to Set");
+      r.series.set("bair");
+      await until(() => onBar().includes("Soon"), "back where it was");
     } finally { r.close(); }
   });
 

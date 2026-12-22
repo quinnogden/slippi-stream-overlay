@@ -51,6 +51,11 @@ const config = {
   // moved or deleted either way. Usually set per machine in config.local.js.
   REPLAY_ARCHIVE_FOLDER: null,
 
+  // The break videos Bair's Starting Soon TV can play (the dock's Soon tab
+  // lists them), e.g. "D:/Stream/Bair". Read only; folders inside it aren't.
+  // null = the file picked in OBS. Usually set from Setup → Accounts & folders.
+  BAIR_VIDEO_FOLDER: null,
+
   // Where the app's own Wii link (Setup → Wiis, off until turned on) writes
   // each Wii's games, one folder per Wii. null = "Slippi Wii" in your home
   // folder. Keep it out of OneDrive: a live replay synced mid-game can stall

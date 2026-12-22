@@ -24,6 +24,7 @@ const { writeFileAtomic } = require("./atomic-file");
 const FIELDS = {
   SLP_FOLDER:            { kind: "folder", mustExist: true },
   REPLAY_ARCHIVE_FOLDER: { kind: "folder", mustExist: false },
+  BAIR_VIDEO_FOLDER:     { kind: "folder", mustExist: true },
   STARTGG_TOKEN:         { kind: "secret" },
   LUCKYSTATS_KEY:        { kind: "secret" },
   LUCKYSTATS_UPLOAD_KEY: { kind: "secret", pattern: /^l7u_[0-9a-f]{64}$/, hint: "an upload key starts l7u_ and has 64 hex characters" },

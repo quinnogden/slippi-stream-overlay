@@ -31,7 +31,7 @@
   const { h, icon } = window.Overlay;
   const $ = (id) => document.getElementById(id);
 
-  const TABS = ["set", "bracket", "stats", "casters", "players", "clips", "replays", "crew", "setup"];
+  const TABS = ["set", "bracket", "stats", "casters", "soon", "players", "clips", "replays", "crew", "setup"];
   const TAB_KEY = "dock.tab";
   const FOLD_KEY = "dock.stripFolded";
   const FOLDS_KEY = "dock.folds";     // { [card key]: 1 } for every folded card
@@ -1298,10 +1298,12 @@
   // ── The Bair channel (the strip's last row) ────────────────────────────────
 
   // Hundred Acres or Bair (lib/series.js): the body's class hides the other's controls.
-  let series = "hundred-acres";
+  let series = null;   // not said yet
   function setSeries(s) {
     series = s === "bair" ? "bair" : "hundred-acres";
     document.body.classList.toggle("series-bair", series === "bair");
+    if (tabHere(currentTab)) renderTabBar();
+    else showTab("set");
   }
   let bair = null;    // the bair_channel snapshot
   let bairTv = null;  // the bair_tv snapshot: { view, seq, error }
@@ -1407,123 +1409,422 @@
   }
   const renderBairTvGuarded = guard("bair-tv", renderBairTv);
 
-  // ── SHINEY, the Starting Soon TV (Casters tab, Bair only) ─────────────────
+  // ── SHINEY, the Starting Soon TV (the Soon tab, Bair only) ────────────────
 
   let soon = null;  // the bair_soon snapshot
-  const SOON_MODES = [
+  const SOON_TITLES = [
     { mode: "auto", label: "Auto", title: "STARTING SOON until the event's first set is under way, then BE RIGHT BACK" },
     { mode: "soon", label: "Starting soon", title: "STARTING SOON, whatever the bracket says" },
     { mode: "brb", label: "Be right back", title: "BE RIGHT BACK" },
     { mode: "thanks", label: "Thanks", title: "THANKS FOR WATCHING" },
-    { mode: "credits", label: "Credits", title: "The credits roll: the casters, then the credit lines" },
   ];
   const SOON_GLASSES = [
-    { glass: "cards", label: "Cards", title: "The title cards and pictures, or the credits, on the glass" },
-    { glass: "video", label: "Video", title: "OBS's break video on the glass instead of the cards" },
+    { glass: "cards", label: "Cards", title: "The main screen's items on the glass" },
+    { glass: "video", label: "Video", title: "The break video on the glass instead of the cards" },
     { glass: "room", label: "Room", title: "The room camera on the glass instead of the cards" },
   ];
-  // The lines as last pushed: a textarea that still holds them follows the next push; one being edited keeps the draft.
-  const soonShown = { lines: "", credits: "" };
-  const soonText = (list) => (list || []).join("\n");
-  const soonDirty = () => ["lines", "credits"].some((k) => $(`soon-${k}`).value !== soonShown[k]);
-  const renderSoon = guard("soon", () => {
+  // The Soon tab's own row: the credits take the cards' place, so they're a pick beside them.
+  const SOON_ON_TV = [
+    { ...SOON_GLASSES[0], send: () => ({ glass: "cards", ...(soon.mode === "credits" ? { mode: soon.title } : {}) }) },
+    { glass: "credits", label: "Credits", title: "Roll the credits instead of the cards", send: () => ({ glass: "cards", mode: "credits" }) },
+    ...SOON_GLASSES.slice(1).map((g) => ({ ...g, send: () => ({ glass: g.glass }) })),
+  ];
+  const soonOnTv = () => (soon.glass !== "cards" ? soon.glass : soon.mode === "credits" ? "credits" : "cards");
+
+  /** A row of keys, built once; `lit` says which one is on. */
+  function soonKeys(id, list, lit, press) {
+    const seg = $(id);
+    if (!seg.children.length) {
+      seg.replaceChildren(...list.map((o) => {
+        const b = key(o.label, "mini");
+        b.title = o.title;
+        b.addEventListener("click", () => press(o));
+        return b;
+      }));
+    }
+    list.forEach((o, i) => {
+      seg.children[i].classList.toggle("lit", lit(o));
+      seg.children[i].setAttribute("aria-pressed", String(lit(o)));
+    });
+    return seg;
+  }
+
+  const renderSoonTv = guard("soon-tv", () => {
     if (!soon) return;
-    const modes = $("soon-modes");
-    if (!modes.children.length) {
-      modes.replaceChildren(...SOON_MODES.map((m) => {
-        const b = key(m.label, "mini");
-        b.title = m.title;
-        b.addEventListener("click", () => act("/api/bair/soon", { mode: m.mode }, null, m.label));
-        return b;
-      }));
-    }
-    SOON_MODES.forEach((m, i) => {
-      const on = soon.mode === m.mode;
-      modes.children[i].classList.toggle("lit", on);
-      modes.children[i].setAttribute("aria-pressed", String(on));
+    const up = soonOnTv();
+    // Picked and refused: the cards stay up, and the card says why.
+    const failed = soon.glass !== "cards" && !soon.shown && !!soon.error;
+    const tv = soonKeys("soon-on-tv", SOON_ON_TV, (o) => o.glass === up, (o) => act("/api/bair/soon", o.send(), null, o.label));
+    SOON_ON_TV.forEach((o, i) => {
+      tv.children[i].classList.toggle("soon-fail", failed && o.glass === up);
+      if (o.glass === "room") tv.children[i].title = o.title + (chords.bairRoom ? ` (${chords.bairRoom} while SHINEY is on air)` : "");
     });
-    // The glass: picked and shown, picked and refused (the cards stay up: say why), or on its way.
-    const pick = SOON_GLASSES.find((g) => g.glass === soon.glass) || SOON_GLASSES[0];
-    const failed = pick.glass !== "cards" && !soon.shown && !!soon.error;
-    const glasses = $("soon-glass");
-    if (!glasses.children.length) {
-      glasses.replaceChildren(...SOON_GLASSES.map((g) => {
-        const b = key(g.label, "mini");
-        b.addEventListener("click", () => act("/api/bair/soon", { glass: g.glass }, null, g.label));
-        return b;
-      }));
-    }
-    SOON_GLASSES.forEach((g, i) => {
-      const b = glasses.children[i];
-      const on = soon.glass === g.glass;
-      b.classList.toggle("lit", on);
-      b.classList.toggle("soon-fail", on && failed);
-      b.setAttribute("aria-pressed", String(on));
-      const chord = g.glass === "room" && chords.bairRoom ? ` (${chords.bairRoom} while SHINEY is on air)` : "";
-      b.title = g.title + chord;
-    });
-    const why = $("soon-glass-why");
+    soonKeys("soon-titles", SOON_TITLES, (o) => o.mode === soon.title, (o) => act("/api/bair/soon", { mode: o.mode }, null, o.label));
+    const why = $("soon-why");
     why.textContent = failed ? `${soon.error}. The cards stay up until OBS shows it.` : "";
     why.classList.toggle("gone", !failed);
-    const mode = SOON_MODES.find((m) => m.mode === soon.mode);
-    const glassSum = pick.glass === "cards" ? "" : soon.shown ? `, ${pick.label.toLowerCase()} on` : failed ? `, ${pick.label.toLowerCase()} not shown` : "";
-    $("sum-soon").textContent = `${mode ? mode.label : soon.mode}${glassSum}`;
+    const pick = SOON_ON_TV.find((o) => o.glass === up);
+    setSum("sum-soon-tv", failed ? `${pick.label} not shown` : up === "cards" ? `Cards, title: ${SOON_TITLES.find((t) => t.mode === soon.title).label}` : `${pick.label} on`);
+  });
 
-    const ids = soon.slides.map((x) => x.id);
-    $("soon-slides").replaceChildren(...soon.slides.map((slide, i) => {
-      const row = h("div", "soon-slide");
+  // The three lists. Each row's face, and the form that edits it.
+  const SOON_LISTS = {
+    screen: {
+      noun: "item",
+      face: (i) => (i.id === "title"
+        ? { name: "Title card", sub: SOON_TITLES.find((t) => t.mode === soon.title).label }
+        : { name: i.heading || i.body[0] || i.image.name, sub: i.heading ? i.body.join(" / ") : i.body.slice(1).join(" / "), picture: i.image && i.image.url }),
+      now: (i) => soonOnTv() === "cards" && soon.screen.at === i.id,
+    },
+    lines: { noun: "line", face: (i) => ({ name: i.text }), now: (i) => soon.lines.at === i.id },
+    credits: { noun: "credit", face: (i) => ({ name: i.names.join(", "), sub: i.role }), now: () => false },
+  };
+  const soonEdits = {};   // list → the open form: { id (null: a new row), node, dirty, gone(on) }
+  let soonDrag = null;    // the list a row is being dragged in: its rows are left alone
+
+  function soonRow(list, item) {
+    const { noun, face } = SOON_LISTS[list];
+    const { name, sub, picture } = face(item);
+    const row = h("div", "soon-row");
+    row.dataset.id = item.id;
+    row.classList.toggle("skipped", !!item.skip);
+
+    const grip = key("", "mini soon-grip");
+    grip.title = "Drag to reorder";
+    grip.setAttribute("aria-label", `Drag ${name} to reorder`);
+    grip.addEventListener("pointerdown", (e) => soonDragStart(e, list, row));
+    row.append(grip);
+    if (picture) {
       const img = h("img");
-      img.src = slide.url;
+      img.src = picture;
       img.alt = "";
-      const up = key("↑", "mini");
-      up.title = "Earlier in the cycle";
-      up.disabled = i === 0;
-      up.addEventListener("click", () => {
-        const order = ids.slice();
-        [order[i - 1], order[i]] = [order[i], order[i - 1]];
-        act("/api/bair/soon/slides/order", { ids: order }, null, "Reorder");
+      row.append(img);
+    }
+    const text = h("div", "soon-text");
+    const line = h("div", "soon-name");
+    line.append(h("span", "s-name", name), h("span", "badge ok soon-now", "On now"));
+    text.append(line);
+    const notes = [sub, item.seconds ? `${item.seconds} s` : ""].filter(Boolean).join(", ");
+    if (notes) text.append(h("div", "soon-sub", notes));
+    row.append(text);
+
+    const keys = h("div", "soon-keys");
+    const show = key("Show", "mini");
+    show.title = `Show this ${noun} now`;
+    show.addEventListener("click", () => act("/api/bair/soon/item/show", { list, id: item.id }, null, "Show"));
+    const skip = key("Skip", "mini" + (item.skip ? " lit" : ""));
+    skip.title = item.skip ? "Skipped by auto-scroll: press to put it back" : "Leave it out of auto-scroll for now";
+    skip.setAttribute("aria-pressed", String(!!item.skip));
+    skip.addEventListener("click", () => act("/api/bair/soon/item/skip", { list, id: item.id, skip: !item.skip }, null, "Skip"));
+    const edit = key("Edit", "mini");
+    edit.addEventListener("click", () => soonOpen(list, item));
+    const ids = soon[list].items.map((i) => i.id), at = ids.indexOf(item.id);
+    const move = (label, by) => {
+      const b = key(label, "mini");
+      b.title = by < 0 ? "Move up" : "Move down";
+      b.disabled = !ids[at + by];
+      b.addEventListener("click", () => {
+        [ids[at], ids[at + by]] = [ids[at + by], ids[at]];
+        soonOrder(list, ids);
       });
-      const del = key("✕", "mini");
-      del.title = "Remove this picture (asks first: its file is deleted)";
-      del.setAttribute("aria-label", `Remove ${slide.name}`);
-      del.addEventListener("click", () => confirmIn($("soon-slide-confirm"), {
-        html: rich("Remove ", { b: slide.name }, "? Its file is deleted from the app; upload it again to bring it back."),
-        yes: "Remove",
-        onYes: () => act("/api/bair/soon/slides/remove", { id: slide.id }, `Removed ${slide.name}`, "Remove"),
+      return b;
+    };
+    keys.append(show, skip, edit, move("↑", -1), move("↓", 1));
+    for (const b of [...keys.children]) b.setAttribute("aria-label", `${b.title || b.textContent}: ${name}`);
+    row.append(keys);
+    return row;
+  }
+
+  /** The new order, drawn at once so a dropped row stays where it was dropped; put back if the app refuses it. */
+  async function soonOrder(list, ids) {
+    const before = soon[list].items;
+    const after = ids.map((id) => before.find((i) => i.id === id));
+    soon[list].items = after;
+    renderSoonList(list);
+    const r = await act("/api/bair/soon/order", { list, ids }, null, "Reorder");
+    if (!r.ok && soon[list].items === after) { soon[list].items = before; renderSoonList(list); }
+  }
+
+  /** A row follows the finger; the ones it passes move out of its way, and the order goes once, when it's let go. */
+  function soonDragStart(e, list, row) {
+    if (soonDrag || (e.button !== undefined && e.button !== 0)) return;
+    e.preventDefault();
+    const rows = [...$(`soon-${list}-rows`).children].filter((r) => r.dataset.id);
+    const boxes = rows.map((r) => r.getBoundingClientRect());
+    const from = rows.indexOf(row);
+    const step = boxes[from].height + (boxes.length > 1 ? Math.max(0, boxes[1].top - boxes[0].bottom) : 0);
+    const middle = boxes[from].top + boxes[from].height / 2;
+    const startY = e.clientY, scrolled = window.scrollY || 0;
+    let to = from;
+    soonDrag = list;
+    row.classList.add("dragging");
+    const move = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      const by = ev.clientY - startY + (window.scrollY || 0) - scrolled;
+      to = boxes.filter((b, i) => i !== from && b.top + b.height / 2 < middle + by).length;
+      rows.forEach((r, i) => {
+        const shift = i === from ? by : i > from && i <= to ? -step : i < from && i >= to ? step : 0;
+        r.style.translate = shift ? `0 ${shift}px` : "";
+      });
+    };
+    const end = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      for (const [type, fn] of [["pointermove", move], ["pointerup", end], ["pointercancel", end]]) document.removeEventListener(type, fn);
+      soonDrag = null;
+      row.classList.remove("dragging");
+      rows.forEach((r) => { r.style.translate = ""; });
+      const ids = rows.map((r) => r.dataset.id);
+      // The list may have changed under the drag (another dock): then it's just redrawn.
+      const same = soon[list].items.length === ids.length && soon[list].items.every((i, n) => i.id === ids[n]);
+      if (ev.type === "pointerup" && to !== from && same) {
+        ids.splice(to, 0, ...ids.splice(from, 1));
+        soonOrder(list, ids);
+      } else renderSoonList(list);
+    };
+    for (const [type, fn] of [["pointermove", move], ["pointerup", end], ["pointercancel", end]]) document.addEventListener(type, fn);
+  }
+
+  // ── A row's form ──
+
+  /** Open the form on a row (null: a new one). One at a time in a list; a changed one isn't dropped for another. */
+  function soonOpen(list, item) {
+    if (soonEdits[list] && soonEdits[list].dirty) return toast(`Save or cancel the ${SOON_LISTS[list].noun} you're editing first`, false);
+    soonEdits[list] = soonForm(list, item);
+    renderSoonList(list);
+    const first = soonEdits[list].node.querySelector("input, textarea");
+    if (first) first.focus();
+  }
+
+  function soonClose(list) {
+    delete soonEdits[list];
+    renderSoonList(list);
+  }
+
+  function soonForm(list, item) {
+    const node = h("div", "soon-form");
+    const form = { id: item ? item.id : null, node, dirty: false };
+    const field = (label, tag, value, opts = {}) => {
+      const wrap = h("label", "field");
+      const input = h(tag);
+      if (tag === "input") input.type = opts.type || "text";
+      for (const [k, v] of Object.entries(opts)) if (k !== "type") input.setAttribute(k, String(v));
+      input.spellcheck = false;
+      input.value = value;
+      wrap.append(h("span", null, label), input);
+      node.append(wrap);
+      return input;
+    };
+    const title = item && item.id === "title";
+    const text = (v) => (v === null || v === undefined ? "" : String(v));
+    const linesOf = (area) => area.value.split("\n").map((l) => l.trim()).filter(Boolean);
+    let read;               // the form as the app takes it
+    let image = item && item.image ? item.image : null;
+    const note = h("div", "soon-why gone");
+    note.setAttribute("role", "status");
+
+    if (title) {
+      node.append(h("div", "hint", "What the title card says is picked under On the TV."));
+      read = () => ({});
+    } else if (list === "screen") {
+      const heading = field("Heading", "input", text(item && item.heading), { maxlength: 80 });
+      const body = field("Text, up to 6 lines", "textarea", item ? item.body.join("\n") : "", { rows: 4 });
+      const wrap = h("div", "field");
+      const slot = h("div", "soon-picture");
+      wrap.append(h("span", null, "Picture"), slot);
+      node.append(wrap);
+      const drawPicture = () => {
+        const choose = key(image ? "Change picture" : "Add a picture", "mini");
+        choose.addEventListener("click", () => soonPick(false, async (files) => {
+          choose.disabled = true;
+          const up = await soonUpload(files[0]);
+          choose.disabled = false;
+          if (!up.ok) return toast(`${files[0].name}: ${up.error}`, false);
+          image = up.picture;
+          changed();
+          drawPicture();
+        }));
+        slot.replaceChildren();
+        if (image) {
+          const img = h("img");
+          img.src = image.url;
+          img.alt = image.name;
+          const drop = key("Remove picture", "mini");
+          drop.addEventListener("click", () => { image = null; changed(); drawPicture(); });
+          slot.append(img, choose, drop);
+        } else slot.append(choose);
+      };
+      drawPicture();
+      read = () => ({ heading: heading.value, body: linesOf(body), image });
+    } else if (list === "lines") {
+      const line = field("Line", "input", text(item && item.text), { maxlength: 120, placeholder: "Sponsor: The Park" });
+      read = () => ({ text: line.value });
+    } else {
+      const role = field("Role (optional)", "input", text(item && item.role), { maxlength: 40, placeholder: "Commentary" });
+      const names = field("Names, one per line", "textarea", item ? item.names.join("\n") : "", { rows: 3 });
+      read = () => ({ role: role.value, names: linesOf(names) });
+    }
+    const seconds = list === "credits" ? null
+      : field("Seconds (blank: the list's)", "input", text(item && item.seconds), { type: "number", min: 3, max: 300, placeholder: soon[list].seconds });
+
+    const say = (msg) => { note.textContent = msg; note.classList.toggle("gone", !msg); };
+    function check() {
+      if (form.orphan) return say("Deleted on another dock. Save adds it back.");
+      if (list !== "screen" || title) return;
+      const v = read();
+      const fits = window.BairSoonFit.fit({ heading: v.heading.trim(), body: v.body, image: v.image }).fits;
+      say(fits ? "" : `Too long for the screen${v.image ? " beside a picture" : ""}: shorten it, or split it into two items.`);
+    }
+    function changed() { form.dirty = true; check(); }
+    form.gone = (on) => { if (form.orphan !== on) { form.orphan = on; check(); } };
+
+    const save = async () => {
+      const id = form.id && !form.orphan ? { id: form.id } : {};
+      const r = await act("/api/bair/soon/item", { list, ...id, ...read(), ...(seconds ? { seconds: seconds.value } : {}) }, (x) => x.warning || "Saved", "Save");
+      if (r.ok && soonEdits[list] === form) soonClose(list);
+    };
+    node.addEventListener("input", changed);
+    node.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") soonClose(list);
+      else if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); save(); }
+    });
+    const keys = h("div", "key-row");
+    const go = key("Save", "go");
+    go.addEventListener("click", save);
+    const cancel = key("Cancel");
+    cancel.addEventListener("click", () => soonClose(list));
+    keys.append(go, cancel);
+    const ask = h("div");
+    if (item && !title) {
+      const del = key("Delete");
+      const { name } = SOON_LISTS[list].face(item);
+      del.addEventListener("click", () => confirmIn(ask, {
+        html: rich("Delete ", { b: name }, item.image ? "? Its picture is deleted from the app too." : "?"),
+        yes: "Delete",
+        onYes: async () => {
+          const r = await act("/api/bair/soon/item/remove", { list, id: item.id }, `Deleted ${name}`, "Delete");
+          if (r.ok) soonClose(list);
+        },
       }));
-      up.setAttribute("aria-label", `Move ${slide.name} earlier`);
-      row.append(img, h("span", "s-name", slide.name), up, del);
+      keys.append(del);
+    }
+    node.append(note, ask, keys);
+    return form;
+  }
+
+  // ── The lists ──
+
+  function renderSoonList(list) {
+    if (!soon || soonDrag === list) return;
+    const { items, auto, seconds } = soon[list];
+    const spec = SOON_LISTS[list];
+    const box = $(`soon-${list}-rows`);
+    const edit = soonEdits[list];
+    if (edit) edit.gone(!!edit.id && !items.some((i) => i.id === edit.id));
+
+    // A row is rebuilt only when it changed, and an open form is never moved
+    // or rebuilt: the rest go round it, so a push can't take its focus.
+    const have = new Map([...box.children].map((n) => [n.dataset.id, n]));
+    const want = items.map((item, i) => {
+      if (edit && edit.id === item.id) return edit.node;
+      const sig = JSON.stringify([item, i === 0, i === items.length - 1, item.id === "title" ? soon.title : ""]);
+      const old = have.get(item.id);
+      if (old && old._sig === sig && old._ids === items.map((x) => x.id).join()) return old;
+      const row = soonRow(list, item);
+      row._sig = sig;
+      row._ids = items.map((x) => x.id).join();
+      return row;
+    });
+    if (edit && !want.includes(edit.node)) want.push(edit.node);
+    let at = box.firstChild;
+    for (const node of want) {
+      if (edit && node === edit.node && node.parentNode === box) {
+        while (at !== node) { const next = at.nextSibling; at.remove(); at = next; }
+      }
+      if (node === at) at = at.nextSibling;
+      else box.insertBefore(node, at);
+    }
+    while (at) { const next = at.nextSibling; at.remove(); at = next; }
+    for (const row of box.children) {
+      const item = items.find((i) => i.id === row.dataset.id);
+      if (item) row.classList.toggle("now", spec.now(item));
+    }
+
+    $(`soon-${list}-auto`).checked = auto;
+    const every = $(`soon-${list}-seconds`);
+    if (every && document.activeElement !== every) every.value = String(seconds);
+    const skipped = items.filter((i) => i.skip).length;
+    setSum(`sum-soon-${list}`, `${items.length} ${spec.noun}${items.length === 1 ? "" : "s"}${skipped ? `, ${skipped} skipped` : ""}${auto ? "" : ", holding"}`);
+  }
+  for (const list of Object.keys(SOON_LISTS)) {
+    $(`soon-${list}-auto`).addEventListener("change", async (e) => {
+      const r = await act("/api/bair/soon/list", { list, auto: e.target.checked }, null, "Auto-scroll");
+      if (!r.ok) renderSoon();
+    });
+    $(`btn-soon-${list}-add`).addEventListener("click", () => soonOpen(list, null));
+    const every = $(`soon-${list}-seconds`);
+    if (every) every.addEventListener("change", async () => {
+      const r = await act("/api/bair/soon/list", { list, seconds: every.value }, null, "Seconds");
+      if (!r.ok) every.value = String(soon[list].seconds);
+    });
+  }
+
+  // ── The break video ──
+
+  let soonVideos = null;   // GET /api/bair/soon/videos
+  async function fetchSoonVideos() {
+    soonVideos = await api("/api/bair/soon/videos");
+    renderSoonVideo();
+  }
+  const renderSoonVideo = guard("soon-video", () => {
+    if (!soon) return;
+    const { file, loop } = soon.video;
+    $("soon-video-loop").checked = loop;
+    setSum("sum-soon-video", `${file || "The file set in OBS"}${loop ? ", looping" : ", once"}`);
+    if (!soonVideos) return;
+    const up = soon.glass === "video" && soon.shown;
+    $("soon-videos").replaceChildren(...(soonVideos.files || []).map((name) => {
+      const row = h("div", "soon-row" + (up && name === file ? " now" : ""));
+      const pick = h("label", "soon-text soon-video");
+      const radio = h("input");
+      radio.type = "radio";
+      radio.name = "soon-video";
+      radio.checked = name === file;
+      radio.addEventListener("change", async () => {
+        const r = await act("/api/bair/soon/video", { file: name }, null, "Video");
+        if (!r.ok) renderSoonVideo();
+      });
+      pick.append(radio, h("span", "s-name", name), h("span", "badge ok soon-now", "On now"));
+      const keys = h("div", "soon-keys");
+      const show = key("Show", "mini");
+      show.title = "Play it now, from the start";
+      show.setAttribute("aria-label", `Show ${name}`);
+      show.addEventListener("click", () => act("/api/bair/soon/video", { file: name, show: true }, null, "Video"));
+      keys.append(show);
+      row.append(pick, keys);
       return row;
     }));
+    const note = $("soon-video-note");
+    const { folder, files, error } = soonVideos;
+    note.textContent = error ? `${error}. Check the Bair video folder in Setup.`
+      : !folder ? "Set a Bair video folder in Setup to pick a video here. Until then, Video plays the file set in OBS."
+      : !files.length ? `No videos in ${folder} (mp4, mov, mkv, webm or m4v).`
+      : !file ? "None picked yet: Video plays the file set in OBS."
+      : !files.includes(file) ? `${file} isn't in ${folder} any more: pick another.` : "";
+    note.classList.toggle("gone", !note.textContent);
+    $("btn-soon-folder").classList.toggle("gone", !!folder && !error);
+  });
+  $("soon-video-loop").addEventListener("change", async (e) => {
+    const r = await act("/api/bair/soon/video", { loop: e.target.checked }, null, "Loop");
+    if (!r.ok) renderSoonVideo();
+  });
+  $("btn-soon-videos").addEventListener("click", fetchSoonVideos);
+  $("btn-soon-folder").addEventListener("click", () => { showTab("setup"); toTop(); });
 
-    for (const k of ["lines", "credits"]) {
-      const area = $(`soon-${k}`);
-      const text = soonText(soon[k]);
-      if (area.value === soonShown[k] && document.activeElement !== area) area.value = text;
-      soonShown[k] = text;
-    }
-    renderSoonDirty();
-  });
-  function renderSoonDirty() {
-    const dirty = soonDirty();
-    $("btn-soon-save").disabled = !dirty;
-    $("btn-soon-revert").disabled = !dirty;
-  }
-  for (const k of ["lines", "credits"]) $(`soon-${k}`).addEventListener("input", renderSoonDirty);
-  $("btn-soon-save").addEventListener("click", async () => {
-    const split = (k) => $(`soon-${k}`).value.split("\n");
-    const r = await act("/api/bair/soon", { lines: split("lines"), credits: split("credits") }, (x) => x.warning || "Saved", "Save");
-    if (r.ok) {
-      // What the app kept (trimmed, blanks gone) replaces the draft.
-      for (const k of ["lines", "credits"]) $(`soon-${k}`).value = soonShown[k] = soonText(r[k]);
-      renderSoonDirty();
-    }
-  });
-  $("btn-soon-revert").addEventListener("click", () => {
-    for (const k of ["lines", "credits"]) $(`soon-${k}`).value = soonShown[k];
-    renderSoonDirty();
-  });
-  $("btn-soon-add").addEventListener("click", () => $("soon-file").click());
+  const renderSoonLists = guard("soon", () => Object.keys(SOON_LISTS).forEach(renderSoonList));
+  const renderSoon = () => { renderSoonTv(); renderSoonLists(); renderSoonVideo(); };
+
+  // ── Its pictures ──
+
   /**
    * A picture bigger than the glass needs (1920×1080) drawn down to fit, in its
    * own format (a PNG keeps its transparency), so OBS's browser source never
@@ -1555,38 +1856,51 @@
       URL.revokeObjectURL(url);
     }
   }
-  $("soon-file").addEventListener("change", async () => {
+  let soonPicked = null;   // what the file picker's answer goes to
+  function soonPick(multiple, then) {
+    soonPicked = then;
+    $("soon-file").multiple = multiple;
+    $("soon-file").click();
+  }
+  $("soon-file").addEventListener("change", () => {
     const files = Array.from($("soon-file").files || []);
     $("soon-file").value = "";
-    // Each file goes up on its own; one refused doesn't stop the rest, and the toast counts both.
+    if (files.length && soonPicked) soonPicked(files);
+  });
+  /** One picture to the app: { ok, picture, shrunk } or { ok: false, error }. */
+  async function soonUpload(file) {
+    try {
+      const fit = await fitPicture(file);
+      const res = await fetch("/api/bair/soon/picture", {
+        method: "POST",
+        headers: { "Content-Type": file.type || "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
+        body: fit.blob,
+      });
+      // Past the app's limit express answers 413 before the route, with no JSON; anything else without JSON says its status.
+      if (res.status === 413) return { ok: false, error: "Too big: up to 15 MB" };
+      const r = await res.json().catch(() => ({ ok: false, error: `the app answered ${res.status}` }));
+      return { ...r, shrunk: fit.shrunk };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err) };
+    }
+  }
+  // Several at once, each an item of its own; one refused doesn't stop the rest, and the toast counts both.
+  $("btn-soon-pictures").addEventListener("click", () => soonPick(true, async (files) => {
     const refused = [];
     let added = 0, shrunk = 0;
     for (const file of files) {
-      let r, fit = null;
-      try {
-        fit = await fitPicture(file);
-        const res = await fetch("/api/bair/soon/slides", {
-          method: "POST",
-          headers: { "Content-Type": file.type || "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
-          body: fit.blob,
-        });
-        // Past the app's limit express answers 413 before the route, with no JSON; anything else without JSON says its status.
-        r = res.status === 413 ? { ok: false, error: "Too big: up to 15 MB" }
-          : await res.json().catch(() => ({ ok: false, error: `the app answered ${res.status}` }));
-      } catch (err) {
-        r = { ok: false, error: String((err && err.message) || err) };
-      }
-      if (r.ok) { added += 1; if (fit && fit.shrunk) shrunk += 1; }
+      const up = await soonUpload(file);
+      const r = up.ok ? await api("/api/bair/soon/item", { list: "screen", image: up.picture }) : up;
+      if (r.ok) { added += 1; if (up.shrunk) shrunk += 1; }
       else refused.push(`${file.name}: ${r.error || "no answer from the app"}`);
     }
-    if (!files.length) return;
     const fitted = shrunk ? ` (${shrunk === added ? (added === 1 ? "shrunk" : "all shrunk") : `${shrunk} shrunk`} to fit 1920×1080)` : "";
     if (!refused.length) toast((added === 1 ? `Added ${files[0].name}` : `Added ${added} pictures`) + fitted, true);
     else {
       const head = added ? `Added ${added}, refused ${refused.length}` : refused.length > 1 ? `Refused all ${refused.length}` : null;
       toast([head, ...refused].filter(Boolean).join(" · "), false);
     }
-  });
+  }));
 
   const renderLamp = guard("lamp", () => {
     $("lamp").classList.toggle("on", gameLive);
@@ -1694,10 +2008,12 @@
   // The bar holds the tabs used most; the rest sit under More (a dropdown, lit
   // while one of its tabs is open). Which are on the bar is per device — the
   // OBS dock and a phone want different ones — and picked on Setup → Tab bar.
-  const TAB_NAMES = { set: "Set", bracket: "Bracket", stats: "Stats", casters: "Casters", players: "Players", clips: "Clips", replays: "Replays", crew: "Crew", setup: "Setup" };
+  const TAB_NAMES = { set: "Set", bracket: "Bracket", stats: "Stats", casters: "Casters", soon: "Soon", players: "Players", clips: "Clips", replays: "Replays", crew: "Crew", setup: "Setup" };
   const BAR_KEY = "dock.tabbar";
-  const BAR_DEFAULT = ["set", "bracket", "stats", "casters", "players"];
+  const BAR_DEFAULT = ["set", "bracket", "stats", "casters", "soon", "players"];
   let currentTab = "set";
+  // The Soon tab is Bair's: with Hundred Acres on it's nowhere, and keeps its place on the bar for when it's back.
+  const tabHere = (t) => t !== "soon" || series === "bair" || series === null;
   let tabBar = (() => {
     try {
       const v = JSON.parse(store(BAR_KEY) || "null");
@@ -1715,7 +2031,7 @@
       t.classList.toggle("gone", at < 0);
       t.style.order = String(at < 0 ? 50 + TABS.indexOf(t.dataset.tab) : at);
     });
-    const rest = TABS.filter((t) => !tabBar.includes(t));
+    const rest = TABS.filter((t) => !tabBar.includes(t) && tabHere(t));
     const more = $("tab-more");
     const inMore = rest.includes(currentTab);
     const head = h("option", null, inMore ? TAB_NAMES[currentTab] : "More");
@@ -1728,7 +2044,7 @@
     $("tab-more-wrap").classList.toggle("gone", !rest.length);
     $("tab-more-wrap").classList.toggle("on", inMore);
     renderTabBarPick(rest);
-    $("sum-tabbar").textContent = `${tabBar.length} on the bar${rest.length ? ` · ${rest.length} under More` : ""}`;
+    $("sum-tabbar").textContent = `${tabBar.filter(tabHere).length} on the bar${rest.length ? ` · ${rest.length} under More` : ""}`;
   }
   function setTabBar(list) {
     tabBar = list.filter((t, i) => TABS.includes(t) && list.indexOf(t) === i);
@@ -1745,14 +2061,19 @@
       b.addEventListener("click", onClick);
       return b;
     };
-    const move = (i, d) => { const l = tabBar.slice(); [l[i], l[i + d]] = [l[i + d], l[i]]; setTabBar(l); };
-    $("tabbar-list").replaceChildren(...tabBar.map((t, i) => {
+    const bar = tabBar.filter(tabHere);
+    const move = (i, d) => {
+      const l = tabBar.slice(), a = l.indexOf(bar[i]), b = l.indexOf(bar[i + d]);
+      [l[a], l[b]] = [l[b], l[a]];
+      setTabBar(l);
+    };
+    $("tabbar-list").replaceChildren(...bar.map((t, i) => {
       const row = h("div", "tabbar-row");
       row.append(
         h("span", "tabbar-name", TAB_NAMES[t]),
         key("↑", "Move left on the bar", () => move(i, -1), i === 0),
-        key("↓", "Move right on the bar", () => move(i, 1), i === tabBar.length - 1),
-        key("More", "Move it under More", () => setTabBar(tabBar.filter((x) => x !== t)), tabBar.length === 1),
+        key("↓", "Move right on the bar", () => move(i, 1), i === bar.length - 1),
+        key("More", "Move it under More", () => setTabBar(tabBar.filter((x) => x !== t)), bar.length === 1),
       );
       return row;
     }));
@@ -1772,7 +2093,7 @@
   }
 
   function showTab(name) {
-    if (!TABS.includes(name)) name = "set";
+    if (!TABS.includes(name) || !tabHere(name)) name = "set";
     currentTab = name;
     document.querySelectorAll(".tab[data-tab]").forEach((t) => {
       t.classList.toggle("on", t.dataset.tab === name);
@@ -1787,6 +2108,7 @@
     if (name === "players" && rosterOpen()) fetchRoster();
     if (name === "setup") { fetchSetup(); fetchArt(); fetchWiiNet(); fetchWiiLink(); }
     if (name === "crew" && !savedCrews) fetchSavedCrews();
+    if (name === "soon") fetchSoonVideos();
     if (name === "bracket" && !tours) fetchTournaments();
     if (name === "bracket" && !browse) fetchBrowse();
     fitNames();
@@ -4655,6 +4977,8 @@
       note: "Where Slippi writes the stream console's games (its mirror folder). A change is followed at once; a game in progress finishes where it started." },
     { key: "REPLAY_ARCHIVE_FOLDER", name: "Replay archive", kind: "folder",
       note: "Each stream set's replays and context.json are copied here, one folder per set. Clear it for no copy." },
+    { key: "BAIR_VIDEO_FOLDER", name: "Bair video folder", kind: "folder",
+      note: "The break videos the Soon tab lists for Bair's Starting Soon TV. They stay where they are." },
     { key: "STARTGG_TOKEN", name: "start.gg token", kind: "secret",
       note: "start.gg → Developer settings → Personal access tokens. Start, Report, the bracket's keys and the stats need one. Without it, a LuckyStats login lists your tournaments on the Bracket tab." },
     { key: "LUCKYSTATS_KEY", name: "LuckyStats ratings key", kind: "secret",
