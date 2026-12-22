@@ -310,19 +310,20 @@ The dock and the pages (`bair-channel`; `/o/bair/casters`, `/o/bair/replay` and 
 ```js
 {
   show: true,              // connected to OBS, and it has a scene named "Bair…": the row shows
-  ready: true,             // every channel's scene and a Cut transition are there, and each camera when "Bair Move" is
+  ready: true,             // connected, and at least one channel's scene is there: the keys work, but for the ones in `missing`
   moves: true,             // "Bair Move" is there: false = each change is one fade straight to the scene
-  problem: null | "…",     // why not ready ("OBS has no the scene …"), or the last change's failure
+  problem: null | "…",     // not connected, or OBS isn't answering; else the scenes and cameras OBS lacks; else the last change's failure; else no "Bair Move"
   onAir: "gameplay" | "playerTv" | "bracket" | "casters" | "replay" | "soon" | "den" | null,   // the program scene, when it's a channel's real scene
   target: null | "bracket",// the channel the camera is heading for
   moving: false,
   selected: "gameplay" | … | "den" | null,   // whose labels show on the wall: the channel on air (a camera counts); "den" from the press until the camera has landed on the next (then it, before the rest cut), but the target throughout a tilt between the stacked sets; null with no Bair scene on air. Every Bair page reads it (live.js picked(), which counts the selected set's `tilt` as picked too)
   channels: [{ id, label, ch, action, tilt }],   // the row's keys in order: ch is the wall's tape number, action the hotkey's, tilt the set stacked on it ("playerTv" for "gameplay" and back, else null): between those two the camera tilts, no wide shot
+  missing: ["bracket"],    // the channels whose own scene OBS lacks: those keys are off, the rest work
 }
 ```
 
 - **A camera scene on air isn't `onAir`**: it's only ever on air mid-change (or by hand in OBS).
-- **`problem` with `ready: true`** is the last change's failure (the next change that succeeds clears it), else, with `moves: false`, that the wall's zoom is off.
+- **`problem` with `ready: true`** stops nothing but the channels in `missing`. A camera missing costs only the zoom: that change is a fade straight to the channel.
 
 ### `bair_tv`
 
@@ -598,6 +599,7 @@ The dock's status snapshot. Identical shape to `GET /api/status`. Rebuilt every 
       { id: "source:Side panel", light: "obs", level: "warn",     // error | warn | note (the OBS card only)
         text: "The overlay \"Side panel\" didn't load",
         fix: { label: "Refresh", action: "refresh-source", input: "Side panel" } },  // fix: optional
+      // action: "refresh-source" | "restart-input" | "show-source" (with `scene`) | "bair-channel" (input: the channel) | "bair-on"
     ],
     stream: { active: true, kbps: 6000, dropPct: 0.3 },
     record: { active: false, paused: false },
@@ -710,7 +712,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/clips/clear` | `{ list?: "queue" \| "recent" }` — empty the queue (the bank, the default) or the last 20. `{ ok, cleared, …snapshot }` |
 | `POST` | `/api/clips/clear/undo` | `{ list?: "queue" \| "recent" }` — put back what the last clear of that list took, once; clips saved since stay after it. `{ ok, …snapshot }` or `{ ok: false, error }` (nothing to undo) |
 | `POST` | `/api/clips/loop` | `{ on: true \| false }` — whether the last 20 play off air, for the series that's on. `{ ok, …snapshot }` |
-| `POST` | `/api/bair/channel` | `{ channel: "gameplay" \| "playerTv" \| "bracket" \| "casters" \| "replay" \| "soon" \| "den" }` — change the Bair channel (the pull back to the wall and the push in; Gameplay ↔ Player TV, a tilt between the two). Answers at once: `{ ok }`, `{ ok, retargeted }` (pressed while the camera pulls back: it goes here instead), `{ ok, already }`, or `{ ok: false, error }` (not connected, a scene or the transition missing, or already pushing into another set). The change itself is followed on `bair_channel` |
+| `POST` | `/api/bair/channel` | `{ channel: "gameplay" \| "playerTv" \| "bracket" \| "casters" \| "replay" \| "soon" \| "den" }` — change the Bair channel (the pull back to the wall and the push in; Gameplay ↔ Player TV, a tilt between the two). Answers at once: `{ ok }`, `{ ok, retargeted }` (pressed while the camera pulls back: it goes here instead), `{ ok, already }`, or `{ ok: false, error }` (not connected, that channel's own scene missing, or already pushing into another set). The change itself is followed on `bair_channel` |
 | `POST` | `/api/bair/tv` | `{ view: "both" \| "left" \| "right" \| "room" }` — the player TV's cameras: both split, one on the whole glass, or the room camera over them. `{ ok, view }`, `{ ok, already }`, or `{ ok: false, error }` for an unknown view. The switch is followed on `bair_tv` |
 | `POST` | `/api/bair/casters-tv` | `{ room: true \| false }` — TOSHIBAIR's room camera up or down. `{ ok, room }`, `{ ok, already }`, or `{ ok: false, error }` while Hundred Acres is on. Followed on `bair_casters` |
 | `POST` | `/api/bair/soon` | `{ mode?, glass? }` — SHINEY: each one sent changes, and a title's mode puts the title card up. Every route here answers `{ ok, …snapshot, warning? }` (`warning`: not saved to disk) or `{ ok: false, error }`; the video and the room are refused while Hundred Acres is on |
@@ -736,6 +738,9 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/wii-link/forget` | `{ key }` — disconnect and forget it; its replays stay |
 | `POST` | `/api/wii-link/relay` | `{ on?, lan? }` — the relay (53741 + each Wii's place), and whether it answers other PCs |
 | `POST` | `/api/obs/refresh-source` | `{ inputName }` — press that browser source's "Refresh cache of current page" in OBS (an overlay that failed to load never retries) |
+| `POST` | `/api/obs/reload-overlays` | Refreshes every overlay of this app in OBS, and with Bair on sets its cameras and asks for its scenes again |
+| `POST` | `/api/obs/restart-input` | `{ inputName }` — starts a black or stuck camera or capture again: a camera reopens its device, a game capture hooks the game again |
+| `POST` | `/api/obs/show-source` | `{ scene, source }` — switches a source back on in a scene |
 | `GET` | `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters[?i=N]` | OBS browser sources. `?animate=false` skips the entrances. `/o/scoreboard/players` draws the stats popup too; `?stats=0` leaves it out |
 | `GET` | `/o/side-panel[?panel=<id>]` | The 611×1080 panel beside the cam. `?panel=` holds one panel (for styling); `&look=story\|reel\|box` with `?panel=last-game` holds one Last Game look |
 | `GET` | `/o/bracket[?view=…]` | The bracket (and Up Next). Follows the dock's view and shot unless `?view=` pins a view, which then tours its own pages |

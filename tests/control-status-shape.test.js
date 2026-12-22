@@ -185,6 +185,107 @@ function ctxFor() {
     assert.deepStrictEqual(at(T0 + GRACE.source, ["/o/scoreboard", "/o/side-panel?panel=player-1"]), []);
   });
 
+  await test("a frozen OBS: a request gives up, the socket closing drops what's out, and the dock says it isn't answering", async () => {
+    const obs = new ObsClient(() => ({ obsMonitor: true, obsUrl: "ws://x" }), { port: 5001, requestTimeoutMs: 30 });
+    obs._connected = true;
+    obs._health.connectedAt = T0;
+    obs._obs.call = () => new Promise(() => {});
+    const keep = setInterval(() => {}, 1000);   // its own timers never hold a process open
+    try {
+      const r = await obs.scenes();
+      assert.match(r.error, /didn't answer GetSceneList/);
+      const since = obs.health().unansweredSince;
+      assert.ok(since, "unanswered since the first request, through the later ones");
+      obs.scenes();
+      assert.strictEqual(obs.health().unansweredSince, since);
+      const j = evaluate(obs.health(), {}, since + GRACE.silent);
+      assert.deepStrictEqual(ids(j), ["error obs-frozen"], "and nothing else: every other fact is stale");
+      assert.strictEqual(j.lights.obs, "down");
+
+      obs._timeoutMs = 60000;
+      const waiting = obs.scenes();
+      obs._closed = true;   // no reconnecting from a test
+      obs._obs.emit("ConnectionClosed", {});
+      assert.match((await waiting).error, /closed before it answered/);
+    } finally {
+      clearInterval(keep);
+    }
+  });
+
+  await test("a black or frozen picture: the game's only in a game, a camera's always, each with a Restart; nothing while hidden", async () => {
+    const { createPictureWatch } = require("../app/lib/picture-watch");
+    const looks = { Slippi: { showing: true, level: 90, print: "a" }, Cam: { showing: true, level: 80, print: "x" } };
+    let t = T0, on = null;
+    const watch = createPictureWatch({
+      obs: { lookAt: async (n) => (looks[n] ? { ok: true, ...looks[n] } : { ok: false, error: "gone" }), sceneItems: async () => ({ ok: true, items: [{ source: "Bair · Gameplay page", enabled: false }] }) },
+      inputs: () => [{ name: "Slippi", role: "game" }, { name: "Cam", role: "camera" }], program: () => on, now: () => t,
+    });
+    const facts = obsAt().health(T0);
+    const judge = (app = {}) => ids(evaluate(facts, { pictures: watch.snapshot(), hiddenPage: watch.hiddenPage(), program: on, ...app }, t)).filter((x) => /black|frozen|hidden/.test(x));
+    const game = { gameLive: true, gameSince: T0 };
+    await watch.look();
+    t += 5000; looks.Slippi.print = "b"; await watch.look();   // the camera's picture is the same twice
+    t += GRACE.frozen; looks.Slippi.print = "c"; await watch.look();
+    assert.deepStrictEqual(judge(game), ["warn frozen:Cam"]);
+    looks.Cam = { showing: true, level: 0, print: null };      // unplugged: no picture at all
+    looks.Slippi = { showing: true, level: 0, print: "black" };
+    await watch.look(); t += GRACE.black; await watch.look();
+    assert.deepStrictEqual(judge(), ["warn black:Cam"], "between games a black game is nothing");
+    const j = evaluate(facts, { pictures: watch.snapshot(), ...game }, t);
+    assert.deepStrictEqual(j.issues.find((x) => x.id === "black:Slippi").fix, { label: "Restart", action: "restart-input", input: "Slippi" });
+    looks.Cam = looks.Slippi = { showing: false };
+    on = "Bair Gameplay";
+    await watch.look();
+    assert.deepStrictEqual(judge({ ...game, bair: { on: true, connected: true, hasScenes: true, moves: true } }), ["error bair-hidden"], "hidden: not judged; the scene's own page switched off is");
+  });
+
+  await test("restarting: a game capture's overlay setting is flipped and put back, a camera gets an empty change", async () => {
+    const obs = obsAt();
+    const log = console.log;
+    const sent = [];
+    let kind = "game_capture";
+    obs._obs.call = async (req, d) => {
+      if (req === "GetInputSettings") return { inputKind: kind, inputSettings: { capture_overlays: true } };
+      sent.push(d.inputSettings);
+      return {};
+    };
+    console.log = () => {};
+    try {
+      assert.ok((await obs.restartInput("Slippi")).ok);
+      kind = "dshow_input";
+      assert.ok((await obs.restartInput("Cam")).ok);
+    } finally { console.log = log; }
+    assert.deepStrictEqual(sent, [{ capture_overlays: false }, { capture_overlays: true }, {}]);
+  });
+
+  await test("Bair against OBS: the wrong series, the wrong collection, a camera left between sets, another scene in a game", async () => {
+    const f = obsAt().health(T0);
+    const t = T0 + GRACE.scene;
+    const say = (app) => evaluate(f, app, t).issues.filter((i) => i.id.startsWith("bair")).map((i) => [i.id, i.fix?.action ?? null, i.fix?.input ?? null].filter((x) => x).join(" "));
+    const bair = { on: true, connected: true, hasScenes: true, moves: true, gaps: null, error: null, between: null };
+    assert.deepStrictEqual(say({ program: "Bair Gameplay", bair: { ...bair, on: false } }), ["bair-off bair-on"]);
+    assert.deepStrictEqual(say({ program: "Gameplay", bair: { ...bair, on: false } }), [], "a Hundred Acres night");
+    assert.deepStrictEqual(say({ program: "Gameplay", bair: { ...bair, hasScenes: false } }), ["bair-no-scenes"]);
+    assert.deepStrictEqual(say({ program: "Bair Den · Bracket camera", bair: { ...bair, between: { id: "bracket", label: "Bracket" } } }), ["bair-between bair-channel bracket"]);
+    const game = { gameLive: true, gameSince: T0 };
+    assert.deepStrictEqual(say({ program: "Phone", bair }), [], "between games any scene is fine");
+    assert.deepStrictEqual(say({ program: "Phone", bair, ...game }), ["bair-other-scene bair-channel gameplay"]);
+    assert.deepStrictEqual(say({ program: "Bair Gameplay", bair, ...game }), []);
+  });
+
+  await test("an overlay that didn't load is refreshed by itself, three times a minute apart, and again after it has loaded", async () => {
+    const { createOverlayRescue } = require("../app/lib/overlay-rescue");
+    const pressed = [];
+    let t = T0;
+    const rescue = createOverlayRescue({ obs: { refreshBrowserSource: async (n) => { pressed.push(n); return { ok: true }; } }, now: () => t, log: { log() {}, warn() {} } });
+    const broken = [{ id: "source:Page", fix: { action: "refresh-source", input: "Page" } }];
+    for (let i = 0; i < 200; i++) { rescue.look(broken); t += 2000; }
+    assert.strictEqual(pressed.length, 3);
+    rescue.look([]);
+    rescue.look(broken);
+    assert.strictEqual(pressed.length, 4);
+  });
+
   console.log(failed === 0 ? "control-status-shape: all passed" : `control-status-shape: ${failed} failed`);
   process.exit(failed === 0 ? 0 : 1);
 })();

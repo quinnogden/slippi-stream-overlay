@@ -1330,14 +1330,15 @@
       b.classList.toggle("lit", s.onAir === c.id && !s.moving);
       b.setAttribute("aria-pressed", String(s.onAir === c.id && !s.moving));
       b.classList.toggle("heading", s.moving && s.target === c.id);
-      b.disabled = !s.ready;
+      const gone = !s.ready || (s.missing || []).includes(c.id);
+      b.disabled = gone;
       // ZAINITH's key counts its bank in its corner: the clips it will play when it's next on air.
       const banked = c.id === "replay" && bairReplay ? bairReplay.banked : 0;
       let badge = b.querySelector(".kc");
       if (banked && !badge) badge = b.appendChild(h("span", "kc"));
       if (badge) { badge.textContent = banked ? String(banked) : ""; badge.classList.toggle("gone", !banked); }
       const chord = chords[c.action] ? ` (${chords[c.action]})` : "";
-      b.title = !s.ready ? (s.problem || "OBS isn't ready")
+      b.title = gone ? (s.problem || "OBS isn't ready")
         : s.moving && s.target === c.id ? `The camera is on its way to ${c.label}`
         : `Put ${c.label} on air: ${!s.moves ? "a fade, no wall zoom (OBS has no Bair Move transition)" : c.tilt && c.tilt === s.onAir ? "the camera tilts across to it" : "the camera pulls back to the wall and pushes in"}${chord}${c.id === "replay" ? (banked ? `. ${banked} clip${banked === 1 ? "" : "s"} banked since it was last shown` : ". No clips banked: it plays the last 20") : ""}`;
     });
@@ -1977,10 +1978,16 @@
   const hiddenAlerts = new Set();
   let alertsKey = "";
 
+  // Each fix a problem can carry (lib/obs-health.js).
+  const OBS_FIXES = {
+    "refresh-source": (f) => act("/api/obs/refresh-source", { inputName: f.input }, `Refreshed "${f.input}" in OBS`, "Couldn't refresh it"),
+    "restart-input": (f) => act("/api/obs/restart-input", { inputName: f.input }, `Restarted "${f.input}": give it a few seconds`, "Couldn't restart it"),
+    "show-source": (f) => act("/api/obs/show-source", { scene: f.scene, source: f.input }, `"${f.input}" is showing again`, "Couldn't show it"),
+    "bair-channel": (f) => act("/api/bair/channel", { channel: f.input }, null, "Couldn't change the channel"),
+    "bair-on": () => act("/api/theme", { pack: "bair" }, "The app is on Bair Necessities", "Couldn't switch"),
+  };
   async function obsFix(fix) {
-    if (fix && fix.action === "refresh-source") {
-      await act("/api/obs/refresh-source", { inputName: fix.input }, `Refreshed "${fix.input}" in OBS`, "Couldn't refresh it");
-    }
+    if (OBS_FIXES[fix.action]) await OBS_FIXES[fix.action](fix);
   }
 
   /** One problem's line: its text, its fix, and (in the bar) ✕. */
@@ -4309,6 +4316,9 @@
   $("obs-expect-rec").addEventListener("change", () => {
     const on = $("obs-expect-rec").checked;
     act("/api/clipper/settings", { obsExpectRecording: on }, on ? "A stream without a recording is flagged" : "The recording isn't checked", "Couldn't change it");
+  });
+  $("btn-obs-reload").addEventListener("click", () => {
+    act("/api/obs/reload-overlays", {}, "Every overlay in OBS is reloading", "Couldn't reload them");
   });
   $("obs-game-audio").addEventListener("change", () => {
     const v = $("obs-game-audio").value;

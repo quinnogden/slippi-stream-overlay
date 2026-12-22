@@ -23,11 +23,19 @@
  * is rebuilt every 2s and makes no network call.
  */
 
+const crypto = require("crypto");
 const { OBSWebSocket, EventSubscription } = require("obs-websocket-js");
 const { NAMES, SOURCE_RECORD, MIN_SECONDS } = require("./clips/feed");
 
 const RECONNECT_MIN_MS = 5000;
 const RECONNECT_MAX_MS = 30000;
+// A frozen OBS keeps its socket open and answers nothing, so every request and
+// the connect itself give up: one that waited for ever would hold up whatever
+// asked (a channel change, a clip, the poll) until the app was restarted. A
+// script building scenes waits longer: opening a camera can take OBS seconds.
+const REQUEST_TIMEOUT_MS = 8000;
+const SCRIPT_TIMEOUT_MS = 30000;
+const CONNECT_TIMEOUT_MS = 10000;
 // Source Record's save answers as soon as it's asked; the file appears later
 // and its path only arrives on the plugin's replay_buffer_saved event. Long
 // enough to flush a 30s buffer to disk on a slow drive.
@@ -103,9 +111,9 @@ function freshHealth() {
 class ObsClient {
   /**
    * @param {() => object} getSettings — live clipper settings (see clipper-settings.js)
-   * @param {{ port?: number }} [opts] — the app's port, to know its own browser sources
+   * @param {{ port?: number, requestTimeoutMs?: number }} [opts] — the app's port, to know its own browser sources
    */
-  constructor(getSettings, { port = null } = {}) {
+  constructor(getSettings, { port = null, requestTimeoutMs = REQUEST_TIMEOUT_MS } = {}) {
     this._getSettings = getSettings;
     this._port = port;
     this._obs = new OBSWebSocket();
@@ -128,6 +136,9 @@ class ObsClient {
     this._polling = false;
     this._listing = false;
     this._connectedHandlers = [];
+    this._timeoutMs = requestTimeoutMs;
+    this._pending = new Set();       // each request out: its reject, for the socket closing under it
+    this._unansweredSince = null;    // when the first request since OBS's last answer went out
 
     this._obs.on("ConnectionClosed", () => {
       const wasConnected = this._connected;
@@ -135,6 +146,7 @@ class ObsClient {
       this._bufferActive = null;
       this._feed = { missing: null, seconds: null, problem: null };
       this._stopWatching();
+      this._dropPending();
       if (wasConnected) {
         this._downSince = Date.now();
         console.log("[obs] Disconnected");
@@ -258,6 +270,7 @@ class ObsClient {
       connected: this._connected,
       connectedAt: h.connectedAt,
       downSince: this._connected ? null : this._downSince,
+      unansweredSince: this._connected ? this._unansweredSince : null,
       lastError: this._lastError,
       bufferActive: this._bufferActive,
       feedProblem: this._feed.problem,
@@ -311,7 +324,7 @@ class ObsClient {
       }
 
       const saved = this._waitForSavedPath();
-      const { responseData: r = {} } = await this._obs.call("CallVendorRequest", {
+      const { responseData: r = {} } = await this._call("CallVendorRequest", {
         vendorName: SOURCE_RECORD.vendor, requestType: "replay_buffer_save",
         requestData: { source: NAMES.feed, filter: NAMES.filter },
       });
@@ -342,7 +355,7 @@ class ObsClient {
     this._feedReading = (async () => {
       let f;
       try {
-        const { filterEnabled, filterSettings: st = {} } = await this._obs.call("GetSourceFilter", FEED);
+        const { filterEnabled, filterSettings: st = {} } = await this._call("GetSourceFilter", FEED);
         const seconds = Number(st.replay_duration ?? PLUGIN_DEFAULT_SECONDS);
         const on = Boolean(filterEnabled) && st.replay_buffer === true;
         const problem = !filterEnabled ? `"${NAMES.filter}" is turned off in OBS`
@@ -373,7 +386,7 @@ class ObsClient {
    */
   restartFeedBuffer() {
     return this._ask(async () => {
-      const set = (replay_buffer) => this._obs.call("SetSourceFilterSettings", { ...FEED, filterSettings: { replay_buffer }, overlay: true });
+      const set = (replay_buffer) => this._call("SetSourceFilterSettings", { ...FEED, filterSettings: { replay_buffer }, overlay: true });
       await set(false);
       await new Promise((r) => setTimeout(r, 1500));
       await set(false);
@@ -385,8 +398,8 @@ class ObsClient {
 
   /** Turn the feed's filter and its buffer on. */
   async _startFeed() {
-    await this._obs.call("SetSourceFilterSettings", { ...FEED, filterSettings: { replay_buffer: true }, overlay: true });
-    await this._obs.call("SetSourceFilterEnabled", { ...FEED, filterEnabled: true });
+    await this._call("SetSourceFilterSettings", { ...FEED, filterSettings: { replay_buffer: true }, overlay: true });
+    await this._call("SetSourceFilterEnabled", { ...FEED, filterEnabled: true });
     console.log("[clipper] Started the clip feed's buffer");
     await this._readFeed();
   }
@@ -398,12 +411,26 @@ class ObsClient {
   async refreshBrowserSource(inputName) {
     if (!this._connected) return { ok: false, error: "Not connected to OBS" };
     try {
-      await this._obs.call("PressInputPropertiesButton", { inputName, propertyName: "refreshnocache" });
+      await this._call("PressInputPropertiesButton", { inputName, propertyName: "refreshnocache" });
       console.log(`[obs] Refreshed the browser source "${inputName}"`);
       return { ok: true };
     } catch (e) {
       return { ok: false, error: `OBS request failed: ${e?.message ?? e}` };
     }
+  }
+
+  /** Refresh every browser source showing one of this app's overlays. */
+  async reloadOverlays() {
+    if (!this._connected) return { ok: false, error: "Not connected to OBS" };
+    await this._listSources();
+    const names = this._health.sources.map((s) => s.name);
+    if (!names.length) return { ok: false, error: "OBS has no browser sources showing this app's overlays" };
+    const failed = [];
+    for (const name of names) {
+      const r = await this.refreshBrowserSource(name);
+      if (!r.ok) failed.push(`${name} (${r.error})`);
+    }
+    return failed.length ? { ok: false, error: `Couldn't refresh ${failed.join(", ")}` } : { ok: true, count: names.length };
   }
 
   /**
@@ -437,8 +464,8 @@ class ObsClient {
   setSceneItemsEnabled(sceneName, enabled) {
     return this._ask(async () => {
       for (const [sourceName, on] of Object.entries(enabled)) {
-        const { sceneItemId } = await this._obs.call("GetSceneItemId", { sceneName, sourceName });
-        await this._obs.call("SetSceneItemEnabled", { sceneName, sceneItemId, sceneItemEnabled: Boolean(on) });
+        const { sceneItemId } = await this._call("GetSceneItemId", { sceneName, sourceName });
+        await this._call("SetSceneItemEnabled", { sceneName, sceneItemId, sceneItemEnabled: Boolean(on) });
       }
       return {};
     });
@@ -464,7 +491,7 @@ class ObsClient {
   /** Every scene's name and the one on the program. */
   scenes() {
     return this._ask(async () => {
-      const { scenes, currentProgramSceneName } = await this._obs.call("GetSceneList");
+      const { scenes, currentProgramSceneName } = await this._call("GetSceneList");
       return { scenes: scenes.map((s) => s.sceneName), program: currentProgramSceneName };
     });
   }
@@ -472,8 +499,8 @@ class ObsClient {
   /** Every transition ({ name, kind }), and the current one with its duration. */
   transitions() {
     return this._ask(async () => {
-      const r = await this._obs.call("GetSceneTransitionList");
-      const cur = await this._obs.call("GetCurrentSceneTransition");
+      const r = await this._call("GetSceneTransitionList");
+      const cur = await this._call("GetCurrentSceneTransition");
       return {
         transitions: r.transitions.map((t) => ({ name: t.transitionName, kind: t.transitionKind })),
         current: { name: cur.transitionName, durationMs: cur.transitionDuration ?? null },
@@ -490,10 +517,10 @@ class ObsClient {
    */
   switchScene(sceneName, transition, durationMs, settings) {
     return this._ask(async () => {
-      if (transition) await this._obs.call("SetCurrentSceneTransition", { transitionName: transition });
-      if (durationMs != null) await this._obs.call("SetCurrentSceneTransitionDuration", { transitionDuration: Math.round(durationMs) });
-      if (settings) await this._obs.call("SetCurrentSceneTransitionSettings", { transitionSettings: settings, overlay: true });
-      await this._obs.call("SetCurrentProgramScene", { sceneName });
+      if (transition) await this._call("SetCurrentSceneTransition", { transitionName: transition });
+      if (durationMs != null) await this._call("SetCurrentSceneTransitionDuration", { transitionDuration: Math.round(durationMs) });
+      if (settings) await this._call("SetCurrentSceneTransitionSettings", { transitionSettings: settings, overlay: true });
+      await this._call("SetCurrentProgramScene", { sceneName });
       return {};
     });
   }
@@ -505,12 +532,12 @@ class ObsClient {
    */
   setTransitionSettings(name, settings) {
     return this._ask(async () => {
-      const before = await this._obs.call("GetCurrentSceneTransition");
-      await this._obs.call("SetCurrentSceneTransition", { transitionName: name });
+      const before = await this._call("GetCurrentSceneTransition");
+      await this._call("SetCurrentSceneTransition", { transitionName: name });
       try {
-        await this._obs.call("SetCurrentSceneTransitionSettings", { transitionSettings: settings, overlay: true });
+        await this._call("SetCurrentSceneTransitionSettings", { transitionSettings: settings, overlay: true });
       } finally {
-        if (before.transitionName !== name) await this._obs.call("SetCurrentSceneTransition", { transitionName: before.transitionName });
+        if (before.transitionName !== name) await this._call("SetCurrentSceneTransition", { transitionName: before.transitionName });
       }
       return {};
     });
@@ -519,8 +546,8 @@ class ObsClient {
   /** The current transition by name, and its duration when given. */
   setTransition(name, durationMs) {
     return this._ask(async () => {
-      await this._obs.call("SetCurrentSceneTransition", { transitionName: name });
-      if (durationMs != null) await this._obs.call("SetCurrentSceneTransitionDuration", { transitionDuration: Math.round(durationMs) });
+      await this._call("SetCurrentSceneTransition", { transitionName: name });
+      if (durationMs != null) await this._call("SetCurrentSceneTransitionDuration", { transitionDuration: Math.round(durationMs) });
       return {};
     });
   }
@@ -528,7 +555,7 @@ class ObsClient {
   /** An input's settings, as OBS holds them. */
   inputSettings(inputName) {
     return this._ask(async () => {
-      const { inputSettings } = await this._obs.call("GetInputSettings", { inputName });
+      const { inputSettings } = await this._call("GetInputSettings", { inputName });
       return { settings: inputSettings };
     });
   }
@@ -536,7 +563,7 @@ class ObsClient {
   /** Lay `settings` over an input's own. */
   setInputSettings(inputName, settings) {
     return this._ask(async () => {
-      await this._obs.call("SetInputSettings", { inputName, inputSettings: settings, overlay: true });
+      await this._call("SetInputSettings", { inputName, inputSettings: settings, overlay: true });
       return {};
     });
   }
@@ -544,7 +571,7 @@ class ObsClient {
   /** Play a media source from its start again (the same file set again doesn't). */
   restartMedia(inputName) {
     return this._ask(async () => {
-      await this._obs.call("TriggerMediaInputAction", { inputName, mediaAction: "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART" });
+      await this._call("TriggerMediaInputAction", { inputName, mediaAction: "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART" });
       return {};
     });
   }
@@ -552,7 +579,7 @@ class ObsClient {
   /** Where a media source is in its file: { state, cursor, duration } (ms, the file's own time whatever the speed). */
   mediaStatus(inputName) {
     return this._ask(async () => {
-      const m = await this._obs.call("GetMediaInputStatus", { inputName });
+      const m = await this._call("GetMediaInputStatus", { inputName });
       return { state: m.mediaState, cursor: m.mediaCursor, duration: m.mediaDuration };
     });
   }
@@ -560,7 +587,7 @@ class ObsClient {
   /** A scene's items: [{ source, id, enabled }], bottom first. */
   sceneItems(sceneName) {
     return this._ask(async () => {
-      const { sceneItems } = await this._obs.call("GetSceneItemList", { sceneName });
+      const { sceneItems } = await this._call("GetSceneItemList", { sceneName });
       return { items: sceneItems.map((i) => ({ source: i.sourceName, id: i.sceneItemId, enabled: Boolean(i.sceneItemEnabled) })) };
     });
   }
@@ -572,15 +599,66 @@ class ObsClient {
    */
   sourcePicture(sourceName) {
     return this._ask(async () => {
-      const { imageData } = await this._obs.call("GetSourceScreenshot", { sourceName, imageFormat: "bmp", imageWidth: 8, imageHeight: 8 });
+      const { imageData } = await this._call("GetSourceScreenshot", { sourceName, imageFormat: "bmp", imageWidth: 8, imageHeight: 8 });
       return { level: bmpLevel(Buffer.from(String(imageData).split(",").pop(), "base64")) };
     });
+  }
+
+  /**
+   * One look at a source for lib/picture-watch.js: { showing } false when no
+   * scene shows it, else how bright it is (0–255) and a `print` of its
+   * picture, equal for two looks only when nothing in it changed. A source
+   * with no picture at all (a camera unplugged) has OBS refuse the
+   * screenshot: { showing, level: 0, print: null }.
+   */
+  lookAt(sourceName) {
+    return this._ask(async () => {
+      const { videoShowing } = await this._call("GetSourceActive", { sourceName });
+      if (!videoShowing) return { showing: false };
+      try {
+        const { imageData } = await this._call("GetSourceScreenshot", { sourceName, imageFormat: "bmp", imageWidth: 160, imageHeight: 90 });
+        const bmp = Buffer.from(String(imageData).split(",").pop(), "base64");
+        return { showing: true, level: bmpLevel(bmp), print: crypto.createHash("sha1").update(bmp).digest("hex") };
+      } catch (e) {
+        if (e?.code == null) throw e;   // no answer: OBS's trouble, not the source's
+        return { showing: true, level: 0, print: null };
+      }
+    });
+  }
+
+  /**
+   * Start a source again when its picture is black or stuck: what the
+   * operator would do by hand in its properties. A camera reopens its device
+   * on any settings change, an empty one included; a game capture hooks the
+   * game again only when one of a few settings changes, so "capture
+   * third-party overlays" is flipped and put back.
+   */
+  restartInput(inputName) {
+    return this._ask(async () => {
+      const { inputKind, inputSettings: st = {} } = await this._call("GetInputSettings", { inputName });
+      const set = (inputSettings) => this._call("SetInputSettings", { inputName, inputSettings, overlay: true });
+      if (inputKind === "game_capture") {
+        const was = st.capture_overlays === true;
+        await set({ capture_overlays: !was });
+        try { await new Promise((r) => setTimeout(r, 300)); }
+        finally { await set({ capture_overlays: was }); }
+      } else {
+        await set({});
+      }
+      console.log(`[obs] Restarted "${inputName}"`);
+      return {};
+    });
+  }
+
+  /** The loaded scene collection's name. */
+  collection() {
+    return this._ask(async () => ({ name: (await this._call("GetSceneCollectionList")).currentSceneCollectionName }));
   }
 
   /** Jump a media source to `ms` into its file. */
   setMediaCursor(inputName, ms) {
     return this._ask(async () => {
-      await this._obs.call("SetMediaInputCursor", { inputName, mediaCursor: Math.max(0, Math.round(ms)) });
+      await this._call("SetMediaInputCursor", { inputName, mediaCursor: Math.max(0, Math.round(ms)) });
       return {};
     });
   }
@@ -594,9 +672,36 @@ class ObsClient {
   /** Connect once for a script: no retrying, and close() ends it for good. */
   async connectOnce() {
     this._closed = false;
+    this._timeoutMs = SCRIPT_TIMEOUT_MS;
     const r = await this._connect();
     if (!r.ok) this.close();
     return r;
+  }
+
+  /**
+   * One request to OBS. Every request goes through here: obs-websocket-js
+   * never settles one whose answer doesn't come, whether OBS froze or the
+   * socket closed first.
+   */
+  _call(request, data) {
+    this._unansweredSince ??= Date.now();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => done(reject, new Error(`OBS didn't answer ${request} in ${this._timeoutMs / 1000}s`)), this._timeoutMs);
+      timer.unref?.();
+      const drop = () => done(reject, new Error("OBS closed before it answered"));
+      const done = (settle, value) => { clearTimeout(timer); this._pending.delete(drop); settle(value); };
+      this._pending.add(drop);
+      this._obs.call(request, data).then(
+        (r) => { this._unansweredSince = null; done(resolve, r); },
+        // A refusal is an answer too.
+        (e) => { this._unansweredSince = null; done(reject, e); },
+      );
+    });
+  }
+
+  _dropPending() {
+    for (const drop of [...this._pending]) drop();
+    this._unansweredSince = null;
   }
 
   close() {
@@ -616,11 +721,11 @@ class ObsClient {
   /** The scene collection's name, the scene names, every input's name and kind, and the canvas size. */
   sceneLayout() {
     return this._ask(async () => {
-      const { scenes } = await this._obs.call("GetSceneList");
-      const { inputs } = await this._obs.call("GetInputList");
-      const { baseWidth, baseHeight } = await this._obs.call("GetVideoSettings");
-      const { inputKinds } = await this._obs.call("GetInputKindList");
-      const { currentSceneCollectionName } = await this._obs.call("GetSceneCollectionList");
+      const { scenes } = await this._call("GetSceneList");
+      const { inputs } = await this._call("GetInputList");
+      const { baseWidth, baseHeight } = await this._call("GetVideoSettings");
+      const { inputKinds } = await this._call("GetInputKindList");
+      const { currentSceneCollectionName } = await this._call("GetSceneCollectionList");
       return {
         collection: currentSceneCollectionName,
         scenes: scenes.map((s) => s.sceneName),
@@ -634,9 +739,9 @@ class ObsClient {
   /** A scene by that name, made if it isn't there. */
   ensureScene(sceneName) {
     return this._ask(async () => {
-      const { scenes } = await this._obs.call("GetSceneList");
+      const { scenes } = await this._call("GetSceneList");
       if (scenes.some((s) => s.sceneName === sceneName)) return { created: false };
-      await this._obs.call("CreateScene", { sceneName });
+      await this._call("CreateScene", { sceneName });
       return { created: true };
     });
   }
@@ -644,7 +749,7 @@ class ObsClient {
   /** The scene's item showing `sourceName`, or ok: false when it isn't in it. Changes nothing. */
   findSceneItem(sceneName, sourceName) {
     return this._ask(async () => {
-      const { sceneItemId } = await this._obs.call("GetSceneItemId", { sceneName, sourceName });
+      const { sceneItemId } = await this._call("GetSceneItemId", { sceneName, sourceName });
       return { sceneItemId };
     });
   }
@@ -653,10 +758,10 @@ class ObsClient {
   ensureSceneItem(sceneName, sourceName) {
     return this._ask(async () => {
       try {
-        const { sceneItemId } = await this._obs.call("GetSceneItemId", { sceneName, sourceName });
+        const { sceneItemId } = await this._call("GetSceneItemId", { sceneName, sourceName });
         return { sceneItemId, created: false };
       } catch {
-        const { sceneItemId } = await this._obs.call("CreateSceneItem", { sceneName, sourceName });
+        const { sceneItemId } = await this._call("CreateSceneItem", { sceneName, sourceName });
         return { sceneItemId, created: true };
       }
     });
@@ -670,12 +775,12 @@ class ObsClient {
    */
   ensureInput(sceneName, inputName, inputKind, inputSettings, initial = {}) {
     return this._ask(async () => {
-      const { inputs } = await this._obs.call("GetInputList");
+      const { inputs } = await this._call("GetInputList");
       if (!inputs.some((i) => i.inputName === inputName)) {
-        const { sceneItemId } = await this._obs.call("CreateInput", { sceneName, inputName, inputKind, inputSettings: { ...initial, ...inputSettings } });
+        const { sceneItemId } = await this._call("CreateInput", { sceneName, inputName, inputKind, inputSettings: { ...initial, ...inputSettings } });
         return { sceneItemId, created: true };
       }
-      await this._obs.call("SetInputSettings", { inputName, inputSettings, overlay: true });
+      await this._call("SetInputSettings", { inputName, inputSettings, overlay: true });
       const item = await this.ensureSceneItem(sceneName, inputName);
       if (!item.ok) throw new Error(item.error);
       return { sceneItemId: item.sceneItemId, created: false };
@@ -685,11 +790,11 @@ class ObsClient {
   /** Take every item of `sourceName` out of a scene: { removed } (0 when there were none, or no such scene). */
   removeSceneItems(sceneName, sourceName) {
     return this._ask(async () => {
-      const { scenes } = await this._obs.call("GetSceneList");
+      const { scenes } = await this._call("GetSceneList");
       if (!scenes.some((s) => s.sceneName === sceneName)) return { removed: 0 };
-      const { sceneItems } = await this._obs.call("GetSceneItemList", { sceneName });
+      const { sceneItems } = await this._call("GetSceneItemList", { sceneName });
       const mine = sceneItems.filter((i) => i.sourceName === sourceName);
-      for (const i of mine) await this._obs.call("RemoveSceneItem", { sceneName, sceneItemId: i.sceneItemId });
+      for (const i of mine) await this._call("RemoveSceneItem", { sceneName, sceneItemId: i.sceneItemId });
       return { removed: mine.length };
     });
   }
@@ -697,9 +802,9 @@ class ObsClient {
   /** Remove a scene: { removed } (false when OBS had none by that name). */
   removeScene(sceneName) {
     return this._ask(async () => {
-      const { scenes } = await this._obs.call("GetSceneList");
+      const { scenes } = await this._call("GetSceneList");
       if (!scenes.some((s) => s.sceneName === sceneName)) return { removed: false };
-      await this._obs.call("RemoveScene", { sceneName });
+      await this._call("RemoveScene", { sceneName });
       return { removed: true };
     });
   }
@@ -707,7 +812,7 @@ class ObsClient {
   /** The filter kinds OBS has (a plugin's filter is there only once it's installed). */
   filterKinds() {
     return this._ask(async () => {
-      const { sourceFilterKinds } = await this._obs.call("GetSourceFilterKindList");
+      const { sourceFilterKinds } = await this._call("GetSourceFilterKindList");
       return { kinds: sourceFilterKinds };
     });
   }
@@ -715,13 +820,13 @@ class ObsClient {
   /** A filter of `filterKind` by that name on a source, made if it isn't there, else retuned; on either way. */
   ensureSourceFilter(sourceName, filterName, filterKind, filterSettings) {
     return this._ask(async () => {
-      const { filters } = await this._obs.call("GetSourceFilterList", { sourceName });
+      const { filters } = await this._call("GetSourceFilterList", { sourceName });
       const had = filters.find((f) => f.filterName === filterName);
       if (had && had.filterKind !== filterKind) throw new Error(`"${filterName}" on "${sourceName}" is a ${had.filterKind}, not a ${filterKind}`);
-      const before = had ? (await this._obs.call("GetSourceFilter", { sourceName, filterName })).filterSettings || {} : null;
-      if (!had) await this._obs.call("CreateSourceFilter", { sourceName, filterName, filterKind, filterSettings });
-      else await this._obs.call("SetSourceFilterSettings", { sourceName, filterName, filterSettings, overlay: true });
-      await this._obs.call("SetSourceFilterEnabled", { sourceName, filterName, filterEnabled: true });
+      const before = had ? (await this._call("GetSourceFilter", { sourceName, filterName })).filterSettings || {} : null;
+      if (!had) await this._call("CreateSourceFilter", { sourceName, filterName, filterKind, filterSettings });
+      else await this._call("SetSourceFilterSettings", { sourceName, filterName, filterSettings, overlay: true });
+      await this._call("SetSourceFilterEnabled", { sourceName, filterName, filterEnabled: true });
       return { created: !had, before };
     });
   }
@@ -734,7 +839,7 @@ class ObsClient {
   /** Mute or unmute an input. */
   setInputMute(inputName, muted) {
     return this._ask(async () => {
-      await this._obs.call("SetInputMute", { inputName, inputMuted: Boolean(muted) });
+      await this._call("SetInputMute", { inputName, inputMuted: Boolean(muted) });
       return {};
     });
   }
@@ -742,7 +847,7 @@ class ObsClient {
   /** An item's transform, its source's own size and crop included. */
   sceneItemTransform(sceneName, sceneItemId) {
     return this._ask(async () => {
-      const { sceneItemTransform } = await this._obs.call("GetSceneItemTransform", { sceneName, sceneItemId });
+      const { sceneItemTransform } = await this._call("GetSceneItemTransform", { sceneName, sceneItemId });
       return { transform: sceneItemTransform };
     });
   }
@@ -750,9 +855,9 @@ class ObsClient {
   /** Put an item where `transform` says, at `index` from the bottom, shown. */
   placeSceneItem(sceneName, sceneItemId, transform, index) {
     return this._ask(async () => {
-      await this._obs.call("SetSceneItemTransform", { sceneName, sceneItemId, sceneItemTransform: transform });
-      if (Number.isInteger(index)) await this._obs.call("SetSceneItemIndex", { sceneName, sceneItemId, sceneItemIndex: index });
-      await this._obs.call("SetSceneItemEnabled", { sceneName, sceneItemId, sceneItemEnabled: true });
+      await this._call("SetSceneItemTransform", { sceneName, sceneItemId, sceneItemTransform: transform });
+      if (Number.isInteger(index)) await this._call("SetSceneItemIndex", { sceneName, sceneItemId, sceneItemIndex: index });
+      await this._call("SetSceneItemEnabled", { sceneName, sceneItemId, sceneItemEnabled: true });
       return {};
     });
   }
@@ -791,7 +896,7 @@ class ObsClient {
     const url = s.obsUrl || "ws://127.0.0.1:4455";
     this._connecting = (async () => {
       try {
-        await this._obs.connect(url, s.obsPassword || undefined, {
+        await this._open(url, s.obsPassword || undefined, {
           // The meters are a high-volume event, left out of All.
           eventSubscriptions: EventSubscription.All | EventSubscription.InputVolumeMeters,
         });
@@ -815,12 +920,30 @@ class ObsClient {
     return this._connected ? { ok: true } : { ok: false, error: this._lastError };
   }
 
+  /** The library's connect, given up on when OBS takes the socket and says nothing. */
+  async _open(url, password, params) {
+    let timer;
+    const late = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error(`OBS at ${url} took the connection but isn't answering (frozen?)`));
+        // Not disconnect(): that waits for a goodbye a frozen OBS never says.
+        this._obs.socket?.terminate?.();
+      }, CONNECT_TIMEOUT_MS);
+    });
+    try {
+      await Promise.race([this._obs.connect(url, password, params), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** Turn obs-websocket's terse errors into something actionable at a venue. */
   _describeConnectError(e, url) {
     const msg = e?.message ?? String(e);
     if (/authentication/i.test(msg)) {
       return "OBS rejected the password (Tools → WebSocket Server Settings → Show Connect Info)";
     }
+    if (/isn't answering/.test(msg)) return msg;
     if (/ECONNREFUSED|failed to connect|connect/i.test(msg)) {
       return `Can't reach OBS at ${url} — is OBS open with the WebSocket server enabled?`;
     }
@@ -847,6 +970,7 @@ class ObsClient {
     }
     this._retryMs = RECONNECT_MIN_MS;
     this._stopWatching();
+    this._dropPending();
     if (this._connected) {
       this._obs.disconnect().catch(() => {});
       this._connected = false;
@@ -862,7 +986,7 @@ class ObsClient {
     this._stopWatching();
     this._health = freshHealth();
     this._health.connectedAt = Date.now();
-    this._obs.call("GetVideoSettings")
+    this._call("GetVideoSettings")
       .then(({ fpsNumerator, fpsDenominator }) => {
         if (fpsNumerator > 0 && fpsDenominator > 0) this._health.targetFps = fpsNumerator / fpsDenominator;
       })
@@ -887,9 +1011,9 @@ class ObsClient {
     this._polling = true;
     try {
       const [stream, record, stats] = await Promise.all([
-        this._obs.call("GetStreamStatus"),
-        this._obs.call("GetRecordStatus"),
-        this._obs.call("GetStats"),
+        this._call("GetStreamStatus"),
+        this._call("GetRecordStatus"),
+        this._call("GetStats"),
       ]);
       this._sample(stream, record, stats, Date.now());
     } catch { /* the next poll asks again; a closed socket is ConnectionClosed's */ }
@@ -977,8 +1101,8 @@ class ObsClient {
   /** An input's mute and volume, once; the events keep them current after. */
   _askMix(inputName, m) {
     Promise.all([
-      this._obs.call("GetInputMute", { inputName }),
-      this._obs.call("GetInputVolume", { inputName }),
+      this._call("GetInputMute", { inputName }),
+      this._call("GetInputVolume", { inputName }),
     ]).then(([mute, vol]) => {
       m.muted = Boolean(mute.inputMuted);
       m.volumeMul = vol.inputVolumeMul;
@@ -1001,16 +1125,16 @@ class ObsClient {
     if (!this._connected || this._listing || !this._port) return;
     this._listing = true;
     try {
-      const { inputs } = await this._obs.call("GetInputList", { inputKind: "browser_source" });
+      const { inputs } = await this._call("GetInputList", { inputKind: "browser_source" });
       const prev = new Map(this._health.sources.map((x) => [x.name, x]));
       const out = [];
       for (const { inputName } of inputs || []) {
-        const { inputSettings: st = {} } = await this._obs.call("GetInputSettings", { inputName });
+        const { inputSettings: st = {} } = await this._call("GetInputSettings", { inputName });
         if (st.is_local_file) continue;
         const page = overlayPage(st.url, this._port);
         if (!page) continue;
         if (st.shutdown) {
-          const { videoShowing } = await this._obs.call("GetSourceActive", { sourceName: inputName });
+          const { videoShowing } = await this._call("GetSourceActive", { sourceName: inputName });
           if (!videoShowing) continue;
         }
         const was = prev.get(inputName);

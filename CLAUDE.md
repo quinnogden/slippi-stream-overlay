@@ -10,13 +10,14 @@ One Node app that runs a Melee tournament stream: it reads live Slippi games, ow
 
 1. **`app/`** — the app. `index.js` is the composition root; everything else is in `lib/`. The dock is `public/dock/`.
 2. **`overlays/`** — every OBS browser source, the shared overlay runtime, the theme packs and the stock character icons; the stats popup's portraits and stage pictures are downloaded into `overlays/assets/packs/` (gitignored) from the dock, except the VS screen pack (`packs/full/`), which is committed upscaled 2×. Served at `/o/` and `/assets/`.
-3. **`start.bat`** — the launcher (installs dependencies on first run).
+3. **`start.bat`** — the launcher (installs dependencies on first run; starts the app again after a crash, any exit code but 0 and 1).
 4. **`streamdeck/`** — the Stream Deck plugin, Slippi Dock (its own `package.json`, `npm run build`): dock keys, and the deck follows the scene on air. Its two profiles are bundled in it.
 5. **`tests/`** — `node tests/run.js` (all files in parallel, ~4s; `node tests/run.js dock crew` runs only the files whose name matches). No framework; each `*.test.js` is a plain Node script that exits non-zero. Deliberately narrow: only failures that are invisible until they are on stream. Read [tests/README.md](tests/README.md) before adding one — extend the file that covers the area rather than starting a new one, the sandbox has gotchas, and hand-written state produces tests that pass without exercising anything.
 
 ### Companion docs — read the relevant one before working, don't re-derive it
 
 - **[docs/FRESH-INSTALL.md](docs/FRESH-INSTALL.md)**: setting up a machine or a fresh OBS profile. **When the user says "run the fresh-install checklist", work that document**, starting with `node app/scripts/preflight.js` (read-only, its mechanical half, then live probes of the app, start.gg and OBS; exits non-zero on any failure).
+- **[docs/TOURNAMENT-DAY.md](docs/TOURNAMENT-DAY.md)**: the operator's checks before doors and what to press for each fault. A new health issue or fix goes in it.
 - **[docs/TESTING.md](docs/TESTING.md)**: verifying a change with no bracket running: the checks, replaying `.slp` files *faithfully* (a finished replay does **not** reproduce live conditions: the `rawDataLength` note), booting against a past event, screenshots, the regression checklist.
 - **[docs/BRIDGE-API.md](docs/BRIDGE-API.md)**: the state sections, events and `/api/*` routes, with their traps. Read it before changing anything a browser consumes: nothing validates, so a shape change fails silently in a source.
 - **[docs/STATS-POPUP.md](docs/STATS-POPUP.md)**: the stats popup end to end. **[docs/OVERLAYS.md](docs/OVERLAYS.md)**: each overlay page, the motion helpers, the theme packs. **[docs/DOCK.md](docs/DOCK.md)**: the strip and each tab. **[docs/REPLAYS.md](docs/REPLAYS.md)**: stream-set replays and the LuckyStats upload.
@@ -28,7 +29,7 @@ One Node app that runs a Melee tournament stream: it reads live Slippi games, ow
 
 ## Running
 
-`start.bat` at the repo root, or `cd app && node index.js`. One port (default **5001**) serves the dock (`/dock`; `/` and `/control` redirect there), every overlay (`/o/…`), the icons (`/assets/icons/`), the API and Socket.io.
+`start.bat` at the repo root, or `cd app && node index.js`. Everything it prints is also in `app/data/logs/` (one file a day, 14 kept: `lib/log-file.js`). An uncaught exception exits 70 (`start.bat` restarts it), or 1 in the first 10s (it would only happen again). One port (default **5001**) serves the dock (`/dock`; `/` and `/control` redirect there), every overlay (`/o/…`), the icons (`/assets/icons/`), the API and Socket.io.
 
 Config is [app/config.js](app/config.js) (committed defaults), with the gitignored `app/config.local.js` merged over it by a **shallow** `Object.assign`:
 
@@ -102,7 +103,7 @@ lib/
   bair/                    scenes.js  gameplay-cams.js  player-tv-cams.js  casters-cam.js  channels.js  soon.js  soon-rotation.js  obs-items.js
   clips/                   feed.js  library.js  clip-tv.js
   console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-relay.js
-  game-source.js  combo-detector.js  combo-score.js  combo-finder.js  clip-recorder.js  obs-client.js  obs-health.js  obs-scene.js  clipper-settings.js  safe-emitter.js  atomic-file.js  series.js  slippi.js
+  game-source.js  combo-detector.js  combo-score.js  combo-finder.js  clip-recorder.js  obs-client.js  obs-health.js  obs-scene.js  picture-watch.js  overlay-rescue.js  log-file.js  clipper-settings.js  safe-emitter.js  atomic-file.js  series.js  slippi.js
   startgg-client.js  luckystats-account.js  settings.js  hotkey.js  lan-urls.js  port-guard.js  handwarmer.js
   char_map.js  slippi-launcher.js
   players.js  state.js
@@ -245,7 +246,9 @@ The dock's status: health (`startgg` from the event service's last read, `slippi
 The dock's **OBS · Live · Rec · Audio** lights and the problems bar ([docs/DOCK.md](docs/DOCK.md) lists what's flagged). `obs-client.js` gathers (one socket, open while **Watch OBS** or the clipper is on: a 3s poll, the `InputVolumeMeters` event, each input's mute and volume, this app's browser sources); `obs-health.js` (pure) judges, `evaluate(obs.health(), { setLoaded, gameLive, gameSince, pages }, now)` → `{ lights, issues }`, on control-status's 2s tick. `tests/control-status-shape.test.js` pins the rules.
 
 - **Every timed rule waits out a grace** (`GRACE`): each condition is normal for a moment. **Meters are levels before the mute**, so mute and volume are checked on their own.
-- **An overlay that didn't load:** each page sends `auth.page` (`channel.pages()`), and an OBS browser source of this app with no page after 15s is flagged with **Refresh** (OBS's own refresh of the page). A source set to shut down while hidden counts only while it shows.
+- **An overlay that didn't load:** each page sends `auth.page` (`channel.pages()`), and an OBS browser source of this app with no page after 15s is flagged with **Refresh** (OBS's own refresh of the page). A source set to shut down while hidden counts only while it shows. `overlay-rescue.js` presses that Refresh itself, up to three times.
+- **Every request to OBS goes through `obs-client.js` `_call()`**, which gives up after 8s (30s for the scripts) and when the socket closes: obs-websocket-js never settles a request a frozen OBS doesn't answer, and one left waiting held up the channel change until a restart.
+- **`picture-watch.js`** screenshots the game and camera inputs the OBS scripts were given (160×90, every 5s, one at a time) for black and frozen pictures. A fix is an `issue.fix` action, handled in the dock's `OBS_FIXES`.
 
 ### The Wiis — `lib/console/`
 

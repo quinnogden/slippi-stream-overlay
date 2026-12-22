@@ -24,8 +24,9 @@ const emptyCurrentSet = (reason) => ({ setId: null, canReport: false, reason, ca
  * @param {object} ctx
  * @param {() => object} portInfo — modes.portInfo: the port map and the
  *   heuristic that chose it, with each port's player name
+ * @param {{ bairChannels?, obsScene?, pictures? }} [air] — what's on air, for OBS's health
  */
-function createControlStatus(ctx, portInfo) {
+function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = null, pictures = null } = {}) {
   const { store, event, startgg, clipperSettings, obs, io, state } = ctx;
 
   /** The clipper block — also served on its own by GET /api/clipper. */
@@ -54,7 +55,11 @@ function createControlStatus(ctx, portInfo) {
     const setLoaded = Boolean(sb.setId) || sb.sides.some((s) => (s.players || []).some((p) => (p.tag || "").trim()));
     const f = obs.health ? obs.health(now) : null;
     const pages = io.pages ? io.pages() : [];
-    const j = judgeObs(f, { setLoaded, gameLive, gameSince, pages }, now);
+    const j = judgeObs(f, {
+      setLoaded, gameLive, gameSince, pages,
+      pictures: pictures?.snapshot() ?? [], hiddenPage: pictures?.hiddenPage() ?? null,
+      program: obsScene?.snapshot().program ?? null, bair: bairChannels?.facts() ?? null,
+    }, now);
     const inputs = (f?.inputs || [])
       .map((i) => ({
         name: i.name,

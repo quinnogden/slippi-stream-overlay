@@ -174,7 +174,10 @@
       if (namespace === "/overlay") socket.on("theme", reloadForTheme);
       socket.on("connect", () => console.log(`[${tag}] connected`));
       socket.on("disconnect", () => console.warn(`[${tag}] disconnected — keeping the last state`));
-      socket.onAny((event, payload) => (handlers[event] || []).forEach((fn) => fn(payload)));
+      // Each handler on its own, like the selectors: one that throws doesn't stop the rest.
+      socket.onAny((event, payload) => (handlers[event] || []).forEach((fn) => {
+        try { fn(payload); } catch (err) { console.error(`[${tag}] a ${event} handler threw`, err); }
+      }));
     }
 
     return {

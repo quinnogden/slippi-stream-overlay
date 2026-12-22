@@ -1,0 +1,91 @@
+# Tournament day
+
+What to check before doors, and what to press when something breaks. Written for a Bair Necessities night; most of it holds for Hundred Acres too.
+
+**When something looks wrong, look at the top of the dock first.** Most faults show there as a line that says what's wrong, many with a key that fixes it.
+
+## Before doors
+
+1. **Start the app, then OBS.** `start.bat`, wait for the dock's address, then open OBS. Leave the app's window open all night.
+2. **Match OBS to the series.** OBS → Scene Collection → **BairSceneCollection**. Dock → Setup → Theme → **Bair Necessities**.
+3. **Plug in every camera and start the Slippi mirror**, then run the check. It names anything missing:
+
+   ```powershell
+   node app/scripts/preflight.js
+   ```
+
+4. **On the Clips tab's OBS card:** **Watch OBS** is on, and the game's sound is **MeleeAudio**.
+5. **Press every channel once:** Ctrl+Alt+3, 4, 5, 6, 1, 2, 0.
+6. **Play one game on the stream setup.** The score goes up by itself, you can hear the game, and both cameras move.
+7. **Press Save clip** and see it listed on the Clips tab.
+8. **Clear the dock's problem lines.** "Not streaming" is the only one that should be left.
+
+## If it breaks
+
+### The picture
+
+| What you see | Do this |
+|---|---|
+| **A camera is black, frozen or shows "No Video"** | Press **Restart** on its line. Still bad: check the camera is on and its HDMI and USB cables are in, then Restart again. |
+| **The game is black or stuck** | Press **Restart** on its line. Still bad: check the Slippi Launcher's mirror window is open and connected to the Wii. |
+| **The game or cameras show with no TV around them** | Press **Show it**: the overlay was switched off in OBS. |
+| **An overlay is blank** | Wait a minute: the app refreshes it by itself, up to three times. Or press **Refresh** on its line. |
+| **An overlay looks wrong or stuck** | Clips tab → OBS card → **Reload every overlay**. The one on air blinks off for a moment. |
+| **Wrong cameras in the TVs** | **Reload every overlay** sets them again too. |
+
+### The channels
+
+| What you see | Do this |
+|---|---|
+| **One channel key is grey** | OBS doesn't have that channel's scene. The others still work. Between sets, run `node app/scripts/bair-obs.js` to make it again. |
+| **Every channel key is grey or gone** | The problem line says why: OBS isn't connected, the wrong scene collection is open, or the app is set to Hundred Acres (press **Switch to Bair**). |
+| **The channel stopped halfway** | Press **Put … on air** or **Try again** on its line. |
+| **Channels fade instead of zooming** | OBS has no **Bair Move** transition. Nothing is broken; leave it until after. |
+| **Nothing in the dock works** | Click the scene in OBS yourself: **Bair Gameplay**, **Bair Bracket**, and so on. They work without the app. |
+
+### The score
+
+| What you see | Do this |
+|---|---|
+| **A game wasn't counted** | Press **+** on the winner's side. |
+| **The point went to the wrong player** | Fix it with **−** and **+**, then press **⇄** (swap ports) so the next game is right. |
+| **Names are on the wrong sides** | **⇆** (switch sides). The score moves with them. |
+| **No game is ever counted** | The **Slippi** light is dark during a game: the mirror isn't running, or it saves to another folder than the one in Setup → Accounts & folders. Score with **+** and **−** meanwhile. |
+
+### OBS and the app
+
+| What you see | Do this |
+|---|---|
+| **"OBS isn't answering"** | Look at OBS. If it's stuck, end it in Task Manager and open it again, then **start the stream again**. The app reconnects by itself. |
+| **OBS crashed** | Open it again and start the stream. |
+| **The app crashed** | Nothing: it starts again by itself in a few seconds, with the score kept. |
+| **The app's window was closed** | Run `start.bat`. The score is kept and the overlays reconnect. |
+| **The app says it stopped** | Its window says why. Fix that and run `start.bat`. |
+| **The PC restarted** | App first, then OBS, then start the stream. |
+
+### Sound and internet
+
+| What you see | Do this |
+|---|---|
+| **The game is silent or muted** | The line names the input. Unmute it in OBS's mixer, or check the capture card's cable. |
+| **Dropping frames** | Lower the bitrate in OBS → Settings → Output. OBS may need the stream stopped to change it, so do it between sets. |
+| **The internet is out** | The score, overlays and recording keep working. Type names in on the strip. Report the sets once it's back. |
+| **start.gg is down, or Report fails** | Report the set on start.gg from a phone. Nothing on stream depends on it. |
+
+### Clips
+
+| What you see | Do this |
+|---|---|
+| **No clips are saving** | The Clips tab says why. The usual cause is the clip feed's buffer being off. |
+| **A clip is stuck** | Wait about 10 seconds: the app skips a clip that won't play. Or press next (Ctrl+Shift+.). |
+
+## If Bair itself is the problem
+
+Go back to the Hundred Acres scenes. It takes the stream off Bair for the night, but everything else carries on:
+
+1. OBS → Scene Collection → **MeleeTournament(HundredAcres)**. Do this off air if you can: the picture cuts while it loads.
+2. Dock → Setup → Theme → **Hundred Acres**.
+
+## Afterwards
+
+Everything the app printed is in `app/data/logs/`, one file a day, the last 14 days. A line marked `!!` is an error. That's the first place to look for why a game wasn't counted or the app went down.

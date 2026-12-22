@@ -837,7 +837,7 @@ const TEMPO = 0.15;
     const { NAMES } = require("../app/lib/clips/feed");
     // The real OBS client, its socket faked at obs-websocket's call() and events.
     const filter = { filterEnabled: true, filterSettings: { replay_buffer: true, replay_duration: 30 } };
-    let program = "Gameplay", nextPath = null;
+    let program = "Gameplay", nextPath = null, mediaState = "OBS_MEDIA_STATE_PLAYING";
     const asked = [], speeds = [], cursors = [], told = [], cuts = [];
     // The two sources taking turns: which shows, and what each has.
     const players = { [NAMES.clip]: { id: 1, on: true, file: "" }, [NAMES.clipB]: { id: 2, on: true, file: "" } };
@@ -885,7 +885,7 @@ const TEMPO = 0.15;
           return {};
         }
         case "GetSourceScreenshot": return { imageData: `data:image/bmp;base64,${bmp.toString("base64")}` };
-        case "GetMediaInputStatus": return { mediaState: "OBS_MEDIA_STATE_PLAYING", mediaCursor: 6400, mediaDuration: 15000 };
+        case "GetMediaInputStatus": return { mediaState, mediaCursor: 6400, mediaDuration: 15000 };
         case "SetMediaInputCursor": assert.ok(!players[d.inputName].on, "the seek is on the hidden source"); cursors.push(d.mediaCursor); return {};
         case "GetSceneList": return { scenes: [], currentProgramSceneName: program };
         case "GetInputList": return { inputs: [] };
@@ -1008,6 +1008,15 @@ const TEMPO = 0.15;
     assert.deepStrictEqual([r.speed, r.already], [25, true], "25% is the slowest");
     r = await tv.setSpeed("normal");
     assert.strictEqual(r.speed, 100);
+    // A clip that never moves (a file OBS can't decode) never ends either: the next plays. One paused in OBS stays.
+    t += 2000;
+    mediaState = "OBS_MEDIA_STATE_PAUSED";
+    for (let i = 0; i < 5; i++) await tv.watch();
+    assert.strictEqual(asked.at(-1), "c4.mp4", "paused: left alone");
+    mediaState = "OBS_MEDIA_STATE_PLAYING";
+    for (let i = 0; i < 4; i++) await tv.watch();
+    assert.strictEqual(asked.at(-1), "c5.mp4", "stuck: on to the next");
+    await tv.step(-1);
     await tv.setSpeed("faster");
     await end();
     assert.deepStrictEqual([asked.at(-1), speeds.at(-1), tv.snapshot().speed], ["c5.mp4", 100, 100], "the next clip at normal speed");
@@ -1303,6 +1312,53 @@ const TEMPO = 0.15;
     for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
     assert.deepStrictEqual(switches, ["Fade→Bair Bracket"]);
     assert.strictEqual(ch.snapshot().onAir, "bracket");
+  });
+
+  await test("channels: one missing scene costs only itself, a failed move ends on a cut, and no answer at connect is asked again", async () => {
+    const { createChannels, plan } = require("../app/lib/bair/channels");
+    const { CHANNELS, MOVE } = require("../app/lib/bair/scenes");
+    const without = (...names) => (s) => !names.includes(s);
+    assert.deepStrictEqual(plan("Bair Gameplay", "bracket", true, without("Bair Den · Bracket camera")).map((x) => `${x.how} ${x.scene}`), ["fade Bair Bracket"], "a camera missing on the way");
+    assert.strictEqual(plan("Bair Gameplay", "playerTv", true, without("Bair Den · Bracket camera")).length, 3, "…and not on this way");
+
+    let program = "Bair Gameplay", failMove = false, answering = false;
+    const handlers = {}, switches = [], waits = [], putBack = [];
+    let frozen = false;
+    const obs = {
+      onObsEvent: (ev, fn) => { (handlers[ev] ||= []).push(fn); },
+      onConnected: () => {},
+      scenes: async () => (answering ? { ok: true, program, scenes: CHANNELS.flatMap((c) => [c.scene, c.camera]).filter((s) => s !== "Bair Commentary") } : { ok: false, error: "OBS request failed: OBS didn't answer GetSceneList in 8s" }),
+      transitions: async () => (frozen ? { ok: false, error: "OBS request failed: no" } : { ok: true, current: { name: "Stinger", durationMs: 700 }, transitions: [{ name: "Cut", kind: "cut_transition" }, { name: "Fade", kind: "fade_transition" }, { name: MOVE, kind: "move_transition" }] }),
+      setTransition: async (name, ms) => { putBack.push([name, ms]); return { ok: true }; },
+      switchScene: async (scene, transition) => {
+        if (failMove && transition === MOVE) return { ok: false, error: "OBS request failed: no" };
+        switches.push(`${transition}→${scene}`);
+        program = scene;
+        setImmediate(() => { for (const ev of ["SceneTransitionStarted", "SceneTransitionEnded"]) for (const fn of handlers[ev]) fn({}); });
+        return { ok: true };
+      },
+    };
+    // The retry's timer is run by hand; every other one is real.
+    const timers = { setTimeout: (fn, ms) => (ms === 3000 ? waits.push(fn) && null : setTimeout(fn, ms)), clearTimeout };
+    const ch = createChannels({ obs, io: { emit() {} }, timers, log: { log() {}, warn() {}, error() {} } });
+    ch.start();
+    await sleep(5);
+    assert.ok(!ch.snapshot().ready && waits.length === 1, "no answer: asked again later");
+    answering = true;
+    waits.shift()();
+    await sleep(5);
+    const s = ch.snapshot();
+    assert.ok(s.ready && /"Bair Commentary"/.test(s.problem));
+    assert.deepStrictEqual(s.missing, ["casters"]);
+    assert.match(ch.change("casters").error, /no scene "Bair Commentary"/);
+
+    failMove = frozen = true;
+    assert.ok(ch.change("bracket").ok, "the others still go");
+    for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
+    assert.deepStrictEqual(switches, ["Cut→Bair Den · Gameplay camera", "Cut→Bair Bracket"]);
+    assert.strictEqual(ch.snapshot().onAir, "bracket");
+    assert.strictEqual(ch.facts().error, null, "it got there: nothing to try again");
+    assert.deepStrictEqual(putBack, [["Stinger", 700]], "the operator's transition put back, though OBS didn't say it this time");
   });
 
   console.log(failed === 0 ? "bair: all passed" : `bair: ${failed} failed`);

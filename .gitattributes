@@ -1,2 +1,5 @@
 # Patches stay byte-exact: git apply normalises the files it patches, not the patch.
 *.patch -text
+
+# cmd.exe can lose a goto label in a batch file with bare LFs.
+*.bat text eol=crlf

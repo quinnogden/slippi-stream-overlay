@@ -43,6 +43,11 @@
  * Fade: the wall's zoom is lost, the channels aren't. The cameras aren't
  * needed then, and the dock says why the zoom is off.
  *
+ * One missing scene never stops the rest: a channel can go on air as long as
+ * its own scene is in OBS. A camera missing on the way there is the same fade
+ * straight to it, and a change that fails partway ends on a plain cut to the
+ * channel asked for, so the air isn't left on a camera between two sets.
+ *
  * Talks to OBS through obs-client.js, which needs the connection open (Watch
  * OBS or the clipper on). Tells the dock what's on air and what's missing
  * as `bair_channel`, and anything in the app that asks (`onChange`: ZAINITH's
@@ -74,6 +79,7 @@ const moveSettings = (easing) => ({ easing_match: EASE_IN_OUT, easing_function_m
 const CUT_SETTLE_MS = 600;     // a cut whose end OBS never says is taken as done after this
 const MOVE_SLACK_MS = 4000;    // …and a move, after its own length plus this
 const FADE_MS = 300;           // the change with no Move transition
+const ASK_AGAIN_MS = 3000;     // OBS connected but didn't answer: its scenes are asked for again after this
 
 const byId = Object.fromEntries(CHANNELS.map((c) => [c.id, c]));
 
@@ -86,12 +92,14 @@ function channelOf(sceneName) {
  * The switches from `program` to channel `to`, as [{ scene, how, phase, hop }]:
  * how is "cut" | "move" | "rest" | "fade", phase "out" (pulling back) or "in",
  * and a move's hop is "out", "in" or "tilt" (HOPS).
- * `moves` false: no Move transition, so one fade straight there.
+ * `moves` false: no Move transition, so one fade straight there; the same when
+ * `has` (is that scene in OBS?) says no to one on the way.
  * Pure, so the rules are testable without OBS.
  */
-function plan(program, to, moves = true) {
+function plan(program, to, moves = true, has = () => true) {
   const target = byId[to];
-  if (!moves) return program === target.scene ? [] : [{ scene: target.scene, how: "fade", phase: "in" }];
+  const direct = () => (program === target.scene ? [] : [{ scene: target.scene, how: "fade", phase: "in" }]);
+  if (!moves) return direct();
   const from = channelOf(program);
   if (!from) return [{ scene: target.scene, how: "cut", phase: "in" }];
   if (from === to) return program === target.scene ? [] : [{ scene: target.scene, how: "cut", phase: "in" }];
@@ -105,6 +113,7 @@ function plan(program, to, moves = true) {
     steps.push({ scene: target.camera, how: "move", phase: "in", hop: tilt ? "tilt" : "in" });
     steps.push({ scene: target.scene, how: "rest", phase: "in" });
   }
+  if (!steps.every((s) => has(s.scene))) return direct();
   return steps;
 }
 
@@ -118,11 +127,13 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
   };
   const moveMs = Object.fromEntries(Object.keys(HOPS).map((hop) => [hop, lengthOf(hop)]));
   let connected = false;
+  let noAnswer = null;           // why OBS's scenes couldn't be read though it's connected
   let scenes = new Set();
   let program = null;
   let transitions = [];          // [{ name, kind }]
+  let operator = null;           // OBS's transition and its length as the operator has them: put back after a change
   let moving = null;             // { from, target, phase, landed, wide }: wide once it has pulled back to the wall
-  let lastError = null;
+  let lastError = null;          // { text, to }: the last change that failed, until one works
   const waiters = new Set();     // ({ event, data }) => bool: true when it's what they waited for
 
   const bairScenes = () => [...scenes].filter((s) => s.startsWith("Bair"));
@@ -131,24 +142,29 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
   const moves = () => transitions.some((t) => t.name === MOVE);
   const NO_MOVE = `OBS has no Move transition named "${MOVE}": channels change by a fade, without the wall's zoom`;
 
-  /** What's missing for a change, in the dock's words; [] when nothing is. */
+  const has = (scene) => scenes.has(scene);
+  const steps = (to) => plan(program, to, moves(), has);
+
+  /** The scenes OBS doesn't have, in the channels' order: a channel's own (it can't go on air) or a camera (no zoom there). */
   function missing() {
-    const out = [];
-    for (const c of CHANNELS) {
-      if (!scenes.has(c.scene)) out.push(`the scene "${c.scene}"`);
-      if (moves() && !scenes.has(c.camera)) out.push(`the scene "${c.camera}"`);
-    }
-    if (!kindOf("cut_transition")) out.push("a Cut transition");
-    return [...new Set(out)];
+    const own = CHANNELS.filter((c) => !has(c.scene));
+    const cameras = moves() ? CHANNELS.filter((c) => has(c.scene) && !has(c.camera)) : [];
+    return { own, cameras };
+  }
+  function gapsText() {
+    const { own, cameras } = missing();
+    const names = [...own.map((c) => c.scene), ...cameras.map((c) => c.camera)];
+    return names.length ? `OBS has no ${names.map((n) => `"${n}"`).join(", no ")} (app/scripts/bair-obs.js makes ${names.length > 1 ? "them" : "it"})` : null;
   }
 
+  const offline = () => noAnswer ?? "Not connected to OBS";
+
   function snapshot() {
-    const gaps = connected ? missing() : [];
     return {
       show: on() && connected && bairScenes().length > 0,
-      ready: connected && gaps.length === 0,
+      ready: connected && CHANNELS.some((c) => has(c.scene)),   // some channel can go on air
       moves: connected && moves(),
-      problem: !connected ? "Not connected to OBS" : gaps.length ? `OBS has no ${gaps.join(", no ")} (scripts/bair-obs.js)` : lastError || (moves() ? null : NO_MOVE),
+      problem: !connected ? offline() : gapsText() || lastError?.text || (moves() ? null : NO_MOVE),
       onAir: (() => { const c = CHANNELS.find((x) => x.scene === program); return c ? c.id : null; })(),
       target: moving?.target ?? null,
       moving: !!moving,
@@ -160,6 +176,22 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
       selected: !moving ? channelOf(program)
         : moving.landed || (!moving.wide && tilts(moving.from, moving.target)) ? moving.target : "den",
       channels: CHANNELS.map(({ id, label, ch, action }) => ({ id, label, ch, action, tilt: tiltOf(id) })),
+      missing: connected ? missing().own.map((c) => c.id) : [],   // the channels that can't: OBS lacks their scene
+    };
+  }
+
+  /**
+   * What lib/obs-health.js judges, synchronously: whether OBS has Bair's
+   * scenes at all, what's missing, the last change that failed, and a camera
+   * left on air between two sets (`between`: the channel it belongs to).
+   */
+  function facts() {
+    const c = CHANNELS.find((x) => x.camera === program && x.scene !== program);
+    return {
+      on: on(), connected, hasScenes: bairScenes().length > 0,
+      gaps: connected && bairScenes().length ? gapsText() : null,
+      moves: moves(), error: moving ? null : lastError,
+      between: !moving && c ? { id: c.id, label: c.label } : null,
     };
   }
   let sent = null;
@@ -179,16 +211,25 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
     const sc = await obs.scenes();
     const tr = await obs.transitions();
     connected = sc.ok && tr.ok;
+    const why = connected ? "" : sc.error ?? tr.error ?? "";
+    noAnswer = why && !/not connected/i.test(why) ? why : null;
+    // Connected and no answer (OBS busy loading, or frozen): nothing else would
+    // ask again until a scene changed, and every key would stay dead.
+    if (noAnswer) refreshSoon(ASK_AGAIN_MS);
     if (sc.ok) { scenes = new Set(sc.scenes); program = sc.program; }
-    if (tr.ok) transitions = tr.transitions;
+    if (tr.ok) {
+      transitions = tr.transitions;
+      if (!moving) operator = tr.current;
+    }
     publish();
   }
   // With Hundred Acres on, OBS isn't asked: the series switch to Bair (index.js) refreshes.
   const refreshIfOn = () => { if (on()) refresh().catch((e) => log.warn(`[bair] ${e.message}`)); };
   let refreshTimer = null;
-  const refreshSoon = () => {
+  const refreshSoon = (ms = 250) => {
     timers.clearTimeout(refreshTimer);
-    refreshTimer = timers.setTimeout(refreshIfOn, 250);
+    refreshTimer = timers.setTimeout(refreshIfOn, ms);
+    refreshTimer?.unref?.();
   };
 
   function hear(event, data) {
@@ -235,25 +276,26 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
 
   async function run(to) {
     const before = await obs.transitions();
-    const operator = before.ok ? before.current : null;
+    if (before.ok) operator = before.current;   // no answer: as last seen
     try {
       // Pull back. The target can change until the push in starts, so each step is planned
       // afresh: a press for the set stacked on this one, made while pulling back, tilts there
       // from the camera without going on to the wall.
-      for (let s; (s = plan(program, moving.target, moves())[0])?.phase === "out";) await step(s);
+      for (let s; (s = steps(moving.target)[0])?.phase === "out";) await step(s);
       moving.phase = "in";
       publish();
       // The first switch in reaches the set (the push in, or the one cut or fade): the labels go
       // on from there. The rest after it is the same picture.
-      for (const s of plan(program, moving.target, moves())) {
+      for (const s of steps(moving.target)) {
         await step(s);
         if (!moving.landed) { moving.landed = true; publish(); }
       }
       lastError = null;
       log.log(`[bair] On air: ${byId[moving.target].label}`);
     } catch (err) {
-      lastError = `Couldn't change the channel: ${err.message}`;
-      log.warn(`[bair] ${lastError}`);
+      lastError = { text: `Couldn't change to ${byId[moving.target].label}: ${err.message}`, to: moving.target };
+      log.warn(`[bair] ${lastError.text}`);
+      await land(byId[moving.target]);
     } finally {
       if (operator?.name) await obs.setTransition(operator.name, operator.durationMs);
       moving = null;
@@ -261,14 +303,23 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
     }
   }
 
+  /** A change that failed partway: one plain cut to where it was going. */
+  async function land(c) {
+    if (program === c.scene) return;
+    const r = await obs.switchScene(c.scene, kindOf("cut_transition"), null, null);
+    if (!r.ok) return log.warn(`[bair] …nor cut straight to it: ${r.error}`);
+    program = c.scene;
+    log.log(`[bair] …so cut straight to ${c.label}`);
+    lastError = null;
+  }
+
   /** The dock's key and the hotkeys: put channel `id` on air. Answers at once; the change runs on. */
   function change(id) {
     const c = byId[id];
     if (!c) return { ok: false, error: `no channel "${id}"` };
     if (!on()) return { ok: false, error: OFF };
-    if (!connected) return { ok: false, error: "Not connected to OBS" };
-    const gaps = missing();
-    if (gaps.length) return { ok: false, error: `OBS has no ${gaps.join(", no ")}` };
+    if (!connected) return { ok: false, error: offline() };
+    if (!has(c.scene)) return { ok: false, error: `OBS has no scene "${c.scene}" (app/scripts/bair-obs.js makes it)` };
     if (moving) {
       if (moving.phase === "out") {
         moving.target = id;
@@ -277,7 +328,7 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
       }
       return { ok: false, error: `Already moving into ${byId[moving.target].label}` };
     }
-    if (!plan(program, id, moves()).length) return { ok: true, already: true };
+    if (!steps(id).length) return { ok: true, already: true };
     moving = { from: channelOf(program), target: id, phase: "out" };
     publish();
     run(id).catch((e) => log.error("[bair] channel change:", e));
@@ -289,14 +340,15 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
       for (const ev of ["CurrentProgramSceneChanged", "SceneTransitionStarted", "SceneTransitionEnded"]) obs.onObsEvent(ev, (d) => hear(ev, d));
       for (const ev of ["SceneListChanged", "SceneCreated", "SceneRemoved", "SceneNameChanged",
         "SceneTransitionCreated", "SceneTransitionRemoved", "SceneTransitionNameChanged", "CurrentSceneTransitionChanged"]) {
-        obs.onObsEvent(ev, refreshSoon);
+        obs.onObsEvent(ev, () => refreshSoon());
       }
-      obs.onObsEvent("ConnectionClosed", () => { connected = false; publish(); });
+      obs.onObsEvent("ConnectionClosed", () => { connected = false; noAnswer = null; publish(); });
       obs.onConnected(refreshIfOn);
       refreshIfOn();
     },
     change,
     snapshot,
+    facts,
     refresh,
     publish,
     /** Hear every new snapshot (what's on air, and whether the camera is moving). */

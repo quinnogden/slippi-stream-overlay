@@ -6,9 +6,9 @@
 /**
  * @param {import("express").Express} app
  * @param {object} deps — { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv,
- *   bairChannels, playerTvCams, castersCam }
+ *   bairChannels, playerTvCams, castersCam, syncBair }
  */
-function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv, obsScene, bairChannels, playerTvCams, castersCam }) {
+function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv, obsScene, bairChannels, playerTvCams, castersCam, syncBair = () => {} }) {
   app.get("/api/clipper", (req, res) => {
     res.json({ ok: true, ...clipperSnapshot() });
   });
@@ -57,6 +57,28 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
     const result = await obs.refreshBrowserSource(inputName);
     refreshControlStatus();
     res.json(result);
+  });
+
+  // Everything that can be wrong with what OBS shows of the app, at once: every overlay
+  // refreshed, and Bair's cameras and scenes asked for again.
+  app.post("/api/obs/reload-overlays", async (_req, res) => {
+    const result = await obs.reloadOverlays();
+    syncBair();
+    refreshControlStatus();
+    res.json(result);
+  });
+
+  // The problems bar's other fixes (lib/obs-health.js): a camera or the game capture
+  // black or frozen, and a scene's overlay switched off in OBS.
+  app.post("/api/obs/restart-input", async (req, res) => {
+    const inputName = req.body?.inputName;
+    if (typeof inputName !== "string" || !inputName) return res.status(400).json({ ok: false, error: "inputName required" });
+    res.json(await obs.restartInput(inputName));
+  });
+  app.post("/api/obs/show-source", async (req, res) => {
+    const { scene, source } = req.body ?? {};
+    if (typeof scene !== "string" || typeof source !== "string" || !scene || !source) return res.status(400).json({ ok: false, error: "scene and source required" });
+    res.json(await obs.setSceneItemsEnabled(scene, { [source]: true }));
   });
 
   // The clips' queue (lib/clips/clip-tv.js): the dock's ◀ ▶, speed keys, the two Clears and their Undo, and whether the last 20 play off air.

@@ -18,6 +18,20 @@
 const fs   = require("fs");
 const path = require("path");
 
+require("./lib/log-file").keepLog(path.join(__dirname, "data", "logs"));
+
+// A bug nobody caught ends the app: what it left half done can't be trusted.
+// start.bat starts it again (the scoreboard is saved, the overlays reconnect),
+// unless it went down while starting, when it would only do the same again.
+// Code 1 is a stop start.bat leaves alone: a second copy taking the port ends
+// the first with it, and two windows would take it from each other for ever.
+const RESTART = 70;
+const STARTING_S = 10;
+process.on("uncaughtException", (err) => {
+  console.error(`[bridge] Crashed: ${err?.stack ?? err}`);
+  process.exit(process.uptime() < STARTING_S ? 1 : RESTART);
+});
+
 const config                 = require("./config");
 const StartggClient          = require("./lib/startgg-client");
 const { createFolderSource } = require("./lib/game-source");
@@ -45,6 +59,9 @@ const { createSoon }         = require("./lib/bair/soon");
 const { createClipLibrary }  = require("./lib/clips/library");
 const { createClipTv }       = require("./lib/clips/clip-tv");
 const { createObsScene }     = require("./lib/obs-scene");
+const { createPictureWatch } = require("./lib/picture-watch");
+const { createOverlayRescue } = require("./lib/overlay-rescue");
+const { readSaved }          = require("./scripts/obs-saved");
 const { installHotkeys }     = require("./lib/hotkey");
 const { CHANNELS }           = require("./lib/bair/scenes");
 const { lanDockUrls }        = require("./lib/lan-urls");
@@ -133,7 +150,31 @@ const mainsLearning = createMainsLearning({ store, playerDb: ctx.playerDb });
 // modes comes first: it subscribes to the store's set-loaded / sides-switched,
 // and control-status shows its port map.
 const modes         = createModes(ctx);
-const controlStatus = createControlStatus(ctx, modes.portInfo);
+// The Bair channel change (the pull back to the wall and the push into the next set).
+const bairChannels  = createChannels({ obs: ctx.obs, io: ctx.io, config, series });
+// The scene on OBS's program: the Stream Deck's pages (streamdeck/, docs/STREAM-DECK.md) and OBS's health.
+const obsScene      = createObsScene({ obs: ctx.obs, io: ctx.io, breakScene: () => ctx.clipperSettings.get().breakScene });
+// Whether the game capture and the cameras still have a picture. Their names are
+// what the OBS scripts were given for this scene collection.
+const pictures      = createPictureWatch({
+  obs: ctx.obs,
+  enabled: () => clipperSettings.get().obsMonitor === true,
+  program: () => obsScene.snapshot().program,
+  inputs: (collection) => {
+    const names = {};
+    for (const file of ["clip-feed-obs.json", "bair-obs.json"]) {
+      try { Object.assign(names, readSaved(path.join(__dirname, "data", file), collection)); } catch { /* unreadable: the scripts say so */ }
+    }
+    const out = new Map(Object.entries(names)
+      .filter(([k, v]) => k.startsWith("cam") && typeof v === "string" && v)
+      .map(([, name]) => [name, { name, role: "camera" }]));
+    if (typeof names.game === "string" && names.game) out.set(names.game, { name: names.game, role: "game" });
+    return [...out.values()];
+  },
+});
+const controlStatus = createControlStatus(ctx, modes.portInfo, { bairChannels, obsScene, pictures });
+// Presses Refresh for an overlay in OBS that didn't load.
+const overlayRescue = createOverlayRescue({ obs: ctx.obs });
 // Every clip saved from the clip feed (Source Record's buffer in OBS), with the scoreboard at the save.
 const clipLibrary   = createClipLibrary({ store, file: path.join(__dirname, "data", "clips.json") });
 const clipRecorder  = createClipRecorder(ctx, controlStatus.refresh, clipLibrary);
@@ -143,8 +184,6 @@ const gameplayCams  = createGameplayCams(ctx);
 const playerTvCams  = createPlayerTvCams(ctx);
 // Whether TOSHIBAIR, the commentary TV, shows the casters' camera or the room's.
 const castersCam    = createCastersCam(ctx);
-// The Bair channel change (the pull back to the wall and the push into the next set).
-const bairChannels  = createChannels({ obs: ctx.obs, io: ctx.io, config, series });
 // SHINEY, the Starting Soon TV: its glass, its screen's items, lower-third lines, credits and break video.
 const bairSlidesDir = path.join(__dirname, "data", "bair-slides");
 const bairSoon      = createSoon({
@@ -154,10 +193,13 @@ const bairSoon      = createSoon({
 });
 // A series switch: the dock shows or hides Bair's rows, and switching to Bair
 // tells OBS the cameras the set needs at once.
+const syncBair = () => {
+  if (series.isBair()) { gameplayCams.sync(); playerTvCams.sync(); castersCam.sync(); bairSoon.sync(); bairChannels.refresh().catch(() => {}); }
+};
 const sayBairState = () => {
   ctx.io.emit("series_changed", { series: series.get() });
   bairChannels.publish();
-  if (series.isBair()) { gameplayCams.sync(); playerTvCams.sync(); castersCam.sync(); bairSoon.sync(); bairChannels.refresh().catch(() => {}); }
+  syncBair();
   clipTv.sync();
 };
 series.onChange(sayBairState);
@@ -173,8 +215,6 @@ const clipTv        = createClipTv({
   file: path.join(__dirname, "data", "clip-tv.json"),
   portraitsOf: (c) => { try { return setStats.portraits.portraitsOf(c); } catch { return null; } },
 });
-// The scene on OBS's program, for the Stream Deck's pages (streamdeck/, docs/STREAM-DECK.md).
-const obsScene      = createObsScene({ obs: ctx.obs, io: ctx.io, breakScene: () => ctx.clipperSettings.get().breakScene });
 // The Setup tab's Wii network card: the Wii's address for today's setup, and the Wiis heard.
 const wiiNetwork    = createWiiNetwork({
   file: path.join(__dirname, "data", "wii-network.json"),
@@ -344,6 +384,7 @@ registerRoutes(app, {
   playerTvCams,
   castersCam,
   bairSoon,
+  syncBair,
   refreshControlStatus: controlStatus.refresh,
   clipperSnapshot: controlStatus.clipperSnapshot,
   reportCurrentSet: autoReport.byHand,
@@ -405,7 +446,7 @@ channel.emit("settings_state", settingsView());
 
 // Rebuild the dock's status every 2s; it goes out when it changed, and every
 // 5s regardless (control-status.js).
-setInterval(controlStatus.refresh, 2000);
+setInterval(() => controlStatus.refresh().then((s) => overlayRescue.look(s.obsHealth.issues)), 2000);
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 const clipper = clipperSettings.get();
@@ -466,6 +507,7 @@ bairChannels.start();
 bairSoon.start();
 clipTv.start();
 obsScene.start();
+pictures.start();
 ctx.obs.applySettings();
 
 ctx.event.start();

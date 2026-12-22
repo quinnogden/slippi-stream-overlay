@@ -78,6 +78,8 @@ const PLAYER = { is_local_file: true, looping: false, restart_on_activate: false
 const START_WAIT_MS = 1500;   // a load that hasn't started by now goes on anyway
 const FRAME_WAIT_MS = 800;    // …and one with no picture by now (a black first frame) is shown anyway
 const POLL_MS = 15;
+const WATCH_MS = 2000;        // how often the clip playing is checked for having got stuck
+const STUCK_LOOKS = 3;        // …and how many looks in a row it hasn't moved before the next one plays
 const SEEK_FROM_MS = 1500;    // nearer the start than this, a speed change starts the clip over (the seek would land on 0)
 const SEEK_LANDED_MS = 1000;  // a seek has landed once the cursor is past this (keyframes ≥1s apart)…
 const SEEK_WAIT_MS = 400;     // …or after this (it landed on 0)
@@ -350,6 +352,27 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
     }
   }
 
+  // ── A clip that can't play ─────────────────────────────────────────────────
+
+  // The next clip comes on the playing one's end, and a file OBS can't decode
+  // (cut short, or still being written) never ends: ZAINITH would sit on a
+  // black glass. A clip whose place in its file hasn't moved for a few looks,
+  // and that nobody paused in OBS, gives way to the next.
+  let stuck = { clip: null, cursor: null, looks: 0 };
+  async function watch() {
+    if (!has || !playing || pending || now() - cutAt < START_WAIT_MS) { stuck = { clip: null, cursor: null, looks: 0 }; return; }
+    const clip = playing.clip;
+    const st = await obs.mediaStatus(SOURCES[live]);
+    if (!st.ok || pending || playing?.clip !== clip) return;
+    if (/PAUSED|BUFFERING|OPENING/.test(st.state ?? "")) { stuck.looks = 0; return; }
+    const same = stuck.clip === clip && stuck.cursor === (st.cursor ?? null);
+    stuck = { clip, cursor: st.cursor ?? null, looks: same ? stuck.looks + 1 : 0 };
+    if (stuck.looks < STUCK_LOOKS) return;
+    stuck = { clip: null, cursor: null, looks: 0 };
+    log.warn(`[clips] ${path.basename(clip.file)} isn't playing (${st.state ?? "no state"}): on to the next`);
+    await next();
+  }
+
   // ── Banking a clip ─────────────────────────────────────────────────────────
 
   function saved(clip) {
@@ -520,7 +543,9 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
       channels?.onChange((s) => { if (bair()) setShown(s.onAir === "replay" && !s.moving); });
       resync();
       publish();
+      setInterval(() => { watch().catch((e) => log.warn(`[clips] ${e.message}`)); }, WATCH_MS).unref?.();
     },
+    watch,
     /** A series switch, or the break scene picked on the Clips tab: judge again, and tell the page. */
     sync: () => { sent = sentBair = null; judge(); settleLoop(); publish(); },
     snapshot,

@@ -240,7 +240,7 @@ With the app and OBS up, every live section should pass: the app identifies itse
 
 Secrets and per-machine files: see [CLAUDE.md → Known Gotchas](../CLAUDE.md#known-gotchas).
 
-**Symptom → cause shortcuts**
+**Symptom → cause shortcuts** (during an event: [TOURNAMENT-DAY.md](TOURNAMENT-DAY.md))
 
 | Symptom | First thing to check |
 |---|---|

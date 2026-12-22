@@ -659,6 +659,8 @@ async function probeLuckystatsUploads(config) {
   }
 }
 
+const PROBE_MS = 30000;   // a live check with no answer by then is a FAIL, not a wait
+
 /**
  * Direct OBS probe — independent of whether the app is up: the clip feed
  * (Source Record's filter on "Clip Feed", lib/clips/feed.js) and its buffer's
@@ -724,13 +726,63 @@ async function probeObs(settings) {
       const { outputActive } = await obs.call("GetReplayBufferStatus");
       if (outputActive) warn("OBS replay buffer", "running, and nothing uses it", "Stop it, and untick it in Settings → Output (the clip feed replaces it)");
     } catch { /* turned off in OBS's settings: what's wanted */ }
-    if (settings.breakScene) {
-      const { scenes } = await obs.call("GetSceneList");
-      if (!scenes.some((x) => x.sceneName === settings.breakScene)) warn("Break scene", `OBS has no scene "${settings.breakScene}"`, "Clips tab → Break scene");
+    const { scenes, currentProgramSceneName } = await obs.call("GetSceneList");
+    const sceneNames = scenes.map((x) => x.sceneName);
+    if (settings.breakScene && !sceneNames.includes(settings.breakScene)) {
+      warn("Break scene", `OBS has no scene "${settings.breakScene}"`, "Clips tab → Break scene");
     }
+    await probeBair(obs, sceneNames, currentProgramSceneName);
   } finally {
     await obs.disconnect().catch(() => {});
   }
+}
+
+/**
+ * The series against what's in OBS: with Bair on, every channel's scene and
+ * camera, the Move transition, each scene's overlay page switched on, and the
+ * inputs the OBS scripts were given still there under those names.
+ */
+async function probeBair(obs, sceneNames, onAir) {
+  const { createSeries } = require(path.join(APP_DIR, "lib", "series.js"));
+  const { CHANNELS, MOVE } = require(path.join(APP_DIR, "lib", "bair", "scenes.js"));
+  const { readSaved } = require(path.join(__dirname, "obs-saved.js"));
+  const bair = createSeries({ file: path.join(APP_DIR, "data", "series.json") }).isBair();
+  const has = sceneNames.some((s) => s.startsWith("Bair"));
+
+  const { inputs } = await obs.call("GetInputList");
+  const { currentSceneCollectionName: collection } = await obs.call("GetSceneCollectionList");
+  const known = new Set(inputs.map((i) => i.inputName));
+  for (const [file, script] of [["clip-feed-obs.json", "clip-feed-obs.js"], ...(bair ? [["bair-obs.json", "bair-obs.js"]] : [])]) {
+    const saved = readSaved(path.join(APP_DIR, "data", file), collection);
+    const names = Object.entries(saved).filter(([k, v]) => (k === "game" || k.startsWith("cam")) && typeof v === "string" && v).map(([, v]) => v);
+    const gone = [...new Set(names)].filter((n) => !known.has(n));
+    if (gone.length) warn("OBS inputs", `${script} was given ${gone.map((n) => `"${n}"`).join(", ")}, not in this scene collection`, `Rename it back in OBS, or run app/scripts/${script} again`);
+    else if (names.length) pass("OBS inputs", `${script}'s game and cameras are all there`);
+  }
+
+  if (!bair) {
+    if (onAir?.startsWith("Bair")) warn("Series", `Hundred Acres, but "${onAir}" is on air`, "Setup → Theme → Bair Necessities");
+    else info("Series", `Hundred Acres${has ? " (this collection has Bair's scenes too: Setup → Theme for a Bair night)" : ""}`);
+    return;
+  }
+  if (!has) {
+    fail("Series", `Bair Necessities, but the scene collection "${collection}" has no Bair scenes`, "OBS → Scene Collection → Bair's, or Setup → Theme for a Hundred Acres night");
+    return;
+  }
+  info("Series", "Bair Necessities");
+  const missing = [...new Set(CHANNELS.flatMap((c) => [c.scene, c.camera]))].filter((s) => !sceneNames.includes(s));
+  if (missing.length) warn("Bair scenes", `missing ${missing.map((s) => `"${s}"`).join(", ")}`, "node app/scripts/bair-obs.js");
+  else pass("Bair scenes", "every channel and its camera");
+  const { transitions } = await obs.call("GetSceneTransitionList");
+  if (transitions.some((t) => t.transitionName === MOVE)) pass("Bair Move", "there");
+  else warn("Bair Move", "OBS has no such transition: channels change by a fade", `Scene Transitions → + → Move, named "${MOVE}"`);
+  const off = [];
+  for (const { scene } of CHANNELS) {
+    if (!sceneNames.includes(scene)) continue;
+    const { sceneItems } = await obs.call("GetSceneItemList", { sceneName: scene });
+    off.push(...sceneItems.filter((i) => /^Bair · .+ page$/.test(i.sourceName) && !i.sceneItemEnabled).map((i) => i.sourceName));
+  }
+  if (off.length) warn("Bair pages", `switched off in their scene: ${off.join(", ")}`, "Click the eye beside it in OBS's source list");
 }
 
 // ── Reporting ─────────────────────────────────────────────────────────────────
@@ -787,11 +839,19 @@ function report() {
     at("live probes");
     skip("Live probes", "--offline");
   } else if (config) {
-    await probeApp(config);
-    await probeStartgg(config, depsOk);
-    await probeLuckystats(config);
-    await probeLuckystatsUploads(config);
-    await probeObs(clipper);
+    // One that throws or never answers (a frozen OBS) mustn't take the report down with it.
+    const probe = async (label, run) => {
+      let timer;
+      const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error(`no answer in ${PROBE_MS / 1000}s`)), PROBE_MS); });
+      try { await Promise.race([run(), late]); }
+      catch (e) { fail(label, `the check itself stopped: ${errText(e)}`, "Run preflight again; if it stops at the same place, restart what it was asking"); }
+      finally { clearTimeout(timer); }
+    };
+    await probe("App", () => probeApp(config));
+    await probe("start.gg", () => probeStartgg(config, depsOk));
+    await probe("LuckyStats", () => probeLuckystats(config));
+    await probe("LuckyStats uploads", () => probeLuckystatsUploads(config));
+    await probe("OBS", () => probeObs(clipper));
     probeFirewall();
   }
 

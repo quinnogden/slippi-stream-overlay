@@ -23,6 +23,10 @@ const GRACE = {
   clip: 5000,        // an input clipped this recently
   offAir: 5000,      // the game's audio input not in the mix, into a game
   source: 15000,     // a browser source's page to connect
+  silent: 6000,      // OBS connected and answering nothing
+  black: 6000,       // the game or a camera black
+  frozen: 15000,     // …or on one frame
+  scene: 5000,       // Bair's scenes or the scene on air not what the series needs
 };
 
 // What a game-audio input is usually called, for the guess when none is picked.
@@ -62,7 +66,9 @@ const pct = (n) => `${Number(n).toFixed(n >= 10 ? 0 : 1)}%`;
 
 /**
  * @param {object|null} f — ObsClient.health()
- * @param {{ setLoaded?: boolean, gameLive?: boolean, gameSince?: number|null, pages?: string[] }} app
+ * @param {{ setLoaded?: boolean, gameLive?: boolean, gameSince?: number|null, pages?: string[],
+ *           pictures?: object[], hiddenPage?: object|null, program?: string|null, bair?: object|null }} app —
+ *   pictures and hiddenPage: picture-watch.js; program: the scene on air; bair: channels.js facts()
  * @param {number} now
  */
 function evaluate(f, app = {}, now = Date.now()) {
@@ -91,6 +97,11 @@ function evaluate(f, app = {}, now = Date.now()) {
     return done();
   }
   lights.obs = "up";
+  // A frozen OBS keeps its connection, so everything below is stale: say that and stop.
+  if (f.monitor && f.unansweredSince != null && now - f.unansweredSince >= GRACE.silent) {
+    add("obs", "error", "obs-frozen", "OBS isn't answering: it may have frozen. Look at its window; if it stays stuck, end it in Task Manager and open it again");
+    return done();
+  }
   // The clipper on and its feed not recording: every combo is lost (lib/clips/feed.js).
   if (f.clipper && f.bufferActive === false) {
     add("obs", "error", "clip-feed", `The clip feed isn't recording: ${f.feedProblem || "its buffer is off"}`);
@@ -150,6 +161,42 @@ function evaluate(f, app = {}, now = Date.now()) {
     if (now - src.listedAt < GRACE.source) continue;
     if (!sourceLoaded(src, f.sources, pages)) {
       add("obs", "warn", `source:${src.name}`, `The overlay "${src.name}" didn't load`, { label: "Refresh", action: "refresh-source", input: src.name });
+    }
+  }
+
+  // ── The pictures ────────────────────────────────────────────────────────────
+  const restart = (name) => ({ label: "Restart", action: "restart-input", input: name });
+  for (const p of app.pictures || []) {
+    const game = p.role === "game";
+    if (game && !gameLive) continue;   // between games nothing says what it should show
+    const black = p.darkSince != null && now - (game ? Math.max(p.darkSince, app.gameSince ?? 0) : p.darkSince) >= GRACE.black;
+    const frozen = p.stillSince != null && now - (game ? Math.max(p.stillSince, app.gameSince ?? 0) : p.stillSince) >= GRACE.frozen;
+    if (black) add("obs", game ? "error" : "warn", `black:${p.name}`, game ? `The game's picture (${p.name}) is black` : `The camera "${p.name}" is black or unplugged`, restart(p.name));
+    else if (frozen) add("obs", "warn", `frozen:${p.name}`, game ? `The game's picture (${p.name}) hasn't moved for ${Math.round(GRACE.frozen / 1000)} seconds` : `The camera "${p.name}" is frozen or unplugged`, restart(p.name));
+  }
+
+  // ── The series and the scene on air ─────────────────────────────────────────
+  const b = app.bair;
+  if (b && now - (f.connectedAt ?? now) >= GRACE.scene) {
+    const onAir = app.program || "";
+    const put = (id, label) => ({ label: `Put ${label} on air`, action: "bair-channel", input: id });
+    if (!b.on) {
+      if (onAir.startsWith("Bair")) {
+        add("obs", "error", "bair-off", "A Bair scene is on air, but the app is set to Hundred Acres: the channel keys and cameras are off", { label: "Switch to Bair", action: "bair-on", input: "" });
+      }
+    } else if (b.connected && !b.hasScenes) {
+      add("obs", "error", "bair-no-scenes", "The app is set to Bair, but the scene collection open in OBS has no Bair scenes: pick Bair's in OBS → Scene Collection");
+    } else if (b.connected) {
+      if (b.gaps) add("obs", "warn", "bair-gaps", b.gaps);
+      if (!b.moves) add("obs", "note", "bair-no-move", 'OBS has no "Bair Move" transition: channels change by a fade');
+      if (b.error) add("obs", "error", "bair-change", b.error.text, { label: "Try again", action: "bair-channel", input: b.error.to });
+      else if (b.between) add("obs", "error", "bair-between", `The camera stopped partway to ${b.between.label}`, put(b.between.id, b.between.label));
+      else if (app.hiddenPage && app.hiddenPage.scene === onAir) {
+        const { scene, source } = app.hiddenPage;
+        add("obs", "error", "bair-hidden", `"${source}" is switched off in OBS's "${scene}" scene`, { label: "Show it", action: "show-source", input: source, scene });
+      } else if (gameLive && gameFor >= GRACE.scene && onAir && !onAir.startsWith("Bair")) {
+        add("obs", "warn", "bair-other-scene", `A game is on, and OBS is showing "${onAir}", not a Bair scene`, put("gameplay", "Gameplay"));
+      }
     }
   }
 

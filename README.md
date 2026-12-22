@@ -126,7 +126,7 @@ Every field is described in [Starting from scratch](docs/FRESH-INSTALL.md#starti
 
 Double-click **`start.bat`**. The first run installs the dependencies.
 
-The console then shows the dock's address, addresses for a phone, the player file, the event it loaded and the hotkeys it bound. **Close the window to stop the app.**
+The console then shows the dock's address, addresses for a phone, the player file, the event it loaded and the hotkeys it bound. **Close the window to stop the app.** If it crashes it starts again by itself, and what it printed is kept in `app/data/logs/`. For the checks before doors and what to press when something breaks, see [Tournament day](docs/TOURNAMENT-DAY.md).
 
 > [!NOTE]
 > Want to check your setup? Run `cd app && node scripts/preflight.js`. It tests the config, the player file, the overlays, the theme, the hotkeys, the stats popup's art, start.gg, the luckystats.gg keys and OBS, and prints a fix for anything that fails.
