@@ -1328,6 +1328,7 @@
     s.channels.forEach((c, i) => {
       const b = row.children[i];
       b.classList.toggle("lit", s.onAir === c.id && !s.moving);
+      b.setAttribute("aria-pressed", String(s.onAir === c.id && !s.moving));
       b.classList.toggle("heading", s.moving && s.target === c.id);
       b.disabled = !s.ready;
       // ZAINITH's key counts its bank in its corner: the clips it will play when it's next on air.
@@ -1429,6 +1430,16 @@
     { glass: "credits", label: "Credits", title: "Roll the credits instead of the cards", send: () => ({ glass: "cards", mode: "credits" }) },
     ...SOON_GLASSES.slice(1).map((g) => ({ ...g, send: () => ({ glass: g.glass }) })),
   ];
+  /** SHINEY is on the program: its own channel, or small on the wall. */
+  const soonLive = () => !!bair && !bair.moving && (bair.onAir === "soon" || bair.onAir === "den");
+  /** A row's badge: what's up is only "on now" while viewers can see it. */
+  function markSoonRow(row, up) {
+    const live = up && soonLive();
+    row.classList.toggle("now", up);
+    row.classList.toggle("live", live);
+    const badge = row.querySelector(".soon-now");
+    if (badge) badge.textContent = live ? "On now" : "Up next";
+  }
   const soonOnTv = () => (soon.glass !== "cards" ? soon.glass : soon.mode === "credits" ? "credits" : "cards");
 
   /** A row of keys, built once; `lit` says which one is on. */
@@ -1452,6 +1463,11 @@
   const renderSoonTv = guard("soon-tv", () => {
     if (!soon) return;
     const up = soonOnTv();
+    const air = $("soon-air");
+    air.classList.toggle("on", soonLive());
+    air.textContent = !bair || !bair.ready ? "OBS isn't ready, so this isn't on air."
+      : !soonLive() ? "Off air. This comes up when you switch to Soon."
+      : bair.onAir === "den" ? "On air, small on the Den's wall." : "On air now. Changes show at once.";
     // Picked and refused: the cards stay up, and the card says why.
     const failed = soon.glass !== "cards" && !soon.shown && !!soon.error;
     const tv = soonKeys("soon-on-tv", SOON_ON_TV, (o) => o.glass === up, (o) => act("/api/bair/soon", o.send(), null, o.label));
@@ -1490,7 +1506,8 @@
     row.classList.toggle("skipped", !!item.skip);
 
     const grip = key("", "mini soon-grip");
-    grip.title = "Drag to reorder";
+    grip.title = "Drag to reorder (or move it from Edit)";
+    grip.tabIndex = -1;   // the pointer's; the keyboard moves a row from its form
     grip.setAttribute("aria-label", `Drag ${name} to reorder`);
     grip.addEventListener("pointerdown", (e) => soonDragStart(e, list, row));
     row.append(grip);
@@ -1502,34 +1519,24 @@
     }
     const text = h("div", "soon-text");
     const line = h("div", "soon-name");
-    line.append(h("span", "s-name", name), h("span", "badge ok soon-now", "On now"));
+    line.append(h("span", "s-name", name), h("span", "badge ok soon-now"));
     text.append(line);
     const notes = [sub, item.seconds ? `${item.seconds} s` : ""].filter(Boolean).join(", ");
     if (notes) text.append(h("div", "soon-sub", notes));
+    text.title = notes ? `${name}: ${notes}` : name;   // both can be cut
     row.append(text);
 
     const keys = h("div", "soon-keys");
     const show = key("Show", "mini");
     show.title = `Show this ${noun} now`;
     show.addEventListener("click", () => act("/api/bair/soon/item/show", { list, id: item.id }, null, "Show"));
-    const skip = key("Skip", "mini" + (item.skip ? " lit" : ""));
+    const skip = key("Skip", "mini quiet" + (item.skip ? " lit" : ""));
     skip.title = item.skip ? "Skipped by auto-scroll: press to put it back" : "Leave it out of auto-scroll for now";
     skip.setAttribute("aria-pressed", String(!!item.skip));
     skip.addEventListener("click", () => act("/api/bair/soon/item/skip", { list, id: item.id, skip: !item.skip }, null, "Skip"));
-    const edit = key("Edit", "mini");
+    const edit = key("Edit", "mini quiet");
     edit.addEventListener("click", () => soonOpen(list, item));
-    const ids = soon[list].items.map((i) => i.id), at = ids.indexOf(item.id);
-    const move = (label, by) => {
-      const b = key(label, "mini");
-      b.title = by < 0 ? "Move up" : "Move down";
-      b.disabled = !ids[at + by];
-      b.addEventListener("click", () => {
-        [ids[at], ids[at + by]] = [ids[at + by], ids[at]];
-        soonOrder(list, ids);
-      });
-      return b;
-    };
-    keys.append(show, skip, edit, move("↑", -1), move("↓", 1));
+    keys.append(show, skip, edit);
     for (const b of [...keys.children]) b.setAttribute("aria-label", `${b.title || b.textContent}: ${name}`);
     row.append(keys);
     return row;
@@ -1666,6 +1673,34 @@
     const seconds = list === "credits" ? null
       : field("Seconds (blank: the list's)", "input", text(item && item.seconds), { type: "number", min: 3, max: 300, placeholder: soon[list].seconds });
 
+    // Its place in the list, moved at once and not part of the draft: the drag handle's work, by keyboard.
+    if (item) {
+      const row = h("div", "soon-place"), where = h("span");
+      const mover = (label, by) => {
+        const b = key(label, "mini");
+        b.addEventListener("click", () => {
+          const ids = soon[list].items.map((i) => i.id), at = ids.indexOf(item.id);
+          if (at < 0 || !ids[at + by]) return;
+          [ids[at], ids[at + by]] = [ids[at + by], ids[at]];
+          soonOrder(list, ids);
+        });
+        return b;
+      };
+      const upKey = mover("Move up", -1), downKey = mover("Move down", 1);
+      form.place = () => {
+        const { items } = soon[list], at = items.findIndex((i) => i.id === item.id);
+        const held = document.activeElement;
+        where.textContent = at < 0 ? "" : `${at + 1} of ${items.length} in the list`;
+        upKey.disabled = at <= 0;
+        downKey.disabled = at < 0 || at === items.length - 1;
+        // At an end the key just pressed goes off: the other one takes the focus it would drop.
+        if (held === upKey && upKey.disabled) downKey.focus();
+        else if (held === downKey && downKey.disabled) upKey.focus();
+      };
+      row.append(where, upKey, downKey);
+      node.append(row);
+    }
+
     const say = (msg) => { note.textContent = msg; note.classList.toggle("gone", !msg); };
     function check() {
       if (form.orphan) return say("Deleted on another dock. Save adds it back.");
@@ -1724,14 +1759,13 @@
     // A row is rebuilt only when it changed, and an open form is never moved
     // or rebuilt: the rest go round it, so a push can't take its focus.
     const have = new Map([...box.children].map((n) => [n.dataset.id, n]));
-    const want = items.map((item, i) => {
+    const want = items.map((item) => {
       if (edit && edit.id === item.id) return edit.node;
-      const sig = JSON.stringify([item, i === 0, i === items.length - 1, item.id === "title" ? soon.title : ""]);
+      const sig = JSON.stringify([item, item.id === "title" ? soon.title : ""]);
       const old = have.get(item.id);
-      if (old && old._sig === sig && old._ids === items.map((x) => x.id).join()) return old;
+      if (old && old._sig === sig) return old;
       const row = soonRow(list, item);
       row._sig = sig;
-      row._ids = items.map((x) => x.id).join();
       return row;
     });
     if (edit && !want.includes(edit.node)) want.push(edit.node);
@@ -1746,8 +1780,9 @@
     while (at) { const next = at.nextSibling; at.remove(); at = next; }
     for (const row of box.children) {
       const item = items.find((i) => i.id === row.dataset.id);
-      if (item) row.classList.toggle("now", spec.now(item));
+      if (item) markSoonRow(row, spec.now(item));
     }
+    if (edit && edit.place) edit.place();
 
     $(`soon-${list}-auto`).checked = auto;
     const every = $(`soon-${list}-seconds`);
@@ -1781,9 +1816,9 @@
     $("soon-video-loop").checked = loop;
     setSum("sum-soon-video", `${file || "The file set in OBS"}${loop ? ", looping" : ", once"}`);
     if (!soonVideos) return;
-    const up = soon.glass === "video" && soon.shown;
+    const up = soon.glass === "video";
     $("soon-videos").replaceChildren(...(soonVideos.files || []).map((name) => {
-      const row = h("div", "soon-row" + (up && name === file ? " now" : ""));
+      const row = h("div", "soon-row");
       const pick = h("label", "soon-text soon-video");
       const radio = h("input");
       radio.type = "radio";
@@ -1793,7 +1828,9 @@
         const r = await act("/api/bair/soon/video", { file: name }, null, "Video");
         if (!r.ok) renderSoonVideo();
       });
-      pick.append(radio, h("span", "s-name", name), h("span", "badge ok soon-now", "On now"));
+      const label = h("span", "s-name", name);
+      label.title = name;
+      pick.append(radio, label, h("span", "badge ok soon-now"));
       const keys = h("div", "soon-keys");
       const show = key("Show", "mini");
       show.title = "Play it now, from the start";
@@ -1801,6 +1838,7 @@
       show.addEventListener("click", () => act("/api/bair/soon/video", { file: name, show: true }, null, "Video"));
       keys.append(show);
       row.append(pick, keys);
+      markSoonRow(row, up && soon.shown && name === file);
       return row;
     }));
     const note = $("soon-video-note");
@@ -4090,29 +4128,35 @@
   // ── Clips tab: the queue ────────────────────────────────────────────────────
   // What the clips' media source plays (the clip_tv snapshot): the queue (the
   // clips since the last showing) on the break scene or ZAINITH, the last 20
-  // off air. ◀ ▶ step through the list playing; the speed is the clip's own.
+  // off air (while that's switched on). ◀ ▶ step through the list playing; the speed is the clip's own.
 
   let clipTv = null;
   const renderClipQueue = guard("clip-queue", () => {
     const q = clipTv;
     const keys = ["btn-clipq-back", "btn-clipq-next", "btn-clipq-slower", "btn-clipq-normal", "btn-clipq-faster"];
+    $("clipq-loop").checked = !!q && q.loop;
+    $("clipq-loop").disabled = !q;
+    $("btn-clipq-clear").disabled = !q || !q.queued;
+    $("btn-clipq-clear-recent").disabled = !q || !q.recent;
     if (!q || !q.ready) {
       $("clipq-status").textContent = q ? "OBS has no \"Clip Feed · Clip\" yet: run app/scripts/clip-feed-obs.js." : "Waiting for the app…";
       $("clipq-now").textContent = "";
       setSum("sum-clip-queue", q ? "No clip source" : "");
       for (const id of keys) $(id).disabled = true;
-      $("btn-clipq-clear").disabled = !q || !q.queued;
       return;
     }
-    const queue = q.queued ? `${q.queued} in the queue${q.banked && q.banked !== q.queued ? ` (${q.banked} not shown yet)` : ""}` : "The queue is empty";
-    const where = q.shown ? "On air" : "Off air";
-    const list = q.playing === "bank" ? `the queue, ${q.index || "–"} of ${q.count}` : q.playing === "recent" ? `the last ${q.count}, ${q.index || "–"} of ${q.count}` : "nothing";
-    const speed = q.speed !== 100 ? ` · ${q.speed}%` : "";
-    $("clipq-status").textContent = `${where} · playing ${list}${speed}. ${queue}.`
-      + (q.dumpOnSave ? " The next clip saved starts a new queue." : "");
-    const c = q.clip;
+    const queue = q.queued ? `${q.queued} in the queue${q.banked && q.banked !== q.queued ? `, ${q.banked} not shown yet` : ""}` : "The queue is empty";
+    const at = q.index ? `clip ${q.index} of ${q.count}` : "finishing a cleared clip";
+    const list = q.playing === "bank" ? `playing the queue: ${at}`
+      : q.playing === "recent" ? (q.count ? `playing the last ${q.count}: ${at}` : at)
+      : q.shown || q.loop ? "no clips to play" : "nothing plays until the clips are on air";
+    const speed = q.speed !== 100 ? `, ${q.speed}% speed` : "";
+    $("clipq-status").textContent = `${q.shown ? "On air" : "Off air"}, ${list}${speed}\n${queue}`
+      + (q.dumpOnSave ? ". The next clip saved starts a new queue" : "");
+    const c = q.clip, now = $("clipq-now");
     const names = c ? c.sides.map((x) => x.tag || "?").join(" vs ") : "";
-    $("clipq-now").textContent = c ? `${names}${c.combo != null ? " · combo" : ""} · ${c.file}` : "";
+    now.textContent = c ? [names, c.combo != null && "combo", `saved ${shortTime(c.savedAt)}`].filter(Boolean).join(", ") : "";
+    now.title = c ? c.file : "";
     setSum("sum-clip-queue", `${q.queued || "none"} queued${q.playing ? ` · ${q.index || "–"}/${q.count}` : ""}${speed}`);
     for (const id of ["btn-clipq-back", "btn-clipq-next"]) $(id).disabled = !q.count;
     for (const id of ["btn-clipq-slower", "btn-clipq-normal", "btn-clipq-faster"]) $(id).disabled = !q.playing;
@@ -4120,7 +4164,6 @@
     $("btn-clipq-faster").disabled ||= q.speed >= 200;
     $("btn-clipq-normal").classList.toggle("lit", q.speed === 100);
     $("btn-clipq-normal").textContent = q.speed === 100 ? "1×" : `${q.speed}% → 1×`;
-    $("btn-clipq-clear").disabled = !q.queued;
   });
 
   const clipAct = (route, body, what) => act(route, body, null, what).then((r) => { if (r.ok) { clipTv = { ...clipTv, ...r }; delete clipTv.ok; renderClipQueue(); } });
@@ -4129,7 +4172,42 @@
   $("btn-clipq-slower").addEventListener("click", () => clipAct("/api/clips/speed", { speed: "slower" }, "Couldn't slow it down"));
   $("btn-clipq-normal").addEventListener("click", () => clipAct("/api/clips/speed", { speed: "normal" }, "Couldn't change the speed"));
   $("btn-clipq-faster").addEventListener("click", () => clipAct("/api/clips/speed", { speed: "faster" }, "Couldn't speed it up"));
-  $("btn-clipq-clear").addEventListener("click", () => act("/api/clips/clear", {}, (r) => `Queue cleared (${r.cleared})`, "Couldn't clear it"));
+
+  // A clear is done at once and can be taken back for UNDO_MS, longer while the pointer or the focus is on the row.
+  const UNDO_MS = 8000;
+  const undoRows = {};   // list → its row
+  function dropUndo(list) {
+    if (undoRows[list]) undoRows[list].remove();
+    delete undoRows[list];
+  }
+  async function clearClips(list, name) {
+    const r = await act("/api/clips/clear", { list }, null, "Couldn't clear it");
+    if (!r.ok || !r.cleared) return;
+    dropUndo(list);
+    const row = undoRows[list] = h("div", "clipq-undo", `${name} cleared (${r.cleared} clip${r.cleared === 1 ? "" : "s"})`);
+    const undo = key("Undo", "mini");
+    undo.setAttribute("aria-label", `Undo: put the ${name.toLowerCase()} back`);
+    undo.addEventListener("click", async () => {
+      const held = document.activeElement === undo;
+      dropUndo(list);
+      await clipAct("/api/clips/clear/undo", { list }, "Couldn't undo it");
+      if (held) $(list === "queue" ? "btn-clipq-clear" : "btn-clipq-clear-recent").focus();
+    });
+    row.append(undo);
+    $("clipq-undos").append(row);
+    const expire = () => setTimeout(() => {
+      if (undoRows[list] !== row) return;
+      if (row.matches(":hover, :focus-within")) expire(); else dropUndo(list);
+    }, UNDO_MS);
+    expire();
+  }
+  $("btn-clipq-clear").addEventListener("click", () => clearClips("queue", "Queue"));
+  $("btn-clipq-clear-recent").addEventListener("click", () => clearClips("recent", "Last 20"));
+  $("clipq-loop").addEventListener("change", async () => {
+    const r = await act("/api/clips/loop", { on: $("clipq-loop").checked }, null, "Couldn't change it");
+    if (r.ok) clipTv = { ...clipTv, loop: r.loop };
+    renderClipQueue();
+  });
 
   // ── Clips tab: OBS ──────────────────────────────────────────────────────────
   // The connection (shared with the clipper) and its health: what OBS is doing,
@@ -5826,7 +5904,7 @@
   ov.on("replays", (r) => { replays = r; renderReplays(); });
   ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); });
   ov.on("auto-report", renderAutoReport);
-  ov.on("bair-channel", (b) => { bair = b; renderBair(); });
+  ov.on("bair-channel", (b) => { bair = b; renderBair(); renderSoon(); });
   ov.on("bair-replay", (r) => { bairReplay = r; renderBair(); });
   ov.on("clip-tv", (r) => { clipTv = r; renderClipQueue(); });
   ov.on("series", (s) => {

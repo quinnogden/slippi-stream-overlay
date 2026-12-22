@@ -59,7 +59,7 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
     res.json(result);
   });
 
-  // The clips' queue (lib/clips/clip-tv.js): the dock's ◀ ▶, speed keys and Clear.
+  // The clips' queue (lib/clips/clip-tv.js): the dock's ◀ ▶, speed keys, the two Clears and their Undo, and whether the last 20 play off air.
   app.post("/api/clips/step", async (req, res) => {
     const by = Number(req.body?.by);
     if (by !== 1 && by !== -1) return res.status(400).json({ ok: false, error: "by: 1 or -1" });
@@ -68,8 +68,17 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
   app.post("/api/clips/speed", async (req, res) => {
     res.json(clipTv ? await clipTv.setSpeed(req.body?.speed) : { ok: false, error: "No clip player" });
   });
-  app.post("/api/clips/clear", (req, res) => {
-    res.json(clipTv ? clipTv.clear() : { ok: false, error: "No clip player" });
+  const clearRoute = (run) => (req, res) => {
+    const list = req.body?.list ?? "queue";
+    if (list !== "queue" && list !== "recent") return res.status(400).json({ ok: false, error: "list: queue or recent" });
+    res.json(clipTv ? run(list) : { ok: false, error: "No clip player" });
+  };
+  app.post("/api/clips/clear", clearRoute((list) => (list === "recent" ? clipTv.clearRecent() : clipTv.clear())));
+  app.post("/api/clips/clear/undo", clearRoute((list) => clipTv.undoClear(list)));
+  app.post("/api/clips/loop", (req, res) => {
+    const on = req.body?.on;
+    if (typeof on !== "boolean") return res.status(400).json({ ok: false, error: "on: true or false" });
+    res.json(clipTv ? clipTv.setLoop(on) : { ok: false, error: "No clip player" });
   });
 
   // A clip of the feed's buffer, by hand: also what proves the whole OBS chain

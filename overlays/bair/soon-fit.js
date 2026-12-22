@@ -2,7 +2,8 @@
  * soon-fit.js — where an item of SHINEY's main screen goes on the glass and
  * how big its text is: a heading, body lines and a picture, any of them left
  * out. Pure, and loaded by the page (soon.js) and the dock's Soon tab alike,
- * so the dock's "too long" is what the glass would do.
+ * so the dock's "too long" is what the glass would do. And which glass a
+ * picture needs: dark, or lit cream for a logo in dark ink.
  *
  * The glass prints in VT323, a monospace, so a line's width is its letters
  * counted: nothing is measured.
@@ -64,5 +65,23 @@
     }
   }
 
-  return { fit, HEADING, BODY };
+  /**
+   * Whether a picture needs the lit screen: it's see-through, and more of its
+   * ink would be lost on the dark glass than on the cream. The bear's lettering
+   * is near-black; The Park's is white and stays on the dark. A picture that
+   * fills its box carries its own background, so it stays on the dark too.
+   * @param {ArrayLike<number>} rgba
+   */
+  function litFor(rgba) {
+    let clear = 0, dark = 0, light = 0;
+    for (let i = 0; i < rgba.length; i += 4) {
+      if (rgba[i + 3] < 128) { clear++; continue; }
+      const luma = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
+      if (luma < 70) dark++;
+      else if (luma > 180) light++;
+    }
+    return clear > rgba.length / 4 * 0.05 && dark > light;
+  }
+
+  return { fit, litFor, HEADING, BODY };
 });

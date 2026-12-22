@@ -1212,8 +1212,11 @@ async function rig() {
       r.Dock.showTab("soon");
       await until(() => rows().length === 3, "the lines");
 
-      press("Two", "↑");
+      const form = () => r.page.$("#soon-lines-rows").querySelector(".soon-form");
+      press("Two", "Edit");
+      fire(r.button(form(), "Move up"), "click");
       await until(() => r.bairSoon.snapshot().lines.items.map((i) => i.text).join() === "Two,One,Three", "the new order in the app");
+      fire(r.button(form(), "Cancel"), "click");
       press("Three", "Skip");
       await until(() => rowOf("Three").classList.contains("skipped"), "Three skipped");
       press("Three", "Show");
@@ -1221,7 +1224,6 @@ async function rig() {
 
       // A form open and half typed, while another dock reorders and deletes.
       press("One", "Edit");
-      const form = () => r.page.$("#soon-lines-rows").querySelector(".soon-form");
       const input = form().querySelector("input");
       input.value = "One more";
       fire(input, "input");

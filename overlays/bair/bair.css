@@ -559,16 +559,21 @@ body.no-animate .kd-head { transition: none; }
 }
 
 /* ── SHINEY, the Starting Soon TV (/o/bair/soon) ─────────────────────────────
-   Under the plate's glass: a title card in gold over the tournament's name in
-   teal, a picture, or the credits rolling up. With the break video on the
+   Under the plate's glass: the title card (the bear beside its message on a
+   lit cream screen), an item, or the credits rolling up. A see-through picture
+   drawn in dark ink gets the lit screen too (soon-fit.js litFor); everything
+   else is phosphor on dark glass. With the break video on the
    screen is hidden and OBS's media source shows through. Over the plate, in
    the chin's window: one detail at a time and the clock (soon.js). */
 .sb-screen { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 42%, #13221e 0%, #0a1311 62%, #050908 100%); }
+.sb-screen.lit { --lit-red: #5a1a14; --lit-teal: #0d4f4d; --lit-ink: #2b211b; background: radial-gradient(ellipse at 50% 42%, #efe6cc 0%, #dccfae 62%, #a8997a 100%); }
 .sb-screen.off { visibility: hidden; }
-.sb-title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; }
-.sb-top, .sb-name { max-width: 1300px; white-space: nowrap; overflow: hidden; text-align: center; }
-.sb-top { font-size: 168px; letter-spacing: 0.1em; text-indent: 0.1em; color: var(--ph-gold); text-shadow: 0 0 14px rgb(from var(--ph-gold-glow) r g b / 0.4); }
-.sb-name { font-size: 60px; letter-spacing: 0.2em; text-indent: 0.2em; color: var(--ph-teal); text-shadow: 0 0 8px rgb(from var(--ph-teal-glow) r g b / 0.45); }
+.sb-title { position: absolute; inset: 0; display: grid; grid-template-columns: 46% minmax(0, 1fr); align-items: center; column-gap: 64px; padding: 0 96px; }
+.sb-bear { width: 100%; }
+.sb-top, .sb-name { white-space: nowrap; overflow: hidden; }
+.sb-top { font-size: 180px; line-height: 0.82; letter-spacing: 0.02em; color: var(--lit-red); }
+.sb-top > span { display: block; }
+.sb-name { margin-top: 24px; font-size: 52px; letter-spacing: 0.04em; color: var(--lit-teal); }
 .sb-pic { position: absolute; left: 96px; top: 72px; right: 96px; bottom: 72px; }
 .sb-pic img, .sb-beside img { width: 100%; height: 100%; object-fit: contain; }
 /* An item: soon-fit.js places its boxes and sizes its text; the spacing and leading here are the ones it counts with. */
@@ -577,6 +582,10 @@ body.no-animate .kd-head { transition: none; }
 .sb-item.with-pic .sb-words { text-align: left; }
 .sb-heading { line-height: 1; letter-spacing: 0.06em; color: var(--ph-gold); text-shadow: 0 0 12px rgb(from var(--ph-gold-glow) r g b / 0.4); }
 .sb-body { display: flex; flex-direction: column; line-height: 1.15; letter-spacing: 0.02em; color: var(--ph-ink); text-shadow: 0 0 8px rgb(from var(--ph-teal-glow) r g b / 0.45); }
+.sb-screen.lit :is(.sb-heading, .sb-body) { text-shadow: none; }
+.sb-screen.lit .sb-heading { color: var(--lit-red); }
+.sb-screen.lit .sb-body { color: var(--lit-ink); }
+.sb-screen.lit:not(.off) ~ .tv-osd { color: #0d4f4d; text-shadow: none; }
 .sb-credits { position: absolute; inset: 0; overflow: hidden; }
 .sb-roll { position: absolute; left: 0; top: 0; width: 100%; padding: 64px 0; display: flex; flex-direction: column; align-items: center; gap: 72px; text-align: center; }
 .sb-roll-head { font-size: 96px; letter-spacing: 0.1em; text-indent: 0.1em; color: var(--ph-gold); text-shadow: 0 0 12px rgb(from var(--ph-gold-glow) r g b / 0.4); }

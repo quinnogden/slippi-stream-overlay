@@ -25,7 +25,10 @@
  * Only one series is on at a time, so one engine drives the sources. It plays
  * from two lists, both made of the clip library's clips (lib/clips/library.js):
  *
- *   - the last 20, which loop while the clips aren't on air (the wall's ZAINITH);
+ *   - the last 20, which loop while the clips aren't on air (the wall's
+ *     ZAINITH), if that's on for the series (`setLoop`: on for Bair, off for
+ *     Hundred Acres, which shows its clips only on the break scene). Off,
+ *     nothing plays and both sources are empty until the clips are on air;
  *   - the bank (the dock's "queue"): the clips saved since the last showing.
  *
  * Shown means ZAINITH's camera has come to rest on it (`bair_channel`: on air,
@@ -44,13 +47,15 @@
  * The operator steps through the list playing (`step`), slows the clip down
  * or speeds it up (`setSpeed`: the same clip at the new speed in the other
  * source, sent to where this one is, then the cut), and can empty the bank
- * (`clear`). OBS seeks only to keyframes (no decoding forward), so a speed
- * change picks up from the keyframe before: the feed's filter puts one every
- * second (KEYFRAME_SEC, clip-feed-obs.js). A new clip plays at 100%. Changes
+ * (`clear`) or the last 20 (`clearRecent`: they start again from the next
+ * clip saved; the library and the files stay), and take either back (`undoClear`). OBS seeks only to keyframes
+ * (no decoding forward), so a speed change picks up from the keyframe before:
+ * the feed's filter puts one every second (KEYFRAME_SEC, clip-feed-obs.js). A new clip plays at 100%. Changes
  * run one at a time; one pressed while another is loading replaces it.
  *
  * The bank (which of the library's clips, whether each started, and
- * whether the next clip dumps them) is kept in app/data/clip-tv.json.
+ * whether the next clip dumps them), when the last 20 were cleared and each
+ * series' loop are kept in app/data/clip-tv.json.
  *
  * It tells the dock what's playing as `clip_tv`, and with Bair on, ZAINITH's
  * page as `bair_replay` (the same snapshot). No such sources in OBS (the script
@@ -86,6 +91,10 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
   const bair = () => Boolean(series?.isBair());
   let bank = [];            // [{ id, started }], oldest first
   let dumpOnSave = false;   // shown since the last clip: the next one dumps what started
+  let recentSince = 0;      // the last 20 were cleared then: only clips saved since are in them
+  const cleared = { queue: null, recent: null };   // what each clear took, for its undo
+  const loop = { "hundred-acres": false, bair: true };   // the last 20 play off air
+  const loops = () => loop[bair() ? "bair" : "hundred-acres"];
   let speed = 100;          // the clip playing's, in percent
   const startWaiters = new Map();   // source → Set of resolves, for its next MediaInputPlaybackStarted
   const SOURCES = [NAMES.clip, NAMES.clipB];
@@ -110,6 +119,8 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
       bank = (Array.isArray(d.bank) ? d.bank : []).filter((b) => b && typeof b.id === "string").map((b) => ({ id: b.id, started: Boolean(b.started) })).slice(-MAX_BANK);
       dumpOnSave = d.dumpOnSave === true;
       if (d.after && typeof d.after.recent === "string") after.recent = d.after.recent;
+      if (Number.isFinite(d.recentSince)) recentSince = d.recentSince;
+      for (const id of Object.keys(loop)) if (typeof d.loop?.[id] === "boolean") loop[id] = d.loop[id];
     } catch (err) {
       if (err.code !== "ENOENT") log.warn(`[clips] The bank couldn't be read (${err.message}): starting with none`);
     }
@@ -117,7 +128,7 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
 
   function save() {
     try {
-      writeFileAtomic(file, JSON.stringify({ version: 1, bank, dumpOnSave, after: { recent: after.recent } }, null, 2));
+      writeFileAtomic(file, JSON.stringify({ version: 1, bank, dumpOnSave, after: { recent: after.recent }, recentSince, loop }, null, 2));
     } catch (err) {
       log.warn(`[clips] The bank couldn't be saved: ${err.message}`);
     }
@@ -131,7 +142,7 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
     const byId = new Map(all.map((c) => [c.id, c]));
     const kept = bank.filter((b) => byId.has(b.id));
     if (kept.length !== bank.length) { bank = kept; save(); }
-    return { recent: all.slice(-MAX_RECENT), bank: bank.map((b) => byId.get(b.id)) };
+    return { recent: all.filter((c) => c.savedAt > recentSince).slice(-MAX_RECENT), bank: bank.map((b) => byId.get(b.id)) };
   }
 
   // ── What the page and the dock see ─────────────────────────────────────────
@@ -142,7 +153,8 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
   };
 
   function snapshot() {
-    const L = playing ? lists()[playing.list] : [];
+    const both = lists();
+    const L = playing ? both[playing.list] : [];
     const i = playing ? L.findIndex((c) => c.id === playing.clip.id) : -1;
     return {
       playing: playing ? playing.list : null,
@@ -151,6 +163,8 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
       clip: playing ? view(playing.clip) : null,
       banked: bank.filter((b) => !b.started).length,   // not shown yet
       queued: bank.length,       // the whole bank: what plays when it's next shown
+      recent: both.recent.length,   // the last 20: how many there are, playing or not
+      loop: loops(),             // the last 20 play off air (this series)
       dumpOnSave,                // the next clip saved clears what was shown
       shown,
       speed,
@@ -271,8 +285,8 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
     return r;
   }
 
+  /** Nothing playing: both sources emptied, so OBS decodes nothing. */
   async function blank() {
-    if (!playing) return;
     playing = null;
     publish();
     await change(async () => {
@@ -287,12 +301,17 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
     const L = lists();
     if (mode === "bank" && !L.bank.length) mode = "recent";
     const list = L[mode];
-    if (!list.length) return blank();
+    if (!list.length || resting()) return blank();
     const i = list.findIndex((c) => c.id === after[mode]);
     await give(mode, list[(i + 1) % list.length]);
   }
   const go = () => { next().catch((e) => log.warn(`[clips] ${e.message}`)); };
-
+  /** Off air with the loop off: the last 20 don't play. */
+  const resting = () => mode === "recent" && !shown && !loops();
+  /** The loop or the series changed: stop the last 20, or start them, to match. */
+  function settleLoop() {
+    if (resting() ? playing?.list === "recent" : !playing) go();
+  }
 
   /** The clips came on air, or went off it. */
   function setShown(now_) {
@@ -303,8 +322,8 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
         mode = "bank";
         after.bank = null;
         go();
-      }
-      // An empty bank: the last 20 go on as they were.
+      } else if (!playing) go();
+      // An empty bank: the last 20 go on as they were, or start if they weren't playing.
       publish();
       return;
     }
@@ -350,7 +369,7 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
       return;
     }
     publish();
-    if (!playing) go();
+    if (!playing && !resting()) go();
   }
 
   // ── The operator's controls ────────────────────────────────────────────────
@@ -361,6 +380,7 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
     const L = lists();
     if (mode === "bank" && !L.bank.length) mode = "recent";
     const list = L[mode];
+    if (resting()) return { ok: false, error: "The last 20 don't play off air (the Clips tab's switch)" };
     if (!list.length) return { ok: false, error: "No clips yet" };
     const at = playing?.list === mode ? list.findIndex((c) => c.id === playing.clip.id) : -1;
     const base = at >= 0 ? at : list.findIndex((c) => c.id === after[mode]);
@@ -390,12 +410,55 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
   /** Empty the bank: on air, the last 20 take over at the next clip. */
   function clear() {
     const n = bank.length;
+    if (n) cleared.queue = { bank, dumpOnSave };
     bank = [];
     dumpOnSave = false;
     save();
     if (mode === "bank") mode = "recent";
     publish();
     return { ok: true, cleared: n, ...snapshot() };
+  }
+
+  /** Empty the last 20: off air they stop at once, on air the clip playing finishes. */
+  function clearRecent() {
+    const n = lists().recent.length;
+    if (n) cleared.recent = { since: recentSince, after: after.recent };
+    recentSince = now();
+    after.recent = null;
+    save();
+    if (playing?.list === "recent" && !shown) go();
+    publish();
+    return { ok: true, cleared: n, ...snapshot() };
+  }
+
+  /** Put back what the last clear of `list` took. Clips saved since stay, after it. */
+  function undoClear(list) {
+    const was = cleared[list];
+    if (!was) return { ok: false, error: "Nothing to undo" };
+    cleared[list] = null;
+    if (list === "queue") {
+      // A clip saved off air since would have dumped the ones already shown: they stay gone.
+      const back = bank.length && was.dumpOnSave && !shown ? was.bank.filter((b) => !b.started) : was.bank;
+      bank = [...back, ...bank].slice(-MAX_BANK);
+      dumpOnSave = bank.some((b) => b.started) && (was.dumpOnSave || !shown);
+      if (shown && bank.length) mode = "bank";
+    } else {
+      recentSince = was.since;
+      after.recent ??= was.after;
+    }
+    save();
+    publish();
+    if (!playing && !resting()) go();
+    return { ok: true, ...snapshot() };
+  }
+
+  /** Whether the last 20 play off air, for the series that's on. */
+  function setLoop(on) {
+    loop[bair() ? "bair" : "hundred-acres"] = on;
+    save();
+    settleLoop();
+    publish();
+    return { ok: true, ...snapshot() };
   }
 
   /**
@@ -442,7 +505,7 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
       });
       // The clip showing ended: the next. Not while a change is loading (it replaces it anyway).
       obs.onObsEvent("MediaInputPlaybackEnded", ({ inputName }) => {
-        if (inputName !== SOURCES[live] || pending || now() - cutAt < ENDED_GRACE_MS) return;
+        if (inputName !== SOURCES[live] || !playing || pending || now() - cutAt < ENDED_GRACE_MS) return;
         go();
       });
       obs.onObsEvent("CurrentProgramSceneChanged", ({ sceneName }) => { program = sceneName; if (!bair()) judge(); });
@@ -459,13 +522,16 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
       publish();
     },
     /** A series switch, or the break scene picked on the Clips tab: judge again, and tell the page. */
-    sync: () => { sent = sentBair = null; judge(); publish(); },
+    sync: () => { sent = sentBair = null; judge(); settleLoop(); publish(); },
     snapshot,
     /** Resolves once every change asked for is done (the tests). */
     idle: () => chain,
     step,
     setSpeed,
     clear,
+    clearRecent,
+    undoClear,
+    setLoop,
   };
 }
 

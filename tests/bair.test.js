@@ -767,12 +767,15 @@ const TEMPO = 0.15;
     const { io, nsps } = fakeIo();
     const relay = createOverlayChannel({ io, store });
     // Whether an item's text fits is counted, for the page and the dock alike.
-    const { fit } = require("../overlays/bair/soon-fit");
+    const { fit, litFor } = require("../overlays/bair/soon-fit");
     const short = fit({ heading: "FRIENDLIES", body: ["Setups 5 to 8"], image: null });
     assert.deepStrictEqual([short.fits, short.heading], [true, 168]);
     const long = Array(6).fill("word ".repeat(24).trim());
     assert.ok(fit({ heading: "RULES", body: long, image: null }).body < short.body, "more text, smaller");
     assert.ok(!fit({ heading: "RULES", body: long, image: {} }).fits, "beside a picture it's too long at the smallest that reads");
+    const ink = (v) => [...Array(40).fill([0, 0, 0, 0]), ...Array(60).fill([v, v, v, 255])].flat();
+    assert.deepStrictEqual([litFor(ink(20)), litFor(ink(250)), litFor(Array(100).fill([20, 20, 20, 255]).flat())], [true, false, false],
+      "dark ink on nothing gets the cream glass; white ink (The Park) and a whole photo keep the dark");
 
     const page = await loadOverlay({ page: "bair/soon", htmlFile: path.join(__dirname, "..", "overlays", "bair", "soon.html"), nsps, tempo: TEMPO });
     const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await sleep(5); assert.ok(fn(), what); };
@@ -970,6 +973,8 @@ const TEMPO = 0.15;
     recorder = createClipRecorder(ctx, () => {}, library);
     await settle();
     assert.strictEqual(tv.snapshot().banked, 1, "c4 banked, c3 gone");
+    const loaded = () => Object.values(players).filter((p) => p.file).map((p) => path.basename(p.file));
+    assert.deepStrictEqual([loaded(), tv.snapshot().playing], [[], null], "Hundred Acres off the break: nothing plays, and what OBS still had is emptied");
     program = "Break";
     event("CurrentProgramSceneChanged", { sceneName: "Break" });
     await settle();
@@ -1014,9 +1019,39 @@ const TEMPO = 0.15;
     event("CurrentProgramSceneChanged", { sceneName: "Gameplay" });
     await settle();
     assert.strictEqual(tv.snapshot().queued, 2, "left: still there");
+    await end();
+    assert.deepStrictEqual(loaded(), [], "the clip playing finishes, then nothing plays");
     await save("c6.mp4");
+    assert.deepStrictEqual(loaded(), [], "a clip saved off air doesn't start it");
     assert.deepStrictEqual(plain(JSON.parse(fs.readFileSync(path.join(dir, "clip-tv.json"), "utf8")).bank.map((b) => b.id.split("-").pop())), ["c6.mp4"], "the next clip starts a new bank");
     assert.deepStrictEqual([tv.clear().cleared, tv.snapshot().queued], [1, 0], "Clear empties it");
+    assert.deepStrictEqual([tv.undoClear("queue").queued, tv.undoClear("queue").ok], [1, false], "Undo puts it back, once");
+    tv.clear();
+    // An empty queue on the break: the last 20 fill in, though they don't play off air.
+    const go = async (scene) => { program = scene; event("CurrentProgramSceneChanged", { sceneName: scene }); await settle(); };
+    await go("Break");
+    assert.deepStrictEqual([loaded().length, tv.snapshot().playing], [1, "recent"], "an empty queue: the last 20");
+    await go("Gameplay");
+    // Auto-play on: the last 20 off air. Cleared, they stop, the queue and the library stay, and the next clip starts them again.
+    tv.setLoop(true); await end();
+    assert.deepStrictEqual([loaded().length, tv.snapshot().recent], [1, 5], "on: they play off air");
+    r = tv.clearRecent(); await settle();
+    assert.deepStrictEqual([r.cleared, r.recent, loaded(), library.list().length], [5, 0, [], 5], "cleared: they stop; no clip is forgotten");
+    r = tv.undoClear("recent"); await settle();
+    assert.deepStrictEqual([r.recent, loaded().length], [5, 1], "Undo: they're back, and play again");
+    tv.clearRecent(); await settle();
+    t += 1000;
+    await save("c7.mp4");
+    assert.deepStrictEqual([loaded(), tv.snapshot().recent], [["c7.mp4"], 1], "the next clip starts them again");
+    tv.setLoop(false); await settle();
+    assert.deepStrictEqual(loaded(), [], "off: they stop at once");
+    onAir = "den"; series.set("bair"); tv.sync(); await settle();
+    assert.deepStrictEqual([loaded(), tv.snapshot().loop], [["c7.mp4"], true], "Bair keeps its own: on, for the wall");
+    series.set("hundred-acres"); tv.sync(); await settle();
+    assert.deepStrictEqual(loaded(), [], "and Hundred Acres its own");
+    tv.setLoop(true); await settle();
+    const kept = JSON.parse(fs.readFileSync(path.join(dir, "clip-tv.json"), "utf8"));
+    assert.deepStrictEqual([kept.loop, kept.recentSince > 0], [{ "hundred-acres": true, bair: true }, true], "both kept for a restart");
     // OBS loads another scene collection (each event has its own): its clip
     // sources are new, both shown and empty, with no InputRemoved for the old
     // ones. The player forgets what it had playing and starts again in them.

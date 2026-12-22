@@ -365,6 +365,8 @@ Overlay and dock (`bair-replay`), sticky; sent on each change (`lib/clips/clip-t
   },
   banked: 3,                           // clips in the bank not shown yet (the strip's count)
   queued: 5,                           // the whole bank: what plays when it's next shown
+  recent: 20,                          // clips in the last 20 (since they were last cleared), playing or not
+  loop: true,                          // the last 20 play off air (this series; Hundred Acres starts off)
   dumpOnSave: false,                   // shown since the last clip: the next one saved clears what was shown
   shown: false,                        // the clips are on air (ZAINITH at rest, or the break scene on program)
   speed: 100,                          // the clip playing's speed, percent: 25 50 75 100 150 200
@@ -703,9 +705,11 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/clipper/settings` | Validate, clamp, persist to `clipper-settings.json`, apply live. Partial: only the keys sent change. Also OBS's: `obsUrl`, `obsPassword`, `obsMonitor`, `obsExpectRecording`, `obsGameAudio` |
 | `POST` | `/api/clipper/toggle` | `{ enabled }` — master switch, applied immediately |
 | `POST` | `/api/clipper/save` | Save a clip of the clip feed's buffer (15s) now (the Clips tab's Save clip); also proves the OBS chain |
-| `POST` | `/api/clips/step` | `{ by: 1 \| -1 }` — the next or previous clip in the list playing, looping. `{ ok, …snapshot }` or `{ ok: false, error }` (no media source, no clips) |
+| `POST` | `/api/clips/step` | `{ by: 1 \| -1 }` — the next or previous clip in the list playing, looping. `{ ok, …snapshot }` or `{ ok: false, error }` (no media source, no clips, or off air with the last 20 switched off) |
 | `POST` | `/api/clips/speed` | `{ speed: "slower" \| "faster" \| "normal" \| 25 \| 50 \| 75 \| 100 \| 150 \| 200 }` — the clip playing's speed: the clip at the new speed loads in the other source, is sent to the keyframe before where this one is, and is cut to. Answers once the cut is done (~0.3s). `{ ok, …snapshot, already? }` or `{ ok: false, error }` |
-| `POST` | `/api/clips/clear` | Empty the queue (the bank). `{ ok, cleared, …snapshot }` |
+| `POST` | `/api/clips/clear` | `{ list?: "queue" \| "recent" }` — empty the queue (the bank, the default) or the last 20. `{ ok, cleared, …snapshot }` |
+| `POST` | `/api/clips/clear/undo` | `{ list?: "queue" \| "recent" }` — put back what the last clear of that list took, once; clips saved since stay after it. `{ ok, …snapshot }` or `{ ok: false, error }` (nothing to undo) |
+| `POST` | `/api/clips/loop` | `{ on: true \| false }` — whether the last 20 play off air, for the series that's on. `{ ok, …snapshot }` |
 | `POST` | `/api/bair/channel` | `{ channel: "gameplay" \| "playerTv" \| "bracket" \| "casters" \| "replay" \| "soon" \| "den" }` — change the Bair channel (the pull back to the wall and the push in; Gameplay ↔ Player TV, a tilt between the two). Answers at once: `{ ok }`, `{ ok, retargeted }` (pressed while the camera pulls back: it goes here instead), `{ ok, already }`, or `{ ok: false, error }` (not connected, a scene or the transition missing, or already pushing into another set). The change itself is followed on `bair_channel` |
 | `POST` | `/api/bair/tv` | `{ view: "both" \| "left" \| "right" \| "room" }` — the player TV's cameras: both split, one on the whole glass, or the room camera over them. `{ ok, view }`, `{ ok, already }`, or `{ ok: false, error }` for an unknown view. The switch is followed on `bair_tv` |
 | `POST` | `/api/bair/casters-tv` | `{ room: true \| false }` — TOSHIBAIR's room camera up or down. `{ ok, room }`, `{ ok, already }`, or `{ ok: false, error }` while Hundred Acres is on. Followed on `bair_casters` |

@@ -6,9 +6,10 @@
  * lib/bair/soon.js):
  *
  *   - the main screen's row that's up (`screen.at`): the title card
- *     (BairParts.soonSign: STARTING SOON, BE RIGHT BACK or THANKS FOR
- *     WATCHING over BAIR NECESSITIES Nº 2), or an item, its text and picture
- *     laid out by soon-fit.js. The app turns them; the page only draws;
+ *     (the bear beside BairParts.soonSign: STARTING SOON, BE RIGHT BACK or
+ *     THANKS FOR WATCHING over BAIR NECESSITIES Nº 2, on a lit cream screen),
+ *     or an item, its text and picture laid out by soon-fit.js. The app turns
+ *     them; the page only draws;
  *   - the credits, rolling up the glass. Where they are is the page's: a jump
  *     (`credits.jump`) puts a row mid-glass and rolls on from it, and with
  *     auto-scroll off they stop there;
@@ -106,10 +107,15 @@
 
   function titleCard() {
     const sign = P.soonSign(state, soon.mode);
-    const top = el("div", "sb-top", sign.top);
+    // Two lines, broken before the last word: STARTING / SOON, THANKS FOR / WATCHING.
+    const cut = sign.top.lastIndexOf(" ");
+    const top = el("div", "sb-top", el("span", "", sign.top.slice(0, cut)), " ", el("span", "", sign.top.slice(cut + 1)));
     const name = el("div", "sb-name", sign.name);
+    const bear = Overlay.h("img", "sb-bear");
+    bear.src = "/o/bair/logo.png";
+    bear.alt = "";
     return {
-      key: `title|${sign.top}|${sign.name}`, node: el("div", "sb-title", top, name),
+      key: `title|${sign.top}|${sign.name}`, lit: true, img: bear, node: el("div", "sb-title", bear, el("div", "sb-says", top, name)),
       after: () => { Overlay.fitText(top, 96); Overlay.fitText(name, 32); },
     };
   }
@@ -141,6 +147,16 @@
     const pic = el("div", "sb-beside", img);
     place(pic, fit.picture);
     return { key, img, node: el("div", "sb-item with-pic", pic, words) };
+  }
+
+  /** Whether the picture needs the lit screen (soon-fit.js litFor), from a small copy of its pixels. */
+  function wantsLit(img) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return false;
+    ctx.drawImage(img, 0, 0, 64, 64);
+    return root.BairSoonFit.litFor(ctx.getImageData(0, 0, 64, 64).data);
   }
 
   // ── The credits ────────────────────────────────────────────────────────────
@@ -199,6 +215,7 @@
 
   function show(view) {
     return Overlay.swap(screen, view.key, (n) => {
+      n.classList.toggle("lit", !!view.lit);
       n.replaceChildren(view.node);
       if (view.after) view.after();
     }, { motion: "phosphor" });
@@ -215,12 +232,12 @@
     leaveRoll();
     rollFrom = null;
     const item = rowUp(soon.screen);
-    if (!item || item.id === "title") return show(titleCard());
-    const view = itemCard(item);
+    const title = !item || item.id === "title";
+    const view = title ? titleCard() : itemCard(item);
     if (!view.img) return show(view);
     // On the glass only once it's ready to paint. One that won't decode leaves the item's text, or the title card.
     const decoded = view.img.decode ? view.img.decode() : Promise.resolve();
-    decoded.then(() => view, () => (item.heading || item.body.length ? itemCard({ ...item, image: null }) : titleCard()))
+    decoded.then(() => (title ? view : { ...view, lit: wantsLit(view.img) }), () => (!title && (item.heading || item.body.length) ? itemCard({ ...item, image: null }) : titleCard()))
       .then((ready) => { if (run === drawing) show(ready); });
   }
 

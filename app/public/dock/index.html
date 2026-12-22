@@ -473,6 +473,7 @@
             <span class="label">On the TV</span>
             <span class="fold-sum" id="sum-soon-tv"></span>
           </div>
+          <div class="soon-air" id="soon-air"></div>
           <div class="seg" id="soon-on-tv" role="group" aria-label="On the TV"></div>
           <div class="soon-why gone" id="soon-why" role="status"></div>
           <div class="field">
@@ -602,6 +603,9 @@
               <button class="key mini" type="button" data-proxy="btn-clipq-back">◀</button>
               <button class="key mini" type="button" data-proxy="btn-clipq-next">▶</button>
             </span>
+            <label class="switch" title="Keep the last 20 clips playing in OBS while they're off air (Bair's wall shows them). Off: nothing plays until the clips are on air. Kept for each series">
+              <input type="checkbox" id="clipq-loop" /> <span>Play last 20 off air</span>
+            </label>
           </div>
           <div class="hint" id="clipq-status">—</div>
           <div class="clipq-now" id="clipq-now"></div>
@@ -614,9 +618,11 @@
             <button class="key" id="btn-clipq-normal" type="button" title="The clip playing at normal speed">1×</button>
             <button class="key" id="btn-clipq-faster" type="button" title="Speed the clip playing up (200% at the fastest)">Faster</button>
           </div>
-          <div class="key-row">
-            <button class="key" id="btn-clipq-clear" type="button" title="Empty the queue now; the next clip saved starts a new one">Clear queue</button>
+          <div class="key-row clipq-clear">
+            <button class="key quiet" id="btn-clipq-clear" type="button" title="Empty the queue now; the next clip saved starts a new one">Clear queue</button>
+            <button class="key quiet" id="btn-clipq-clear-recent" type="button" title="Empty the last 20, the clips that play by themselves; the next clip saved starts them again. The files stay">Clear last 20</button>
           </div>
+          <div id="clipq-undos" role="status"></div>
         </div>
         <div class="card" data-fold="clips.clipper">
           <div class="card-head">

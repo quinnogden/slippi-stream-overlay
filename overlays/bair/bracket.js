@@ -7,7 +7,8 @@
  * and does the Board camera's maths, exactly as for the Hundred Acres page;
  * this draws them its own way. The app's board viewport (layout.VIEWPORT,
  * 1824×912) is scaled evenly into the glass under a slim title line, so the
- * pages the dock shows are the pages on screen.
+ * pages the dock shows are the pages on screen. A page with room to spare is
+ * drawn bigger than the shared engine would (PAGE_MAX): the same sets, larger.
  *
  * What's up comes from the app (bracketShot), as on the Hundred Acres page:
  *
@@ -48,6 +49,13 @@
   const NAME_FLOOR = 0.6;
   /** The board's viewport, scaled evenly to the glass's board box. */
   const SCALE = G.board.w / VIEWPORT.w;
+
+  /**
+   * The most a page grows past the board's own sizes. The shared engine stops
+   * at 1, which left Top 8 with empty glass all round it and its names too
+   * small for a phone. Top 8's four columns fill the glass at this.
+   */
+  const PAGE_MAX = 1.19;
 
   // The Motion board's channel change (ms at tempo 3), and the Board camera's glide.
   const OUT_MS = 300, SWAP_AT_MS = 330, IN_MS = 460, STATIC_MS = Tuner.STATIC_MS, GLIDE_MS = 1200;
@@ -320,7 +328,7 @@
     if (!s.page) return placeholder("NO SETS YET");
     const lay = L.layoutPage(feed, s.page);
     draw(lay);
-    place(centred(lay.width, lay.height, Math.min(1, VIEWPORT.w / lay.width, VIEWPORT.h / lay.height)));
+    place(centred(lay.width, lay.height, Math.min(PAGE_MAX, VIEWPORT.w / lay.width, VIEWPORT.h / lay.height)));
   }
 
   /**
