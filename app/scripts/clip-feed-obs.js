@@ -6,6 +6,7 @@
  *       the scenes and inputs OBS has, to find the names below (changes nothing)
  *   node scripts/clip-feed-obs.js [--game "<input>"] [--cam-left "<input>"] [--cam-right "<input>"]
  *                                 [--cam-split "<input>"]   (one camera with both players, instead of the two)
+ *                                 [--game-card "<input>"]   (a capture card with the game, under --game: see bair-obs.js)
  *                                 [--crop-from "<scene>"] [--audio "<input>"] [--folder "<path>"]
  *                                 [--clip x,y,w,h] [--cam y,w,h] [--camx left,right] [--no-break | --break] [--dry-run]
  *
@@ -72,7 +73,7 @@ const BAIR_SAVED = path.join(APP, "data", "bair-obs.json");
  * until the half fills the break's crop, with two feed pixels to spare each side
  * so no edge of black shows in the hole.
  */
-function feedScenes({ game, camLeft, camRight, camSplit = null, cropFrom = null, holes = highlightsHoles() }) {
+function feedScenes({ game, gameCard = null, camLeft, camRight, camSplit = null, cropFrom = null, holes = highlightsHoles() }) {
   const whole = { x: 0, y: 0, w: FEED.w, h: FEED.h };
   const crops = cropsInto(holes);
   const minAspect = (i) => (crops.cams[i].from.w + 4) / FEED.cams[i].h;
@@ -85,7 +86,7 @@ function feedScenes({ game, camLeft, camRight, camSplit = null, cropFrom = null,
     : [{ source: camLeft, hole: FEED.cams[0] }, { source: camRight, hole: FEED.cams[1] }];
   return [
     ...halves,
-    { name: NAMES.feed, plan: [{ source: game, hole: FEED.game, borrow: cropFrom }, ...cams] },
+    { name: NAMES.feed, plan: [...(gameCard ? [{ source: gameCard, hole: FEED.game }] : []), { source: game, hole: FEED.game, borrow: cropFrom }, ...cams] },
     { name: NAMES.playback, plan: [NAMES.clip, NAMES.clipB].map((source) => ({
       source, muted: true,
       make: { kind: "ffmpeg_source", settings: PLAYER, initial: { local_file: "" } },
@@ -121,7 +122,7 @@ function args(argv) {
     else if (a === "--dry-run") out.dryRun = true;
     else if (a === "--no-break") out.noBreak = true;
     else if (a === "--break") out.noBreak = false;
-    else if (["--game", "--cam-left", "--cam-right", "--cam-split", "--crop-from", "--audio", "--folder", "--clip", "--cam", "--camx"].includes(a)) {
+    else if (["--game", "--game-card", "--cam-left", "--cam-right", "--cam-split", "--crop-from", "--audio", "--folder", "--clip", "--cam", "--camx"].includes(a)) {
       out[a.slice(2).replace(/-(\w)/g, (_, ch) => ch.toUpperCase())] = argv[++i];
     } else {
       throw new Error(`unknown argument: ${a}`);
@@ -164,13 +165,14 @@ async function main() {
     // Two cameras named on the command line replace a saved split, and a split replaces two cameras.
     const camSplit = opts.camSplit ?? (opts.camLeft || opts.camRight ? null : saved.camSplit ?? null);
     const pick = camSplit
-      ? { game: from("game"), camSplit, cropFrom: from("cropFrom") }
-      : { game: from("game"), camLeft: from("camLeft"), camRight: from("camRight"), cropFrom: from("cropFrom") };
+      ? { game: from("game"), gameCard: from("gameCard"), camSplit, cropFrom: from("cropFrom") }
+      : { game: from("game"), gameCard: from("gameCard"), camLeft: from("camLeft"), camRight: from("camRight"), cropFrom: from("cropFrom") };
     const names = new Set(layout.inputs.map((i) => i.name));
     for (const k of camSplit ? ["game", "camSplit"] : ["game", "camLeft", "camRight"]) {
       if (!pick[k]) throw new Error(`which input is ${k}? (--${k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase())}; --list shows them)`);
       if (!names.has(pick[k])) throw new Error(`OBS has no input "${pick[k]}" (--list shows them)`);
     }
+    if (pick.gameCard && !names.has(pick.gameCard)) throw new Error(`OBS has no input "${pick.gameCard}" (--list shows them)`);
     if (pick.cropFrom && !layout.scenes.includes(pick.cropFrom)) throw new Error(`OBS has no scene "${pick.cropFrom}"`);
     const audio = opts.audio ?? saved.audio ?? (settings.get().obsGameAudio || pick.game);
     if (!names.has(audio)) throw new Error(`OBS has no input "${audio}" for the game's sound (--audio; --list shows them)`);

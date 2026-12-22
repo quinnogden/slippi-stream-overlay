@@ -1,6 +1,6 @@
 # OBS on the stream PC
 
-What OBS needs for this app, what the stream PC has (checked 2026-12-16), the plugin clean-up OBS 34 forces, and a reference for the plugins worth knowing. **The build steps themselves are elsewhere**, so they aren't kept in two places: [BAIR.md → Setting up OBS on the stream PC](BAIR.md#setting-up-obs-on-the-stream-pc) (parts C–F, both series) and [FRESH-INSTALL.md](FRESH-INSTALL.md) Phase 5 (browser sources, the dock, obs-websocket, the clip feed).
+What OBS needs for this app, what the stream PC has (checked 2026-12-22), the plugin clean-up OBS 34 forces, and a reference for the plugins worth knowing. **The build steps themselves are elsewhere**, so they aren't kept in two places: [BAIR.md → Setting up OBS on the stream PC](BAIR.md#setting-up-obs-on-the-stream-pc) (parts C–F, both series) and [FRESH-INSTALL.md](FRESH-INSTALL.md) Phase 5 (browser sources, the dock, obs-websocket, the clip feed).
 
 ## What the app needs from OBS
 
@@ -24,8 +24,8 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 | Scene collection | **MeleeTournament(HundredAcres)** | **BairSceneCollection** |
 | Dock: Setup → Theme | Hundred Acres (the `hundred-acres` pack) | Bair Necessities (the series; `theme.css` untouched) |
 | Scenes | Built by hand: Game, Player, Commentators, Bracket, PlayerRoom, ReplayScene, Starting Soon Stages, SideCam, Sponsor, MultiView, over nested GameScene, PlayerCamScene, CommentatorCamScene, PlayerRoomCamScene and OverlayScene | **Only the scripts' scenes** (rebuilt 2026-12-17: the TSH-era scenes, groups and meme overlays are gone; the old file is in the gitignored `.scratch/obs-backup/`): every "Bair …" scene from `app/scripts/bair-obs.js`, and "Clip Feed" and "Clip Feed · Playback". Re-run both after an app update |
-| The game | `Slippi`, a capture of the Launcher's Dolphin mirror, in GameScene (cropped L251 R243); its sound is `MeleeAudio` | `Slippi` too, its capture matching **Slippi Dolphin.exe** rather than the window's title (the title carries Dolphin's version and renderer, so an update unhooked it), cropped L306 R299 into the 73:60 frame; its sound is `MeleeAudio` |
-| Player cameras | **One**: `PlayerCam` (OBSBOT Tail Air) with both players side by side, shown whole | **Two**: `Player1Cam` (HDPro 2) and `Player2Cam` (HDPro 3), capture-card inputs. Plus `CommentatorCam` (Anker PowerConf C200) for TOSHIBAIR and `PlayerRoomCam` (the OBSBOT Tail Air) for the room |
+| The game | `Slippi`, a capture of the Launcher's Dolphin mirror, in GameScene (cropped L251 R243); its sound is `MeleeAudio` | `Slippi` too, its capture matching **Slippi Dolphin.exe** rather than the window's title (the title carries Dolphin's version and renderer, so an update unhooked it), cropped L306 R299 into the 73:60 frame, over `GameHDMI` (HDPro 3, the game off a capture card), which shows when the mirror has no window; its sound is `MeleeAudio` |
+| Player cameras | **One**: `PlayerCam` (OBSBOT Tail Air) with both players side by side, shown whole | **Two**: `Player1Cam` (HDPro 1) and `Player2Cam` (HDPro 2), capture-card inputs. Plus `CommentatorCam` (Anker PowerConf C200) for TOSHIBAIR and `PlayerRoomCam` (the OBSBOT Tail Air) for the room |
 | Sound | Each scene's own mics | **"Bair Audio"**: `MeleeAudio`, `CommentaryMic` and `Yeti`, nested at the bottom of every channel's scene, so every channel, the Den and each move carry it. Mute in the mixer |
 | Clip feed (`clip-feed-obs.js`) | `--cam-split "PlayerCam"`: its left half is the left player's camera, its right half the right's, each reaching ~50px past the middle so it fills the highlights frame's 466×504 camera hole. Clips go to `C:\Stream Stuff\Videos\Clip Feed`, 15s each | `--cam-left "Player1Cam" --cam-right "Player2Cam" --no-break` (no break scenes: ZAINITH is the break), into the same folder |
 | Where clips play | The break scene (**ReplayScene**): "Clip Feed · Break" nested under the highlights page (`ReplayOverlay`, `/o/highlights`); the Clips tab's **Break scene** names it | ZAINITH, on the Den's wall and its own channel; no break scene |
@@ -38,14 +38,14 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 
 **Before the clip feed, the Hundred Acres replay scene was OBS's replay buffer**: `ReplaySource` playing the program output's clips, and two Source Clone inputs of it (`ReplaySourceCloneCam1`/`2`) cropping each half of the player camera out of the program picture, the left half mirrored. "Clip Feed · Break" replaces those three (and `InstantReplay`).
 
-## The stream PC, checked 2026-12-16
+## The stream PC, checked 2026-12-22
 
-**OBS 33.0.1.** Read from the plugin files themselves. *Where*: **PF** is the legacy `C:\Program Files\obs-studio\obs-plugins\64bit`, **PD** the new `C:\ProgramData\obs-studio\plugins\<name>\`, **PD-old** ProgramData with the old `bin\64bit` layout. OBS 33 marks PF and PD-old plugins **Legacy**; they load until OBS 34. "Latest" is as of the 2026-11-20 plugin research (`docs/research/obs-plugins-for-melee-streams.md`, still in git at `5193549`), not re-checked.
+**OBS 33.0.3.** Read from the plugin files themselves. *Where*: **PF** is the legacy `C:\Program Files\obs-studio\obs-plugins\64bit`, **PD** the new `C:\ProgramData\obs-studio\plugins\<name>\`, **PD-old** ProgramData with the old `bin\64bit` layout. OBS 33 marks PF and PD-old plugins **Legacy**; they load until OBS 34. "Latest" is as of the 2026-11-20 plugin research (`docs/research/obs-plugins-for-melee-streams.md`, still in git at `5193549`), not re-checked.
 
 | Plugin | Installed | Where | Latest (Nov 20) | The app uses it? | What to do |
 |---|---|---|---|---|---|
-| **Source Record** | **not installed** | — | 0.5.0 | **yes: the clip feed** | **Install now** (BAIR.md step 6) |
-| **Move** | 3.2.1 | PF | 3.2.2 (OBS 33's folders) | **yes: `Bair Move`** | **Update now**, from its installer |
+| **Source Record** | 0.5.0 | PD | 0.5.0 | **yes: the clip feed** | Keep |
+| **Move** | 3.2.2 | PD | 3.2.2 | **yes: `Bair Move`** | Keep |
 | Advanced Scene Switcher | 1.37.2 | PD | 1.37.2 | no | Keep. Delete the stale `obs-plugins\64bit\adv-ss-plugins` folder (2024 module DLLs with no main DLL) |
 | DistroAV (NDI) | 6.2.2 | PD | 6.2.2 | no | Keep |
 | Composite Blur, Advanced Masks, Stroke Glow Shadow | 1.6.1 each | PD | 1.6.1 | no | Keep (the OBS 33 builds) |
@@ -59,10 +59,10 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 | StreamUP | 2.1.0 | PF | 2.4.1 ("ready for OBS 33 and 34") | no | Update; turn on its daily backups |
 | StreamUP Scene as Transition | 1.2.1 | PF | 1.3.1 (fixes the "Filter To Trigger" broken since OBS 32.1) | no | Update |
 | Quick Access Utility | 1.0.4 | PF | 1.1.1 ("OBS 33 support") | no | Update |
-| 3D Effect | 0.1.4 | PF | 0.1.5 (OBS 33 folders) | no | Update |
+| 3D Effect | 0.1.5 | PF | 0.1.5 (OBS 33 folders) | no | Relocate |
 | Source Clone | 0.2.3 | PF | 0.2.3 | no | Relocate |
 | Scene Tree (jcocano/obs-scene-tree) | 0.1.1 (added 2026-12-16) | PD | 0.1.1 | no | Keep: folders in the scene list (Docks → Scene Tree); loads on 33.0.3 |
-| Source Copy | 0.3.0 | PF | 0.4.0 | no | Update |
+| Source Copy | 0.4.0 | PD | 0.4.0 | no | Keep |
 | Time Warp Scan | 0.1.8 | PF | 0.1.8 | no | Relocate |
 | Freeze Filter | 0.3.5 | PF | 0.3.5 | no | Relocate |
 | Audio Monitor | 0.10.1 | PF | 0.10.1 | no | Relocate; OBS 33 deprecates the monitoring APIs it likely uses |
@@ -73,11 +73,11 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 | JRDockie | — | PF | not researched | no | Check it in the Plugin Manager |
 | Dynamic Delay 0.1.4 (2022), Gradient Source 0.3.2 (2023), Recursion Effect 0.1.0 (2024), Pixel Art 0.0.4 | | PF | no OBS 33-era release | no | **At risk at OBS 34.** Build nothing new on them |
 
-**`C:\Program Files\obs-studio\obs-plugins\32bit` holds old copies of 16 of these** (Move 3.1.5, Transition Table 0.2.7, StreamUP 1.7.1…). OBS has had no 32-bit build since 28.0, so nothing loads them; delete the folder's contents once OBS is backed up.
+**`C:\Program Files\obs-studio\obs-plugins\32bit` held old copies of 16 of these**; on 2026-12-22 only 3D Effect 0.1.5 is left in it. OBS has had no 32-bit build since 28.0, so nothing loads them; delete the folder's contents once OBS is backed up.
 
 ## Updating OBS, in order
 
-The full order, with a check after each step, is BAIR.md parts B–F. On this PC that comes down to:
+**Done on this PC** (steps 1 to 5 by 2026-12-22; what's left of 6 is in [BAIR.md](BAIR.md#where-the-checklist-stands-2026-12-22)). The full order, with a check after each step, is BAIR.md parts B–F. For the next OBS update it comes down to:
 
 1. **Back up** (BAIR.md step 4): Scene Collection → Export for **BairSceneCollection** and **MeleeTournamentHundredAcres**, Profile → Export, into a dated folder; and in Advanced Scene Switcher, **Export** its settings (its macros live in the scene collection, and a failed plugin load once let OBS overwrite a collection).
 2. **OBS 33.0.1 → 33.0.2 or newer** (step 5). Check Help → About.
@@ -188,6 +188,5 @@ There is **no Melee- or Slippi-specific OBS plugin**: grassroots Melee productio
 
 ## Still unverified
 
-- **Source Record on this PC**: the vendor save and its `replay_buffer_saved` event have only been tested against a stand-in. BAIR.md step 12's Save clip is the first real test.
-- **Move 3.2.2's installer** location under OBS 33, and Transition Table, Scene as Transition, Audio Monitor and the Stream Deck plugin under OBS 33: check the log for "failed to load" after the update.
-- **Cost on this PC**: the clip feed's encode, the Den's nested scenes (BAIR.md step 20).
+- Transition Table, Scene as Transition, Audio Monitor and the Stream Deck plugin under OBS 33: check the log for "failed to load" after the update.
+- **Cost on this PC with a game and the cameras running**: without them, the clip feed's encode and the Den's moves skipped no frames (BAIR.md, 2026-12-22).

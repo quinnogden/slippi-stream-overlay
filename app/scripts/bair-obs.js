@@ -6,7 +6,7 @@
  *       the scenes and inputs OBS has, to find the names below (changes nothing)
  *   node scripts/bair-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" [--crop-from "<scene>"]
  *                            [--cam-top "<input>"] [--cam-bottom "<input>"] [--cam-casters "<input>"] [--cam-room "<input>"]
- *                            [--audio "<input>,<input>,…"] [--dry-run]
+ *                            [--game-card "<input>"] [--audio "<input>,<input>,…"] [--dry-run]
  *       make or update "Bair Gameplay", "Bair Player TV", "Bair Bracket",
  *       "Bair Commentary", "Bair Replay", "Bair Starting Soon", the Den's
  *       wall, "Bair Den" and the channels' camera scenes
@@ -18,7 +18,9 @@
  * that overflowed its hole would show in the next one. An item's crop is kept
  * when it's already the hole's shape (an operator's framing survives a re-run),
  * and --crop-from takes the game's crop (the capture card's black bars) from
- * a scene that already has it.
+ * a scene that already has it. --game-card is a capture card with the game on
+ * it, under --game (the Slippi mirror) in the same hole: it shows whenever
+ * the mirror has no window, and its "No Video" bars never cover the mirror.
  *
  * It touches only scenes and inputs whose names start with "Bair", and adds
  * the existing game and camera inputs to them by reference: nothing of the
@@ -345,7 +347,7 @@ function args(argv) {
     const a = argv[i];
     if (a === "--list") out.list = true;
     else if (a === "--dry-run") out.dryRun = true;
-    else if (["--game", "--cam-left", "--cam-right", "--cam-top", "--cam-bottom", "--cam-casters", "--cam-room", "--crop-from", "--audio", "--port"].includes(a)) {
+    else if (["--game", "--game-card", "--cam-left", "--cam-right", "--cam-top", "--cam-bottom", "--cam-casters", "--cam-room", "--crop-from", "--audio", "--port"].includes(a)) {
       out[a.slice(2).replace(/-(\w)/g, (_, ch) => ch.toUpperCase())] = argv[++i];
     } else {
       throw new Error(`unknown argument: ${a}`);
@@ -383,7 +385,7 @@ async function main() {
     const saved = readSaved(SAVED, layout.collection);
     // A first run takes the game and cameras the clip feed's script was given (it runs first).
     const feed = readSaved(path.join(APP, "data", "clip-feed-obs.json"), layout.collection);
-    const pick = { ...Object.fromEntries(["game", "camLeft", "camRight", "cropFrom"].filter((k) => feed[k]).map((k) => [k, feed[k]])), ...saved, ...Object.fromEntries(["game", "camLeft", "camRight", "camTop", "camBottom", "camCasters", "camRoom", "cropFrom"].filter((k) => opts[k]).map((k) => [k, opts[k]])) };
+    const pick = { ...Object.fromEntries(["game", "gameCard", "camLeft", "camRight", "cropFrom"].filter((k) => feed[k]).map((k) => [k, feed[k]])), ...saved, ...Object.fromEntries(["game", "gameCard", "camLeft", "camRight", "camTop", "camBottom", "camCasters", "camRoom", "cropFrom"].filter((k) => opts[k]).map((k) => [k, opts[k]])) };
     pick.camTop = pick.camTop || pick.camLeft;
     pick.camBottom = pick.camBottom || pick.camRight;
     const names = new Set(layout.inputs.map((i) => i.name));
@@ -391,6 +393,7 @@ async function main() {
       if (!pick[k]) throw new Error(`which input is ${k}? (--${k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase())}; --list shows them)`);
       if (!names.has(pick[k])) throw new Error(`OBS has no input "${pick[k]}" (--list shows them)`);
     }
+    if (pick.gameCard && !names.has(pick.gameCard)) throw new Error(`OBS has no input "${pick.gameCard}" (--list shows them)`);
     if (pick.cropFrom && !layout.scenes.includes(pick.cropFrom)) throw new Error(`OBS has no scene "${pick.cropFrom}"`);
     if (!layout.scenes.includes(FEED_NAMES.playback)) throw new Error(`OBS has no scene "${FEED_NAMES.playback}": run app/scripts/clip-feed-obs.js first (ZAINITH plays the clip feed)`);
     if (pick.camCasters && !names.has(pick.camCasters)) throw new Error(`OBS has no input "${pick.camCasters}" (--list shows them)`);
@@ -426,6 +429,7 @@ async function main() {
         { source: pick.camBottom, hole: gameplayDoubles.cams[1].glass },
       ] },
       { name: "Bair Gameplay", plan: [
+        ...(pick.gameCard ? [{ source: pick.gameCard, hole: gameplay.game }] : []),
         { source: pick.game, hole: gameplay.game, borrow: pick.cropFrom },
         { source: CAMS.singles, transform: exactTransform(whole), note: "the singles cameras, whole" },
         { source: CAMS.doubles, transform: exactTransform(whole), note: "the doubles cameras, whole" },
@@ -479,7 +483,7 @@ async function main() {
       console.log(`\n${MOVE}: there; its paths set straight and its matching to whole names.`);
     }
 
-    writeSaved(SAVED, layout.collection, { game: pick.game, camLeft: pick.camLeft, camRight: pick.camRight, camTop: opts.camTop ?? saved.camTop ?? null, camBottom: opts.camBottom ?? saved.camBottom ?? null, camCasters: pick.camCasters ?? null, camRoom: pick.camRoom ?? null, cropFrom: pick.cropFrom ?? null, audio });
+    writeSaved(SAVED, layout.collection, { game: pick.game, gameCard: pick.gameCard ?? null, camLeft: pick.camLeft, camRight: pick.camRight, camTop: opts.camTop ?? saved.camTop ?? null, camBottom: opts.camBottom ?? saved.camBottom ?? null, camCasters: pick.camCasters ?? null, camRoom: pick.camRoom ?? null, cropFrom: pick.cropFrom ?? null, audio });
   } finally {
     obs.close();
   }

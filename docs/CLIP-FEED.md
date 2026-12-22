@@ -1,6 +1,6 @@
 # The clip feed: clips from Source Record, not OBS's replay buffer
 
-**On master since the Bair merge (tag `pre-bair` is the way back). Not yet tried in real OBS:** Source Record isn't installed on the stream PC yet (checked 2026-12-16, [OBS.md](OBS.md)), so the To do on the stream PC below is still open. The decisions at the end were made by the owner on 2026-11-28.
+**On master since the Bair merge (tag `pre-bair` is the way back), and working in the stream PC's OBS in both collections** (Source Record 0.5.0, checked 2026-12-22). The decisions at the end were made by the owner on 2026-11-28.
 
 A clip is a replay buffer on one clean scene holding only the game and the two player cameras, kept by **Source Record** (Exeldro's plugin), so it's the same picture in either series: the Hundred Acres break scene and the auto-clipper's toast, and Bair's ZAINITH. OBS's own replay buffer and `auto_replays.py` are retired. The names in the code are in [CLAUDE.md](../CLAUDE.md) (Combo clipper) and [BRIDGE-API.md](BRIDGE-API.md).
 
@@ -23,7 +23,7 @@ Read from `source-record.c` (github.com/exeldro/obs-source-record), not tried in
 
 ### OBS: the feed and its filter (a script, as Bair's)
 
-- **"Clip Feed"**, 1920×1080: the game at full height on the left (Melee's 73:60, 1314×1080, with the capture card's crop borrowed like `--crop-from`), and the two player cameras stacked on the right (each 606×341, 16:9). One layout in one geometry file, read by the OBS script and by everything that crops it.
+- **"Clip Feed"**, 1920×1080: the game at full height on the left (Melee's 73:60, 1314×1080, with the capture card's crop borrowed like `--crop-from`; `--game-card` puts a capture card's game under the mirror's), and the two player cameras stacked on the right (each 606×341, 16:9). One layout in one geometry file, read by the OBS script and by everything that crops it.
 - **The Source Record filter** on it: replay buffer on, 15s (30s until 2026-12-16), a keyframe every second (for a speed change's seek, below), its own folder (the stream PC's: `C:\Stream Stuff\Videos\Clip Feed`), NVENC (or whatever the stream's encoder is), the game's sound only (decision 2).
 - **`app/scripts/clip-feed-obs.js`** builds it. It touches only names starting "Clip Feed", uses the same input names `bair-obs.js` keeps (each script's names are kept per OBS scene collection, `scripts/obs-saved.js`), leaves out Hundred Acres' break scenes with `--no-break` (Bair's collection), and refuses to run if the plugin isn't there (a vendor request with no vendor fails). `bair-obs.js` then builds ZAINITH from the feed.
 - **The main replay buffer is switched off** by hand (the checklist says so). The app never starts it again: `autoStartBuffer` starts the feed's buffer instead.
@@ -79,9 +79,9 @@ Read from `source-record.c` (github.com/exeldro/obs-source-record), not tried in
   - Measured on the stream PC's tournament replays (`Documents\Slippi\slp files`, ~2,100 real games, the test set for any change here), through the live detector: Solid clips about 0.2 a game, and so do the old limits at their defaults (4 hits, 30%, a kill).
 - **Tuning the score:** `node app/scripts/clip-score.js <replay folder>` ranks a folder with it (`--csv` / `--labels` check it against good/bad labels). The labels come from `node app/scripts/clip-rate.js <replay folder>`: a local page that plays each kill in Slippi's playback Dolphin (one window, reused), takes Good / Bad / Skip (G B S, U to undo), shows the score only after the rating, and saves every rating at once to `app/data/clip-labels.csv`, near-the-bar kills first. `limitsInGame()` scores the old limits, which `--labels` reports beside the grades.
 
-## To do on the stream PC
+## Proving the plugin on another PC
 
-**Prove the plugin** ([BAIR.md](BAIR.md) steps 12–13 on build day). Install Source Record 0.5.0 and run `app/scripts/clip-feed-obs.js`; preflight then checks the filter, its length and its sound. Press the Clips tab's **Save clip**: the recent list naming the clip's file proves the vendor save and its event. If the save works but no name comes back, the event's shape differs from what `obs-client.js` reads (`VendorEvent`, `eventData.path`).
+Done on the stream PC ([BAIR.md](BAIR.md) steps 12–13): Save clip answers with the file's name in about 0.3s. On a new one, install Source Record 0.5.0 and run `app/scripts/clip-feed-obs.js`; preflight then checks the filter, its length and its sound. Press the Clips tab's **Save clip**: the recent list naming the clip's file proves the vendor save and its event. If the save works but no name comes back, the event's shape differs from what `obs-client.js` reads (`VendorEvent`, `eventData.path`).
 
 ## Decisions (2026-11-28)
 

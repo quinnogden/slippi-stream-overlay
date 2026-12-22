@@ -29,6 +29,7 @@ const { NAMES, SOURCE_RECORD, MIN_SECONDS } = require("./clips/feed");
 
 const RECONNECT_MIN_MS = 5000;
 const RECONNECT_MAX_MS = 30000;
+const TRANSITION_WAIT_MS = 1000;   // a transition made current that OBS still doesn't show is given up on after this
 // A frozen OBS keeps its socket open and answers nothing, so every request and
 // the connect itself give up: one that waited for ever would hold up whatever
 // asked (a channel change, a clip, the poll) until the app was restarted. A
@@ -509,6 +510,21 @@ class ObsClient {
   }
 
   /**
+   * Make a transition current and wait until it is. OBS answers the switch
+   * before it's made (its UI thread does it a moment later: measured on
+   * 33.0.3), and settings sent in between go to the transition before: refused
+   * by a Fade, laid over any other's own.
+   */
+  async _makeTransitionCurrent(name) {
+    await this._call("SetCurrentSceneTransition", { transitionName: name });
+    for (const until = Date.now() + TRANSITION_WAIT_MS; ;) {
+      if ((await this._call("GetCurrentSceneTransition")).transitionName === name) return;
+      if (Date.now() >= until) throw new Error(`OBS didn't switch to the transition "${name}"`);
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  }
+
+  /**
    * Put `sceneName` on the program through `transition` (its name), at
    * `durationMs` when given, with `settings` laid over the transition's own
    * first when given (the Bair Move's easing for this hop). The current
@@ -517,7 +533,8 @@ class ObsClient {
    */
   switchScene(sceneName, transition, durationMs, settings) {
     return this._ask(async () => {
-      if (transition) await this._call("SetCurrentSceneTransition", { transitionName: transition });
+      if (transition && settings) await this._makeTransitionCurrent(transition);
+      else if (transition) await this._call("SetCurrentSceneTransition", { transitionName: transition });
       if (durationMs != null) await this._call("SetCurrentSceneTransitionDuration", { transitionDuration: Math.round(durationMs) });
       if (settings) await this._call("SetCurrentSceneTransitionSettings", { transitionSettings: settings, overlay: true });
       await this._call("SetCurrentProgramScene", { sceneName });
@@ -533,8 +550,8 @@ class ObsClient {
   setTransitionSettings(name, settings) {
     return this._ask(async () => {
       const before = await this._call("GetCurrentSceneTransition");
-      await this._call("SetCurrentSceneTransition", { transitionName: name });
       try {
+        await this._makeTransitionCurrent(name);
         await this._call("SetCurrentSceneTransitionSettings", { transitionSettings: settings, overlay: true });
       } finally {
         if (before.transitionName !== name) await this._call("SetCurrentSceneTransition", { transitionName: before.transitionName });

@@ -828,6 +828,42 @@ const TEMPO = 0.15;
     assert.ok(off());
   });
 
+  await test("A transition's settings wait until OBS has really switched to it: it answers the switch before it's done", async () => {
+    const { ObsClient } = require("../app/lib/obs-client");
+    // As the real OBS does (33.0.3): the switch is answered at once and made on
+    // its UI thread a moment later. Until then the settings go to the old
+    // transition: refused by a Fade, written over any other's.
+    let current = "Fade", switches = true;
+    const got = { "Bair Move": [], WebcamMove: [] }, order = [];
+    const obs = new ObsClient(() => ({ enabled: true }));
+    obs._connected = true;
+    obs._obs.call = async (req, d) => {
+      order.push(req);
+      switch (req) {
+        case "SetCurrentSceneTransition": if (switches) setTimeout(() => { current = d.transitionName; }, 25); return {};
+        case "GetCurrentSceneTransition": return { transitionName: current };
+        case "SetCurrentSceneTransitionSettings":
+          if (current === "Fade") throw new Error("The current transition does not support custom settings.");
+          got[current].push(d.transitionSettings);
+          return {};
+        case "SetCurrentSceneTransitionDuration": case "SetCurrentProgramScene": return {};
+        default: throw new Error(`unexpected ${req}`);
+      }
+    };
+    for (const from of ["Fade", "WebcamMove"]) {
+      current = from;
+      assert.deepStrictEqual(await obs.switchScene("Bair Den", "Bair Move", 900, { easing_match: 3 }), { ok: true });
+      assert.strictEqual(order.at(-1), "SetCurrentProgramScene", "the scene goes last, with the easing in");
+      current = from;
+      assert.deepStrictEqual(await obs.setTransitionSettings("Bair Move", { curve_match: 0 }), { ok: true });
+    }
+    assert.strictEqual(got["Bair Move"].length, 4);
+    assert.deepStrictEqual(got.WebcamMove, [], "the operator's own transition keeps its settings");
+    // One that never comes is an error, not a hang.
+    switches = false; current = "Fade";
+    assert.match((await obs.switchScene("Bair Den", "Bair Move", 900, { easing_match: 3 })).error, /didn't switch to the transition "Bair Move"/);
+  });
+
   await test("The clip feed: Source Record's path joins the library; shown, the bank plays oldest first, and only what started is dumped (ZAINITH, then the break)", async () => {
     const { ObsClient } = require("../app/lib/obs-client");
     const { createClipRecorder } = require("../app/lib/clip-recorder");
@@ -1172,6 +1208,9 @@ const TEMPO = 0.15;
     const { buildScene, halfCrop } = require("../app/scripts/bair-obs");
     const split = feedScenes({ game: "g", camSplit: "PlayerCam" });
     const two = feedScenes({ game: "g", camLeft: "l", camRight: "r" });
+    // A capture card with the game goes under the mirror: over it, its "No Video" bars would cover the game.
+    const carded = feedScenes({ game: "g", gameCard: "card", camLeft: "l", camRight: "r" }).find((s) => s.name === "Clip Feed").plan;
+    assert.deepStrictEqual(carded.slice(0, 2).map((p) => [p.source, p.hole]), [["card", carded[1].hole], ["g", carded[1].hole]]);
     assert.deepStrictEqual(split.slice(0, 2).map((sc) => sc.name), [NAMES.camHalves.left, NAMES.camHalves.right]);
     assert.deepStrictEqual(split[2].plan.map((x) => x.source), ["g", NAMES.camHalves.left, NAMES.camHalves.right], "the feed holds the game and both halves");
     assert.deepStrictEqual(split.slice(4).map((sc) => sc.plan), two.slice(2).map((sc) => sc.plan), "the break crops the feed the same either way");

@@ -320,7 +320,7 @@ Move matches items by name and moves each on its own path, from one camera's pla
 - **Every switch, a cut too, is over when OBS says its own transition ended**: the `SceneTransitionEnded` after the `SceneTransitionStarted` it caused, never on a timer of its own; the timer (the move plus 4s, a cut 600ms) only stops a lost event from hanging the change. **Until 2026-12-17 a cut waited only for `CurrentProgramSceneChanged`**, which comes ~15ms before the cut ends: the next switch swapped the transition mid-cut, the cut's late end was taken for the move's, and on the stream PC every change after the first cut short its moves and ran a step behind (the rest went out as a 1.2s move). The stand-in OBS in `tests/bair.test.js` and the showcase now send the events in OBS's order, and the test fails a switch sent while a transition is still running.
 - **A press while the camera pulls back** changes where it goes. **One while it pushes in is refused**, so a burst of presses is never a queue of moves.
 - **The operator's transition and its duration are put back** when the change ends. From a scene that isn't Bair's, the change is one cut.
-- **Quick out, soft landing:** the pull back is 900ms on a quartic in-out, the push in 1150ms on a quintic in-out, which leaves the camera easing onto the set. The app sets Move's easing (`easing_match` in-out, `easing_function_match` quartic or quintic) and duration on each hop (`channels.js` `HOPS`, through `SetCurrentSceneTransitionSettings`), so whatever the transition was left on in OBS doesn't matter. `config.BAIR_MOVE_MS` overrides the lengths: one number for the pull back and the push in, or `{ out, in, tilt }`.
+- **Quick out, soft landing:** the pull back is 900ms on a quartic in-out, the push in 1150ms on a quintic in-out, which leaves the camera easing onto the set. The app sets Move's easing (`easing_match` in-out, `easing_function_match` quartic or quintic) and duration on each hop (`channels.js` `HOPS`, through `SetCurrentSceneTransitionSettings`), so whatever the transition was left on in OBS doesn't matter. `config.BAIR_MOVE_MS` overrides the lengths: one number for the pull back and the push in, or `{ out, in, tilt }`. **OBS answers `SetCurrentSceneTransition` before it has switched** (its UI thread does it a moment later; found on the stream PC, 2026-12-22), and settings sent in between go to the transition before: a Fade refuses them, which failed the change partway, and any other would have taken the easing as its own. So `obs-client.js` waits until OBS reports the transition as current before it sends them.
 - **Without "Bair Move"** (the plugin missing, or broken by an OBS update) a press is one 300ms fade straight to the target's real scene (a cut if OBS has no Fade), and the cameras aren't needed. The keys stay on; the row's tip says the zoom is off, so a plugin can't take the channels off air.
 - **The dock's row** shows only when OBS has scenes named "Bair…". The key on air is lit and the target pulses while the camera travels. **One missing scene costs only its own key** (since 2026-12-22): a channel whose scene OBS lacks is off and the tip names it; a camera missing on the way makes that change a fade. A change that fails partway ends on a plain cut to the channel asked for, so the air is never left on a camera. The app tells the dock as the sticky `bair_channel` event ([BRIDGE-API.md](BRIDGE-API.md)).
 
@@ -544,7 +544,7 @@ node scripts/bair-obs.js --game "<capture>" --cam-left "<cam>" --cam-right "<cam
 ```
 
 - **`--list`** shows OBS's canvas, scenes and inputs, to find the names. It changes nothing.
-- **The full command** makes or updates every scene below; `--dry-run` prints the plan without changing anything. `--cam-top` and `--cam-bottom` pick the doubles team cameras (they default to `--cam-left` and `--cam-right`; either can be swapped in OBS afterwards, decision 15). Without `--cam-casters` TOSHIBAIR's glass stays black; without `--cam-room` there's no room scene and the dock's Room keys say so. `--audio` names the stream's sound (the game's and the mics; the clip feed's game sound alone if not given). The script's header has the full usage.
+- **The full command** makes or updates every scene below; `--dry-run` prints the plan without changing anything. `--cam-top` and `--cam-bottom` pick the doubles team cameras (they default to `--cam-left` and `--cam-right`; either can be swapped in OBS afterwards, decision 15). Without `--cam-casters` TOSHIBAIR's glass stays black; without `--cam-room` there's no room scene and the dock's Room keys say so. `--game-card` names a capture card with the game on it, placed under `--game` (the mirror) in the same hole; name it here rather than adding it in OBS by hand, or a re-run can leave it over the mirror. `--audio` names the stream's sound (the game's and the mics; the clip feed's game sound alone if not given). The script's header has the full usage.
 - **Holes:** each source goes into its hole from `geometry.js`, cropped evenly from the middle to the hole's shape and stretched to it. A camera that overflowed its hole would show in the other camera's.
 - **Crops:** an item's own crop is kept when it's already the hole's shape, so an operator's framing survives a re-run. `--crop-from` borrows the game's crop (the capture card's bars) from a scene that has it, read only.
 - **Names:** it touches only names starting with "Bair", and adds the game and camera inputs by reference. The inputs given are kept in `app/data/bair-obs.json`, per OBS scene collection (`scripts/obs-saved.js`), so a re-run needs none; a first run takes the game and cameras the clip feed's script was given.
@@ -576,7 +576,8 @@ What it builds, each scene bottom to top:
   | Input | What it is | Where it goes |
   |---|---|---|
   | `Slippi` | The Launcher's Dolphin mirror (game capture, now matched by **Slippi Dolphin.exe**: the title carries Dolphin's version and renderer, and a 3.5.1 → 3.7.0 update had unhooked it) | the gameplay's tube, cropped L306 R299; the clip feed |
-  | `Player1Cam`, `Player2Cam` | HDPro 2 and 3 (capture-card inputs) | the gameplay's cams (both layouts), the player TV, the clip feed |
+  | `GameHDMI` | HDPro 3: the game off a capture card (added 2026-12-22) | **under** `Slippi` in the gameplay's tube and the clip feed, so it shows whenever the mirror has no window (`--game-card`) |
+  | `Player1Cam`, `Player2Cam` | HDPro 1 and 2 (capture-card inputs; 2 and 3 until 2026-12-22) | the gameplay's cams (both layouts), the player TV, the clip feed |
   | `CommentatorCam` | Anker PowerConf C200 | TOSHIBAIR's glass |
   | `PlayerRoomCam` | OBSBOT Tail Air | "Bair Room camera" |
   | `MeleeAudio`, `CommentaryMic`, `Yeti` | the game's sound and the two mics | "Bair Audio"; `MeleeAudio` is also the clip feed's sound |
@@ -586,7 +587,7 @@ What it builds, each scene bottom to top:
 - **Left out on purpose:** the old collection's mirrored cameras (each camera was flipped; the Bair holes show them unflipped, and a flip made in OBS survives a re-run of the script); the music playlist (a VLC folder on the old Starting Soon and BRB) — the wall is in every move, so music there would play for a moment in every channel change; the meme overlays; the sponsor slide (CavClash, January's) — SHINEY's main screen, on the Soon tab, takes a sponsor's.
 - **Checked:** a screenshot of every channel's scene and the Den from OBS itself, each drawing its page, plate and holes. The cameras showed the capture card's "No Video" bars (nothing plugged in), the game was black (no game on the mirror) and the casters' camera wasn't connected, so the script left it unsized ("run again once it shows").
 - **The channel change, run on the stream PC** (2026-12-17, after adding **Bair Move**; the old **WebcamMove** is still there, unused): every channel to every next one, each change two 1.2s moves through the wide Den and a cut onto the real scene (2.6s; to and from the Den 1.3s), the operator's transition put back. Each camera's last frame against its real scene: the same picture, the only differences the clip moving between the two captures and transparent areas.
-- **Still to do:** with the Anker connected, `node scripts/bair-obs.js` again so it sizes the casters' camera; then part F below with the cameras and a game running (the labels on the wall, the player TV's glass, the stats channel, GPU in the Stats dock).
+- **Still to do:** part F below, the steps that need people, cameras and a game ([Where the checklist stands](#where-the-checklist-stands-2026-12-22)).
 
 ## Setting up OBS on the stream PC
 
@@ -598,6 +599,19 @@ The dev PC isn't the stream PC: everything Bair needs in OBS is listed here, in 
 - **Without the Move plugin, Bair still runs**: each channel change is a fade, without the wall's zoom ([The channel change](#the-channel-change)).
 
 Each step ends with what to check. Don't start a part until the one before it checks out.
+
+### Where the checklist stands (2026-12-22)
+
+**Steps 4 to 17 are done on the stream PC**, and the parts of F that need nobody at the setup were run against the real OBS (33.0.3, Move 3.2.2, Source Record 0.5.0) by script:
+
+- **Backup:** both collections and the profile, in the gitignored `.scratch/obs-backup/2026-12-22/` (without `service.json`, which holds the stream key).
+- **Every channel to every other** (42 changes): each ended on the right scene, none overlapped, 2.2s through the wall, 0.9s for the tilt, 1.0s to the Den and 1.3s from it.
+- **Render time (step 20):** at most 1.03ms average a frame over those changes, 60fps, no frame skipped in rendering. A 21s recording during moves, with the clip feed's buffer running: 0 of 1,284 frames skipped by encoding. With no game and no camera picture, so look again in the rehearsal.
+- **The player TV's views**, the room camera over them and the stats channel; **Show it** (flagged 2s after the eye went off); a camera's **Restart** request; a clip saved, playing alone on ZAINITH and on the Hundred Acres break.
+- **SHINEY's video:** plays from its start, carries on across a trip to the wall, and with Loop off its end brings the cards back. **Changing Loop while it plays doesn't start it over.**
+- **OBS closed and reopened** (the app reconnects by itself), **the app killed and restarted** (the score kept), and both series switched with their collections.
+
+**Left, all needing hands or people:** step 18 (the hotkeys, by hand), the framing and crops with real pictures in 19 and 21 to 24, SHINEY's texts and credits (25), pulling a camera's cable and closing the mirror (26), the rehearsal (27) and the go/no-go (28). The casters' camera is the Anker again: `CommentatorCam` had been on HDPro 2, `Player1Cam`'s card then, since the evening of 2026-12-17, and the owner had it put back on 2026-12-22.
 
 ### A. Before build day (dev PC)
 
@@ -681,4 +695,4 @@ What the stream PC's OBS had on 2026-12-16 (OBS 33.0.1, Move 3.2.1, no Source Re
 - **The Move plugin on the stream PC.** It isn't installed on the dev machine, which has only StreamUP. The stream PC had 3.2.1 on 2026-12-16 (in Program Files, Legacy under OBS 33); 3.2.2's release notes say it's built for OBS 33; without it the channels fall back to a fade ([Setting up OBS](#setting-up-obs-on-the-stream-pc), steps 6 and 10).
 - **GPU with the Den on air.** Every nested scene renders whole, even when small. Measure render time in OBS before the Den goes live.
 - **Crisp nested scenes.** A set should be pixel-exact at full zoom. `tests/bair.test.js` checks the script's transforms compose to 1:1; check a screenshot too.
-- **The second hop's timing** is built and tested against a stand-in OBS (`tests/bair.test.js`), not yet against the real one.
+- **The second hop's timing:** checked against the real OBS on 2026-12-22, every channel to every other.

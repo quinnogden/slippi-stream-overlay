@@ -1,6 +1,6 @@
 # Bair Starting Soon tab: design
 
-2026-12-22. Status: approved and built 2026-12-22 (real OBS playback still to check on the stream PC). **You** = decided by the owner in the interview; **Call** = proposed here, open to correction.
+2026-12-22. Status: approved and built 2026-12-22 (its video checked in the stream PC's OBS the same day). **You** = decided by the owner in the interview; **Call** = proposed here, open to correction.
 
 ## Why
 
