@@ -49,6 +49,11 @@
  * view asked for under it is the one that comes back; the cameras switch in
  * OBS on the page's clock, under its black, and a new set goes back to both.
  *
+ * **The wrong game picture, or a channel changed under the operator.** The
+ * mirror is black between games and the capture card stands in for it, picture
+ * and sound together; the Auto switch goes from the player TV to the gameplay
+ * and back with the game, and never leaves another channel.
+ *
  * Usage: node tests/bair.test.js
  */
 
@@ -1208,9 +1213,9 @@ const TEMPO = 0.15;
     const { buildScene, halfCrop } = require("../app/scripts/bair-obs");
     const split = feedScenes({ game: "g", camSplit: "PlayerCam" });
     const two = feedScenes({ game: "g", camLeft: "l", camRight: "r" });
-    // A capture card with the game goes under the mirror: over it, its "No Video" bars would cover the game.
+    // A capture card with the game goes over the mirror, whose window stays up and black between games.
     const carded = feedScenes({ game: "g", gameCard: "card", camLeft: "l", camRight: "r" }).find((s) => s.name === "Clip Feed").plan;
-    assert.deepStrictEqual(carded.slice(0, 2).map((p) => [p.source, p.hole]), [["card", carded[1].hole], ["g", carded[1].hole]]);
+    assert.deepStrictEqual(carded.slice(0, 2).map((p) => [p.source, p.hole]), [["g", carded[1].hole], ["card", carded[1].hole]]);
     assert.deepStrictEqual(split.slice(0, 2).map((sc) => sc.name), [NAMES.camHalves.left, NAMES.camHalves.right]);
     assert.deepStrictEqual(split[2].plan.map((x) => x.source), ["g", NAMES.camHalves.left, NAMES.camHalves.right], "the feed holds the game and both halves");
     assert.deepStrictEqual(split.slice(4).map((sc) => sc.plan), two.slice(2).map((sc) => sc.plan), "the break crops the feed the same either way");
@@ -1398,6 +1403,159 @@ const TEMPO = 0.15;
     assert.strictEqual(ch.snapshot().onAir, "bracket");
     assert.strictEqual(ch.facts().error, null, "it got there: nothing to try again");
     assert.deepStrictEqual(putBack, [["Stinger", 700]], "the operator's transition put back, though OBS didn't say it this time");
+  });
+
+  await test("the game's source follows the game, and Auto only ever swaps the player TV and the gameplay", async () => {
+    const { createChannels } = require("../app/lib/bair/channels");
+    const { createGameSwitch, GONE_MS, END_MAX_MS, QUIET_MS } = require("../app/lib/bair/game-switch");
+    const { createAutoChannel } = require("../app/lib/bair/auto-channel");
+    const { CHANNELS } = require("../app/lib/bair/scenes");
+    const { evaluate } = require("../app/lib/obs-health");
+    const quiet = { log() {}, warn() {}, error() {} };
+    const names = { mirror: "Slippi", card: "GameHDMI", cardAudio: "MeleeAudio" };
+
+    // OBS: the program, the switched items, and the mirror's picture. No Move, so a change is one fade.
+    let program = "Bair Player TV", level = 0, t = 1e6, grewAt = t, refuse = false;
+    const handlers = {}, connect = [], item = {}, asked = [];
+    const fire = (ev, d = {}) => (handlers[ev] || []).forEach((fn) => fn(d));
+    const obs = {
+      onObsEvent: (ev, fn) => { (handlers[ev] ||= []).push(fn); },
+      onConnected: (fn) => connect.push(fn),
+      collection: async () => ({ ok: true, name: "Bair" }),
+      scenes: async () => ({ ok: true, program, scenes: CHANNELS.flatMap((c) => [c.scene, c.camera]) }),
+      transitions: async () => ({ ok: true, current: { name: "Cut", durationMs: 0 }, transitions: [{ name: "Cut", kind: "cut_transition" }, { name: "Fade", kind: "fade_transition" }] }),
+      setTransition: async () => ({ ok: true }),
+      switchScene: async (scene) => {
+        asked.push(scene);
+        if (refuse) return { ok: false, error: "no" };
+        program = scene;
+        setImmediate(() => { fire("SceneTransitionStarted"); fire("SceneTransitionEnded"); });
+        return { ok: true };
+      },
+      setSceneItemsEnabled: async (scene, on) => { for (const [k, v] of Object.entries(on)) item[`${scene}/${k}`] = v; return { ok: true }; },
+      sourcePicture: async () => ({ ok: true, level }),
+    };
+    let isBair = true;
+    const series = { isBair: () => isBair };
+    const source = Object.assign(new (require("events"))(), { quietMs: () => t - grewAt });
+    const channels = createChannels({ obs, io: { emit() {} }, series, log: quiet });
+    const game = createGameSwitch({ obs, source, series, inputs: () => names, now: () => t, log: quiet });
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "bair-auto-")), "bair-auto.json");
+    const sent = [];
+    const auto = createAutoChannel({ channels, gameSwitch: game, series, io: { emit: (ev, s) => sent.push([ev, s]) }, file, log: quiet });
+    channels.start(); game.start(); auto.start();
+    connect.forEach((fn) => fn({}));
+    const settle = async () => { await sleep(5); for (let i = 0; i < 200 && channels.snapshot().moving; i++) await sleep(1); await sleep(5); };
+    const look = async () => { await game.look(); await settle(); };
+    const start = async () => { grewAt = t; source.emit("game-start", [], 1); await settle(); };
+    const operator = async (scene) => { program = scene; fire("CurrentProgramSceneChanged", { sceneName: scene }); await settle(); };
+    // All three together: the card's picture in both scenes and its sound, or none of them.
+    const card = () => {
+      const v = [item["Bair Gameplay/GameHDMI"], item["Clip Feed/GameHDMI"], item["Bair Audio/MeleeAudio"]];
+      assert.ok(v.every((x) => x === v[0]), `the picture and the sound disagree: ${JSON.stringify(item)}`);
+      return v[0];
+    };
+    await settle();
+    assert.strictEqual(card(), true, "said at the connect: the card between games");
+    assert.strictEqual(auto.snapshot().on, true);
+
+    // A game: to Gameplay at once; the mirror once it has a picture, never its black window.
+    await start();
+    assert.strictEqual(program, "Bair Gameplay");
+    await look();
+    assert.strictEqual(card(), true, "the mirror is still black");
+    level = 60;
+    await look();
+    assert.strictEqual(card(), false);
+    // OBS's health checks the sound that's on, not the card's that's rightly off.
+    const facts = (inMix) => ({ monitor: true, connected: true, connectedAt: 0, gameAudio: "MeleeAudio", sources: [],
+      inputs: ["Slippi", "MeleeAudio"].map((name) => ({ name, inMix: name === inMix, levelDb: -20, lastLoudAt: t, firstSeenAt: 0, muted: false, volumeMul: 1 })) });
+    const audio = (inMix) => evaluate(facts(inMix), { gameLive: true, gameSince: 0, gameInput: game.audioInput() }, t).issues.filter((i) => i.light === "audio").map((i) => i.id);
+    assert.deepStrictEqual(audio("Slippi"), []);
+    assert.deepStrictEqual(audio("MeleeAudio"), ["game-off-air"], "…and it does check it");
+    // The player TV can't be held during a game.
+    await operator("Bair Player TV");
+    assert.strictEqual(program, "Bair Gameplay");
+    // A mirror gone black mid-game gives way to the card, and comes back.
+    level = 0; await look();
+    assert.strictEqual(card(), false, "not for a moment's black");
+    t += GONE_MS; grewAt = t; await look();
+    assert.strictEqual(card(), true);
+    level = 60; await look();
+    assert.strictEqual(card(), false);
+
+    // The end: held while the mirror shows its last moments, then the card and the player TV.
+    source.emit("game-end", {});
+    t += 1000; await look();
+    assert.deepStrictEqual([card(), program], [false, "Bair Gameplay"]);
+    level = 0; await look();
+    assert.deepStrictEqual([card(), program], [true, "Bair Player TV"]);
+    // A mirror stuck on its last frame doesn't hold it for ever.
+    await start(); level = 60; await look();
+    source.emit("game-end", {});
+    t += END_MAX_MS; await look();
+    assert.deepStrictEqual([card(), program], [true, "Bair Player TV"]);
+
+    // Any other channel is never left: not at the start, not at the end, and Gameplay afterwards stays.
+    for (const other of ["Bair Den", "Bair Commentary"]) {
+      await operator(other);
+      await start(); await look();
+      assert.deepStrictEqual([card(), program], [false, other], "the source still follows the game");
+      source.emit("game-end", {}); t += END_MAX_MS; await look();
+      assert.strictEqual(program, other);
+      await operator("Bair Gameplay");
+      assert.strictEqual(program, "Bair Gameplay", "that game's end was used up");
+    }
+    // …until the player TV is picked, with the game on.
+    await operator("Bair Den");
+    await start(); await look();
+    await operator("Bair Player TV");
+    assert.strictEqual(program, "Bair Gameplay");
+
+    // A file that stops growing (a pause, a Wii reset) is no game: the card, no channel change, and the player TV holds.
+    t += QUIET_MS; await look();
+    assert.deepStrictEqual([card(), program], [true, "Bair Gameplay"]);
+    await operator("Bair Player TV");
+    assert.strictEqual(program, "Bair Player TV");
+    grewAt = t; await look();
+    assert.deepStrictEqual([card(), program], [false, "Bair Gameplay"], "it goes on");
+    source.emit("game-end", {}); t += END_MAX_MS; await look();
+
+    // OBS refusing the change isn't asked for ever.
+    refuse = true; asked.length = 0;
+    await start(); await look(); await look();
+    assert.ok(asked.length <= 2, `asked ${asked.length} times`);
+    refuse = false;
+    source.emit("game-end", {}); t += END_MAX_MS; await look();
+
+    // Off: the channel is the operator's, the source still follows; kept over a restart.
+    await operator("Bair Player TV");
+    assert.deepStrictEqual(auto.set(false), { ok: true, on: false });
+    assert.deepStrictEqual(sent.at(-1), ["bair_auto", { on: false }]);
+    await start(); await look();
+    assert.deepStrictEqual([card(), program], [false, "Bair Player TV"]);
+    assert.strictEqual(createAutoChannel({ channels, gameSwitch: game, series, io: { emit() {} }, file, log: quiet }).snapshot().on, false);
+    assert.strictEqual(auto.set("yes").ok, false);
+    // On again mid-game, it catches up.
+    auto.set(true); await settle();
+    assert.strictEqual(program, "Bair Gameplay");
+    source.emit("game-end", {}); t += END_MAX_MS; await look();
+
+    // Hundred Acres: nothing asked of OBS.
+    isBair = false;
+    for (const k of Object.keys(item)) delete item[k];
+    asked.length = 0;
+    await start(); await look(); await game.sync();
+    source.emit("game-end", {}); t += END_MAX_MS; await look();
+    assert.deepStrictEqual([item, asked, game.audioInput()], [{}, [], null]);
+    assert.match(auto.set(true).error, /Bair is off/);
+
+    // The script's side: the mirror in "Bair Audio" for its sound, wholly off the frame.
+    const { soundScene } = require("../app/scripts/bair-obs");
+    const plan = soundScene({ audio: ["MeleeAudio", "Yeti"], mirror: "Slippi" }).plan;
+    assert.deepStrictEqual(plan.map((p) => p.source), ["MeleeAudio", "Yeti", "Slippi"]);
+    assert.ok(plan[2].transform.positionX >= 1920);
+    assert.strictEqual(soundScene({ audio: ["MeleeAudio"] }).plan.length, 1, "no card, no mirror's sound");
   });
 
   console.log(failed === 0 ? "bair: all passed" : `bair: ${failed} failed`);

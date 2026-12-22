@@ -6,7 +6,7 @@
  *       the scenes and inputs OBS has, to find the names below (changes nothing)
  *   node scripts/bair-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>" [--crop-from "<scene>"]
  *                            [--cam-top "<input>"] [--cam-bottom "<input>"] [--cam-casters "<input>"] [--cam-room "<input>"]
- *                            [--game-card "<input>"] [--audio "<input>,<input>,…"] [--dry-run]
+ *                            [--game-card "<input>" --card-audio "<input>"] [--audio "<input>,<input>,…"] [--dry-run]
  *       make or update "Bair Gameplay", "Bair Player TV", "Bair Bracket",
  *       "Bair Commentary", "Bair Replay", "Bair Starting Soon", the Den's
  *       wall, "Bair Den" and the channels' camera scenes
@@ -19,8 +19,9 @@
  * when it's already the hole's shape (an operator's framing survives a re-run),
  * and --crop-from takes the game's crop (the capture card's black bars) from
  * a scene that already has it. --game-card is a capture card with the game on
- * it, under --game (the Slippi mirror) in the same hole: it shows whenever
- * the mirror has no window, and its "No Video" bars never cover the mirror.
+ * it, over --game (the Slippi mirror) in the same hole, and --card-audio the
+ * input its sound comes in on: the app shows the mirror during a game by
+ * turning both off, and turns them on between games (lib/bair/game-switch.js).
  *
  * It touches only scenes and inputs whose names start with "Bair", and adds
  * the existing game and camera inputs to them by reference: nothing of the
@@ -32,7 +33,8 @@
  * "Bair Audio" is the stream's sound: the inputs --audio names (the game's
  * and the mics; the clip feed's game audio unless given), nested at the
  * bottom of every channel's scene, so every channel, the Den and the camera
- * moves (the wall nests the channels) carry it. Talks to OBS through
+ * moves (the wall nests the channels) carry it. With --game-card it holds the
+ * mirror too, off the frame, for the sound its capture brings. Talks to OBS through
  * lib/obs-client.js, at the Clips tab's OBS address and password.
  *
  * "Bair Gameplay" holds each layout's cameras as a nested scene of its own:
@@ -229,6 +231,18 @@ function roomIn(glass, what) {
   return { source: ROOM_CAM, transform: holeTransform(glass, coverCrop(FRAME, glass)), note: `the room camera, over ${what} (${glass.w}×${glass.h} at (${glass.x}, ${glass.y})), off` };
 }
 
+/**
+ * "Bair Audio": the stream's sound, nested in every channel's scene. The
+ * mirror is in it for the sound its capture brings, off the frame's right edge
+ * (it has to be shown to be heard; a nested scene draws nothing past the frame).
+ */
+function soundScene({ audio, mirror = null }) {
+  return { name: AUDIO, plan: [
+    ...audio.map((source) => ({ source, transform: exactTransform({ x: 0, y: 0 }), note: "on air on every channel" })),
+    ...(mirror ? [{ source: mirror, transform: exactTransform({ x: FRAME.w, y: 0 }), note: "off the frame, for its sound on every channel" }] : []),
+  ] };
+}
+
 const BLACK = { source: DEN_BLACK, make: { kind: "color_source_v3", settings: { color: 0xFF000000, width: FRAME.w, height: FRAME.h } },
   transform: exactTransform({ x: 0, y: 0 }), note: "black, the frame's size" };
 
@@ -347,7 +361,7 @@ function args(argv) {
     const a = argv[i];
     if (a === "--list") out.list = true;
     else if (a === "--dry-run") out.dryRun = true;
-    else if (["--game", "--game-card", "--cam-left", "--cam-right", "--cam-top", "--cam-bottom", "--cam-casters", "--cam-room", "--crop-from", "--audio", "--port"].includes(a)) {
+    else if (["--game", "--game-card", "--card-audio", "--cam-left", "--cam-right", "--cam-top", "--cam-bottom", "--cam-casters", "--cam-room", "--crop-from", "--audio", "--port"].includes(a)) {
       out[a.slice(2).replace(/-(\w)/g, (_, ch) => ch.toUpperCase())] = argv[++i];
     } else {
       throw new Error(`unknown argument: ${a}`);
@@ -385,7 +399,7 @@ async function main() {
     const saved = readSaved(SAVED, layout.collection);
     // A first run takes the game and cameras the clip feed's script was given (it runs first).
     const feed = readSaved(path.join(APP, "data", "clip-feed-obs.json"), layout.collection);
-    const pick = { ...Object.fromEntries(["game", "gameCard", "camLeft", "camRight", "cropFrom"].filter((k) => feed[k]).map((k) => [k, feed[k]])), ...saved, ...Object.fromEntries(["game", "gameCard", "camLeft", "camRight", "camTop", "camBottom", "camCasters", "camRoom", "cropFrom"].filter((k) => opts[k]).map((k) => [k, opts[k]])) };
+    const pick = { ...Object.fromEntries(["game", "gameCard", "camLeft", "camRight", "cropFrom"].filter((k) => feed[k]).map((k) => [k, feed[k]])), ...saved, ...Object.fromEntries(["game", "gameCard", "cardAudio", "camLeft", "camRight", "camTop", "camBottom", "camCasters", "camRoom", "cropFrom"].filter((k) => opts[k]).map((k) => [k, opts[k]])) };
     pick.camTop = pick.camTop || pick.camLeft;
     pick.camBottom = pick.camBottom || pick.camRight;
     const names = new Set(layout.inputs.map((i) => i.name));
@@ -402,6 +416,13 @@ async function main() {
     if (!pick.camRoom) console.warn("No room camera (--cam-room): the dock's Room keys say so");
     const audio = (opts.audio ? opts.audio.split(",").map((s) => s.trim()).filter(Boolean) : saved.audio) || (feed.audio ? [feed.audio] : []);
     for (const a of audio) if (!names.has(a)) throw new Error(`OBS has no input "${a}" for the sound (--audio; --list shows them)`);
+    if (pick.gameCard && !pick.cardAudio) console.warn(`No sound for ${pick.gameCard} (--card-audio): between games the stream has the card's picture and no game sound`);
+    if (pick.cardAudio && !names.has(pick.cardAudio)) throw new Error(`OBS has no input "${pick.cardAudio}" (--card-audio; --list shows them)`);
+    if (pick.gameCard && pick.cardAudio && !audio.includes(pick.cardAudio)) audio.push(pick.cardAudio);
+    if (pick.gameCard && layout.inputs.find((i) => i.name === pick.game)?.kind === "game_capture"
+      && must(await obs.inputSettings(pick.game), `reading "${pick.game}"`).settings.capture_audio !== true) {
+      console.warn(`"${pick.game}" doesn't capture its sound (its properties → Capture Audio): games have no sound`);
+    }
     if (!audio.length) console.warn("No sound (--audio): no Bair scene carries the game's sound or the mics");
     const room = !!pick.camRoom;
     // The sound at the bottom of each channel's scene (none without --audio).
@@ -417,7 +438,7 @@ async function main() {
     const channelScenes = new Set(CHANNELS.map((c) => c.scene));
     const scenes = [
       // The stream's sound: every channel's scene nests it.
-      ...(audio.length ? [{ name: AUDIO, plan: audio.map((source) => ({ source, transform: exactTransform({ x: 0, y: 0 }), note: "on air on every channel" })) }] : []),
+      ...(audio.length ? [soundScene({ audio, mirror: pick.gameCard ? pick.game : null })] : []),
       // The room camera, filling the frame: SHINEY, TOSHIBAIR and the player TV nest it in their glass.
       ...(room ? [{ name: ROOM_CAM, plan: [{ source: pick.camRoom, hole: whole }] }] : []),
       { name: CAMS.singles, plan: [
@@ -429,8 +450,8 @@ async function main() {
         { source: pick.camBottom, hole: gameplayDoubles.cams[1].glass },
       ] },
       { name: "Bair Gameplay", plan: [
-        ...(pick.gameCard ? [{ source: pick.gameCard, hole: gameplay.game }] : []),
         { source: pick.game, hole: gameplay.game, borrow: pick.cropFrom },
+        ...(pick.gameCard ? [{ source: pick.gameCard, hole: gameplay.game }] : []),
         { source: CAMS.singles, transform: exactTransform(whole), note: "the singles cameras, whole" },
         { source: CAMS.doubles, transform: exactTransform(whole), note: "the doubles cameras, whole" },
         page("Bair · Gameplay page", "/o/bair/gameplay", port),
@@ -483,7 +504,7 @@ async function main() {
       console.log(`\n${MOVE}: there; its paths set straight and its matching to whole names.`);
     }
 
-    writeSaved(SAVED, layout.collection, { game: pick.game, gameCard: pick.gameCard ?? null, camLeft: pick.camLeft, camRight: pick.camRight, camTop: opts.camTop ?? saved.camTop ?? null, camBottom: opts.camBottom ?? saved.camBottom ?? null, camCasters: pick.camCasters ?? null, camRoom: pick.camRoom ?? null, cropFrom: pick.cropFrom ?? null, audio });
+    writeSaved(SAVED, layout.collection, { game: pick.game, gameCard: pick.gameCard ?? null, cardAudio: pick.cardAudio ?? null, camLeft: pick.camLeft, camRight: pick.camRight, camTop: opts.camTop ?? saved.camTop ?? null, camBottom: opts.camBottom ?? saved.camBottom ?? null, camCasters: pick.camCasters ?? null, camRoom: pick.camRoom ?? null, cropFrom: pick.cropFrom ?? null, audio });
   } finally {
     obs.close();
   }
@@ -493,4 +514,4 @@ if (require.main === module) {
   main().then(() => process.exit(0), (err) => { console.error(`[bair-obs] ${err.message}`); process.exit(1); });
 }
 
-module.exports = { coverCrop, halfCrop, fitTransform, describe, holeTransform, exactTransform, cropScene, buildScene, denScenes, replayScenes, replayHoles, soonScene, roomIn };
+module.exports = { coverCrop, halfCrop, fitTransform, describe, holeTransform, exactTransform, cropScene, buildScene, denScenes, replayScenes, replayHoles, soonScene, soundScene, roomIn };

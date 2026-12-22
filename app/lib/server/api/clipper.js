@@ -6,9 +6,9 @@
 /**
  * @param {import("express").Express} app
  * @param {object} deps — { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv,
- *   bairChannels, playerTvCams, castersCam, syncBair }
+ *   bairChannels, autoChannel, playerTvCams, castersCam, syncBair }
  */
-function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv, obsScene, bairChannels, playerTvCams, castersCam, syncBair = () => {} }) {
+function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnapshot, saveClip, clipTv, obsScene, bairChannels, autoChannel, playerTvCams, castersCam, syncBair = () => {} }) {
   app.get("/api/clipper", (req, res) => {
     res.json({ ok: true, ...clipperSnapshot() });
   });
@@ -38,6 +38,10 @@ function register(app, { clipperSettings, obs, refreshControlStatus, clipperSnap
   // The Bair channel row and its hotkeys (lib/bair/channels.js): { channel: "gameplay" | "playerTv" | "bracket" | "casters" | "replay" | "den" }.
   app.post("/api/bair/channel", (req, res) => {
     res.json(bairChannels ? bairChannels.change(String(req.body?.channel ?? "")) : { ok: false, error: "No Bair channels" });
+  });
+  // The channel row's Auto switch (lib/bair/auto-channel.js): { on: bool }.
+  app.post("/api/bair/auto", (req, res) => {
+    res.json(autoChannel ? autoChannel.set(req.body?.on) : { ok: false, error: "No Bair channels" });
   });
   // The player TV's glass (lib/bair/player-tv-cams.js): { view: "both" | "left" | "right" | "room" }.
   app.post("/api/bair/tv", (req, res) => {

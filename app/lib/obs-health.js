@@ -67,8 +67,10 @@ const pct = (n) => `${Number(n).toFixed(n >= 10 ? 0 : 1)}%`;
 /**
  * @param {object|null} f — ObsClient.health()
  * @param {{ setLoaded?: boolean, gameLive?: boolean, gameSince?: number|null, pages?: string[],
- *           pictures?: object[], hiddenPage?: object|null, program?: string|null, bair?: object|null }} app —
- *   pictures and hiddenPage: picture-watch.js; program: the scene on air; bair: channels.js facts()
+ *           pictures?: object[], hiddenPage?: object|null, program?: string|null, bair?: object|null,
+ *           gameInput?: string|null }} app —
+ *   pictures and hiddenPage: picture-watch.js; program: the scene on air; bair: channels.js facts();
+ *   gameInput: the input Bair has the game's sound on now (bair/game-switch.js), over the one picked
  * @param {number} now
  */
 function evaluate(f, app = {}, now = Date.now()) {
@@ -203,7 +205,7 @@ function evaluate(f, app = {}, now = Date.now()) {
   // ── The audio ───────────────────────────────────────────────────────────────
   const inputs = f.inputs || [];
   const inMix = inputs.filter((i) => i.inMix);
-  const game = pickGameAudio(inputs, f.gameAudio);
+  const game = pickGameAudio(inputs, app.gameInput || f.gameAudio);
   lights.audio = inMix.length ? "up" : "idle";
   const quietFor = (i, since = 0) => now - Math.max(i.lastLoudAt || 0, i.firstSeenAt || 0, since);
 

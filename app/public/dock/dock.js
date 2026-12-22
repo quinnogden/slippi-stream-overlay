@@ -1306,6 +1306,7 @@
     else showTab("set");
   }
   let bair = null;    // the bair_channel snapshot
+  let bairAuto = null;  // the bair_auto snapshot: { on }
   let bairTv = null;  // the bair_tv snapshot: { view, seq, error }
   let bairCasters = null;  // the bair_casters snapshot: { room, seq, error }
   let bairReplay = null;  // the bair_replay snapshot: ZAINITH's clip, and how many are banked
@@ -1313,18 +1314,35 @@
     const r = await act("/api/bair/channel", { channel: c.id }, null, c.label);
     if (r.ok && r.already) toast(`${c.label} is already on air`, true);
   }
+  /** The channel row's Auto switch (lib/bair/auto-channel.js), after the channels' keys. */
+  function autoSwitch() {
+    const box = Object.assign(h("input"), { type: "checkbox", id: "bair-auto" });
+    box.addEventListener("change", async () => {
+      const on = box.checked;
+      await act("/api/bair/auto", { on }, (r) => r.warning || (on ? "Auto on: Player TV to Gameplay and back with each game" : "Auto off"), "Auto");
+      renderBair();   // refused: back to what it is
+    });
+    const label = h("label", "switch bair-auto");
+    label.append(box, h("span", "", "Auto"));
+    return label;
+  }
   const renderBair = guard("bair", () => {
     const s = bair;
     $("bair-row").classList.toggle("gone", !(s && s.show));
     if (!s || !s.show) return;
     const row = $("bair-keys");
-    if (row.children.length !== s.channels.length) {
+    if (row.children.length !== s.channels.length + 1) {
       row.replaceChildren(...s.channels.map((c) => {
         const b = key(c.label, "mini bair-key");
         b.addEventListener("click", () => changeChannel(c));
         return b;
-      }));
+      }), autoSwitch());
     }
+    const auto = row.lastElementChild;
+    auto.querySelector("input").checked = !!(bairAuto && bairAuto.on);
+    auto.title = bairAuto && bairAuto.on
+      ? "On: with the Player TV on air, a game starting puts Gameplay on, and its end brings the Player TV back. No other channel is ever left. Turn it off to keep the Player TV up during a game"
+      : "Off: the channel changes only when you change it. On, a game starting takes the Player TV to Gameplay and its end brings it back";
     s.channels.forEach((c, i) => {
       const b = row.children[i];
       b.classList.toggle("lit", s.onAir === c.id && !s.moving);
@@ -5915,6 +5933,7 @@
   ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); });
   ov.on("auto-report", renderAutoReport);
   ov.on("bair-channel", (b) => { bair = b; renderBair(); renderSoon(); });
+  ov.on("bair-auto", (a) => { bairAuto = a; renderBair(); });
   ov.on("bair-replay", (r) => { bairReplay = r; renderBair(); });
   ov.on("clip-tv", (r) => { clipTv = r; renderClipQueue(); });
   ov.on("series", (s) => {

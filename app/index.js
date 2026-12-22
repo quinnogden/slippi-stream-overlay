@@ -55,6 +55,8 @@ const { createGameplayCams } = require("./lib/bair/gameplay-cams");
 const { createPlayerTvCams } = require("./lib/bair/player-tv-cams");
 const { createCastersCam }   = require("./lib/bair/casters-cam");
 const { createChannels }     = require("./lib/bair/channels");
+const { createGameSwitch }   = require("./lib/bair/game-switch");
+const { createAutoChannel }  = require("./lib/bair/auto-channel");
 const { createSoon }         = require("./lib/bair/soon");
 const { createClipLibrary }  = require("./lib/clips/library");
 const { createClipTv }       = require("./lib/clips/clip-tv");
@@ -154,17 +156,21 @@ const modes         = createModes(ctx);
 const bairChannels  = createChannels({ obs: ctx.obs, io: ctx.io, config, series });
 // The scene on OBS's program: the Stream Deck's pages (streamdeck/, docs/STREAM-DECK.md) and OBS's health.
 const obsScene      = createObsScene({ obs: ctx.obs, io: ctx.io, breakScene: () => ctx.clipperSettings.get().breakScene });
-// Whether the game capture and the cameras still have a picture. Their names are
-// what the OBS scripts were given for this scene collection.
+// The input names the OBS scripts were given for this scene collection.
+const obsInputs = (collection) => {
+  const names = {};
+  for (const file of ["clip-feed-obs.json", "bair-obs.json"]) {
+    try { Object.assign(names, readSaved(path.join(__dirname, "data", file), collection)); } catch { /* unreadable: the scripts say so */ }
+  }
+  return names;
+};
+// Whether the game capture and the cameras still have a picture.
 const pictures      = createPictureWatch({
   obs: ctx.obs,
   enabled: () => clipperSettings.get().obsMonitor === true,
   program: () => obsScene.snapshot().program,
   inputs: (collection) => {
-    const names = {};
-    for (const file of ["clip-feed-obs.json", "bair-obs.json"]) {
-      try { Object.assign(names, readSaved(path.join(__dirname, "data", file), collection)); } catch { /* unreadable: the scripts say so */ }
-    }
+    const names = obsInputs(collection);
     const out = new Map(Object.entries(names)
       .filter(([k, v]) => k.startsWith("cam") && typeof v === "string" && v)
       .map(([, name]) => [name, { name, role: "camera" }]));
@@ -172,7 +178,19 @@ const pictures      = createPictureWatch({
     return [...out.values()];
   },
 });
-const controlStatus = createControlStatus(ctx, modes.portInfo, { bairChannels, obsScene, pictures });
+// The live games: the Slippi folder, or the on-air Wii's own folder once the
+// app's Wii link is on (Setup → Wiis; off until it's turned on).
+ctx.state.source = createFolderSource(config, ctx.comboDetector);
+// Bair's game: the Slippi mirror during a game, the capture card between games, picture and sound.
+const gameSwitch    = createGameSwitch({
+  obs: ctx.obs, source: ctx.state.source, series,
+  inputs: (collection) => { const n = obsInputs(collection); return { mirror: n.game, card: n.gameCard, cardAudio: n.cardAudio }; },
+});
+// …and the strip's Auto switch: Player TV to Gameplay when a game starts, and back when it's over.
+const autoChannel   = createAutoChannel({
+  channels: bairChannels, gameSwitch, io: ctx.io, series, file: path.join(__dirname, "data", "bair-auto.json"),
+});
+const controlStatus = createControlStatus(ctx, modes.portInfo, { bairChannels, obsScene, pictures, gameSwitch });
 // Presses Refresh for an overlay in OBS that didn't load.
 const overlayRescue = createOverlayRescue({ obs: ctx.obs });
 // Every clip saved from the clip feed (Source Record's buffer in OBS), with the scoreboard at the save.
@@ -194,7 +212,7 @@ const bairSoon      = createSoon({
 // A series switch: the dock shows or hides Bair's rows, and switching to Bair
 // tells OBS the cameras the set needs at once.
 const syncBair = () => {
-  if (series.isBair()) { gameplayCams.sync(); playerTvCams.sync(); castersCam.sync(); bairSoon.sync(); bairChannels.refresh().catch(() => {}); }
+  if (series.isBair()) { gameplayCams.sync(); playerTvCams.sync(); castersCam.sync(); bairSoon.sync(); gameSwitch.sync().catch(() => {}); bairChannels.refresh().catch(() => {}); }
 };
 const sayBairState = () => {
   ctx.io.emit("series_changed", { series: series.get() });
@@ -220,9 +238,6 @@ const wiiNetwork    = createWiiNetwork({
   file: path.join(__dirname, "data", "wii-network.json"),
   emit: channel.emit, probe: netProbe, launcherConsoles,
 });
-// The live games: the Slippi folder, or the on-air Wii's own folder once the
-// app's Wii link is on (Setup → Wiis; off until it's turned on).
-ctx.state.source = createFolderSource(config, ctx.comboDetector);
 const wiiLink       = createWiiLink({
   file: path.join(__dirname, "data", "consoles.json"),
   root: config.WII_FOLDER, source: ctx.state.source, wiiNetwork, launcherConsoles, emit: channel.emit,
@@ -381,6 +396,7 @@ registerRoutes(app, {
   clipperSettings,
   obs: ctx.obs,
   bairChannels,
+  autoChannel,
   playerTvCams,
   castersCam,
   bairSoon,
@@ -504,6 +520,8 @@ gameplayCams.start();
 playerTvCams.start();
 castersCam.start();
 bairChannels.start();
+gameSwitch.start();
+autoChannel.start();
 bairSoon.start();
 clipTv.start();
 obsScene.start();

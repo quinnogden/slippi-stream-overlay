@@ -6,7 +6,7 @@
  *       the scenes and inputs OBS has, to find the names below (changes nothing)
  *   node scripts/clip-feed-obs.js [--game "<input>"] [--cam-left "<input>"] [--cam-right "<input>"]
  *                                 [--cam-split "<input>"]   (one camera with both players, instead of the two)
- *                                 [--game-card "<input>"]   (a capture card with the game, under --game: see bair-obs.js)
+ *                                 [--game-card "<input>"]   (a capture card with the game, over --game: see bair-obs.js)
  *                                 [--crop-from "<scene>"] [--audio "<input>"] [--folder "<path>"]
  *                                 [--clip x,y,w,h] [--cam y,w,h] [--camx left,right] [--no-break | --break] [--dry-run]
  *
@@ -86,7 +86,7 @@ function feedScenes({ game, gameCard = null, camLeft, camRight, camSplit = null,
     : [{ source: camLeft, hole: FEED.cams[0] }, { source: camRight, hole: FEED.cams[1] }];
   return [
     ...halves,
-    { name: NAMES.feed, plan: [...(gameCard ? [{ source: gameCard, hole: FEED.game }] : []), { source: game, hole: FEED.game, borrow: cropFrom }, ...cams] },
+    { name: NAMES.feed, plan: [{ source: game, hole: FEED.game, borrow: cropFrom }, ...(gameCard ? [{ source: gameCard, hole: FEED.game }] : []), ...cams] },
     { name: NAMES.playback, plan: [NAMES.clip, NAMES.clipB].map((source) => ({
       source, muted: true,
       make: { kind: "ffmpeg_source", settings: PLAYER, initial: { local_file: "" } },

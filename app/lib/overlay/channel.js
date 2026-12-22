@@ -54,6 +54,8 @@ const RELAY = {
   event_sets:        {                        dock: "sets:changed" },
   // The Bair channel row on the strip (lib/bair/channels.js): what's on air, what's missing.
   bair_channel:      { overlay: "bair-channel", dock: "bair-channel", sticky: true },
+  // The strip's Auto switch (lib/bair/auto-channel.js): Player TV to Gameplay and back with the game.
+  bair_auto:         {                        dock: "bair-auto",  sticky: true },
   // The player TV's cameras (lib/bair/player-tv-cams.js): the page flips to them, the strip lights its key.
   bair_tv:           { overlay: "bair-tv",    dock: "bair-tv",    sticky: true },
   // TOSHIBAIR's camera, the casters' or the room's (lib/bair/casters-cam.js): the page flips, the strip lights its key.

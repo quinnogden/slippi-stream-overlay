@@ -351,6 +351,13 @@ function createFolderSource(config, detector) {
   };
   emitter.folder = folder;
 
+  /**
+   * How long the live game's file has gone without growing: a game writes every
+   * frame, so a pause stops it and so does a Wii reset, which writes no game
+   * end. Infinity with no file open.
+   */
+  emitter.quietMs = () => (currentFile ? Date.now() - grewAt : Infinity);
+
   return emitter;
 }
 

@@ -299,6 +299,8 @@ The wall. `/o/bair/den` is the 70s den's TV wall as one baked plate, the OBS scr
 | `app/lib/bair/scenes.js` | Every Bair scene's and source's name, and the channels (id, label, tape number, real scene, camera, hotkey action). |
 | `app/lib/bair/channels.js` | The channel change (below). `plan()` is the pure part. |
 | `app/lib/obs-client.js` | New calls: OBS's events (`onObsEvent`), the scene list and program, the transitions, `switchScene`, `setTransition`, input settings, `ensureInput`, `setInputMute`. Still the only module that talks to OBS. |
+| `app/lib/bair/game-switch.js` | The game's source: the mirror during a game, the capture card between them, picture and sound. |
+| `app/lib/bair/auto-channel.js` | The channel row's **Auto** switch. Its setting is `app/data/bair-auto.json` (gitignored). |
 | `app/public/dock/` `#bair-row` | The strip's channel row. |
 
 ### The Den in OBS
@@ -323,6 +325,17 @@ Move matches items by name and moves each on its own path, from one camera's pla
 - **Quick out, soft landing:** the pull back is 900ms on a quartic in-out, the push in 1150ms on a quintic in-out, which leaves the camera easing onto the set. The app sets Move's easing (`easing_match` in-out, `easing_function_match` quartic or quintic) and duration on each hop (`channels.js` `HOPS`, through `SetCurrentSceneTransitionSettings`), so whatever the transition was left on in OBS doesn't matter. `config.BAIR_MOVE_MS` overrides the lengths: one number for the pull back and the push in, or `{ out, in, tilt }`. **OBS answers `SetCurrentSceneTransition` before it has switched** (its UI thread does it a moment later; found on the stream PC, 2026-12-22), and settings sent in between go to the transition before: a Fade refuses them, which failed the change partway, and any other would have taken the easing as its own. So `obs-client.js` waits until OBS reports the transition as current before it sends them.
 - **Without "Bair Move"** (the plugin missing, or broken by an OBS update) a press is one 300ms fade straight to the target's real scene (a cut if OBS has no Fade), and the cameras aren't needed. The keys stay on; the row's tip says the zoom is off, so a plugin can't take the channels off air.
 - **The dock's row** shows only when OBS has scenes named "Bair…". The key on air is lit and the target pulses while the camera travels. **One missing scene costs only its own key** (since 2026-12-22): a channel whose scene OBS lacks is off and the tip names it; a camera missing on the way makes that change a fade. A change that fails partway ends on a plain cut to the channel asked for, so the air is never left on a camera. The app tells the dock as the sticky `bair_channel` event ([BRIDGE-API.md](BRIDGE-API.md)).
+
+### The game's source, and the Auto channel
+
+Since 2026-12-22, Bair only (Hundred Acres has no capture card, and Advanced Scene Switcher does its player camera).
+
+- **The mirror during a game, the capture card between games**, picture and sound together, whatever channel is on air. The mirror's window stays up and black between games, so the card can't just sit under it: it lies over the mirror in "Bair Gameplay" and "Clip Feed", and the app turns it on and off, with its sound (`--card-audio`) in "Bair Audio".
+- **The mirror itself is never hidden**: OBS unhooks a game capture that shows nowhere, and hooking it again takes seconds. "Bair Audio" holds it too, off the frame's right edge, so its sound is on every channel; it's silent with no game on. OBS mixes a source once however many scenes hold it (33.0.3's `audio_is_duplicated`).
+- **Items are switched, never mutes**, so a mute in the mixer stays the operator's.
+- **On:** a game has started and the mirror has a picture. **Off:** the game is over and the mirror has gone black, 4s after the end at the latest (measured on a real game: it held its last frame, then went black 1.8s after the end). A mirror black for 2s mid-game gives way to the card. A `.slp` that hasn't grown for 20s (a pause, a Wii reset, which writes no end) counts as no game until it grows.
+- **Auto** (the switch at the end of the channel row, on by default): with the Player TV on air a game's start puts Gameplay on, and its end brings the Player TV back, as the source changes. **No other channel is ever left**, the Den included; going to the Player TV with a game live sends the camera on to Gameplay. So the Player TV can't be held during a game with Auto on. A pause changes the source, never the channel.
+- **OBS's health** checks the sound that's on now (`gameInput`), not the input picked on the Clips tab.
 
 ### Still to check for phase 5
 
@@ -544,7 +557,7 @@ node scripts/bair-obs.js --game "<capture>" --cam-left "<cam>" --cam-right "<cam
 ```
 
 - **`--list`** shows OBS's canvas, scenes and inputs, to find the names. It changes nothing.
-- **The full command** makes or updates every scene below; `--dry-run` prints the plan without changing anything. `--cam-top` and `--cam-bottom` pick the doubles team cameras (they default to `--cam-left` and `--cam-right`; either can be swapped in OBS afterwards, decision 15). Without `--cam-casters` TOSHIBAIR's glass stays black; without `--cam-room` there's no room scene and the dock's Room keys say so. `--game-card` names a capture card with the game on it, placed under `--game` (the mirror) in the same hole; name it here rather than adding it in OBS by hand, or a re-run can leave it over the mirror. `--audio` names the stream's sound (the game's and the mics; the clip feed's game sound alone if not given). The script's header has the full usage.
+- **The full command** makes or updates every scene below; `--dry-run` prints the plan without changing anything. `--cam-top` and `--cam-bottom` pick the doubles team cameras (they default to `--cam-left` and `--cam-right`; either can be swapped in OBS afterwards, decision 15). Without `--cam-casters` TOSHIBAIR's glass stays black; without `--cam-room` there's no room scene and the dock's Room keys say so. `--game-card` names a capture card with the game on it, placed over `--game` (the mirror) in the same hole, and `--card-audio` the input its sound comes in on; the app turns the two on and off with the game ([The game's source](#the-games-source-and-the-auto-channel)). `--audio` names the stream's sound (the game's and the mics; the clip feed's game sound alone if not given). The script's header has the full usage.
 - **Holes:** each source goes into its hole from `geometry.js`, cropped evenly from the middle to the hole's shape and stretched to it. A camera that overflowed its hole would show in the other camera's.
 - **Crops:** an item's own crop is kept when it's already the hole's shape, so an operator's framing survives a re-run. `--crop-from` borrows the game's crop (the capture card's bars) from a scene that has it, read only.
 - **Names:** it touches only names starting with "Bair", and adds the game and camera inputs by reference. The inputs given are kept in `app/data/bair-obs.json`, per OBS scene collection (`scripts/obs-saved.js`), so a re-run needs none; a first run takes the game and cameras the clip feed's script was given.
@@ -576,11 +589,11 @@ What it builds, each scene bottom to top:
   | Input | What it is | Where it goes |
   |---|---|---|
   | `Slippi` | The Launcher's Dolphin mirror (game capture, now matched by **Slippi Dolphin.exe**: the title carries Dolphin's version and renderer, and a 3.5.1 → 3.7.0 update had unhooked it) | the gameplay's tube, cropped L306 R299; the clip feed |
-  | `GameHDMI` | HDPro 3: the game off a capture card (added 2026-12-22) | **under** `Slippi` in the gameplay's tube and the clip feed, so it shows whenever the mirror has no window (`--game-card`) |
+  | `GameHDMI` | HDPro 3: the game off a capture card (added 2026-12-22) | over `Slippi` in the gameplay's tube and the clip feed, on between games (`--game-card`). It has no sound of its own (OBS's log: "Audio configuration failed") |
   | `Player1Cam`, `Player2Cam` | HDPro 1 and 2 (capture-card inputs; 2 and 3 until 2026-12-22) | the gameplay's cams (both layouts), the player TV, the clip feed |
   | `CommentatorCam` | Anker PowerConf C200 | TOSHIBAIR's glass |
   | `PlayerRoomCam` | OBSBOT Tail Air | "Bair Room camera" |
-  | `MeleeAudio`, `CommentaryMic`, `Yeti` | the game's sound and the two mics | "Bair Audio"; `MeleeAudio` is also the clip feed's sound |
+  | `MeleeAudio`, `CommentaryMic`, `Yeti` | the capture card's sound (**HDPro Audio 3**, the same card as `GameHDMI`; HDPro Audio 1 until 2026-12-22) and the two mics | "Bair Audio", with `Slippi` for the mirror's sound (its Capture Audio). `Slippi` is also the clip feed's sound: clips are of games |
 
 - **"Bair Audio"** (new, `bair-obs.js --audio`): the stream's sound, nested at the bottom of every channel's scene. The wall nests the channels, so the Den and every camera move carry it too, and OBS mixes each source once however many scenes on air hold it. Before, no Bair scene had any sound.
 - **SHINEY's break video** is the series trailer, `C:\Stream Stuff\Bair\BAIRNECESSITIESVIDEO.mp4` (the old Trailer scene's).

@@ -28,6 +28,7 @@ What to check before doors, and what to press when something breaks. Written for
 |---|---|
 | **A camera is black, frozen or shows "No Video"** | Press **Restart** on its line. Still bad: check the camera is on and its HDMI and USB cables are in, then Restart again. |
 | **The game is black or stuck** | Press **Restart** on its line. Still bad: check the Slippi Launcher's mirror window is open and connected to the Wii. |
+| **"No Video" bars where the game goes, between games** (Bair) | The capture card (`GameHDMI`) has no signal: check the console's HDMI cable into it. Games still show, off the mirror. |
 | **The game or cameras show with no TV around them** | Press **Show it**: the overlay was switched off in OBS. |
 | **An overlay is blank** | Wait a minute: the app refreshes it by itself, up to three times. Or press **Refresh** on its line. |
 | **An overlay looks wrong or stuck** | Clips tab → OBS card → **Reload every overlay**. The one on air blinks off for a moment. |
@@ -37,6 +38,7 @@ What to check before doors, and what to press when something breaks. Written for
 
 | What you see | Do this |
 |---|---|
+| **The Player TV jumps to Gameplay by itself** | **Auto** is on at the end of the channel row, and a game is live. Turn it off to keep the Player TV up. |
 | **One channel key is grey** | OBS doesn't have that channel's scene. The others still work. Between sets, run `node app/scripts/bair-obs.js` to make it again. |
 | **Every channel key is grey or gone** | The problem line says why: OBS isn't connected, the wrong scene collection is open, or the app is set to Hundred Acres (press **Switch to Bair**). |
 | **The channel stopped halfway** | Press **Put … on air** or **Try again** on its line. |

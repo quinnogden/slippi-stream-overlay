@@ -81,4 +81,4 @@ function createPictureWatch({ obs, inputs, program = () => null, enabled = () =>
   };
 }
 
-module.exports = { createPictureWatch, LOOK_MS };
+module.exports = { createPictureWatch, LOOK_MS, DARK_LEVEL };
