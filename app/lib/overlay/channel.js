@@ -74,6 +74,10 @@ const RELAY = {
   wii_network:       {                        dock: "wii-network", sticky: true },
   // The Setup tab's Wiis card (lib/console/wii-link.js): the link on or off, each Wii's connection, the one on air.
   wii_link:          {                        dock: "wii-link",    sticky: true },
+  // The dock's pages and blocks (lib/dock-layout.js), at boot and on every save.
+  dock_layout:       {                        dock: "dock-layout", sticky: true },
+  // The set on the scoreboard was reported, by hand or by itself.
+  set_reported:      {                        dock: "set-reported" },
 };
 
 const NAMESPACES = ["overlay", "dock"];

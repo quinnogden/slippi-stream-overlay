@@ -1,0 +1,191 @@
+/**
+ * blocks.js — what the dock is made of: every block, the keys the scoreboard's
+ * row can hold, the pages each series ships with, and the rules a saved layout
+ * has to meet.
+ *
+ * Pure, no DOM: the dock page, the app (lib/dock-layout.js) and the tests load
+ * this one file, so they can't disagree about what a block is called.
+ *
+ * A layout is one series' `{ keys, pages }`:
+ *
+ *   keys   scoreboard key ids, in the order they're drawn
+ *   pages  [{ id, name, follow, blocks: [{ id, col, short, wide, pin }] }]
+ *     follow  what opens the page on a device with Follow on: "game" (one
+ *             starts), "report" (the set is reported) or null (by hand)
+ *     blocks  in one-column order
+ *       col    1-4; a window with fewer columns puts it in its last one
+ *       short  main keys only, not everything
+ *       wide   only in a window of three or more columns
+ *       pin    stays in view while the page scrolls
+ *
+ * An id this file doesn't know is fine in a layout: the dock skips it, and the
+ * file keeps it for the version of the app that does.
+ */
+(function (root) {
+  "use strict";
+
+  const HA = "hundred-acres";
+  const BAIR = "bair";
+
+  // `series`: only with that series on. `settings`: its group on the Settings page.
+  const BLOCKS = [
+    { id: "score",       group: "Score",       name: "Scoreboard",             what: "Names, characters, score and the keys you press mid-set" },
+    { id: "ports",       group: "Score",       name: "Ports",                  what: "Which controller port is which player" },
+    { id: "upnext",      group: "Score",       name: "Up next",                what: "Sets that can be played now. Tap one to load it" },
+    { id: "stats",       group: "On stream",   name: "Stats popup",            what: "The game or set stats shown over the stream" },
+    { id: "casters",     group: "On stream",   name: "Casters",                what: "Who's on the mic" },
+    { id: "camera",      group: "On stream",   name: "Bracket camera",         what: "Which part of the bracket viewers see" },
+    { id: "clips",       group: "Clips",       name: "Save a clip",            what: "Save the last 15 seconds, and see what's been saved" },
+    { id: "queue",       group: "Clips",       name: "Clip playback",          what: "Step through the clips playing on stream" },
+    { id: "event",       group: "Bracket",     name: "Tonight's event",        what: "Load this week's singles or doubles" },
+    { id: "tournaments", group: "Bracket",     name: "Your tournaments",       what: "Pick another of your start.gg tournaments" },
+    { id: "sets",        group: "Bracket",     name: "Every set",              what: "Find any set in the event and load it" },
+    { id: "ops",         group: "Bracket",     name: "Run the bracket",        what: "Call, start and report sets for the TOs" },
+    { id: "roster",      group: "Players",     name: "Event roster",           what: "Everyone entered, and the character their set opens on" },
+    { id: "players",     group: "Players",     name: "Player list",            what: "Everyone the app knows: tags, pronouns, mains" },
+    { id: "crew",        group: "Players",     name: "Crew battle",            what: "Two crews, stocks carried over" },
+    { id: "channel",     group: "Bair TVs",    name: "Channel",                what: "Which TV fills the stream", series: BAIR },
+    { id: "soontv",      group: "Bair TVs",    name: "Soon: on the TV",        what: "What the Starting Soon TV shows", series: BAIR },
+    { id: "soonscreen",  group: "Bair TVs",    name: "Soon: main screen",      what: "The cards that rotate", series: BAIR },
+    { id: "soonlines",   group: "Bair TVs",    name: "Soon: lower third",      what: "The lines along the bottom", series: BAIR },
+    { id: "sooncredits", group: "Bair TVs",    name: "Soon: credits",          what: "The credits roll", series: BAIR },
+    { id: "soonvideo",   group: "Bair TVs",    name: "Soon: video",            what: "Break videos", series: BAIR },
+    { id: "obs",         group: "OBS and app", name: "OBS health",             what: "Problems, sound levels, and one-press fixes" },
+    { id: "closeobs",    group: "OBS and app", name: "Close OBS",              what: "Shut OBS down without freezing it" },
+    { id: "replays",     group: "OBS and app", name: "Stream sets",            what: "Tonight's sets with their replay files" },
+    { id: "uploads",     group: "OBS and app", name: "LuckyStats uploads",     what: "Finish the tournament on LuckyStats" },
+    { id: "device",      group: "Settings",    name: "This device",            what: "Size, following and locking, for this screen only", settings: "This device" },
+    { id: "bestof",      group: "Settings",    name: "Best-of rules",          what: "Bo3, Bo5 or Flex by round", settings: "The show" },
+    { id: "autorep",     group: "Settings",    name: "Auto-report",            what: "Start and report sets by itself", settings: "The show" },
+    { id: "ourstream",   group: "Settings",    name: "Our stream on start.gg", what: "Marks loaded sets as on stream", settings: "The show" },
+    { id: "theme",       group: "Settings",    name: "Series and theme",       what: "Hundred Acres or Bair, and its look", settings: "The show" },
+    { id: "statslook",   group: "Settings",    name: "Stats look",             what: "Layout, style and portraits", settings: "Stats popup", series: HA },
+    { id: "statstable",  group: "Settings",    name: "Stats layouts",          what: "Which layouts Auto picks from", settings: "Stats popup", series: HA },
+    { id: "statstime",   group: "Settings",    name: "Stats timing",           what: "How long it waits and stays up", settings: "Stats popup" },
+    { id: "cliprule",    group: "Settings",    name: "What gets clipped",      what: "How good a combo has to be", settings: "Clips" },
+    { id: "clipair",     group: "Settings",    name: "Clip playback settings", what: "What plays when clips are off air", settings: "Clips" },
+    { id: "obsconn",     group: "Settings",    name: "OBS connection",         what: "Address, password, and what's watched", settings: "OBS" },
+    { id: "accounts",    group: "Settings",    name: "Accounts and folders",   what: "start.gg, LuckyStats, replay folders", settings: "Accounts" },
+    { id: "wiinet",      group: "Settings",    name: "Wii network",            what: "The address to type into the Wii", settings: "Wii" },
+    { id: "wiis",        group: "Settings",    name: "Wiis",                   what: "The app's own link to each Wii", settings: "Wii" },
+    { id: "art",         group: "Settings",    name: "Art packs",              what: "Portraits and stage pictures", settings: "This PC" },
+    { id: "sources",     group: "Settings",    name: "OBS browser sources",    what: "Addresses to add in OBS", settings: "This PC" },
+    { id: "hotkeys",     group: "Settings",    name: "Hotkeys",                what: "Keys that work from any window", settings: "This PC" },
+    { id: "phone",       group: "Settings",    name: "Open on another device", what: "Addresses for a phone or tablet", settings: "This PC" },
+    { id: "machine",     group: "Settings",    name: "This machine",           what: "Files and versions", settings: "This PC" },
+  ];
+
+  const KEYS = [
+    { id: "sides",    name: "Sides" },
+    { id: "ports",    name: "Ports" },
+    { id: "detect",   name: "Detect" },
+    { id: "start",    name: "Start" },
+    { id: "report",   name: "Report" },
+    { id: "stats",    name: "Stats" },
+    { id: "clip",     name: "Save clip" },
+    { id: "clrscore", name: "Clear score" },
+    { id: "clrset",   name: "Clear set" },
+    { id: "doubles",  name: "Doubles" },
+    { id: "gameplay", name: "Gameplay", series: BAIR },
+    { id: "playertv", name: "Player TV", series: BAIR },
+    { id: "reload",   name: "Reload overlays" },
+  ];
+
+  const block = (id, col, opts) => ({ id, col, short: false, wide: false, pin: false, ...opts });
+  const page = (id, name, follow, ...blocks) => ({ id, name, follow, blocks });
+
+  const SHORT = { short: true };
+  const WIDE = { wide: true };
+  const PIN = { pin: true };
+
+  const bracketPage = () => page("bracket", "Bracket", null, block("ops", 1), block("sets", 2), block("camera", 3));
+  const prepPage = () => page("prep", "Prep", null, block("event", 1), block("obs", 1), block("casters", 2), block("bestof", 2), block("roster", 3));
+  const wrapPage = () => page("wrap", "Wrap up", null, block("replays", 1), block("uploads", 2), block("closeobs", 3));
+  const keyRow = () => ["sides", "ports", "detect", "start", "report", "stats", "clip"];
+
+  const SHIPPED = {
+    [HA]: () => ({
+      keys: keyRow(),
+      pages: [
+        page("live", "Live", "game",
+          block("score", 1, PIN), block("upnext", 2), block("stats", 3), block("clips", 3, WIDE), block("ports", 1, SHORT),
+          block("casters", 1, WIDE), block("camera", 2, WIDE), block("queue", 3, WIDE)),
+        page("break", "Break", "report", block("queue", 1), block("casters", 1), block("camera", 2), block("upnext", 3, SHORT)),
+        bracketPage(), prepPage(), wrapPage(),
+      ],
+    }),
+    [BAIR]: () => ({
+      keys: keyRow(),
+      pages: [
+        page("live", "Live", "game",
+          block("score", 1, PIN), block("channel", 1), block("upnext", 2), block("stats", 3), block("clips", 3, WIDE),
+          block("ports", 2, SHORT), block("casters", 2, WIDE), block("queue", 3, WIDE)),
+        page("break", "Break", "report", block("channel", 1), block("soontv", 1), block("queue", 2), block("casters", 2), block("upnext", 3)),
+        page("soon", "Soon", null,
+          block("channel", 1, SHORT), block("soontv", 1), block("soonscreen", 2), block("soonlines", 2), block("sooncredits", 3), block("soonvideo", 3)),
+        bracketPage(), prepPage(), wrapPage(),
+      ],
+    }),
+  };
+
+  /** The layout a series starts with, a fresh copy each time. */
+  const shipped = (series) => SHIPPED[series]();
+
+  const MAX_PAGES = 12;
+  const MAX_COLUMNS = 4;
+  const PAGE_NAME_MAX = 24;
+  const MAX_ON_PAGE = 100;
+  const FOLLOWS = ["game", "report"];
+  const ID = /^[a-z0-9-]{1,40}$/;
+
+  const isId = (v) => typeof v === "string" && ID.test(v);
+  const repeated = (list) => list.find((v, i) => list.indexOf(v) !== i);
+
+  function pageError(p) {
+    if (!isId(p?.id)) return "A page has no usable id";
+    const name = typeof p.name === "string" ? p.name.trim() : "";
+    if (!name) return "Every page needs a name";
+    if (name.length > PAGE_NAME_MAX) return `"${name}" is too long: a page's name is up to ${PAGE_NAME_MAX} letters`;
+    if (p.follow != null && !FOLLOWS.includes(p.follow)) return `${name} can't open on "${p.follow}"`;
+    if (!Array.isArray(p.blocks) || p.blocks.length > MAX_ON_PAGE) return `${name} has no usable list of blocks`;
+    for (const b of p.blocks) {
+      if (!isId(b?.id)) return `${name} has a block with no usable id`;
+      if (!Number.isInteger(b.col) || b.col < 1 || b.col > MAX_COLUMNS) return `${name}: ${b.id} is in column ${b.col}, not 1 to ${MAX_COLUMNS}`;
+    }
+    const twice = repeated(p.blocks.map((b) => b.id));
+    return twice ? `${name} has ${twice} on it twice` : null;
+  }
+
+  /** Why a layout can't be used, or null. */
+  function layoutError(layout) {
+    const { keys, pages } = layout ?? {};
+    if (!Array.isArray(keys) || keys.length > MAX_ON_PAGE || !keys.every(isId)) return "The scoreboard's keys aren't a usable list";
+    if (repeated(keys)) return `The scoreboard has the ${repeated(keys)} key twice`;
+    if (!Array.isArray(pages) || !pages.length) return "The dock needs at least one page";
+    if (pages.length > MAX_PAGES) return `The dock holds up to ${MAX_PAGES} pages`;
+    for (const p of pages) {
+      const error = pageError(p);
+      if (error) return error;
+    }
+    if (repeated(pages.map((p) => p.id))) return "Two pages have the same id";
+    const both = repeated(pages.map((p) => p.follow).filter(Boolean));
+    if (both) return `Two pages open when ${both === "game" ? "a game starts" : "a set is reported"}: pick one`;
+    return null;
+  }
+
+  /** A usable layout with only the fields a layout has. */
+  const cleanLayout = ({ keys, pages }) => ({
+    keys: [...keys],
+    pages: pages.map((p) => ({
+      id: p.id,
+      name: p.name.trim(),
+      follow: p.follow ?? null,
+      blocks: p.blocks.map((b) => ({ id: b.id, col: b.col, short: !!b.short, wide: !!b.wide, pin: !!b.pin })),
+    })),
+  });
+
+  const Blocks = { BLOCKS, KEYS, SERIES: Object.keys(SHIPPED), shipped, layoutError, cleanLayout };
+
+  if (typeof module !== "undefined" && module.exports) module.exports = Blocks;
+  else root.Blocks = Blocks;
+})(typeof window !== "undefined" ? window : globalThis);

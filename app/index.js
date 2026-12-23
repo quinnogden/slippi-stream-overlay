@@ -74,6 +74,7 @@ const netProbe               = require("./lib/console/net-probe");
 const { launcherConsoles }   = require("./lib/slippi-launcher");
 const { createMainsLearning } = require("./lib/players/mains-learning");
 const { SavedCrews }          = require("./lib/crew/saved-crews");
+const { DockLayout }          = require("./lib/dock-layout");
 const { OVERLAYS, activeThemePack, themePacks } = require("./lib/server/api/setup");
 const { createServer }        = require("./lib/server/app");
 const { createControlStatus } = require("./lib/server/control-status");
@@ -271,6 +272,7 @@ async function reportCurrentSet() {
     "bundling the replays": () => replays.onSetReported(),
     "reloading the stats": () => playerStats.onSetReported(),
     "showing it in the bracket": () => ctx.event.afterAction(result.setId, { state: 3, winnerId: result.winnerId, scores: result.scores }, result.sets),
+    "telling the dock": () => channel.emit("set_reported", { setId: result.setId }),
   };
   for (const [what, run] of Object.entries(after)) {
     try { run(); } catch (err) { console.error(`[bridge] Set reported, but ${what} failed: ${err?.stack ?? err}`); }
@@ -386,6 +388,8 @@ const luckyAccount = new LuckyStatsAccount({
 ctx.startgg.setRelay((operation, variables) => luckyAccount.startgg(operation, variables));
 if (luckyAccount.key) luckyAccount.checkStartgg();
 
+const dockLayout = new DockLayout(path.join(__dirname, "data", "dock-layout.json"));
+
 registerRoutes(app, {
   publicDir: path.join(__dirname, "public"),
   iconsDir: path.join(overlaysDir, "assets", "icons"),
@@ -396,6 +400,7 @@ registerRoutes(app, {
   playerDb: ctx.playerDb,
   // Crew rosters the Crew tab saves, beside the scoreboard's save.
   savedCrews: new SavedCrews(path.join(__dirname, "data", "crews.json")),
+  dockLayout,
   clipperSettings,
   obs: ctx.obs,
   obsClose,
@@ -520,6 +525,7 @@ ctx.state.source.on("highlight",  clipRecorder.onHighlight);
 // Connect to OBS up front (Watch OBS or the clipper on), so the dock's lights
 // are real before the first set rather than after it.
 ctx.io.emit("series_changed", { series: series.get() });
+ctx.io.emit("dock_layout", { layouts: dockLayout.snapshot() });
 gameplayCams.start();
 playerTvCams.start();
 castersCam.start();

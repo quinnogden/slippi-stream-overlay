@@ -10,7 +10,8 @@
  *     back as a toast at best, and as nothing at all from a fire-and-forget);
  *   - it loads nothing from off the app, and every file it loads is there
  *     (the fonts are self-hosted so venue wifi can't restyle the console);
- *   - every tab has a panel, and the clipper form covers every setting.
+ *   - every tab has a panel, and the clipper form covers every setting;
+ *   - the pages each series ships with are usable, and name only its blocks.
  *
  * Usage: node tests/dock-static.test.js
  */
@@ -21,6 +22,8 @@ const path   = require("path");
 
 const { resolveOverlayPath } = require("../app/lib/server/overlays");
 const { FIELDS: CLIPPER_FIELDS } = require("../app/lib/clipper-settings");
+const Blocks = require("../app/public/dock/blocks");
+const { SERIES } = require("../app/lib/series");
 
 const ROOT = path.resolve(__dirname, "..");
 const DOCK = path.join(ROOT, "app", "public", "dock");
@@ -123,6 +126,18 @@ test("every folded key presses a key that exists, and every foldable card has a 
   assert.match(css, /\.strip\.folded \.mode-key \{ display: none; \}/);
   assert.match(css, /\.strip:not\(\.folded\) \.strip-fold-keys \{ display: none; \}/);
   assert.match(css, /\.card\.folded > :not\(\.card-head\) \{ display: none; \}/);
+});
+
+test("the pages each series ships with are usable, and name only blocks and keys that series has", () => {
+  assert.deepStrictEqual(Blocks.SERIES, SERIES);
+  for (const series of SERIES) {
+    const has = (list) => new Set(list.filter((x) => !x.series || x.series === series).map((x) => x.id));
+    const layout = Blocks.shipped(series);
+    assert.strictEqual(Blocks.layoutError(layout), null, series);
+    const onPages = layout.pages.flatMap((p) => p.blocks.map((b) => b.id));
+    assert.deepStrictEqual(onPages.filter((id) => !has(Blocks.BLOCKS).has(id)), [], `${series}: blocks it doesn't have`);
+    assert.deepStrictEqual(layout.keys.filter((id) => !has(Blocks.KEYS).has(id)), [], `${series}: keys it doesn't have`);
+  }
 });
 
 test("no innerHTML anywhere in the script", () => {

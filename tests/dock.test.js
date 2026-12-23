@@ -32,7 +32,9 @@
  *     the real key and show its state — a proxy that drifts is a Report that
  *     looks live and isn't — and a folded card opens for a question it asks;
  *   - the Soon tab is there only with Bair on, and a push never moves or
- *     empties the form open in one of its lists.
+ *     empties the form open in one of its lists;
+ *   - a saved layout reaches the docks and no overlay, a save from an older
+ *     one is refused, and a file that can't be used is kept aside.
  *
  * Usage: node tests/dock.test.js
  */
@@ -57,6 +59,7 @@ const { eventFrom } = require("./helpers/fake-startgg");
 const { loadOverlay, fakeIo, texts, sleep, fire } = require("./helpers/overlay-sandbox");
 const { activeThemePack } = require("../app/lib/server/api/setup");
 const { SavedCrews } = require("../app/lib/crew/saved-crews");
+const { DockLayout } = require("../app/lib/dock-layout");
 const { createReplays } = require("../app/lib/replays");
 const { createSeries } = require("../app/lib/series");
 const { createSoon } = require("../app/lib/bair/soon");
@@ -205,6 +208,7 @@ async function rig() {
     io: channel, series, timers: { setTimeout: () => 0, clearTimeout() {} },
     file: path.join(TMP, `soon-${dbNo}.json`), slidesDir: path.join(TMP, `slides-${dbNo}`),
   });
+  const layoutFile = path.join(TMP, `layout-${dbNo}.json`);
   const app = express();
   app.use(express.json());
   registerRoutes(app, {
@@ -214,6 +218,7 @@ async function rig() {
     event,
     playerDb: db,
     savedCrews: new SavedCrews(path.join(TMP, `crews-${dbNo}.json`)),
+    dockLayout: new DockLayout(layoutFile),
     setupInfo: () => SETUP,
     overlaysDir: THEME_DIR,
     series,
@@ -252,7 +257,7 @@ async function rig() {
   const button = (root, label) => root.querySelectorAll("button").find((b) => b.textContent === label);
   const status = (s) => channel.emit("control_status", s);
 
-  return { store, db, base, channel, nsps, page, Dock, calls, event, side, tagInput, scoreText, keys, button, status, replays, series, bairSoon, close: () => server.close() };
+  return { store, db, base, channel, nsps, page, Dock, calls, event, side, tagInput, scoreText, keys, button, status, replays, series, bairSoon, layoutFile, close: () => server.close() };
 }
 
 (async () => {
@@ -1274,6 +1279,47 @@ async function rig() {
       await until(() => r.calls.upload.length === 1, "the upload queued");
       assert.strictEqual(r.calls.upload[0], String(LOSERS_FINAL.setId));
       assert.strictEqual(r.replays.sets.get(LOSERS_FINAL.setId).edited, true);
+    } finally { r.close(); }
+  });
+
+  await test("a layout is saved for every dock; one edited from an older save is refused, and a bad file is kept aside", async () => {
+    const r = await rig();
+    try {
+      const heard = [];
+      for (const ns of ["/dock", "/overlay"]) r.nsps[ns].sockets.add({ deliver: (ev) => ev === "dock-layout" && heard.push(ns) });
+      const url = `${r.base}/api/dock-layout`;
+      const save = async (body) => {
+        const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+        return { code: res.status, ...(await res.json()) };
+      };
+      const start = (await (await fetch(url)).json()).layouts;
+      const ha = start["hundred-acres"];
+      assert.strictEqual(ha.rev, 0, "the shipped pages");
+
+      // "later-block" is from a newer version of the app: not ours to throw away.
+      const live = { ...ha.pages[0], name: " Desk ", blocks: [{ id: "score", col: 1 }, { id: "later-block", col: 2 }] };
+      const saved = await save({ series: "hundred-acres", ...ha, pages: [live] });
+      assert.strictEqual(saved.code, 200, saved.error);
+      assert.deepStrictEqual(heard, ["/dock"]);
+      const now = saved.layouts["hundred-acres"];
+      assert.deepStrictEqual([now.rev, now.pages[0].name, now.pages[0].blocks.map((b) => b.id)], [1, "Desk", ["score", "later-block"]]);
+      assert.deepStrictEqual(saved.layouts.bair, start.bair, "Bair's pages are its own");
+
+      const stale = await save({ series: "hundred-acres", ...ha });
+      assert.strictEqual(stale.code, 409);
+      assert.deepStrictEqual(stale.layouts["hundred-acres"], now, "with the layout that beat it");
+      const twice = await save({ series: "hundred-acres", ...now, pages: [{ ...live, blocks: [live.blocks[0], live.blocks[0]] }] });
+      assert.deepStrictEqual([twice.code, twice.error], [400, "Desk has score on it twice"]);
+      assert.strictEqual(heard.length, 1, "a refused save tells nobody");
+
+      await save({ series: "hundred-acres", ...now, keys: ["report"] });
+      const { layouts, history } = await (await fetch(`${url}?history=1`)).json();
+      assert.deepStrictEqual(history["hundred-acres"].map((h) => [h.rev, h.pages]), [[1, now.pages]], "what the save replaced");
+      assert.deepStrictEqual(new DockLayout(r.layoutFile).snapshot(), layouts, "the same after a restart");
+
+      fs.writeFileSync(r.layoutFile, "{ half a fi");
+      assert.deepStrictEqual(new DockLayout(r.layoutFile).snapshot(), start, "the dock still opens");
+      assert.strictEqual(fs.readFileSync(`${r.layoutFile}.bad`, "utf8"), "{ half a fi");
     } finally { r.close(); }
   });
 
