@@ -123,12 +123,19 @@
     }
   }
 
-  function toast(msg, ok) {
+  /** @param {() => void} [undo] — given: an Undo key beside the message, up for longer */
+  function toast(msg, ok, undo) {
     const t = $("toast");
-    t.textContent = msg;
+    const down = () => { t.className = "toast"; };
+    t.replaceChildren(h("span", "", msg));
+    if (undo) {
+      const b = button("key mini", "Undo");
+      b.addEventListener("click", () => { down(); undo(); });
+      t.append(b);
+    }
     t.className = "toast " + (ok ? "ok" : "err");
     clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => { t.className = "toast"; }, ok ? 3000 : 6000);
+    toast.timer = setTimeout(down, undo ? 8000 : ok ? 3000 : 6000);
   }
 
   /**
@@ -152,7 +159,8 @@
 
   /**
    * An inline "are you sure", rendered into `slot`.
-   * @param {{ html: Node[], yes: string, onYes: Function, onNo?: Function }} o — html is nodes, not a string
+   * @param {{ html: Node[], yes: string, onYes: Function, other?: string, onOther?: Function, no?: string, onNo?: Function }} o —
+   *   html is nodes, not a string; other: a second answer between the two
    */
   function confirmIn(slot, o) {
     const folded = slot.closest(".card.folded");
@@ -163,10 +171,16 @@
     msg.append(...o.html);
     const row = h("div", "key-row");
     const yes = button("key arm", o.yes);
-    const no = button("key", "Cancel");
+    const no = button("key", o.no || "Cancel");
     yes.addEventListener("click", () => { slot.replaceChildren(); o.onYes(); });
     no.addEventListener("click", () => { slot.replaceChildren(); if (o.onNo) o.onNo(); });
-    row.append(yes, no);
+    row.append(yes);
+    if (o.other) {
+      const other = button("key", o.other);
+      other.addEventListener("click", () => { slot.replaceChildren(); o.onOther(); });
+      row.append(other);
+    }
+    row.append(no);
     box.append(msg, row);
     slot.replaceChildren(box);
   }
@@ -5849,7 +5863,7 @@
     phone: () => fetchSetup(),
     machine: () => fetchSetup(),
   };
-  const pages = window.DockPages({ guard, store, button, finder, setFold, fitNames, onShown,
+  const pages = window.DockPages({ guard, api, act, toast, confirmIn, store, button, finder, setFold, fitNames, onShown,
     isFolded: (card) => !!folds[card.dataset.foldKey] });
 
   // ── Wiring ──────────────────────────────────────────────────────────────────

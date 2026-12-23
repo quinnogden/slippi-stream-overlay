@@ -17,7 +17,7 @@
 
 const fs = require("fs");
 const { writeFileAtomic } = require("./atomic-file");
-const { SERIES, shipped, layoutError, cleanLayout } = require("../public/dock/blocks");
+const { BLOCKS, SERIES, shipped, layoutError, cleanLayout } = require("../public/dock/blocks");
 
 const FILE_VERSION = 1;
 const KEEP = 20;
@@ -29,7 +29,10 @@ class DockLayout {
     this._saved = this._read();
   }
 
-  /** Every series' layout now; rev 0 is the shipped one. */
+  /**
+   * Every series' layout now; rev 0 is the shipped one. `added` is the blocks
+   * the app has gained since the series was last saved: they're on no page.
+   */
   snapshot() {
     return Object.fromEntries(SERIES.map((s) => [s, this._current(s)]));
   }
@@ -55,6 +58,7 @@ class DockLayout {
       rev: current.rev + 1,
       at: Date.now(),
       ...cleanLayout({ keys, pages }),
+      known: BLOCKS.map((b) => b.id),
       history: replaced ? [{ rev: replaced.rev, at: replaced.at, keys: replaced.keys, pages: replaced.pages }, ...replaced.history].slice(0, KEEP) : [],
     };
     const all = { ...this._saved, [series]: next };
@@ -70,7 +74,9 @@ class DockLayout {
 
   _current(series) {
     const saved = this._saved[series];
-    return saved ? { rev: saved.rev, keys: saved.keys, pages: saved.pages } : { rev: 0, ...shipped(series) };
+    if (!saved) return { rev: 0, added: [], ...shipped(series) };
+    const added = BLOCKS.map((b) => b.id).filter((id) => !saved.known.includes(id));
+    return { rev: saved.rev, added, keys: saved.keys, pages: saved.pages };
   }
 
   _read() {
@@ -80,7 +86,7 @@ class DockLayout {
       for (const [name, saved] of Object.entries(series)) {
         const error = layoutError(saved);
         if (error) throw new Error(`${name}: ${error}`);
-        if (!Number.isInteger(saved.rev) || !Array.isArray(saved.history)) throw new Error(`${name}: no rev or history`);
+        if (!Number.isInteger(saved.rev) || !Array.isArray(saved.known) || !Array.isArray(saved.history)) throw new Error(`${name}: no rev, known blocks or history`);
       }
       return series;
     } catch (err) {

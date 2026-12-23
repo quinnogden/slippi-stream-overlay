@@ -42,9 +42,18 @@
       <div id="report-confirm"></div>
       <div id="auto-report"></div>
       <div id="clear-confirm"></div>
+      <div id="edit-ask"></div>
     </div>
 
-    <!-- The score and Report, on a page without the Scoreboard. -->
+    <!-- Editing pages (pages.js): a draft on this device, until Save. -->
+    <div class="edit-line" id="edit-line" hidden>
+      <span id="edit-text"></span>
+      <button class="key mini" id="btn-edit-undo" type="button" data-undo>Undo</button>
+      <button class="key mini" id="btn-edit-cancel" type="button">Cancel</button>
+      <button class="key mini go" id="btn-edit-save" type="button">Save</button>
+    </div>
+
+    <!-- The score and Report, on a page without the Scoreboard and all through editing. -->
     <div class="score-line" id="score-line" hidden>
       <button class="strip-summary" id="strip-summary" type="button"></button>
       <button class="key mini arm gone" type="button" data-proxy="btn-report">Report</button>
@@ -52,10 +61,19 @@
 
     <nav class="page-bar" aria-label="Pages">
       <div class="page-keys" id="page-keys" role="tablist" aria-label="Pages"></div>
-      <button class="key ghost" id="btn-all-blocks" type="button" title="Every block, on a page or not">All blocks</button>
+      <!-- A narrow dock keeps these under More; a wide one has room for them (dock.css). -->
+      <button class="key ghost" id="btn-more" type="button" popovertarget="page-tools">More</button>
+      <div class="page-tools" id="page-tools" popover>
+        <button class="key ghost" id="btn-all-blocks" type="button" title="Every block, on a page or not">All blocks</button>
+        <button class="key ghost" id="btn-edit" type="button" title="Move, add and take off blocks, and change the pages">Edit pages</button>
+      </div>
+      <button class="key ghost" id="btn-pages" type="button" title="Add, rename, copy, reorder and delete pages" hidden>Pages</button>
     </nav>
 
-    <main class="page" id="page" role="tabpanel"><div class="cols" id="cols"></div></main>
+    <main class="page" id="page" role="tabpanel">
+      <p class="empty-note" id="page-empty" hidden></p>
+      <div class="cols" id="cols"></div>
+    </main>
   </div>
 
   <!-- Every block, once. A page shows one by taking its node from here, and puts it back
@@ -860,18 +878,28 @@
     </section>
   </div>
 
-  <!-- One block over the page, or the list of all of them. Before the character picker,
-       which opens above it. -->
+  <!-- Over the page: one block, the list of all of them, or the pages while editing.
+       Before the character picker, which opens above it. -->
   <div class="sheet" id="block-sheet">
     <div class="sheet-card" role="dialog" aria-modal="true" aria-label="Blocks">
       <div class="sheet-head">
         <button class="key mini" id="block-sheet-all" type="button">All blocks</button>
         <h2 class="label" id="block-sheet-title">All blocks</h2>
+        <button class="key mini" id="block-sheet-undo" type="button" data-undo>Undo</button>
         <button class="key mini" id="block-sheet-close" type="button">Close</button>
       </div>
       <div id="block-list">
         <div class="find gone"><input id="block-find" type="search" placeholder="Find a block…" autocomplete="off" spellcheck="false" /></div>
         <div class="block-groups" id="block-groups"></div>
+      </div>
+      <div id="page-list" hidden>
+        <div class="page-rows" id="page-rows"></div>
+        <button class="key ghost wide" id="btn-page-new" type="button">New page</button>
+        <div class="block-group">
+          <h3>Earlier saves</h3>
+          <div id="page-history"></div>
+        </div>
+        <button class="linkish" id="btn-pages-shipped" type="button">Go back to the original pages</button>
       </div>
       <div id="block-slot"></div>
     </div>
@@ -905,7 +933,7 @@
        clips its native ones. tooltips() in dock.js. -->
   <div class="tip" id="tip" role="tooltip"></div>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status"></div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/o/shared/overlay-client.js"></script>

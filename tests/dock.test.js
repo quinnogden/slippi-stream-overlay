@@ -32,6 +32,8 @@
  *     key and shows its state — one that drifts is a Report that looks live and
  *     isn't — and its question is asked in sight;
  *   - a layout saved on another dock never moves the field being typed in;
+ *   - editing pages touches nobody else until Save, and a save from another dock
+ *     meanwhile is a question, never overwritten; the score and Report stay up;
  *   - a long list has a search, a short one doesn't, and one being searched
  *     keeps it however short it gets;
  *   - Bair's blocks and pages are there only with Bair on, and a push never
@@ -1193,6 +1195,131 @@ async function rig() {
     } finally { r.close(); }
   });
 
+  await test("editing pages: a draft on this dock, undone step by step, and every dock's once it's saved", async () => {
+    const r = await rig();
+    const at = (what) => r.page.$(`[data-edit="${what}"]`);
+    const press = (what) => { const el = at(what); el.focus(); fire(el, "click"); };
+    const focused = () => r.page.document.activeElement.dataset.edit;
+    const columns = () => r.page.$("#cols").elementChildren.map((c) => c.elementChildren.map((n) => n.dataset.box).filter(Boolean).join(" "));
+    const pageNames = () => r.page.$$("#page-keys .page-key").map((b) => b.textContent);
+    const undo = r.page.$("#btn-edit-undo");
+    const url = `${r.base}/api/dock-layout`;
+    const inApp = async () => (await (await fetch(url)).json()).layouts["hundred-acres"];
+    try {
+      r.store.loadSet(fresh(LOSERS_FINAL));
+      r.page.$("#page").clientWidth = 1100;
+      r.Dock.goTo("live");
+      fire(r.page.$("#btn-edit"), "click");
+      assert.deepStrictEqual(columns(), ["score ports casters", "upnext camera", "stats clips queue"]);
+      assert.ok(r.page.$("#strip").inert, "the Scoreboard on the page can't be pressed by mistake");
+      assert.strictEqual(r.page.$("#score-line").hidden, false, "so the score and Report are above it");
+      r.Dock.openBlock("score");
+      assert.ok(r.page.$("#block-slot #strip") && !r.page.$("#strip").inert, "and it still works, over the page");
+      r.Dock.closeSheet();
+      assert.ok(undo.disabled);
+
+      press("down:score");
+      assert.strictEqual(columns()[0], "ports score casters");
+      assert.strictEqual(focused(), "down:score", "ready to press again");
+      press("options:upnext");
+      press("true-short:upnext");
+      press("3-col:upnext");
+      assert.deepStrictEqual(columns().slice(1), ["camera", "upnext stats clips queue"]);
+      press("off:camera");
+      assert.strictEqual(columns()[1], "");
+      assert.strictEqual(r.page.document.activeElement, undo, "the way back from taking a block off");
+      fire(undo, "click");
+      assert.strictEqual(columns()[1], "camera");
+
+      press("more:2");
+      press("add:obs");
+      assert.strictEqual(at("add:obs").getAttribute("aria-pressed"), "true");
+      r.Dock.closeSheet();
+      assert.strictEqual(columns()[1], "camera obs");
+
+      press("key:k-clip");
+      press("left:k-clip");
+      press("keyoff:k-clip");
+      press("key:k-doubles");
+      assert.deepStrictEqual(r.page.$$("#score-keys [data-score-key]").map((n) => n.dataset.scoreKey), ["sides", "ports", "detect", "start", "report", "stats", "doubles"]);
+
+      // Dragged between two blocks in the first column, then a drag called off.
+      const box = (id) => r.page.$(`[data-box="${id}"]`);
+      const grid = r.page.$("#cols");
+      const grip = () => box("stats").querySelector(".edit-grip");
+      grid.elementChildren.forEach((c, i) => { c.getBoundingClientRect = () => ({ left: i * 300, right: i * 300 + 290 }); });
+      ["ports", "score", "casters"].forEach((id, i) => { box(id).getBoundingClientRect = () => ({ top: i * 100, height: 90 }); });
+      fire(grip(), "pointerdown", { pointerId: 7, button: 0, clientX: 700, clientY: 10 });
+      fire(grid, "pointermove", { pointerId: 7, clientX: 50, clientY: 150 });
+      fire(grid, "pointermove", { pointerId: 9, clientX: 50, clientY: 5 }); // another finger
+      fire(grid, "pointerup", { pointerId: 7, clientX: 50, clientY: 150 });
+      assert.strictEqual(columns()[0], "ports score stats casters");
+      fire(grip(), "pointerdown", { pointerId: 7, button: 0, clientX: 50, clientY: 210 });
+      fire(grid, "pointermove", { pointerId: 7, clientX: 700, clientY: 5 });
+      fire(r.page.document, "keydown", { key: "Escape", target: r.page.document.body });
+      assert.strictEqual(columns()[0], "ports score stats casters", "Escape puts it back");
+
+      fire(r.page.$("#btn-pages"), "click");
+      press("pcopy:p-live");
+      press("poff:p-break");
+      const name = at("name:p-p1");
+      name.value = "Desk";
+      fire(name, "change");
+      press("pup:p-p1");
+      assert.deepStrictEqual(pageNames(), ["Desk", "Live", "Bracket", "Prep", "Wrap up"]);
+      r.Dock.closeSheet();
+
+      // Nothing has left this dock; another one's save is a question, and the show can still change series.
+      const start = await inApp();
+      assert.strictEqual(start.rev, 0);
+      await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ series: "hundred-acres", ...start, pages: start.pages.slice(0, 1) }) });
+      r.series.set("bair");
+      await until(() => pageNames().includes("Soon"), "Bair's pages");
+      assert.ok(r.page.$("#edit-line").hidden && !r.page.$("#strip").inert);
+      r.series.set("hundred-acres");
+      await until(() => pageNames()[0] === "Desk", "the draft, where it was left");
+
+      const ask = r.page.$("#edit-ask");
+      fire(r.page.$("#btn-edit-save"), "click");
+      await until(() => /Another device saved/.test(ask.textContent), "the question");
+      assert.strictEqual((await inApp()).pages.length, 1, "theirs stands until it's answered");
+      fire(r.button(ask, "Take theirs"), "click");
+      assert.deepStrictEqual(pageNames(), ["Live"]);
+      fire(r.button(r.page.$("#toast"), "Undo"), "click");
+      assert.strictEqual(pageNames()[0], "Desk", "the draft again");
+      fire(r.page.$("#btn-edit-save"), "click");
+      await until(() => ask.firstChild, "asked again");
+      r.series.set("bair");
+      await until(() => !ask.firstChild, "not a question about Bair's pages");
+      r.series.set("hundred-acres");
+      await until(() => pageNames()[0] === "Desk", "back to the draft");
+      fire(r.page.$$("#page-keys .page-key")[2], "click");
+      assert.match(r.page.$("#edit-text").textContent, /^Editing Bracket\./);
+      fire(r.page.$("#btn-edit-save"), "click");
+      await until(() => ask.firstChild, "asked when it's saved");
+      fire(r.button(ask, "Save mine"), "click");
+      await until(() => r.page.$("#edit-line").hidden, "saved");
+      const mine = await inApp();
+      assert.deepStrictEqual([mine.rev, mine.pages.map((p) => p.name)], [2, ["Desk", "Live", "Bracket", "Prep", "Wrap up"]]);
+      assert.strictEqual(mine.pages[0].follow, null, "a copy never opens by itself as well as its original");
+      assert.deepStrictEqual(mine.pages[1].blocks.find((b) => b.id === "upnext"), { id: "upnext", col: 3, short: true, wide: false, pin: false });
+
+      // Theirs, from Earlier saves: into a draft, like any other change.
+      fire(r.page.$("#btn-edit"), "click");
+      fire(r.page.$("#btn-pages"), "click");
+      await until(() => r.button(r.page.$("#page-history"), "Bring back"), "the earlier save");
+      fire(r.button(r.page.$("#page-history"), "Bring back"), "click");
+      assert.deepStrictEqual(pageNames(), ["Live"]);
+      fire(r.page.$("#btn-edit-cancel"), "click");
+      assert.strictEqual(pageNames().length, 5);
+      fire(r.page.$("#btn-edit"), "click");
+      fire(r.page.$("#btn-edit-save"), "click");
+      assert.ok(r.page.$("#edit-line").hidden, "nothing changed, so nothing to save");
+      assert.strictEqual((await inApp()).rev, 2);
+    } finally { r.close(); }
+  });
+
   await test("any block opens over the page and goes back; every one folds, and stays folded in the next dock", async () => {
     const r = await rig();
     const sheet = r.page.$("#block-sheet");
@@ -1355,6 +1482,12 @@ async function rig() {
       const { layouts, history } = await (await fetch(`${url}?history=1`)).json();
       assert.deepStrictEqual(history["hundred-acres"].map((h) => [h.rev, h.pages]), [[1, now.pages]], "what the save replaced");
       assert.deepStrictEqual(new DockLayout(r.layoutFile).snapshot(), layouts, "the same after a restart");
+
+      const older = JSON.parse(fs.readFileSync(r.layoutFile, "utf8"));
+      const from = older.series["hundred-acres"];
+      from.known = from.known.filter((id) => id !== "queue");
+      fs.writeFileSync(r.layoutFile, JSON.stringify(older));
+      assert.deepStrictEqual(new DockLayout(r.layoutFile).snapshot()["hundred-acres"].added, ["queue"], "a block an update brought");
 
       fs.writeFileSync(r.layoutFile, "{ half a fi");
       assert.deepStrictEqual(new DockLayout(r.layoutFile).snapshot(), start, "the dock still opens");

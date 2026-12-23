@@ -91,6 +91,7 @@
     { id: "reload",   name: "Reload overlays" },
   ];
 
+  /** A block as a page holds it. */
   const block = (id, col, opts) => ({ id, col, short: false, wide: false, pin: false, ...opts });
   const page = (id, name, follow, ...blocks) => ({ id, name, follow, blocks });
 
@@ -195,7 +196,10 @@
     return plain(query).split(/\s+/).every((word) => hay.includes(word));
   }
 
-  const Blocks = { BLOCKS, KEYS, SERIES: Object.keys(SHIPPED), shipped, layoutError, cleanLayout, columnsFor, matches };
+  const Blocks = {
+    BLOCKS, KEYS, SERIES: Object.keys(SHIPPED), MAX_PAGES, MAX_COLUMNS, PAGE_NAME_MAX,
+    block, shipped, layoutError, cleanLayout, columnsFor, matches,
+  };
 
   if (typeof module !== "undefined" && module.exports) module.exports = Blocks;
   else root.Blocks = Blocks;
