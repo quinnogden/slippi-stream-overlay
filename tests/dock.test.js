@@ -469,6 +469,21 @@ async function rig() {
       fire(r.button(r.page.$("#sets-list .confirm"), "Load anyway"), "click");
       await until(() => r.calls.loadSet.length === 2, "Load anyway loads");
       await until(() => rows()[1].classList.contains("air"), "and ON AIR moves");
+
+      // Once start.gg has the result there's nothing to lose, unless the score has moved since.
+      r.store.bump(0, 1);
+      await until(() => r.scoreText(0) === "1", "a game on the second set");
+      r.channel.emit("set_reported", { setId: r.store.scoreboard().setId });
+      await until(() => /^Reported/.test(r.page.$("#next-step").textContent), "the report");
+      r.store.bump(0, 1);
+      await until(() => r.scoreText(0) === "2", "a game after the report");
+      fire(rows()[0], "click");
+      assert.ok(r.page.$("#sets-list .confirm"), "a score start.gg hasn't got still asks");
+      fire(r.button(r.page.$("#sets-list .confirm"), "Cancel"), "click");
+      r.store.bump(0, -1);
+      await until(() => r.scoreText(0) === "1", "back to what was reported");
+      fire(rows()[0], "click");
+      await until(() => r.calls.loadSet.length === 3, "a reported set is replaced without asking");
     } finally { r.close(); }
   });
 

@@ -14,8 +14,8 @@
  *
  * Read-only: it opens replays and writes only the --csv file. The score is
  * lib/combo-score.js, the function the live detector calls, so what this
- * ranks is what would be clipped. "clipped" is the live clipper as the Clips
- * tab has it saved (clipper-settings.json): its grade, or the old limits when
+ * ranks is what would be clipped. "clipped" is the live clipper as the
+ * dock has it saved (clipper-settings.json): its grade, or the old limits when
  * that toggle is on. "oldLimits" is the old limits at their saved values either way.
  *
  * Only two-human games of a minute or longer are read (CPU and handwarmer games

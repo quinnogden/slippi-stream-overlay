@@ -96,7 +96,7 @@ const { app, io, start: startListening } = createServer(config);
 startListening();
 
 // ── Services ──────────────────────────────────────────────────────────────────
-// Clipper settings are read through a getter everywhere so the Clips tab can
+// Clipper settings are read through a getter everywhere so the dock can
 // retune thresholds mid-set without restarting anything.
 const clipperSettings = new ClipperSettings(config);
 
@@ -118,7 +118,7 @@ const channel = createOverlayChannel({ io, store });
  * Everything the feature modules need, in one object. Each lib/ module takes
  * this and returns its own functions — see lib/state.js for who writes what.
  */
-// Hundred Acres or Bair Necessities: the Setup tab's Theme dropdown. With
+// Hundred Acres or Bair Necessities: the dock's Series and theme. With
 // Hundred Acres on, nothing of Bair's runs (lib/series.js).
 const series = createSeries({ file: path.join(__dirname, "data", "series.json") });
 
@@ -135,7 +135,7 @@ const ctx = {
   comboDetector:   new ComboDetector(() => clipperSettings.get()),
   // The port: OBS's browser sources showing this app's overlays are checked.
   obs:             new ObsClient(() => clipperSettings.get(), { port: config.BRIDGE_PORT }),
-  // The keys and folders saved on the Setup tab (data/settings.json), already
+  // The keys and folders saved in the dock's Settings (data/settings.json), already
   // applied to config by config.js; changes are applied live below.
   settings:        new Settings(path.join(__dirname, "data", "settings.json"), config),
 };
@@ -183,14 +183,14 @@ const pictures      = createPictureWatch({
   },
 });
 // The live games: the Slippi folder, or the on-air Wii's own folder once the
-// app's Wii link is on (Setup → Wiis; off until it's turned on).
+// app's Wii link is on (the dock's Wiis; off until it's turned on).
 ctx.state.source = createFolderSource(config, ctx.comboDetector);
 // Bair's game: the Slippi mirror during a game, the capture card between games, picture and sound.
 const gameSwitch    = createGameSwitch({
   obs: ctx.obs, source: ctx.state.source, series,
   inputs: (collection) => { const n = obsInputs(collection); return { mirror: n.game, card: n.gameCard, cardAudio: n.cardAudio }; },
 });
-// …and the strip's Auto switch: Player TV to Gameplay when a game starts, and back when it's over.
+// …and the Channel's Auto switch: Player TV to Gameplay when a game starts, and back when it's over.
 const autoChannel   = createAutoChannel({
   channels: bairChannels, gameSwitch, io: ctx.io, series, file: path.join(__dirname, "data", "bair-auto.json"),
 });
@@ -237,7 +237,7 @@ const clipTv        = createClipTv({
   file: path.join(__dirname, "data", "clip-tv.json"),
   portraitsOf: (c) => { try { return setStats.portraits.portraitsOf(c); } catch { return null; } },
 });
-// The Setup tab's Wii network card: the Wii's address for today's setup, and the Wiis heard.
+// The dock's Wii network: the Wii's address for today's setup, and the Wiis heard.
 const wiiNetwork    = createWiiNetwork({
   file: path.join(__dirname, "data", "wii-network.json"),
   emit: channel.emit, probe: netProbe, launcherConsoles,
@@ -248,7 +248,7 @@ const wiiLink       = createWiiLink({
 });
 const reportSet     = createReportSet(ctx, controlStatus.refresh);
 const startSet      = createStartSet(ctx, controlStatus.refresh);
-// The bracket card's presses (call, start, stream, report, reset) on any set,
+// Run the bracket's presses (call, start, stream, report, reset) on any set,
 // and the stream mark on each set loaded.
 const bracketOps    = createBracketOps(ctx, {
   file: path.join(__dirname, "data", "bracket-ops.json"),
@@ -280,9 +280,9 @@ async function reportCurrentSet() {
   return result;
 }
 
-// Auto-report (the Set tab's Best-of card): a set's first Slippi game starts
-// it on start.gg, and the game that wins it reports it after a countdown on
-// the strip; the strip's Report goes through it too, so a press by hand calls
+// Auto-report (the dock's switch of that name): a set's first Slippi game starts
+// it on start.gg, and the game that wins it reports it after a countdown in
+// the dock; the Scoreboard's Report goes through it too, so a press by hand calls
 // the countdown off.
 const autoReport = createAutoReport({ store, startgg: ctx.startgg, reportCurrentSet, startCurrentSet, emit: channel.emit });
 
@@ -378,7 +378,7 @@ for (const err of hotkeys.errors) console.warn(`[hotkey] ${err} — left unbound
 const overlaysDir = path.resolve(__dirname, "..", "overlays");
 registerOverlays(app, { overlaysDir, luckyImageDir, bairSlidesDir });
 
-// The LuckyStats login (Setup → Accounts & folders): its key uploads stream
+// The LuckyStats login (the dock's Accounts and folders): its key uploads stream
 // sets, and without a start.gg token it lists the operator's tournaments.
 const luckyAccount = new LuckyStatsAccount({
   settings: ctx.settings,
@@ -398,7 +398,7 @@ registerRoutes(app, {
   startgg: ctx.startgg,
   bracketDirector,
   playerDb: ctx.playerDb,
-  // Crew rosters the Crew tab saves, beside the scoreboard's save.
+  // The dock's saved crews (its Crew battle), beside the scoreboard's save.
   savedCrews: new SavedCrews(path.join(__dirname, "data", "crews.json")),
   dockLayout,
   clipperSettings,
@@ -447,7 +447,7 @@ registerRoutes(app, {
   }),
 });
 
-// ── Settings saved on the Setup tab, applied without a restart ───────────────
+// ── Settings saved from the dock, applied without a restart ──────────────────
 // The SLP folder and the archive folder are read from config where they're
 // used (game-source.js, lib/replays/); the rest is handed to its one owner.
 function settingsView() {
@@ -501,14 +501,14 @@ console.log(`[bridge] Brackets:       ${ctx.event.shortLink
   : "no short link configured (config.BRACKETS.shortLink)"}`);
 console.log(`[bridge] Event:          ${loadedEvent.eventSlug
   ? `${loadedEvent.name} — ${loadedEvent.eventName} (reloading from start.gg)`
-  : "none yet — press Singles or Doubles in the dock's Tonight's event"}`);
+  : "none yet: press Singles or Doubles in the dock's Tonight's event"}`);
 console.log(`[bridge] Replays:        ${[
   replays.uploads.enabled ? `reported sets upload${replays.uploads.paused ? " (paused)" : ""} to LuckyStats` : "no LuckyStats uploads (no key: the dock's Accounts and folders)",
   config.REPLAY_ARCHIVE_FOLDER ? `archived to ${config.REPLAY_ARCHIVE_FOLDER}` : "no archive (REPLAY_ARCHIVE_FOLDER)",
 ].join("; ")}`);
 console.log(`[bridge] OBS:            ${clipper.obsMonitor || clipper.enabled
   ? `${clipper.obsUrl} — ${[clipper.obsMonitor && "watching its health", clipper.enabled && "combo clipper on"].filter(Boolean).join(", ")}`
-  : "not connected (Watch OBS and the combo clipper are off: dock → Clips)"}`);
+  : "not connected (Watch OBS and the combo clipper are off: the dock's OBS health and What gets clipped)"}`);
 const keyList = hotkeys.bindings.map((b) => `${b.chord} ${b.label.toLowerCase()}`).join(" · ");
 console.log(`[bridge] Keyboard:       ${hotkeys.mode === "global"
   ? keyList || "no hotkeys bound (config.HOTKEYS)"

@@ -44,7 +44,7 @@ Not a fresh install — just these, in order:
 | `app/` — the app, `config.js`, `config.local.example.js` | `app/node_modules/` → `npm install` (`start.bat` does it on first run) |
 | `overlays/` — every OBS page, the theme packs, the character icons | `app/config.local.js` → copy from `config.local.example.js` |
 | `start.bat` | `app/data/local_players.json` — this machine's player DB (Phase 2; optional when starting fresh) |
-| | `app/clipper-settings.json` → written by the dock's Clips tab on first save (optional) |
+| | `app/clipper-settings.json` → written by the dock (Settings → Clips or OBS) on first save (optional) |
 | `app/data/local_players.example.json`, `app/clipper-settings.example.json` — samples of the two data files above | |
 
 `app/data/` (the player file, the saved live scoreboard, the saved crews and the stream-set history), `stats-cache/` and `clipper-settings.json` are per machine and gitignored; only the `*.example.*` samples are tracked. [Starting from scratch](#starting-from-scratch) says what each one is for.
@@ -73,10 +73,10 @@ TSH is **not** needed.
 - [ ] Create `config.local.js` from `config.local.example.js` if absent
 - [ ] **[you]** Paste a start.gg token into `config.local.js` — generate at [start.gg → Developer Settings](https://start.gg/admin/profile/developer). Viewable once; expires after a year. **Never** put it in `config.js`, which is committed. Without one the brackets still load (start.gg's keyless web endpoint), but Start, Report and the side panel's player stats are off.
 - [ ] **[you]** Optional: a luckystats.gg API key as `LUCKYSTATS_KEY` in `config.local.js` — create it in your luckystats.gg account settings (the account must be claimed). It adds Lucky Rank, class and region to the player cards and the win probability to the head-to-head card. Without it those just don't appear. Preflight checks it live.
-- [ ] **[you]** Optional: a luckystats.gg **upload** key as `LUCKYSTATS_UPLOAD_KEY` — Account → API → App uploads (it begins `l7u_`; the API key above can't upload). Connect the start.gg account that admins the tournament on LuckyStats' game data tab. Each reported stream set's replays then go to LuckyStats (the dock's Replays tab). Optional too: `REPLAY_ARCHIVE_FOLDER`, a folder to copy each stream set's replays into. Preflight checks the key live.
+- [ ] **[you]** Optional: a luckystats.gg **upload** key as `LUCKYSTATS_UPLOAD_KEY` — Account → API → App uploads (it begins `l7u_`; the API key above can't upload). Connect the start.gg account that admins the tournament on LuckyStats' game data tab. Each reported stream set's replays then go to LuckyStats (the dock's Stream sets, on Wrap up). Optional too: `REPLAY_ARCHIVE_FOLDER`, a folder to copy each stream set's replays into. Preflight checks the key live.
 - [ ] **[you]** Set `SLP_FOLDER` in `config.local.js` to this machine's Slippi spectate folder. The committed default is another machine's, and the app exits at startup if the folder doesn't exist.
 
-  > The token, both LuckyStats keys, `SLP_FOLDER`, `REPLAY_ARCHIVE_FOLDER` and `BAIR_VIDEO_FOLDER` can also be set from the dock (Setup → Accounts & folders, or Log in for LuckyStats). They are saved in `app/data/settings.json`, gitignored, which wins over `config.local.js`.
+  > The token, both LuckyStats keys, `SLP_FOLDER`, `REPLAY_ARCHIVE_FOLDER` and `BAIR_VIDEO_FOLDER` can also be set from the dock (Settings → Accounts, or Log in for LuckyStats). They are saved in `app/data/settings.json`, gitignored, which wins over `config.local.js`.
 
 - [ ] **The player DB.** It is TSH's `local_players.json` format, and each machine has its own:
   - copy another machine's (or a TSH install's `user_data/local_players.json`) to `app/data/local_players.json` — preflight prints the exact `copy` command when it finds a TSH one beside the repo. **Copy, don't point at it**: TSH rewrites the whole file on save;
@@ -93,17 +93,18 @@ You don't need any old data. You need **one** file: `config.local.js`, for `SLP_
 |---|---|---|---|
 | `app/config.local.js` | you | `app/config.local.example.js` | **Required.** Copy the sample, set `SLP_FOLDER` and (optionally) the token. |
 | `app/data/local_players.json` | the app (and you, optionally) | `app/data/local_players.example.json` | **Optional.** Leave it absent, or seed it (below). |
-| `app/clipper-settings.json` | the dock's Clips tab | `app/clipper-settings.example.json` | Leave it absent. Save the Clips tab once (Phase 5) and the file is written. The sample lists every key with its default, for reference. |
+| `app/clipper-settings.json` | the dock's Settings, Clips and OBS | `app/clipper-settings.example.json` | Leave it absent. Save either once (Phase 5) and the file is written. The sample lists every key with its default, for reference. |
 | `app/data/live-state.json` | the app, on every scoreboard change | none | Leave it absent. It's version-stamped, so a hand-written copy would be ignored. |
 | `app/data/stream-sets.json` | the app, when a stream set is reported or replaced | none | Leave it absent. It's also the upload journal: **never delete it mid-event**, or which sets were uploaded is lost. |
-| `app/data/crews.json` | the dock's Crew tab, on Save | none | Leave it absent. |
+| `app/data/crews.json` | the dock's Crew battle block, on Save | none | Leave it absent. |
+| `app/data/dock-layout.json` | the dock's Edit pages, on Save | none | Leave it absent: each series opens on its own pages. Copy it from another machine to bring your pages along. |
 | `app/stats-cache/player-<id>.json` | the app, from start.gg | none | Leave it absent. Built the first time a player is on stream (~70s for two long-time regulars, then ~1.5s). |
 
 **The player DB from nothing.** With no file, the startup log and preflight show a warning (not a failure). Here's what happens over the first event:
 
-- Loading a set from start.gg adds both players, with their prefix and start.gg id. So does picking one of the loaded event's entrants in the strip's tag field. A typed name that isn't in the DB isn't added.
+- Loading a set from start.gg adds both players, with their prefix and start.gg id. So does picking one of the loaded event's entrants in the Scoreboard's tag field. A typed name that isn't in the DB isn't added.
 - When a singles set is reported or replaced, the characters each player used are saved as their mains. Their next set opens on that character, and game 1's ports match.
-- In the dock's **Players** tab you can fix a prefix, pronoun or twitter, or pin a main. The player list only edits players already in the file; there's no "add player" button. Setting a main for one of the loaded event's entrants in the **Event roster** adds them.
+- In the dock's **Player list** you can fix a prefix, pronoun or twitter, or pin a main. The player list only edits players already in the file; there's no "add player" button. Setting a main for one of the loaded event's entrants in the **Event roster** adds them.
 
 So the only reason to seed the file by hand is to have pronouns or mains right for regulars **before** their first set on stream:
 
@@ -118,7 +119,7 @@ Then replace the three sample players with your own. **Don't leave them in**: a 
 |---|---|
 | `gamerTag`, `prefix` | Players are matched by tag (with or without prefix). `prefix` may be `""`. |
 | `pronoun`, `twitter` | Shown on the overlays. `""` for none. |
-| `mains.ssbm` | `[[character, costume, ""], …]`, first entry = main (the Players tab sets it), used until Slippi has learned what they play (one set in the Players tab after that wins until their next set). `character` must be the display name exactly as in [char_map.js](../app/lib/char_map.js) (`"Fox"`, `"Captain Falcon"`, `"Mr. Game & Watch"`, `"Dr. Mario"` …). `costume` is the in-game colour index from 0. The third slot is TSH's and is always `""`. |
+| `mains.ssbm` | `[[character, costume, ""], …]`, first entry = main (the Player list sets it), used until Slippi has learned what they play (one set in the Player list after that wins until their next set). `character` must be the display name exactly as in [char_map.js](../app/lib/char_map.js) (`"Fox"`, `"Captain Falcon"`, `"Mr. Game & Watch"`, `"Dr. Mario"` …). `costume` is the in-game colour index from 0. The third slot is TSH's and is always `""`. |
 | `learnedMains`, `mainSetByHand` | Written by the app (`learnedMains` most recent first). Don't hand-write them. |
 | `startggPlayerId` | Written by the app on a set load. Don't hand-write it: it's matched before the tag, so a wrong id shows someone else's pronouns and mains. |
 | `name`, `custom_textbox`, `country_code`, `state_code` | TSH's fields. The app ignores them but keeps them, so the file can go back to TSH. |
@@ -149,40 +150,40 @@ Start it **before** OBS, or refresh the browser sources after: a source whose pa
 
 ### Browser sources
 
-The dock's **Setup** tab lists every url with a copy button. All are on the app's one port:
+The dock's **Settings → This PC** lists every url with a copy button. All are on the app's one port:
 
 | Source | URL | Size | Notes |
 |---|---|---|---|
 | Scoreboard | `http://localhost:5001/o/scoreboard` | 1920 × 1080 | |
 | Players bar | `http://localhost:5001/o/scoreboard/players` | 1920 × 1080 | Draws the stats popup too, above the bar. Add `?stats=0` if the scene also has the Set stats source below |
 | Side panel | `http://localhost:5001/o/side-panel` | 611 × 1080 | Webcam layered **behind** it, in the transparent 587 × 330 cutout. `?animate=false` drops the ambient animation |
-| Bracket | `http://localhost:5001/o/bracket` | 1920 × 1080 | Follows the dock's Bracket tab; `?view=top8` (`winners`, `losers`, `top16`, `full`, `upnext`) pins one |
+| Bracket | `http://localhost:5001/o/bracket` | 1920 × 1080 | Follows the dock's Bracket camera; `?view=top8` (`winners`, `losers`, `top16`, `full`, `upnext`) pins one |
 | Highlights | `http://localhost:5001/o/highlights` | 1920 × 1080 | The replay/break scene frame; see below |
 | Casters | `http://localhost:5001/o/casters` | any | Every caster in a row; `?i=0`, `?i=1` … for one per cam |
-| Set stats | `http://localhost:5001/o/set-stats` | 1920 × 1080 | Optional — the Players bar already draws the popup. As its own source (for layering, or a scene without the bar): **above the Players bar**, with the bar on `?stats=0`; transparent until the dock's Stats tab (or `Ctrl+Shift+G`, or the automatic show after a game) puts it up |
+| Set stats | `http://localhost:5001/o/set-stats` | 1920 × 1080 | Optional — the Players bar already draws the popup. As its own source (for layering, or a scene without the bar): **above the Players bar**, with the bar on `?stats=0`; transparent until the dock's Stats popup (or `Ctrl+Shift+G`, or the automatic show after a game) puts it up |
 
 - [ ] Canvas **1920 × 1080** (Settings → Video)
 - [ ] On each source: **uncheck "Shutdown source when not visible"** and **"Refresh browser when scene becomes active"** — otherwise the side panel's rotation and the socket restart on every scene change
-- [ ] **Stats popup art**: not in the repo apart from the VS screen pack (committed upscaled, already installed) — the dock's **Setup → Art packs → Download all** fetches the portrait sets and stage pictures (~250 MB from GitHub) into `overlays/assets/packs/`. Do it before the event, on a good connection, not on venue Wi-Fi. Preflight lists any that are missing. The app logs `[set-stats] Portraits: …` at startup; the Stats tab says when none is downloaded and picks which set draws the characters. Without them the popup works, just without characters and stage pictures
+- [ ] **Stats popup art**: not in the repo apart from the VS screen pack (committed upscaled, already installed) — the dock's **Settings → This PC → Art packs → Download all** fetches the portrait sets and stage pictures (~250 MB from GitHub) into `overlays/assets/packs/`. Do it before the event, on a good connection, not on venue Wi-Fi. Preflight lists any that are missing. The app logs `[set-stats] Portraits: …` at startup; Settings → Stats popup says when none is downloaded and picks which set draws the characters. Without them the popup works, just without characters and stage pictures
 - [ ] **Highlights geometry** must match the clip and cam sources' transforms or you get a visible gap between frame and footage. Don't edit CSS — copy the numbers out of OBS's **Edit Transform** and pass them on the URL (`?clip=x,y,w,h&cam=y,w,h&camx=leftX,rightX`), then load it once with `?guides=1` to check the labelled rectangles against OBS. Defaults assume clip `480,140 960×800` and cams at `0,288` / `1454,288`, each `466×504` (running right up to the clip's frame). The clip feed script's `--clip/--cam/--camx` take the same numbers when they differ.
 
 ### Operator dock
 - [ ] Docks → Custom Browser Docks → name it, URL `http://localhost:5001/dock`
-- [ ] Phone or tablet: the startup log and the Setup tab list `http://<ip>:5001/dock` per network — the Tailscale address first, since it survives venue Wi-Fi with client isolation
+- [ ] Phone or tablet: the startup log and Settings → This PC list `http://<ip>:5001/dock` per network — the Tailscale address first, since it survives venue Wi-Fi with client isolation
 
 ### The clip feed — required for the combo clipper and the break's clips
 Clips come from Source Record's buffer on a scene of the game and the two cameras, not OBS's own replay buffer ([CLIP-FEED.md](CLIP-FEED.md)). Do this after obs-websocket (below), since the script talks to OBS through it.
 - [ ] **[you]** Install **Source Record** (Exeldro's plugin, 0.5 or newer, from the OBS forum) and restart OBS. Tools → Scripts isn't involved
 - [ ] **[you]** Settings → Output → Replay Buffer → **off**: nothing uses OBS's own any more (preflight warns while it runs)
-- [ ] **[claude]** `cd app && node scripts/clip-feed-obs.js --list`, then `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>"` (one camera with both players side by side, as Hundred Acres has: `--cam-split "<input>"` instead of the two; add `--crop-from "<scene>"` to borrow the capture card's crop, `--audio "<input>"` if the game's sound isn't the game input's or the Clips tab's game audio, `--folder "<path>"` for where clips go: default `Videos\Clip Feed`). It makes "Clip Feed" with the **"Clip Feed · Buffer"** filter (15s, the game's sound only), "Clip Feed · Playback" and the break's crops
+- [ ] **[claude]** `cd app && node scripts/clip-feed-obs.js --list`, then `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>"` (one camera with both players side by side, as Hundred Acres has: `--cam-split "<input>"` instead of the two; add `--crop-from "<scene>"` to borrow the capture card's crop, `--audio "<input>"` if the game's sound isn't the game input's or the dock's Game audio, `--folder "<path>"` for where clips go: default `Videos\Clip Feed`). It makes "Clip Feed" with the **"Clip Feed · Buffer"** filter (15s, the game's sound only), "Clip Feed · Playback" and the break's crops
 - [ ] **[you]** In the filter's properties: the **encoder** is the stream's (e.g. NVENC), and "Different audio" names the game's sound
 
 ### obs-websocket
 - [ ] Tools → WebSocket Server Settings → **Enable WebSocket server**, port **4455**
 - [ ] Show Connect Info → copy the password
-- [ ] In the dock's **Clips** tab, OBS card: the URL (`ws://127.0.0.1:4455`) and the password → **Save connection**. The app watches OBS's health from then on (the header's Live · Rec · Audio lights), clipper on or not
-- [ ] On the OBS card, check **Game audio** names the capture card's input (it guesses by name), and turn on **Expect a recording** if this setup records locally
-- [ ] On the clipper card: the **Break scene** (Hundred Acres: the scene that plays the clips, Phase 6) → **Save settings**
+- [ ] In the dock's **Settings → OBS**: the URL (`ws://127.0.0.1:4455`) and the password → **Save connection**. The app watches OBS's health from then on (the header's Live · Rec · Audio lights), clipper on or not
+- [ ] There, check **Game audio** names the capture card's input (it guesses by name), and turn on **Expect a recording** if this setup records locally
+- [ ] In **Settings → Clips**: the **Break scene** (Hundred Acres: the scene that plays the clips, Phase 6) → **Save settings**
 - [ ] Turn the clipper **on**, then press **Save clip** (or `Ctrl+Shift+C`) — a clip should hit the feed's folder and appear in the recent list with its file name (a name proves the plugin's event came back). Do this *before* a bracket starts; it proves the whole chain.
 
 > Clips are **singles only**. slippi-js computes conversions only for 2-player games, so doubles produces no clips at all — that's upstream and unfixable here.
@@ -194,8 +195,8 @@ Clips come from Source Record's buffer on a scene of the game and the two camera
 The app plays the clips (`lib/clips/clip-tv.js`); there's no OBS script any more. The clip feed script made **"Clip Feed · Break"**: the clip's game and both players' cameras, cropped from the feed into the highlights frame's holes.
 
 1. **[you]** In the break scene, replace the old playlist source (and any live cameras in the frame's holes) with **"Clip Feed · Break"**, nested whole, under the highlights browser source. If the highlights page's url moves its holes (`?clip=` `?cam=` `?camx=`), re-run the feed script with the same numbers (`--clip x,y,w,h --cam y,w,h --camx left,right`).
-2. **[you]** The Clips tab's **Break scene** names that scene.
-3. **[claude]** Verify: save two clips, switch to the break scene → they play in order, oldest first, looping, with each clip's own cameras filling the frame's camera holes; the Clip queue card's ◀ ▶ and speed keys (and their hotkeys) work; switch away and back → the same two play again; save a third, switch back → only the third plays.
+2. **[you]** The dock's **Break scene** names that scene.
+3. **[claude]** Verify: save two clips, switch to the break scene → they play in order, oldest first, looping, with each clip's own cameras filling the frame's camera holes; Clip playback's Back, Next and speed keys (and their hotkeys) work; switch away and back → the same two play again; save a third, switch back → only the third plays.
 
 ---
 
@@ -217,12 +218,12 @@ With the app and OBS up, every live section should pass: the app identifies itse
 
 ## Phase 8 — Dry run before doors open **[you]**
 
-- [ ] Press **Singles** in the Bracket tab; load a playable set from the Set tab
+- [ ] On **Prep**, press **Singles** in Tonight's event; on **Live**, load a ready set from Up next
 - [ ] Play one real game start to finish: characters update, the score goes to the **right** player
-- [ ] Check the dock's ports badge — `character` and `manual` are confident; **amber `positional` is a guess to verify before game 1**. Wrong? ⇄ Ports (swap ports) fixes it for the rest of the set.
+- [ ] Check the dock's ports badge — `character` and `manual` are confident; **amber `positional` is a guess to verify before game 1**. Wrong? Ports (swap ports) fixes it for the rest of the set.
 - [ ] Press each hotkey once by hand and watch the `[hotkey]` line and the dock agree
 - [ ] Play a handwarmer (both players quit out early): characters update, **score does not**
-- [ ] Switch sides (⇆ Sides) and back: names, score and characters cross together
+- [ ] Switch sides (Sides) and back: names, score and characters cross together
 - [ ] If reporting: play a set out on a throwaway tournament and report it, then confirm on start.gg — never against a live bracket as a test
 
 ---
@@ -232,7 +233,7 @@ With the app and OBS up, every live section should pass: the app identifies itse
 | | |
 |---|---|
 | Start | `start.bat` at the repo root |
-| Dock | `http://localhost:5001/dock` (the Setup tab has every url) |
+| Dock | `http://localhost:5001/dock` (Settings → This PC has every url) |
 | Overlays | `http://localhost:5001/o/…` |
 | obs-websocket | `ws://127.0.0.1:4455` |
 | Hotkeys (defaults) | `Ctrl+Shift+S` swap ports · `Ctrl+Shift+X` switch sides · `Ctrl+Shift+1`/`2` a game to left/right · add `Alt` to take one away · `Ctrl+Shift+0` clear score · `Ctrl+Shift+G` stats popup · `Ctrl+Shift+C` save clip · `Ctrl+Shift+,`/`.` clip back/next · `Ctrl+Shift+-`/`=`/`/` clip slower/faster/normal |
@@ -249,10 +250,10 @@ Secrets and per-machine files: see [CLAUDE.md → Known Gotchas](../CLAUDE.md#kn
 | An OBS source is blank | It was added before the app started — the dock's problems bar names it; press its Refresh |
 | Unstyled overlay / missing logo | The theme pack (`overlays/theme.css`) — preflight checks it |
 | Brackets load but Start/Report are off | No start.gg token, or it expired — preflight's live check says which |
-| Hotkeys do nothing | uiohook-napi didn't load (the Setup tab says "Console only"), or another app took the chord |
-| Clipper never fires | Doubles (structurally impossible), the clip feed not recording (the Clips tab says why), or thresholds too high |
+| Hotkeys do nothing | uiohook-napi didn't load (Settings → This PC → Hotkeys says "Console only"), or another app took the chord |
+| Clipper never fires | Doubles (structurally impossible), the clip feed not recording (What gets clipped says why), or thresholds too high |
 | Clips exist but start mid-combo | The feed's buffer shorter than 15s (Phase 5) |
-| Clips save but never play on the break | The Clips tab's Break scene isn't the scene on air, or a save came back with no path (the plugin's event missing) |
+| Clips save but never play on the break | The Break scene in Settings → Clips isn't the scene on air, or a save came back with no path (the plugin's event missing) |
 | Port 5001 in use | Handled automatically for a stale copy of the app; anything else on 5001 and it refuses to start and says so |
 
 ---

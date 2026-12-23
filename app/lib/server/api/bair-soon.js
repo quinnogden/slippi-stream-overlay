@@ -1,5 +1,5 @@
 /**
- * SHINEY, the Starting Soon TV (lib/bair/soon.js), from the dock's Soon tab:
+ * SHINEY, the Starting Soon TV (lib/bair/soon.js), from the dock's Soon blocks:
  * its glass and title, the main screen's, lower third's and credits' rows,
  * the uploaded pictures and the break video.
  */

@@ -128,12 +128,12 @@ function eventKinds(events, specs) {
   return events.map((e) => ({ ...e, kind: kinds.get(e.slug) ?? null }));
 }
 
-// How far back the Tournaments card looks: a weekly series' last few, and a
+// How far back Your tournaments looks: a weekly series' last few, and a
 // weekend's major after it ends.
 const RECENT_DAYS = 30;
 
 /**
- * The Tournaments card's list: the upcoming ones, soonest first, then the
+ * Your tournaments' list: the upcoming ones, soonest first, then the
  * last RECENT_DAYS' (by when they ended), newest first. Anything older, or
  * with no date, is left to the paste-a-link box.
  * @param {Array<{ startAt?: number|null, endAt?: number|null }>} tournaments — unix seconds

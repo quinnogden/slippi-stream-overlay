@@ -23,7 +23,8 @@
  *         start.gg answers from the rewound copy from then on, so it's last.
  *
  * A shot's `before(app)` points the bracket overlay (the view, a held page)
- * through the store and the real bracket director before it's taken.
+ * through the store and the real bracket director, or gives the dock another
+ * page, before it's taken.
  *
  * Then drives headless Chrome over the DevTools protocol (Node's global
  * WebSocket), in real time: a --virtual-time-budget screenshot runs ahead of
@@ -64,6 +65,8 @@ const CREWS = [
 
 // ── The shots ─────────────────────────────────────────────────────────────────
 // Sizes and crops are the images' own: change one and the README's layout moves.
+/** A dock shot's script: go to a page by its name, then run `then`. */
+const onPage = (name, then = "") => `[...document.querySelectorAll("#page-keys button")].find((b) => b.textContent.trim() === "${name}").click(); ${then}`;
 const frame = (src, o = "") => `${fileUrl("frame.html")}?port=${PORT}&src=${encodeURIComponent(src)}${o}`;
 const SHOTS = [
   { name: "hero", w: 1440, h: 810, url: `${fileUrl("hero.html")}?port=${PORT}`, wait: 9000 },
@@ -81,19 +84,23 @@ const SHOTS = [
   { name: "highlights", w: 960, h: 540, url: frame("/o/highlights?guides=1&animate=false", "&s=0.5") },
   { name: "theme-hundred-acres-panel", theme: "hundred-acres", w: 244, h: 432, url: frame("/o/side-panel?panel=logo-primary&animate=false", "&fw=611&w=611&h=1080&s=0.4"), wait: 9000 },
   { name: "theme-salty-suite-panel", theme: "salty-suite", w: 244, h: 432, url: frame("/o/side-panel?panel=logo-primary&animate=false", "&fw=611&w=611&h=1080&s=0.4"), wait: 9000 },
-  // Up next with the finished sets showing, as a full bracket would look mid-event.
-  { name: "dock", w: 440, h: 1215, url: `http://localhost:${PORT}/dock`, wait: 3000,
-    script: `document.querySelector('[data-tab="set"]').click(); document.getElementById("btn-toggle-finished").click()`, after: 3000 },
   // The crew battle: the side panel's card for the left crew, and the dock's live rosters.
   { name: "crew-panel", scene: "crew", w: 367, h: 648, url: frame("/o/side-panel?panel=crew-1&animate=false", "&fw=611&w=611&h=1080&s=0.6"), wait: 9000 },
   { name: "dock-crew", scene: "crew", w: 440, h: 900, url: `http://localhost:${PORT}/dock`, wait: 3000,
-    script: `document.querySelector('[data-tab="crew"]').click()`, after: 2000 },
-  // Up Next mid-event, and the dock's Bracket tab pointing at it.
+    before: ({ addPage }) => addPage("Crew battle"), script: onPage("Crew battle"), after: 2000 },
+  // Up Next mid-event, and the dock's Bracket camera pointing at it.
   { name: "bracket-upnext", scene: "mid", w: 1152, h: 648, url: frame("/o/bracket?animate=false", "&s=0.6"), wait: 8000,
     before: ({ store }) => store.setBracketView("upnext") },
   { name: "dock-bracket", scene: "mid", w: 440, h: 1000, url: `http://localhost:${PORT}/dock`, wait: 3000,
     before: ({ store, director }) => { store.setBracketView("full"); director.command({ action: "auto" }); },
-    script: `document.querySelector('[data-tab="bracket"]').click()`, after: 2000 },
+    script: onPage("Bracket", 'setTimeout(() => document.querySelector(\'[data-block="camera"]\').scrollIntoView(), 1500)'), after: 2500 },
+  // The dock across a wide screen, and its pages being edited.
+  { name: "dock-wide", scene: "mid", w: 1440, h: 860, url: `http://localhost:${PORT}/dock`, wait: 3000, script: onPage("Live"), after: 2000 },
+  { name: "dock-edit", scene: "mid", w: 1100, h: 700, url: `http://localhost:${PORT}/dock`, wait: 3000,
+    script: onPage("Live", 'document.getElementById("btn-edit").click(); document.querySelector(\'[data-edit="options:upnext"]\').click()'), after: 1500 },
+  // The set over: Report is the key to press, and the ready sets are under it.
+  { name: "dock", scene: "mid", w: 440, h: 1000, url: `http://localhost:${PORT}/dock`, wait: 3000,
+    before: ({ store, gameEnds }) => { store.setScore(0, 2); gameEnds(); }, script: onPage("Live"), after: 2000 },
 ];
 
 function fileUrl(name) {
@@ -112,6 +119,9 @@ const { ScoreboardStore }      = r("lib/scoreboard/store");
 const { PortMap }              = r("lib/ports/port-map");
 const { PlayerDb }             = r("lib/players/player-db");
 const { SavedCrews }           = r("lib/crew/saved-crews");
+const { DockLayout }           = r("lib/dock-layout");
+const { createSetStats }       = r("lib/set-stats");
+const { HELPERS }              = r("public/dock/blocks");
 const { EventService }         = r("lib/event/event-service");
 const { createBracketFeed }    = r("lib/event/bracket-feed");
 const { createBracketDirector } = r("lib/event/bracket-director");
@@ -131,10 +141,14 @@ const { createPlayerStats }    = r("lib/stats");
 function bootApp() {
   const { app, io, start } = createServer(config);
   start();
+  // No OBS here, and nothing on this PC's own settings: the dock would say it can't reach it.
   const clipperSettings = new ClipperSettings(config);
+  const own = clipperSettings.get();
+  clipperSettings.get = () => ({ ...own, enabled: false, obsMonitor: false });
   const store = new ScoreboardStore({ setText: config.SET_TEXT });
   const channel = createOverlayChannel({ io, store });
   const startgg = fakeStartgg(CAPTURE);
+  startgg.getSetState = async () => ({ ok: true, state: 2 }); // on stream, so in progress
   const ctx = {
     config, io: channel, state: createState(), store, portMap: new PortMap(),
     playerDb: new PlayerDb(playersFile), startgg,
@@ -149,17 +163,28 @@ function bootApp() {
   const controlStatus = createControlStatus(ctx, modes.portInfo);
   const clipRecorder = createClipRecorder(ctx, controlStatus.refresh);
   const playerStats = createPlayerStats(ctx, { cacheDir: null, lucky: luckyStandIn(), log() {} });
+  const setStats = createSetStats(ctx, { playerStats });
   const reportSet = createReportSet(ctx, controlStatus.refresh);
   const { startCurrentSet } = createStartSet(ctx, controlStatus.refresh);
   // A Slippi folder that's "there", so the dock's Slippi light is on.
   ctx.state.source = { getStatus: () => ({ connected: true, folder: config.SLP_FOLDER }) };
+
+  const dockLayout = new DockLayout(path.join(TMP, "dock-layout.json"));
+  /** One of the dock's ready-made pages, saved into its layout. */
+  const addPage = (name) => {
+    const { rev, keys, pages } = dockLayout.snapshot()["hundred-acres"];
+    const { blocks } = HELPERS.find((p) => p.name === name);
+    const saved = dockLayout.save({ series: "hundred-acres", rev, keys, pages: [...pages, { id: "added", name, follow: null, blocks }] });
+    if (!saved.ok) throw new Error(saved.error);
+    channel.emit("dock_layout", { layouts: dockLayout.snapshot() });
+  };
 
   const overlaysDir = path.join(REPO, "overlays");
   registerOverlays(app, { overlaysDir });
   registerRoutes(app, {
     publicDir: path.join(APP, "public"), iconsDir: path.join(overlaysDir, "assets", "icons"),
     store, event: ctx.event, bracketDirector: director, playerDb: ctx.playerDb, clipperSettings, obs: ctx.obs,
-    savedCrews: new SavedCrews(path.join(TMP, "crews.json")),
+    savedCrews: new SavedCrews(path.join(TMP, "crews.json")), dockLayout, setStats,
     refreshControlStatus: controlStatus.refresh, clipperSnapshot: controlStatus.clipperSnapshot,
     reportCurrentSet: reportSet.reportCurrentSet, startCurrentSet,
     swapPorts: modes.swapPorts, switchSides: () => store.switchSides(), reresolvePorts: modes.reresolvePorts,
@@ -177,6 +202,10 @@ function bootApp() {
   const gameStarts = () => {
     ctx.state.currentGameState = { players: [], isDoubles: false };
     channel.emit("slippi_game_start", ctx.state.currentGameState);
+  };
+  const gameEnds = () => {
+    ctx.state.currentGameState = null;
+    channel.emit("slippi_game_end", { winner: null });
   };
   const post = async (route, body) => {
     const res = await (await fetch(`http://localhost:${PORT}${route}`, {
@@ -238,9 +267,10 @@ function bootApp() {
     bracketFeed.start();
     director.start();
     playerStats.start();
+    setStats.start();
     store.setCasters([{ tag: "Mossback", pronoun: "she/her" }, { tag: "Kestrel", pronoun: "he/him" }]);
     store.setBracketView("top8");
-    return { overlaysDir, useScene, store, director };
+    return { overlaysDir, useScene, store, director, addPage, gameEnds };
   })();
 }
 

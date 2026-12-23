@@ -1,7 +1,7 @@
 /**
  * Combo clipper glue: highlight → the clip feed (Source Record's buffer in
- * OBS) → the clip library → panel + overlay. Saving by hand (the hotkey, the
- * Clips tab's Save clip) goes the same way, with no combo.
+ * OBS) → the clip library → panel + overlay. Saving by hand (the hotkey, the dock's
+ * Save clip) goes the same way, with no combo.
  *
  * combo-detector.js decides whether a combo qualifies; everything time-based
  * lives here so the detector stays pure and testable against a saved .slp.
@@ -115,7 +115,7 @@ function createClipRecorder(ctx, refreshControlStatus, library = null) {
     return clip;
   }
 
-  /** Save a clip now, by hand (the hotkey, the Clips tab): the feed's whole buffer (15s), whatever happened. */
+  /** Save a clip now, by hand (the hotkey, the dock): the feed's whole buffer (15s), whatever happened. */
   async function saveNow() {
     const r = await obs.saveClip();
     return recordClip(null, { name: "Saved by hand", teamNum: null }, r);

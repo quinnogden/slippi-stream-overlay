@@ -6,7 +6,7 @@
  *
  *   Hundred Acres, by OBS's program scene (the app's `obs-scene`):
  *     game     ← Game, Player, PlayerRoom
- *     replay   ← the Clips tab's Break scene (`breakScene`; "ReplayScene" unset)
+ *     replay   ← the dock's break scene (`breakScene`; "ReplayScene" unset)
  *     bracket  ← Bracket
  *     talk     ← Commentators, Starting Soon Stages, Sponsor
  *   Bair, by channel (the app's `bair-channel`): where the camera is going

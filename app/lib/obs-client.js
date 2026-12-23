@@ -294,7 +294,7 @@ class ObsClient {
 
   /**
    * Bring the connection in line with current settings.
-   * Called at startup and whenever the Clips tab saves.
+   * Called at startup and whenever the dock saves.
    */
   applySettings() {
     const s = this._getSettings();

@@ -2,7 +2,7 @@
  * soon.js — /o/bair/soon: SHINEY, the Starting Soon TV.
  *
  * The black tape-deck set is one baked plate (plates/soon-tv.png). Under it,
- * on the glass, what the dock's Soon tab picks (the app's `bair-soon`,
+ * on the glass, what the dock's Soon blocks pick (the app's `bair-soon`,
  * lib/bair/soon.js):
  *
  *   - the main screen's row that's up (`screen.at`): the title card

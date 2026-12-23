@@ -1,5 +1,5 @@
 /**
- * The player DB (local_players.json), for the dock's Players tab and the
+ * The player DB (local_players.json), for the dock's Player list and the
  * casters' autocomplete: find a player, correct their prefix / pronoun /
  * twitter, set the main their sets open on until Slippi learns one — one at a
  * time, or down the loaded event's roster before anyone is on stream.
@@ -87,7 +87,7 @@ function register(app, { store, playerDb, event = null, iconsDir, refreshControl
   const entrant = (playerId) => (eventPlayers() ?? []).find((x) => x.playerId === String(playerId)) ?? null;
 
   // The loaded event's players by seed, each with the main their sets open
-  // on: the Players tab's roster, for pinning mains before anyone is on
+  // on: the dock's Event roster, for pinning mains before anyone is on
   // stream. An entrant the player list doesn't have yet has ref null — setting
   // a main by start.gg id adds them, as their first set load would. One with
   // no start.gg id is matched by tag, so its tag is the record's (the check).

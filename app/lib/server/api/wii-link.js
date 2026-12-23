@@ -1,7 +1,7 @@
 /**
- * The Setup tab's Wiis card (lib/console/wii-link.js): the app's own link to
+ * The dock's Wiis (lib/console/wii-link.js): the app's own link to
  * the Wiis on or off, connecting and letting go of each, which one is on air,
- * the relay. Every answer is the card's whole view.
+ * the relay. Every answer is the block's whole view.
  */
 
 function register(app, { wiiLink }) {

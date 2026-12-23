@@ -101,11 +101,11 @@ module.exports = {
 | `LUCKYSTATS_KEY` | `config.local.js` | A [luckystats.gg](https://luckystats.gg) API key (from your account settings there). Adds Lucky Rank, class, region and a win projection to the [side panel](#side-panel). |
 | `LUCKYSTATS_UPLOAD_KEY` | `config.local.js` | A luckystats.gg **upload** key (`l7u_…`, Account → API → App uploads). Sends each [stream set's replays](#stream-set-replays) to LuckyStats. |
 | `REPLAY_ARCHIVE_FOLDER` | `config.local.js` | A folder to copy each stream set's replays into, one folder per set. |
-| `BAIR_VIDEO_FOLDER` | `config.local.js` | The folder the Bair series' break videos are picked from (the dock's Soon tab). |
+| `BAIR_VIDEO_FOLDER` | `config.local.js` | The folder the Bair series' break videos are picked from (the dock's Soon blocks). |
 | `BRACKETS` | `config.js` | Your series' start.gg short link, for the [Singles / Doubles buttons](#switching-brackets). |
 | `PLAYERS_FILE` | `config.local.js` | Moves the player database. The default is `app/data/local_players.json`. |
 | `HOTKEYS` | `config.local.js` | Changes the [global hotkeys](#hotkeys). |
-| `SET_TEXT` | `config.local.js` | The Flex / Bo5 rule's starting values (the dock's Set tab → Best-of card changes it live). |
+| `SET_TEXT` | `config.local.js` | The Flex / Bo5 rule's starting values (the dock's Best-of rules change it live). |
 | `CLIPPER` | `config.local.js` | Starting values for the [combo clipper](#combo-clipper). After that, tune it from the dock. |
 | `BRIDGE_PORT` | `config.local.js` | The port everything is served on (default **5001**). |
 
@@ -137,7 +137,7 @@ The console then shows the dock's address, addresses for a phone, the player fil
 
 ### Browser sources
 
-Add each overlay as a **Browser Source**. You don't need to type these: the dock's **Setup** tab lists every URL with a copy button.
+Add each overlay as a **Browser Source**. You don't need to type these: the dock's **Settings → This PC** lists every URL with a copy button.
 
 | Source | URL | Size |
 |---|---|---|
@@ -164,49 +164,53 @@ Go to **Docks → Custom Browser Docks** and add `http://localhost:5001/dock`.
 
 ## The dock
 
-<img src="docs/images/dock.png" alt="The dock: the live strip with both players, score and actions, and the Set tab's list of sets" width="300" align="right">
+<img src="docs/images/dock.png" alt="The dock's Live page: the Scoreboard with both players, the score and its keys, what to do next, and Up next" width="300" align="right">
 
 The dock is the operator's whole job in one narrow panel. It sits beside the OBS preview and **never appears on stream**.
 
-It also works in a browser or **on a phone**, and fits itself to the window as you resize it. Upright (the dock, a phone, a tablet), the strip and the lights stay pinned at the top and the tabs sit along the bottom. Pulled wide, the two players go side by side and the cards into columns. In landscape (a laptop, a tablet turned sideways), what's live gets a column of its own beside the open tab: the lights, OBS's problems, the strip, every tab and **Up next**. Use the address the console prints; the Tailscale address is listed first because it keeps working when the venue Wi-Fi changes.
+It's made of **pages**, one for each part of the night, and each page holds **blocks** you can move. It works as an OBS dock, on a phone or tablet, and across a wide screen, where the blocks spread into columns. Use the address the console prints; the Tailscale address is listed first because it keeps working when the venue Wi-Fi changes.
 
-### The live strip
+| Page | What's on it |
+|---|---|
+| **Live** | A whole set without leaving it: the Scoreboard, **Up next** (tap a set to load it), the [stats popup](#set-stats) and Save clip |
+| **Break** | Clip playback, the casters, the [bracket camera](#steering-it-from-the-dock) and what's next |
+| **Bracket** | **Run the bracket** (call, start, report, reset and put sets on your start.gg stream), every set of the event, and the bracket camera |
+| **Prep** | Before doors: tonight's event, OBS's health, the casters, the best-of rules, and everyone entered with their mains |
+| **Wrap up** | Stream sets and their uploads, and closing OBS safely |
 
-This strip stays pinned at the top and shows:
+Bair Necessities has its own set of pages, with its channels on them and one more for the Starting Soon TV.
+
+<br clear="right">
+
+<img src="docs/images/dock-wide.png" alt="The same Live page on a wide screen, in three columns: the Scoreboard, ports and casters, then Up next, then the stats popup and clips" width="100%">
+
+**New to it?** A line under the Scoreboard says what to do next, and the key to press turns bright green. **What's this?** lets you tap any key to read what it does without pressing it. **All blocks** lists everything the dock can do, on a page or not.
+
+### Making it yours
+
+Press **Edit pages**. Drag blocks where you want them, take them off, add others, choose which keys the Scoreboard shows, and add or reorder pages. Nothing changes for anyone else until you press **Save**; then every device has it. **Undo**, **Earlier saves** and **Go back to the original pages** are there for when it goes wrong.
+
+Under **Pages** there are ready-made pages for a helper with one job: **Clips desk**, **Casters desk**, **Bracket desk** and **Crew battle**.
+
+<img src="docs/images/dock-edit.png" alt="Editing the Live page: each block has a bar with a handle, arrows, options and a cross, the Scoreboard shows its keys to choose from, and Up next has its options open" width="100%">
+
+**Settings → This device** is for the screen in front of you only: compact or roomy keys, pages that change by themselves when a game starts or a set is reported, and a switch that stops this device editing pages.
+
+### The Scoreboard
 
 - **Both players**: tag, prefix and character. Typing a tag suggests players from the loaded event. Tap a character to open a picker laid out like the character-select screen; hold or right-click it to choose a costume.
 - **The score**, with **−** / **+** for each side.
-- **The round, best-of and [L] marks**. Each can be overridden, and **Auto** puts them back.
-- **Doubles**, which gives each side two players and a team colour.
+- **The round, best-of and [L] marks**. Each can be overridden, and **Auto text** puts them back.
 
-And these buttons:
-
-| Button | What it does |
+| Key | What it does |
 |---|---|
-| **⇆ Sides** | The players swap columns on the scoreboard. Use it to match where they actually sit. |
-| **⇄ Ports** | Fixes ports that are the wrong way round, before a point goes to the wrong player. The scoreboard doesn't move. |
-| **↻ Detect** | Matches the ports to the players' characters again. |
+| **Sides** | The players swap columns on the scoreboard. Use it to match where they actually sit. |
+| **Ports** | Fixes ports that are the wrong way round, before a point goes to the wrong player. The scoreboard doesn't move. |
+| **Detect** | Matches the ports to the players' characters again. |
 | **Start** / **Report** | start.gg's "Start match" and the result report, for sets loaded from start.gg. See [Reporting](#reporting-to-startgg). |
 | **Stats** | Puts the [stats popup](#set-stats) up, or takes it down. |
-| **Clear score** / **Clear set** | Zero the score, or take the set off the scoreboard (friendlies). |
-
-The strip folds to one line (names, score, ⇆ ⇄, Report and Stats), and so does every card in the tabs, each keeping its main keys. The dock remembers what you folded.
-
-### The tabs
-
-| Tab | What's in it |
-|---|---|
-| **Set** | The event's sets, with **playable sets first**. Tap one to put it on the scoreboard. For friendlies, **Clear set** on the strip. |
-| **Bracket** | What the [bracket overlay](#bracket) shows: the view, **Auto** or a held page, and the Board's arrows, zoom and minimap. Below that, **Singles** / **Doubles** for this week's event, and **Run the bracket**: call, start, report, reset and put sets on your start.gg stream, with the ready sets in a suggested call order. |
-| **Stats** | The [stats popup](#set-stats): its layout (or **Auto**), the game's or the set's numbers, the look, how long it waits and holds, and **Auto** to put it up after each game. The **Layouts** table picks which layouts Auto uses. |
-| **Casters** | Up to four casters. Edits are a draft until you press **Put on stream**. |
-| **Players** | This event's entrants by seed, each with the main their sets open on (tap to set it), then the whole player database: fix a prefix or pronoun, or set a main. |
-| **Clips** | **OBS**: the connection, what OBS is doing, every problem it has, a level bar per audio input, and which input is the game's sound. Then the combo clipper: on/off, thresholds, the break scene, recent clips, and **Save clip**. |
-| **Replays** | Each stream set's replay files, archived and uploaded to LuckyStats.gg after Report. Fix a game's winner or character, attach a missing file, re-upload. |
-| **Crew** | Build two crews and run a [crew battle](#crew-battles). |
-| **Setup** | Every OBS URL, the phone URLs, the hotkeys, the [theme](#theme-packs), the stats popup's **art packs** (one-click download), the **tab bar** (which tabs show and in what order; the rest go under **More**, and a window 700px wide shows them all), and where the files are. |
-
-<br clear="right">
+| **Save clip** | Saves the last 15 seconds. |
+| **More keys** | The rest: Clear score, Clear set (for friendlies), Doubles, Reload overlays. |
 
 ### Hotkeys
 
@@ -230,7 +234,7 @@ The hotkeys are **global**, so they work in whichever window has focus (OBS, Dol
 
 - Change each action with `HOTKEYS` in `config.local.js`. Every chord needs Ctrl, Alt or Win, and `null` turns a hotkey off.
 - Modifiers must match exactly, and holding a key down fires it once.
-- If the `uiohook-napi` native module can't load, the app falls back to single keys typed into its own console window (`s` `x` `1` `2` `q` `w` `0` `g` `c`, plus `3` `4` `5` `6` `r` `b` `d` `7` `8` `9` `o` for Bair). The Setup tab tells you when this happens.
+- If the `uiohook-napi` native module can't load, the app falls back to single keys typed into its own console window (`s` `x` `1` `2` `q` `w` `0` `g` `c`, plus `3` `4` `5` `6` `r` `b` `d` `7` `8` `9` `o` for Bair). **Settings → This PC → Hotkeys** tells you when this happens.
 
 </details>
 
@@ -243,13 +247,13 @@ The hotkeys are **global**, so they work in whichever window has focus (OBS, Dol
 Each time Slippi reports a game's end, the winning side gets a game. **−** and **+** remove or add one by hand. Because the score *is* that list:
 
 - the report sent to start.gg always matches what's on screen, and
-- **⇆ Sides** moves names, scores and games together.
+- **Sides** moves names, scores and games together.
 
 ### Which port is which player
 
 At the start of every game, the app decides which side each Slippi port plays for:
 
-1. **Same ports as last game?** They keep their sides, so a manual **⇄ Ports** fix lasts for the rest of the set.
+1. **Same ports as last game?** They keep their sides, so a manual **Ports** fix lasts for the rest of the set.
 2. **Match by character.** Each port's character is compared with the players' mains (game 1) or the characters from the last game. If both players are on the same character, the costume breaks the tie.
 3. **Fall back to position.** The lower port goes on the left. The dock marks this in **amber** as a guess to check before game 1 ends.
 
@@ -257,7 +261,7 @@ The winner is read **at the end of the game**. So if you fix the ports or load t
 
 ### Mains are learned
 
-When a singles set ends, the characters each player used are saved to the player database, most-played first. Their next set opens on the right character, and game 1's ports match the first time. A main set by hand in the Players tab is only used until Slippi has seen that player play.
+When a singles set ends, the characters each player used are saved to the player database, most-played first. Their next set opens on the right character, and game 1's ports match the first time. A main set by hand in the Player list is only used until Slippi has seen that player play.
 
 ### Warm-ups and rage quits
 
@@ -287,13 +291,13 @@ The dock always shows the reason. The usual causes are:
 - **The bracket hasn't been started on start.gg yet.** Until the TO starts it, every set is a `preview_…` placeholder. Load the set again once the bracket starts.
 - The score is tied.
 
-**Start** and **Report** only appear for a set loaded from start.gg. Changing a player's tag on the live strip unlinks the set, so they disappear; load it again from the **Set** tab to bring them back.
+**Start** and **Report** only appear for a set loaded from start.gg. Changing a player's tag on the Scoreboard unlinks the set, so they disappear; load it again from **Up next** to bring them back.
 
 </details>
 
 ### Switching brackets
 
-If your stream switches between singles and doubles, the Bracket tab's **Singles** and **Doubles** buttons load the right event in one press, every week.
+If your stream switches between singles and doubles, **Singles** and **Doubles** in the dock's Tonight's event load the right event in one press, every week.
 
 `BRACKETS` in `config.js` holds your series' **short link** (e.g. `start.gg/100-acres`, hyphenated exactly as it appears) and a few keywords per format. The TO points that short link at each new tournament, and the app follows it. If the keywords match two events, the app **refuses and names both** rather than guessing.
 
@@ -301,7 +305,7 @@ Switching never touches the scoreboard, so a set in progress is safe.
 
 ### Stream-set replays
 
-Every set played on stream keeps its `.slp` files and a `context.json` in [Replay Reporter](https://github.com/jmlee337/replay-manager-for-slippi)'s format. With `LUCKYSTATS_UPLOAD_KEY` set, a reported set uploads to LuckyStats.gg by itself; a set the TO reports on start.gg instead uploads once start.gg shows the same score. With `REPLAY_ARCHIVE_FOLDER` set, each set is also copied there. The **Replays** tab lists them, says why one is waiting, and lets you fix a game (winner, characters on the wrong names, Zelda ⇄ Sheik, a missing file) and re-upload. Uploads are only *staged* until the tournament is finished, from the tab's **Finish tournament** or by LuckyStats 6 hours after the event goes quiet.
+Every set played on stream keeps its `.slp` files and a `context.json` in [Replay Reporter](https://github.com/jmlee337/replay-manager-for-slippi)'s format. With `LUCKYSTATS_UPLOAD_KEY` set, a reported set uploads to LuckyStats.gg by itself; a set the TO reports on start.gg instead uploads once start.gg shows the same score. With `REPLAY_ARCHIVE_FOLDER` set, each set is also copied there. **Stream sets** (on Wrap up) lists them, says why one is waiting, and lets you fix a game (winner, characters on the wrong names, Zelda and Sheik, a missing file) and re-upload. Uploads are only *staged* until the tournament is finished, from the dock's **Finish tournament** or by LuckyStats 6 hours after the event goes quiet.
 
 ---
 
@@ -309,14 +313,14 @@ Every set played on stream keeps its `.slp` files and a `context.json` in [Repla
 
 <table>
 <tr>
-<td align="center"><img src="docs/images/dock-crew.png" alt="The dock's Crew tab: each crew's roster with In buttons and stock counts" width="300"><br><sub>The dock's <b>Crew</b> tab</sub></td>
+<td align="center"><img src="docs/images/dock-crew.png" alt="The dock's Crew battle block: each crew's roster with In buttons and stock counts" width="300"><br><sub>The dock's <b>Crew battle</b> block</sub></td>
 <td align="center"><img src="docs/images/crew-panel.png" alt="The side panel's crew card: the crew's name, its stocks left, and each member with their character and stocks" width="300"><br><sub>The side panel's crew card</sub></td>
 </tr>
 </table>
 
 Two crews of up to 10 players. Everyone starts on the same number of stocks (4 by default). The winner of each game stays in with the stocks they have left, and a crew is out when its stocks run out.
 
-1. Build both crews in the dock's **Crew** tab. Pick tags from the suggestions to bring in pronouns and mains. **Save** keeps a crew for next time.
+1. Build both crews in the dock's **Crew battle** block (under **All blocks**, or add its ready-made page). Pick tags from the suggestions to bring in pronouns and mains. **Save** keeps a crew for next time.
 2. Press **Start crew battle**. It replaces whatever set is on the scoreboard.
 3. Press **In** to send each crew's player in. The app never picks who plays next.
 
@@ -334,9 +338,9 @@ On stream, the scoreboard shows the player who's in with their crew's name benea
 
 The scoreboard shows names, prefixes, pronouns, the live character and costume, scores, the round and the best-of.
 
-- **Best-of** is set automatically: **Flex** outside top 6 (a Bo3 that becomes a Bo5 at 1–1) and **Bo5** in top 6. Change the rule in the dock's **Set** tab → **Best-of**: the format before the switch (Flex, Bo3 or Bo5), where it switches (top 3 to top 16, or never) and the format after. The stats popup's wrap-up follows the format: Bo3 at 2 wins, Bo5 at 3, Flex at 2–0, 3–1 or 3–2.
+- **Best-of** is set automatically: **Flex** outside top 6 (a Bo3 that becomes a Bo5 at 1–1) and **Bo5** in top 6. Change it in the dock's **Best-of rules**: the format before the switch (Flex, Bo3 or Bo5), where it switches (top 3 to top 16, or never) and the format after. The stats popup's wrap-up follows the format: Bo3 at 2 wins, Bo5 at 3, Flex at 2–0, 3–1 or 3–2.
 - **[L]** goes on the grand-finals player who came from losers.
-- The live strip can override any of this for one set.
+- The Scoreboard can override any of this for one set.
 
 ### Players bar
 
@@ -348,9 +352,9 @@ The same information in a bar along the bottom, with the tournament logo above t
 
 After each game, a popup puts the game just played beside the set so far: kills, damage, openings per kill, neutral wins, the biggest punish, a few callouts and a line on how it went. Once the set is won, it wraps up the whole set.
 
-- **Up and down.** **Stats** on the strip, the Stats tab or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd>. With **Auto** on, it comes up a few seconds after each game, so the camera gets the players' reaction first, and goes down when the next game starts.
-- **Eight layouts**, from a full window to a lower third and a Condensed one that leaves the middle clear for the cam. Pick one in the Stats tab, or leave it on **Auto** to rotate through the ones you tick.
-- **Character art** is downloaded from the dock's **Setup → Art packs** in one click. Without it, the popup has no portraits and nothing else changes.
+- **Up and down.** **Stats** on the Scoreboard, the Stats popup block or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd>. With **Auto** on, it comes up a few seconds after each game, so the camera gets the players' reaction first, and goes down when the next game starts.
+- **Eight layouts**, from a full window to a lower third and a Condensed one that leaves the middle clear for the cam. Pick one under **Settings → Stats popup**, or leave it on **Auto** to rotate through the ones you tick.
+- **Character art** is downloaded from the dock's **Settings → This PC → Art packs** in one click. Without it, the popup has no portraits and nothing else changes.
 - **Singles sets loaded from start.gg only.** Doubles, crew battles and typed-in names have no stats.
 
 The Players bar draws the popup itself, so it needs no source of its own. To use `/o/set-stats` as a separate source, put it above the bar and add `?stats=0` to the bar's URL.
@@ -409,12 +413,12 @@ A view that fits on screen at a readable size is shown whole, like the Top 8 abo
 
 #### Steering it from the dock
 
-<img src="docs/images/dock-bracket.png" alt="The dock's Bracket tab: the view keys, the phase group, Auto, the page keys and Live, then the Board's arrows, zoom, Overview and minimap" width="300" align="right">
+<img src="docs/images/dock-bracket.png" alt="The dock's Bracket camera: the view keys, the phase group, Auto, the page keys and Live, then the Board's arrows, zoom, Overview and minimap" width="300" align="right">
 
-The dock's **Bracket** tab has the controls (there are no hotkeys for them):
+The dock's **Bracket camera** has the controls (there are no hotkeys for them):
 
 - **The view keys** and the **phase group** (or *Follow the set on air*).
-- **Pages:** **Auto**, ◀ ▶, a key for each page, and **◎ Live**.
+- **Pages:** **Auto**, back and forward, a key for each page, and **Live**.
 - **Board:** the classic connected bracket, for when you want to point at something. The arrows move a column or a card at a time and settle on clean edges. − / + zoom between readable sizes. **Overview** shows the whole bracket at once, with the live sets glowing. Tap the **minimap** to jump to a spot. Round names stay pinned to the top as you move. The Board only moves when you press something; **Auto** goes back to the page tour.
 
 The minimap is in the dock only, so the stream stays clean.
@@ -457,7 +461,7 @@ A theme is one self-contained folder, so moving to a different tournament's bran
 </tr>
 </table>
 
-**To switch themes:** use the dock's **Setup → Theme**. Every overlay fades out and reloads in the new theme.
+**To switch themes:** use the dock's **Series and theme**. Every overlay fades out and reloads in the new theme.
 
 The choice is stored in `overlays/theme.css`, a one-line file that names the active pack:
 
@@ -490,7 +494,7 @@ The app spots notable combos **while the game is being played** and saves the la
 
 1. Install the **Source Record** plugin and restart OBS. Turn OBS's own replay buffer off (**Settings → Output**).
 2. **OBS → Tools → WebSocket Server Settings**: turn it on, and note the port (4455) and password.
-3. In the dock's **Clips** tab, enter the WebSocket address and the password, then press **Save connection**.
+3. In the dock's **Settings → OBS**, enter the WebSocket address and the password, then press **Save connection**.
 4. Build the clip feed: `cd app && node scripts/clip-feed-obs.js --list` to see your inputs' names, then `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>"`. It keeps 30 seconds, with the game's sound only.
 5. Turn the clipper **on** and press **Save clip** (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>). A clip should appear in the recent list with its file name.
 
@@ -502,7 +506,7 @@ The app spots notable combos **while the game is being played** and saves the la
 
 <br>
 
-Every setting can be changed live from the Clips tab, without a restart. Your changes are saved to `app/clipper-settings.json`, which is gitignored because it holds the OBS password.
+Every setting can be changed live from **Settings → Clips**, without a restart. Your changes are saved to `app/clipper-settings.json`, which is gitignored because it holds the OBS password.
 
 | Setting | What it does |
 |---|---|
@@ -525,7 +529,7 @@ Set a window of **8–10 seconds** (comfortably shorter than your buffer), and o
 ### Playing clips back
 
 1. In your break scene, add the scene **Clip Feed · Break** (the feed script made it) under the highlights frame. It's the clip's game and both players' cameras, cut to the frame's holes, with no sound (the clips play muted).
-2. In the Clips tab, set **Break scene** to that scene's name and press **Save settings**.
+2. In the dock's **Settings → Clips**, set **Break scene** to that scene's name and press **Save settings**.
 
 When the break scene comes on, it plays every clip saved since the last break, oldest first. With none new, it plays the last 20.
 
@@ -541,12 +545,12 @@ When the break scene comes on, it plays every clip saved since the last break, o
 | **The app closes right after starting** | `SLP_FOLDER` doesn't exist on this machine. Set it in `config.local.js`. |
 | **"Port already in use"** | Usually handled for you: an older copy of the app is stopped automatically. If a *different* program is on port 5001, the app refuses to start. Free the port (`netstat -ano \| findstr :5001`, then `taskkill /PID <pid> /F`) or change `BRIDGE_PORT`, and update every OBS source to match. |
 | **An OBS source is blank** | It loaded while the app was off. Refresh the source. |
-| **Points go to the wrong player** | Press **⇄ Ports** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). If the *names* are on the wrong sides, use **⇆ Sides** instead. |
+| **Points go to the wrong player** | Press **Ports** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). If the *names* are on the wrong sides, use **Sides** instead. |
 | **Players have no character or pronouns** | There's no player file; the console warns about this at startup. See [the player database](#3--set-up-the-player-database-optional). |
 | **An overlay has no styling or is missing a logo** | `overlays/theme.css` names a theme pack that isn't there. Preflight tells you which. |
 | **Report or Start is greyed out or missing** | The dock shows why. See [Why is Report greyed out, or missing?](#reporting-to-startgg) |
 | **The side panel has no player cards** | They need `STARTGG_TOKEN`. A player's first set can take a minute while their history downloads. Lucky Rank and the win projection also need `LUCKYSTATS_KEY`. |
-| **No clips are saved** | Most likely causes, in order: it's a doubles set, the clip feed isn't recording (the Clips tab says why), or the thresholds are too high. **Save clip** tells an OBS problem apart from a threshold problem. |
+| **No clips are saved** | Most likely causes, in order: it's a doubles set, the clip feed isn't recording (What gets clipped says why), or the thresholds are too high. **Save clip** tells an OBS problem apart from a threshold problem. |
 | **Clips start partway through the combo** | The clip feed's buffer is shorter than 20 seconds. |
 | **The highlights frame doesn't line up** | Add `?guides=1` and compare the labels with OBS's Edit Transform values. |
 | **A warm-up game was scored** | Take it back with **−** (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd>/<kbd>2</kbd>). The warm-up cutoff is at the top of `app/lib/handwarmer.js`. |
@@ -591,7 +595,7 @@ Everything is served from one port (**5001** by default).
 | [docs/BRIDGE-API.md](docs/BRIDGE-API.md) | changing the state, events or `/api/*` routes the overlays and dock use |
 | [docs/OVERLAYS.md](docs/OVERLAYS.md) | changing an overlay page, its motion, or a theme pack |
 | [docs/STATS-POPUP.md](docs/STATS-POPUP.md) | changing the stats popup: reading the replays, the art packs, the layouts |
-| [docs/DOCK.md](docs/DOCK.md) | changing what a dock tab or the live strip does |
+| [docs/DOCK.md](docs/DOCK.md) | changing the dock |
 | [docs/REPLAYS.md](docs/REPLAYS.md) | changing how stream sets are archived and uploaded to LuckyStats.gg |
 | [docs/BAIR.md](docs/BAIR.md) | working on the Bair Necessities CRT set, or setting it up in OBS |
 | [docs/OBS.md](docs/OBS.md) | updating OBS or a plugin on the stream PC |

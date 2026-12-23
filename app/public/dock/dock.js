@@ -119,7 +119,8 @@
       });
       return await res.json();
     } catch (err) {
-      return { ok: false, error: String((err && err.message) || err) };
+      // fetch throws a TypeError when nothing answers.
+      return { ok: false, error: err.name === "TypeError" ? "the app isn't answering" : err.message };
     }
   }
 
@@ -810,7 +811,7 @@
   let gameLive = false;
   let characters = [];     // /api/characters, Melee's select-screen order
 
-  // ── The live strip ──────────────────────────────────────────────────────────
+  // ── The Scoreboard ──────────────────────────────────────────────────────────
 
   /** Per side: the nodes the scoreboard updates in place. Rebuilt only when the player count or the mode changes. */
   const sides = [null, null];
@@ -909,7 +910,7 @@
   }
 
   /**
-   * A strip tag field's suggestions. A pick puts the whole player in that
+   * A Scoreboard tag field's suggestions. A pick puts the whole player in that
    * slot — tag, prefix, pronoun, start.gg id and main — as a set load would.
    */
   function tagSuggest(input, side, index) {
@@ -1071,7 +1072,7 @@
     const s = sides[i];
     const m = team.members.find((x) => x.status === "active") || null;
     s.crewName.textContent = team.name;
-    s.inName.textContent = m ? m.tag : "Nobody in — tap to send someone";
+    s.inName.textContent = m ? m.tag : "Nobody in. Tap to pick";
     s.inName.classList.toggle("none", !m);
     const ui = s.players[0];
     const ch = m ? side.players[0] && side.players[0].character : null;
@@ -1330,6 +1331,7 @@
 
   const STEP_KEYS = { start: "btn-start", report: "btn-report", ports: "btn-ports" };
   let reportedId = null;   // the last set the app said it reported
+  let reportedAs = null;   // …and what it was reported as (reportKey())
   let counting = false;    // Auto-report's countdown is up
 
   function stepState() {
@@ -2222,7 +2224,7 @@
    */
   function renderBracketHint() {
     if (bracketBusy || bracketMsg) return;
-    $("bracket-hint").textContent = eventTitle ? `Loaded: ${eventTitle}` : "No event loaded — press Singles or Doubles.";
+    $("bracket-hint").textContent = eventTitle ? `Loaded: ${eventTitle}` : "No event loaded: press Singles or Doubles.";
   }
 
   // ── Fitting to the window ───────────────────────────────────────────────────
@@ -2396,7 +2398,7 @@
       : next ? `${ready.length} ready · next ${next.names[0] || "TBD"} vs ${next.names[1] || "TBD"}`
       : `${sets.length} ${showFinished ? "sets" : "open"} · none ready`);
 
-    if (setsError) return list.replaceChildren(h("div", "empty-note", `Couldn't load sets: ${setsError}`));
+    if (setsError) return list.replaceChildren(h("div", "empty-note", eventTitle ? `Couldn't load sets: ${setsError}` : setsError));
     if (!sets.length) {
       return list.replaceChildren(h("div", "empty-note", showFinished
         ? "No sets in this event yet."
@@ -2472,7 +2474,7 @@
   /** One tap loads, except over a set that already has games on it, or a crew battle. */
   function requestLoad(set, from = "sets") {
     const scored = sb && (sb.crew || sb.sides.some((s) => s.score > 0));
-    if (scored) {
+    if (scored && reportKey() !== reportedAs) { // start.gg has the result: nothing to lose
       pendingLoad = set;
       pendingFrom = from;
       renderSets();
@@ -2510,8 +2512,8 @@
   const BRACKET_KEYS = ["btn-bracket-singles", "btn-bracket-doubles", "btn-bracket-url"];
 
   /**
-   * Every way of choosing the event: a Singles/Doubles key, a pasted URL, the
-   * Tournaments card. Resolves to the app's reply.
+   * Every way of choosing the event: a Singles/Doubles key, a pasted URL, Your
+   * tournaments. Resolves to the app's reply.
    */
   async function switchBracket(route, body, busyText, fallbackName) {
     bracketMsg = null;
@@ -2526,7 +2528,7 @@
     if (!r.ok) {
       bracketMsg = r.error; // stays up: it's usually a config fix or a wrong link
       $("bracket-hint").textContent = r.error;
-      // `choose`: the Tournaments card lists the events instead.
+      // `choose`: Your tournaments lists the events instead.
       if (!r.choose) toast(`Bracket switch failed: ${r.error}`, false);
       return r;
     }
@@ -3202,7 +3204,7 @@
     const listed = o.sets.filter((r) => opsWaiting || r.status !== "waiting");
     const { rows: shown, foot } = opsFind.sift(listed, opsWords, { keep: (r) => r.setId === opsOpen });
     const out = [];
-    if (!o.event) out.push(h("div", "empty-note", "No event loaded — press Singles or Doubles in Tonight's event."));
+    if (!o.event) out.push(h("div", "empty-note", "No event loaded: press Singles or Doubles in Tonight's event."));
     else if (!listed.length) out.push(h("div", "empty-note", "Nothing to call or play right now."));
     else for (const r of shown) opsRow(r, out);
     $("ops-list").replaceChildren(...out, ...foot);
@@ -4100,9 +4102,9 @@
   // The form is built from this list, so its ids can't drift from the code
   // that reads them. Keys match clipper-settings.js, which validates and
   // clamps every value; min/max here only shape the spinners. `card: "obs"`
-  // puts a field on the OBS card (the connection the clipper shares), which
-  // saves its own fields. Watch, Expect a recording and Game audio are the OBS
-  // card's own controls, and apply at once. The grades are combo-score.js's
+  // puts a field on OBS connection (the connection the clipper shares), which
+  // saves its own fields. Watch, Expect a recording and Game audio are
+  // controls of their own, and apply at once. The grades are combo-score.js's
   // GRADES, loosest first. `rule` shows a field only under that rule set
   // (clipRule: the combo score, or the old limits); a check with `on`/`off`
   // stores one of two strings rather than a boolean.
@@ -5390,7 +5392,7 @@
     $("account-note").textContent = note;
     $("account-note").classList.toggle("warn", login.state === "failed" || (a.loggedIn && !!sg && !sg.connected));
 
-    // A login or logout changes what the Tournaments card can list.
+    // A login or logout changes what Your tournaments can list.
     const isIn = !!(a.loggedIn && sg && sg.connected);
     if (accountWasIn !== undefined && isIn !== accountWasIn && tours) fetchTournaments();
     accountWasIn = isIn;
@@ -5584,9 +5586,9 @@
 
   // ── Stats popup ─────────────────────────────────────────────────────────────
   // The set stats popup (/o/set-stats): Show / Hide (also the scoreboard's Stats
-  // key and the global hotkey), the layout (or Auto: one from the Layouts
-  // table's ticks for where the set is, a different one at each show), the look — each layout's best fit, or a style and portraits picked
-  // by hand, which Save makes the drawn layout's best fit — which reading it
+  // key and the global hotkey), the layout (or Auto: one ticked in Stats layouts
+  // for where the set is, a different one at each show), the look — each
+  // layout's best fit, or a style and portraits picked by hand, which Save makes the drawn layout's best fit — which reading it
   // shows, and the automatic show after each game. All of it switches live.
   // Fed by three state sections: statsConfig, statsShot and setStats.
 
@@ -5630,7 +5632,7 @@
     api("/api/set-stats").then((r) => {
       if (!r.ok) return;
       statsCatalog = r;
-      statsOptions($("stats-layout"), [["auto", "Auto", "A ticked layout from the Layouts table at each show"], ...r.layouts.map((l) => [l.id, l.name, l.note])]);
+      statsOptions($("stats-layout"), [["auto", "Auto", "One of the layouts ticked in Stats layouts, picked at each show"], ...r.layouts.map((l) => [l.id, l.name, l.note])]);
       // "Best fit" here: each layout's own style (saved, else recommended) under the portraits picked by hand.
       statsOptions($("stats-style"), r.styles.map((s) => [s.id, s.name, STYLE_TIPS[s.id] || ""]));
       statsOptions($("stats-pack"), statsPackItems());
@@ -5711,7 +5713,7 @@
     statsSet({ combos });
   });
 
-  // ── The Layouts table ──
+  // ── Stats layouts ──
   // A row per layout: its look — the combo saved for it (starred; Stats look's
   // Save writes the same one) or its recommended one — with a Style and a
   // Portraits pick that save its combo (the recommended look again drops it),
@@ -5909,7 +5911,7 @@
   // ── Best-of rule ────────────────────────────────────────────────────────────
   // The Best-of rules block: per kind (singles, doubles), the format before
   // the switch, where the switch is, and the format after (state.setRules,
-  // POST /api/set-rules), plus Auto-report. The strip's Auto follows the kind
+  // POST /api/set-rules), plus Auto-report. The Scoreboard's Auto follows the kind
   // on the scoreboard; an override picked on the scoreboard still wins.
 
   let setRules = null;
@@ -6116,6 +6118,7 @@
   ov.on("game:end", () => { gameLive = followed = false; renderLamp(); });
   ov.on("set-reported", ({ setId }) => {
     reportedId = String(setId);
+    reportedAs = reportKey();
     renderNext();
     pages.follow("report");
   });

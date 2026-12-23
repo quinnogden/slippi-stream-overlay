@@ -1,5 +1,5 @@
 /**
- * Saved crews — a crew's name and roster, kept so the dock's Crew tab can load
+ * Saved crews — a crew's name and roster, kept so the dock's Crew battle can load
  * it again at the next event instead of retyping ten tags.
  *
  * `app/data/crews.json` (gitignored with the rest of data/). Saved only when

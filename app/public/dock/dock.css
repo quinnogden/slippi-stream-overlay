@@ -900,6 +900,7 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 body.series-bair .ha-only { display: none !important; }
 body:not(.series-bair) .bair-only { display: none !important; }
 .bair-row { display: flex; align-items: center; gap: 6px; }
+.bair-row + .bair-row { margin-top: 6px; }
 .bair-row-label { font-size: 12px; color: var(--d-ink-dim); }
 .bair-keys { display: flex; flex: 1 1 auto; gap: 5px; min-width: 0; }
 .bair-keys .key { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1237,7 +1238,7 @@ a.key { display: inline-flex; align-items: center; text-decoration: none; }
 .ops-score .who { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ops-score .n { flex: 0 0 28px; text-align: center; font: 700 18px/1 var(--d-mono); color: var(--d-accent); }
 
-/* The strip's stream chip: a badge that's also a key (a tap puts the set on stream). */
+/* The Scoreboard's stream chip: a badge that's also a key (a tap puts the set on stream). */
 .stream-mark { flex: 0 0 auto; border: 0; cursor: pointer; }
 .stream-mark.ok { cursor: default; }
 .strip.folded .stream-mark { display: none; }
@@ -1363,7 +1364,7 @@ a.key { display: inline-flex; align-items: center; text-decoration: none; }
   margin-bottom: 10px;
 }
 .crew-cols .card { margin-bottom: 0; }
-/* Which column of the scoreboard each crew is in, marked as the strip marks it. */
+/* Which column of the scoreboard each crew is in, marked as the Scoreboard marks it. */
 .crew-card { border-left: 3px solid var(--d-left); }
 .crew-card.s1 { border-left-color: var(--d-right); }
 
@@ -1631,7 +1632,7 @@ kbd {
 
 /* ── Autocomplete ── */
 
-/* Fixed, at the body's level: the strip is sticky and the lists scroll, and
+/* Fixed, at the body's level: a block can stay in view and the lists scroll, and
    either would clip a menu that lived inside them. */
 .ac-menu {
   position: fixed;
@@ -1736,7 +1737,7 @@ kbd {
 .stats-combo > .hint { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stats-combo > .key { flex: 0 0 auto; }
 .stats-status.live { color: var(--d-ink); }
-/* The Layouts table: a row per layout — its look, and the phases Auto draws it in. */
+/* Stats layouts: a row per layout — its look, and the phases Auto draws it in. */
 .stats-table { display: grid; grid-template-columns: minmax(64px, .9fr) minmax(0, 1fr) minmax(0, 1.15fr) 40px 40px; gap: 4px 6px; align-items: center; margin-top: 6px; }
 .stats-table .th { font: 600 13px/1.1 var(--d-sign); letter-spacing: .03em; color: var(--d-ink-dim); padding-bottom: 2px; }
 .stats-table .th.tick, .stats-table .tick { text-align: center; justify-self: center; }

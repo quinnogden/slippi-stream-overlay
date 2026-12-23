@@ -4,7 +4,7 @@
  * scoreboard.
  *
  *   short link → this week's tournament → its singles/doubles event   (switchEvent)
- *   or a tournament picked on the Tournaments card, in its place       (pickTournament)
+ *   or a tournament picked in Your tournaments, in its place       (pickTournament)
  *   or a pasted start.gg URL → that event                            (loadEventUrl)
  *   event → phases → phase groups → every set, as bracket graphs     (loadEvent, refresh)
  *   graphs → the picker, playable sets first                          (openSets)
@@ -183,7 +183,7 @@ class EventService extends EventEmitter {
 
   /**
    * The dock just did something to a set on start.gg (lib/event/bracket-ops.js,
-   * the strip's Start and Report). Show it now, over start.gg's lists until
+   * the Scoreboard's Start and Report). Show it now, over start.gg's lists until
    * they say the same, and poll again as they catch up.
    *
    * A report also moves its winner and loser on (_advance), so the set they go
@@ -351,7 +351,7 @@ class EventService extends EventEmitter {
   }
 
   /**
-   * The Bracket tab's URL box: load whatever event a pasted start.gg link names, for when the short link points elsewhere or the
+   * Tonight's event's URL box: load whatever event a pasted start.gg link names, for when the short link points elsewhere or the
    * keywords can't pick it. An event URL loads that event; a tournament URL (or
    * short link) loads its event only when it has exactly one — with several,
    * picking one would be a guess, so they are listed instead.
@@ -370,7 +370,7 @@ class EventService extends EventEmitter {
   }
 
   /**
-   * The Tournaments card: a tournament's events, each marked with the button
+   * Your tournaments: a tournament's events, each marked with the button
    * (singles / doubles) its keywords match, or null.
    * @param {string} slug — the tournament's, e.g. "hundred-acres-59"
    */
@@ -381,7 +381,7 @@ class EventService extends EventEmitter {
   }
 
   /**
-   * The Tournaments card's pick: from now on Singles and Doubles look in this
+   * A pick in Your tournaments: from now on Singles and Doubles look in this
    * tournament instead of following the short link, until it's cleared (null:
    * back to the short link, which loads the kind on the buttons now).
    *
@@ -470,7 +470,7 @@ class EventService extends EventEmitter {
 
   /**
    * Short link → tournament → the one event matching the kind's keywords. The
-   * tournament picked on the Tournaments card stands in for the short link.
+   * tournament picked in Your tournaments stands in for the short link.
    * @param {string} [picked] — omitted: the store's
    */
   async _resolveTarget(kind, spec, picked = this._store.tournament().picked) {
@@ -551,7 +551,7 @@ class EventService extends EventEmitter {
   async _refresh(background) {
     const saved = this._store.tournament().eventSlug;
     if (!this._event) {
-      if (!saved) return { ok: false, error: "No event loaded — press Singles or Doubles" };
+      if (!saved) return { ok: false, error: "No event loaded: press Singles or Doubles in Tonight's event" };
       return this.loadEvent(saved);
     }
     const gen = this._gen;

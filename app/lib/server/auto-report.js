@@ -1,9 +1,9 @@
 /**
  * auto-report.js — reports the set to start.gg by itself once a Slippi game
- * wins it by its best-of (set-text.js setIsWon), with the Set tab's Best-of
- * card's Auto-report on.
+ * wins it by its best-of (set-text.js setIsWon), with the dock's
+ * Auto-report on.
  *
- * A short countdown first, on the strip with Cancel and Report now: a game
+ * A short countdown first, in the dock with Cancel and Report now: a game
  * scored to the wrong side (ports the wrong way round) would otherwise reach
  * the live bracket before anyone saw it. Only a game read from a replay starts
  * it; after a ± the operator presses Report. Anything that changes the result
@@ -12,12 +12,12 @@
  * and a set is auto-reported once: games played on it after that (a friendly
  * before the next set is loaded) report nothing, until it's loaded again.
  *
- * The report itself is index.js's reportCurrentSet, the strip's own, so mains
+ * The report itself is index.js's reportCurrentSet, the Scoreboard's own, so mains
  * are learned and the set's replays go to LuckyStats exactly as by hand.
  *
  * The same switch starts the set: the first Slippi game recorded on a set
  * start.gg still has waiting (created or called) marks it in progress, as the
- * strip's Start does. A recorded game is never a handwarmer (those record
+ * Scoreboard's Start does. A recorded game is never a handwarmer (those record
  * nothing), and by then the set has long been put on our stream (bracket-ops
  * marks each set loaded). No countdown: Start only moves a waiting set on.
  */
@@ -148,7 +148,7 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
     cancel,
     /** Report now, without waiting out the countdown. */
     now: fire,
-    /** The strip's Report, pressed by hand: it replaces any countdown, and the set is done. */
+    /** The Scoreboard's Report, pressed by hand: it replaces any countdown, and the set is done. */
     async byHand() {
       cancel("reported by hand");
       const r = await reportCurrentSet();

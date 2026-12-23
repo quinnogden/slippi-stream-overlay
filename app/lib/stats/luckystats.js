@@ -69,7 +69,7 @@ class LuckyStatsClient {
     this._images  = new Map(); // badge key or artwork url → Promise<url|null>
   }
 
-  /** A key saved on the Setup tab, or the login's: used from the next request. */
+  /** A key saved in the dock's Settings, or the login's: used from the next request. */
   setKey(apiKey) {
     this.apiKey  = String(apiKey ?? "").trim();
     this.enabled = Boolean(this.apiKey);

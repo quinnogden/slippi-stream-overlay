@@ -12,9 +12,9 @@
  *   - getSetState()      — whether the Start Set button applies; cached per set
  *                          by start-set.js.
  *   - startSet()         — markSetInProgress.
- *   - callSet(), assignStream(), resetSet() — the dock's bracket card
+ *   - callSet(), assignStream(), resetSet() — the dock's Run the bracket
  *                          (lib/event/bracket-ops.js).
- *   - myTournaments()    — the Bracket tab's Tournaments card: the token's
+ *   - myTournaments()    — the dock's Your tournaments list: the token's
  *                          account, else through the LuckyStats login
  *                          (setRelay) — LuckyStats talks to start.gg for it.
  *   - resolveShortLink() — deliberately NOT GraphQL and deliberately NOT gated
@@ -92,7 +92,7 @@ mutation reportSet($setId: ID!, $winnerId: ID!, $gameData: [BracketSetGameDataIn
   reportBracketSet(setId: $setId, winnerId: $winnerId, gameData: $gameData, isDQ: $isDQ) { ${SET_FIELDS} }
 }`.trim();
 
-// The bracket card's other presses (lib/event/bracket-ops.js): call a set to
+// Run the bracket's other presses (lib/event/bracket-ops.js): call a set to
 // its station, put it on a stream, and take a reported result back.
 // resetDependentSets: false — a reset that would undo later sets is refused
 // by start.gg instead of cascading.
@@ -135,7 +135,7 @@ query tournamentEvents($slug: String!) {
 
 // The tournaments on the token's account, newest first: the ones it runs and
 // the ones it entered (filter tournamentView "admin" would be the first only).
-// 40 reaches back well past the Tournaments card's 30 days of a weekly series.
+// 40 reaches back well past the 30 days Your tournaments shows of a weekly series.
 const MY_TOURNAMENTS_QUERY = `
 query myTournaments {
   currentUser { tournaments(query: { perPage: 40, page: 1 }) { nodes { ${TOURNAMENT_FIELDS} } } }
@@ -193,7 +193,7 @@ class StartggClient {
     this._relay = fn;
   }
 
-  /** A token saved on the Setup tab: used from the next request. */
+  /** A token saved in the dock's Settings: used from the next request. */
   setToken(token) {
     this._token = String(token ?? "").trim();
   }
@@ -563,8 +563,8 @@ class StartggClient {
   }
 
   /**
-   * The tournaments on the operator's account, newest first — the Bracket
-   * tab's Tournaments card. With a token, every tournament the token's user
+   * The tournaments on the operator's account, newest first — the dock's
+   * Your tournaments. With a token, every tournament the token's user
    * runs or entered. Without one, through the LuckyStats login: Lucky Stats
    * Live's TournamentsQuery, which is the ones the user runs and has no dates,
    * so the dates are read keyless by slug.

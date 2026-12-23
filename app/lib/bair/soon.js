@@ -1,7 +1,7 @@
 /**
  * soon.js — SHINEY, the Starting Soon TV ("Bair Starting Soon", CH 2): what
  * its glass shows (its own screen, a break video or the room camera), and
- * three lists the dock's Soon tab edits: the main screen's items, the lower
+ * three lists the dock's Soon blocks edit: the main screen's items, the lower
  * third's lines and the credits.
  *
  * The main screen and the lower third each run a rotation here
@@ -34,7 +34,7 @@
  * never saved: on each OBS connect the app says the current one, so a restart
  * puts the screen up.
  *
- * The video is a file in BAIR_VIDEO_FOLDER, picked on the Soon tab and loaded
+ * The video is a file in BAIR_VIDEO_FOLDER, picked in the dock and loaded
  * into the source as it goes up. With none picked the source keeps the file
  * it was given in OBS. With Loop off, its end brings the cards back.
  *

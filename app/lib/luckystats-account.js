@@ -84,7 +84,7 @@ class LuckyStatsAccount {
 
   get key() { return this._settings.account()?.key ?? ""; }
 
-  /** What the Setup card and the Bracket tab draw. No key, ever. */
+  /** What Accounts and folders and Your tournaments draw. No key, ever. */
   status() {
     const account = this._settings.account();
     return {

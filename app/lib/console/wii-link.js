@@ -4,7 +4,7 @@
  * Wii's games into a folder of its own, and the game source watches the
  * on-air Wii's folder in place of SLP_FOLDER.
  *
- * Off until the operator turns it on (Setup → Wiis). Off, it connects to
+ * Off until the operator turns it on (the dock's Wiis). Off, it connects to
  * nothing and the game source watches SLP_FOLDER as before, so the Launcher
  * works exactly as it did.
  *

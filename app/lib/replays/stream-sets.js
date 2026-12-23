@@ -10,7 +10,7 @@
  *
  * Captured from the store (`capture`) on a successful report and on
  * `set-closing`. Two rules keep a capture from undoing something:
- *   - an `edited` record (the Replays tab fixed a game) keeps its games — the
+ *   - an `edited` record (the dock's Stream sets fixed a game) keeps its games — the
  *     scoreboard no longer has the better answer;
  *   - a capture with no Slippi game (a set reloaded later opens on start.gg's
  *     score as manual games) never replaces one that has them.
@@ -18,7 +18,7 @@
  * has a set id LuckyStats could file it under.
  *
  * A finished tournament's records are `cleared` (`clearWhere`), not deleted:
- * the Replays tab stops listing them, but the journal still knows they were
+ * the dock's Stream sets stop listing them, but the journal still knows they were
  * reported and uploaded, so the set on the scoreboard closing after the
  * Finish can't come back as a new set and upload into a finished collection.
  * A capture that changes a cleared record lists it again. Records from other
@@ -146,8 +146,8 @@ class StreamSets extends EventEmitter {
   }
 
   /**
-   * A correction to one game of a set that's off the scoreboard (the Replays
-   * tab). The record is `edited` from then on, so a later capture of the same
+   * A correction to one game of a set that's off the scoreboard (the dock's
+   * Stream sets). The record is `edited` from then on, so a later capture of the same
    * set can't put the uncorrected games back.
    * @param {string} setId
    * @param {number} index — the game, 0-based
@@ -202,7 +202,7 @@ class StreamSets extends EventEmitter {
     return { ok: true, record: clone(r) };
   }
 
-  /** Drop a record (the Replays tab's Forget). */
+  /** Drop a record (the dock's Forget). */
   remove(setId) {
     const had = this._sets.delete(String(setId));
     if (had) this._changed();
@@ -210,7 +210,7 @@ class StreamSets extends EventEmitter {
   }
 
   /**
-   * Take records off the Replays tab's list (a finished tournament), keeping
+   * Take records off the dock's Stream sets (a finished tournament), keeping
    * them in the journal. @returns {number} how many
    */
   clearWhere(pred, now = Date.now()) {

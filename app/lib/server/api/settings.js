@@ -1,5 +1,5 @@
 /**
- * The Setup tab's Accounts & folders card (lib/settings.js): the keys and
+ * The dock's Accounts and folders (lib/settings.js): the keys and
  * folders saved from the dock, where Slippi Launcher keeps replays, and the
  * LuckyStats login (lib/luckystats-account.js).
  *
@@ -67,7 +67,7 @@ function register(app, { settings, settingsView, replays, luckyAccount }) {
     res.json(launcherFolders());
   });
 
-  // The Replays tab's switch: sets keep queuing, nothing is sent.
+  // Sets keep queuing, nothing is sent. The dock has no key for it yet.
   app.post("/api/replays/pause", (req, res) => {
     const paused = req.body?.paused;
     if (typeof paused !== "boolean") return res.status(400).json({ ok: false, error: "paused must be true or false" });

@@ -1,7 +1,7 @@
 /**
  * net-plan.js — the day's network → the address to give the Wii, and what's
  * wrong with the link. Pure: the PC's adapters, the addresses answering on the
- * network and the Wiis heard come in; the Setup tab's Wii network card comes out.
+ * network and the Wiis heard come in; what the dock's Wii network shows comes out.
  *
  * Two setups, one connection slot each on the Wii (Wii Network Tools keeps
  * three, and "Use" picks one):
@@ -10,7 +10,7 @@
  *   connection (Windows ICS). ICS always puts the PC at 192.168.137.1, so the
  *   Wii's static address there is the same at every venue: typed once.
  * - **Through a switch**: the Wii and this PC on the venue's router. Its
- *   addresses change with the venue, so the card suggests one that nothing is
+ *   addresses change with the venue, so the dock suggests one that nothing is
  *   using today and remembers it for that network (its subnet and its router's
  *   hardware address), so a venue visited again gets the same one.
  *
@@ -19,7 +19,7 @@
  * top of the range (TP-Link, D-Link and Linksys pools stop at .199 or below; a
  * router that leases the whole range still checks an address is unanswered
  * before handing it out), and every scan checks it's still free: a device that
- * took it while the Wii was off moves the suggestion, and the card says so.
+ * took it while the Wii was off moves the suggestion, and the dock says so.
  *
  * The Wii announces itself (SLIP_READY) with its own Wi-Fi hardware address
  * even on a USB adapter, which answers the network with the adapter's: seen

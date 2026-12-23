@@ -1,5 +1,5 @@
 /**
- * wii-network.js — the Setup tab's Wii network card: which setup the Wii is
+ * wii-network.js — the dock's Wii network: which setup the Wii is
  * on today (direct cable or through a switch), the address to give it there,
  * and the Wiis heard announcing themselves.
  *
@@ -10,7 +10,7 @@
  * (`reuseAddr`), as the Launcher's own scanner does.
  *
  * A scan reads the adapters and sweeps the setup's network (net-probe.js,
- * ~3s); it runs when the dock asks for the card and its last scan is over a
+ * ~3s); it runs when the dock shows it and its last scan is over a
  * minute old, on Scan, on a switch of setup, and when a Wii turns up at a new
  * address. Everything else is worked out again from the last scan.
  *

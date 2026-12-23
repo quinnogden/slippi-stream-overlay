@@ -1,5 +1,5 @@
 /**
- * The dock's Setup tab: what OBS and the operator need to know about this
+ * The dock's Settings: what OBS and the operator need to know about this
  * machine's app — the overlay urls to paste into browser sources, the dock's
  * addresses for a phone, the hotkeys actually bound, and where the app's files
  * are. Read only, apart from the theme switch and the art packs' download

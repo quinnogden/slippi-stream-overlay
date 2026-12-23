@@ -82,8 +82,8 @@ function emptySet() {
   };
 }
 
-// picked: the tournament the Singles / Doubles buttons look in, chosen on the
-// Bracket tab's Tournaments card; "" follows the series' short link.
+// picked: the tournament the Singles / Doubles buttons look in, chosen on the dock's
+// Your tournaments; "" follows the series' short link.
 const emptyTournament = () => ({
   name: "", slug: "", eventName: "", eventSlug: "", kind: null, picked: "",
   venueName: "", city: "", addrState: "", online: false, startAt: null, timezone: "",
@@ -420,7 +420,7 @@ class ScoreboardStore extends SafeEmitter {
   }
 
   /**
-   * Edit a player's displayed fields (the dock's live strip / a typed name).
+   * Edit a player's displayed fields (the dock's Scoreboard / a typed name).
    * @param {0|1} side
    * @param {number} index — player within the side (doubles: 0 or 1)
    * @param {{ tag?: string, prefix?: string, pronoun?: string, playerId?: string|null, main?: object|null }} fields

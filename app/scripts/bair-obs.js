@@ -35,7 +35,7 @@
  * bottom of every channel's scene, so every channel, the Den and the camera
  * moves (the wall nests the channels) carry it. With --game-card it holds the
  * mirror too, off the frame, for the sound its capture brings. Talks to OBS through
- * lib/obs-client.js, at the Clips tab's OBS address and password.
+ * lib/obs-client.js, at the dock's OBS connection.
  *
  * "Bair Gameplay" holds each layout's cameras as a nested scene of its own:
  * "… · Singles cams" (the left and right cameras in the split screen) and

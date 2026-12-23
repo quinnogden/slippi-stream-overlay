@@ -1,7 +1,7 @@
 /**
  * soon-fit.js — where an item of SHINEY's main screen goes on the glass and
  * how big its text is: a heading, body lines and a picture, any of them left
- * out. Pure, and loaded by the page (soon.js) and the dock's Soon tab alike,
+ * out. Pure, and loaded by the page (soon.js) and the dock's Soon blocks alike,
  * so the dock's "too long" is what the glass would do. And which glass a
  * picture needs: dark, or lit cream for a logo in dark ink.
  *

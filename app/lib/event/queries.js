@@ -16,7 +16,7 @@
  * endpoint, which is what the read fallback relies on.
  */
 
-// startedAt: how long a set has been running (the dock's bracket card).
+// startedAt: how long a set has been running (the dock's Run the bracket).
 // updatedAt: start.gg's time of the set's last change — a result, a start, a
 // player moved into it — which the event service reads only the changes after
 // (changedSetsQuery). A scalar, so it costs no object.

@@ -7,7 +7,7 @@
  *   Base   https://luckystats.gg/api/integrations/v1
  *   Auth   Authorization: Bearer <an l7u_… key>, and the app id it was issued for:
  *          the LuckyStats login's key   X-App-Id: lucky-stats-companion
- *          (Setup → LuckyStats, agreed with LuckyStats' developer), else
+ *          (the dock's Accounts and folders, agreed with LuckyStats' developer), else
  *          LUCKYSTATS_UPLOAD_KEY        X-App-Id: replay-reporter (Replay
  *          Reporter for Slippi's, since the bundles are in its format).
  *          Read on every request (credentials()); the dock refuses a switch
@@ -34,7 +34,7 @@
  * set with LuckyStats' message for the dock (a code it names in plain words,
  * MESSAGES). Nothing here is ever awaited by Report or Start.
  *
- * Paused (the Replays tab's switch), sets are still kept and queued, just not
+ * Paused (POST /api/replays/pause; no key for it in the dock yet), sets are still kept and queued, just not
  * sent. Lessons taken from LuckyStats' own desktop app:
  *   - a set refused because the collection was finished goes again by itself
  *     once it's reopened (tournamentStatus)
@@ -109,7 +109,7 @@ class LuckyStatsUploads {
    * @param {{
    *   credentials?: () => { key: string, appId: string },  — read on every request
    *   key?: string,                            — tests: a fixed upload key (replay-reporter)
-   *   paused?: () => boolean,                  — the Replays tab's switch
+   *   paused?: () => boolean,                  — POST /api/replays/pause
    *   sets: import("./stream-sets").StreamSets,
    *   bundleFor: (record: object) => object,   — bundle.js buildBundle, with the meta loaded
    *   onChange?: () => void, baseUrl?: string, fetch?: Function, put?: Function, now?: () => number,
@@ -153,7 +153,7 @@ class LuckyStatsUploads {
   /** Retry what's due and poll the tournament status, until stop(). */
   start() {
     if (this._timer) return;
-    // Runs with no key too: a login or a key saved on the Setup tab starts it.
+    // Runs with no key too: a login or a key saved in the dock's Settings starts it.
     this._timer = setInterval(() => { this.kick(); this._poll(); }, 5000);
     this._timer.unref?.();
     if (this.enabled) this.checkConnection();

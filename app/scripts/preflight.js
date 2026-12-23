@@ -456,7 +456,7 @@ function checkClipper(config) {
   return settings;
 }
 
-/** The app's own link to the Wiis (Setup → Wiis, data/consoles.json): off, or which Wiis and where their games go. */
+/** The app's own link to the Wiis (the dock's Wiis, data/consoles.json): off, or which Wiis and where their games go. */
 function checkWiiLink(config) {
   at("wii link");
   const file = path.join(APP_DIR, "data", "consoles.json");

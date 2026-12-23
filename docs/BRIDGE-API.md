@@ -20,20 +20,22 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `stats` | app → overlay | The `player_stats` payload |
 | `status` / `clip:error` | app → dock | The `control_status` / `slippi_clip_error` payloads |
 | `crew:notice` | app → dock | The `crew_notice` payload: a crew game that changed no stocks, or started with a side nobody was sent in for. Never on the broadcast |
-| `replays` | app → dock | The `replays_state` payload: the Replays tab's whole picture. Sticky |
-| `bracket-ops` | app → dock | The `bracket_ops` payload: the Bracket tab's "Run the bracket" card and the strip's stream chip. Sticky |
-| `auto-report` | app → dock | The `auto_report` payload (`lib/server/auto-report.js`): `{ pending: { setId, winner, score, ms } \| null, last: { ok, text, at } \| null }` — the countdown under the strip (`ms` left when sent) and the last outcome, which the dock toasts when `at` changes. Sticky |
-| `bair-channel` | app → page, dock | The `bair_channel` payload: the strip's Bair channel row; ZAINITH's page plays its bank and shows PLAY when a push in lands on it. Sticky |
-| `bair-auto` | app → dock | `{ on }` (from `bair_auto`, `lib/bair/auto-channel.js`): the channel row's Auto switch, Player TV to Gameplay and back with the game. Sticky |
+| `replays` | app → dock | The `replays_state` payload: Stream sets and the uploads. Sticky |
+| `bracket-ops` | app → dock | The `bracket_ops` payload: Run the bracket and the Scoreboard's stream chip. Sticky |
+| `auto-report` | app → dock | The `auto_report` payload (`lib/server/auto-report.js`): `{ pending: { setId, winner, score, ms } \| null, last: { ok, text, at } \| null }` — the countdown at the top of the dock (`ms` left when sent) and the last outcome, which the dock toasts when `at` changes. Sticky |
+| `bair-channel` | app → page, dock | The `bair_channel` payload: the Channel block; ZAINITH's page plays its bank and shows PLAY when a push in lands on it. Sticky |
+| `bair-auto` | app → dock | `{ on }` (from `bair_auto`, `lib/bair/auto-channel.js`): the Channel block's Auto switch, Player TV to Gameplay and back with the game. Sticky |
 | `bair-tv` | app → page, dock | The `bair_tv` payload: the player TV's cameras or the room. Sticky |
 | `bair-casters` | app → page, dock | The `bair_casters` payload: TOSHIBAIR's casters' camera or the room. Sticky |
-| `bair-replay` | app → page, dock | The `bair_replay` payload: ZAINITH's clip; the strip counts the bank. Sticky |
-| `clip-tv` | app → dock | The `clip_tv` payload, either series: the same snapshot as `bair_replay`, for the Clips tab's Clip queue card. Sticky |
-| `bair-soon` | app → page, dock | The `bair_soon` payload: SHINEY's lists, what's up in each, its glass and its video; the dock's Soon tab. Sticky |
+| `bair-replay` | app → page, dock | The `bair_replay` payload: ZAINITH's clip; the dock counts the bank. Sticky |
+| `clip-tv` | app → dock | The `clip_tv` payload, either series: the same snapshot as `bair_replay`, for Clip playback. Sticky |
+| `bair-soon` | app → page, dock | The `bair_soon` payload: SHINEY's lists, what's up in each, its glass and its video; the dock's Soon blocks. Sticky |
 | `series` | app → dock | `{ series: "hundred-acres" \| "bair" }` (from `series_changed`, `lib/series.js`): the dock hides the other series' controls (`body.series-bair`, `.ha-only` / `.bair-only`). Sticky |
 | `obs-scene` | app → dock | The `obs_scene` payload: the scene on OBS's program. Only the Stream Deck plugin reads it (`streamdeck/`, [STREAM-DECK.md](STREAM-DECK.md)); the dock ignores it. Sticky |
+| `dock-layout` | app → dock | `{ layouts: { "hundred-acres": { rev, added, keys, pages }, bair: {…} } }` (from `dock_layout`): each series' pages, blocks and Scoreboard keys (`public/dock/blocks.js` has the shape); `rev` 0 is the shipped layout, and `added` the blocks the app gained since the last save. Sticky |
+| `set-reported` | app → dock | `{ setId }` (from `set_reported`): this app has just reported that set. A device with Follow on opens the page for it. Not sticky |
 | `sets:changed` | app → dock | `event_sets` `{ at }`: the set picker changed (a report's next set, a read that caught up). The dock fetches `/api/sets` again. Not sticky — a dock that connects fetches anyway |
-| `settings` | app → dock | `settings_state`: the Setup tab's Accounts & folders card and the LuckyStats login (`account`). Each secret only as set or not, where from and its last four, never the value. Sticky |
+| `settings` | app → dock | `settings_state`: Accounts and folders and the LuckyStats login (`account`). Each secret only as set or not, where from and its last four, never the value. Sticky |
 | `wii-network` | app → dock | `wii_network`: the Wii network card's setup, its address and the Wiis heard; the same view `/api/wii-network` answers. Sticky |
 | `wii-link` | app → dock | The `wii_link` payload below. Sticky |
 | `theme` | app → both | `{ pack }` (from `theme_changed`), after `POST /api/theme` changed the pack. **An overlay fades out and reloads** — `connect()` and `followTheme()` both listen; the dock only updates its select. Not sticky: a page that loads later reads the new `theme.css` anyway |
@@ -98,7 +100,7 @@ crew: {
 }
 ```
 
-At game end the winner keeps their last-frame stocks, capped at what they carried in (a forgotten SD can't gain one) and at least one; the loser goes to 0 and their column's `active` to `null`. A handwarmer, a winner the port map can't place, or a column with nobody in applies nothing and sends `crew_notice`. `POST /api/score` ± (and the score hotkeys) is one stock for the player in. The other sections: `tournament` `{ name, slug, eventName, eventSlug, kind, venueName, city, addrState, online, startAt, timezone, picked }` (`picked`: the tournament slug Singles / Doubles look in, chosen on the Tournaments card, or "" for the series' short link; `startAt` unix seconds, the event's own else the tournament's, or null; `timezone` an IANA name or ""; a tournament saved before these were read has them empty until it's loaded again), `casters` `[{ tag, prefix, pronoun, twitter }]`, `view` `{ bracketView, bracketPhaseGroupId }`.
+At game end the winner keeps their last-frame stocks, capped at what they carried in (a forgotten SD can't gain one) and at least one; the loser goes to 0 and their column's `active` to `null`. A handwarmer, a winner the port map can't place, or a column with nobody in applies nothing and sends `crew_notice`. `POST /api/score` ± (and the score hotkeys) is one stock for the player in. The other sections: `tournament` `{ name, slug, eventName, eventSlug, kind, venueName, city, addrState, online, startAt, timezone, picked }` (`picked`: the tournament slug Singles / Doubles look in, chosen in Your tournaments, or "" for the series' short link; `startAt` unix seconds, the event's own else the tournament's, or null; `timezone` an IANA name or ""; a tournament saved before these were read has them empty until it's loaded again), `casters` `[{ tag, prefix, pronoun, twitter }]`, `view` `{ bracketView, bracketPhaseGroupId }`.
 
 ### The `bracket` section
 
@@ -155,16 +157,16 @@ A page that disappears (the pages were cut again — a round got somebody in it)
 The set stats popup (`/o/set-stats`), built in [lib/set-stats/](../app/lib/set-stats/). Three sections:
 
 ```js
-statsConfig: {               // saved with the scoreboard; the dock's Stats tab (POST /api/set-stats/config)
+statsConfig: {               // saved with the scoreboard; the dock's Stats blocks (POST /api/set-stats/config)
   layout: "spotlight",       // "spotlight" | "players" | "margins" | "rangerlog" | "tape" | "polaroids" | "lowerthird" | "condensed"  (lib/set-stats/catalog.js),
                              // or "auto": one from `pools` at each show (never the same twice running) — statsShot.layout says which. An old save's "random" reads as "auto"
   pools: { mid: [ids], over: [ids] },  // the layouts "auto" draws from while the set is on / once it's won; each at least one, every layout by default.
-                             // POST one phase and the other keeps its list. The dock's Layouts table (Mid-set / Over ticks)
+                             // POST one phase and the other keeps its list. The dock's Stats layouts (Mid-set / Over ticks)
   style: "auto",             // a picture style id, "auto" = the layout's best fit, or "random" = one per show, drawn from statsShot.seed
   pack: "auto",              // the portrait pack that draws the characters, or "auto" = the layout's best fit (any id; one not downloaded falls back to one that is),
                              // or "random": a pack per side at each show from statsShot.seed — full-body renders only, both from one family (layouts.js randomPair)
   combos: {},                // the operator's saved best fit per layout, { [layout]: { style, pack } } (never "auto"; either may be "random"): what "auto" draws for it instead of
-                             // the layout's own pick (catalog.js LAYOUTS[].style / .packs, best first). The dock's ★ Save / Forget and Layouts table; replaced whole
+                             // the layout's own pick (catalog.js LAYOUTS[].style / .packs, best first). The dock's Save / Forget and Stats layouts; replaced whole
   auto: true, delaySec: 8,   // up delaySec after each counted game
   holdSec: 0,                // an automatic show comes down after this long; 0 = when the next game starts
   mode: "auto"               // "auto" (the wrap-up once the set is won) | "game" | "set" | "random" (either, picked at each show; the game with one game counted)
@@ -249,7 +251,7 @@ The whole `currentGameState`. Emitted on game start, on a port swap or re-detect
 { ok: false, text: "No one sent in for SALTY — no stocks changed" }
 ```
 
-Dock only (`crew:notice`), shown as a toast. Sent during a crew battle when a game starts with a column nobody was sent in for, and when a game ends without moving any stocks (a handwarmer, no winner, an unmapped winner, a column with nobody in) — the operator then fixes the stocks by hand in the Crew tab.
+Dock only (`crew:notice`), shown as a toast. Sent during a crew battle when a game starts with a column nobody was sent in for, and when a game ends without moving any stocks (a handwarmer, no winner, an unmapped winner, a column with nobody in) — the operator then fixes the stocks by hand in the Crew battle block.
 
 ### `replays_state`
 
@@ -274,7 +276,7 @@ Dock only (`replays`), sticky, debounced; sent on every change to the stream-set
 }
 ```
 
-- **`staged` is not imported.** LuckyStats holds every set until the tournament is finished (`POST /api/replays/collection { action: "complete" }`, or its own auto-finish). `remote` is `GET /uploads/:id` cut down (handoff, import, analytics), read only on ↻.
+- **`staged` is not imported.** LuckyStats holds every set until the tournament is finished (`POST /api/replays/collection { action: "complete" }`, or its own auto-finish). `remote` is `GET /uploads/:id` cut down (handoff, import, analytics), read only on Status.
 - **A set reported on start.gg instead** (`startgg`, sets not reported here only): `waiting` until start.gg shows it completed; `match` queues the upload by itself; `mismatch` (a different score) and `dq` never do.
 - **`blocked`** is a set that can't be bundled until it's fixed (`problem`); **`retry`** waits for `nextTryAt` (a file still being written, start.gg's details still loading, a 429 or a 5xx).
 
@@ -303,7 +305,7 @@ Dock only (`bracket-ops`), sticky; sent on every event change, press and set loa
 ```
 
 - **Every press shows at once.** A press is laid over start.gg's lists until they agree (or 2 min), so a reported set leaves `sets` the moment start.gg accepts it, not at the next read.
-- **`onAir`'s set is never reported from here** — the strip's Report sends its games in order and queues its replays.
+- **`onAir`'s set is never reported from here** — the Scoreboard's Report sends its games in order and queues its replays.
 
 ### `bair_channel`
 
@@ -366,7 +368,7 @@ Overlay and dock (`bair-replay`), sticky; sent on each change (`lib/clips/clip-t
               character: { codename, name, skin } | null,
               portraits: { [packId]: { url, w, h, eye, k, faces } } | null }],   // set-stats portraits.js, as setStats' sides
   },
-  banked: 3,                           // clips in the bank not shown yet (the strip's count)
+  banked: 3,                           // clips in the bank not shown yet (the dock's count)
   queued: 5,                           // the whole bank: what plays when it's next shown
   recent: 20,                          // clips in the last 20 (since they were last cleared), playing or not
   loop: true,                          // the last 20 play off air (this series; Hundred Acres starts off)
@@ -411,12 +413,12 @@ Overlay and dock (`bair-soon`), sticky; sent at the start and on each change (`l
 
 ### `obs_scene`
 
-Dock only (`obs-scene`), sticky; sent only when it changes (`lib/obs-scene.js`): on connect to OBS, every `CurrentProgramSceneChanged` (a scene collection switch included), OBS going away, and a save of the Clips tab's settings. Whatever the series. The Stream Deck plugin turns it into a page; nothing in the dock reads it.
+Dock only (`obs-scene`), sticky; sent only when it changes (`lib/obs-scene.js`): on connect to OBS, every `CurrentProgramSceneChanged` (a scene collection switch included), OBS going away, and a save of the dock's clip settings. Whatever the series. The Stream Deck plugin turns it into a page; nothing in the dock reads it.
 
 ```js
 {
   program: "Game" | null,      // the program scene's name; null while OBS isn't connected
-  breakScene: "ReplayScene",   // the Clips tab's Break scene, "ReplayScene" when none is picked:
+  breakScene: "ReplayScene",   // the dock's Break scene, "ReplayScene" when none is picked:
                                // the scene Hundred Acres' Replay page follows
 }
 ```
@@ -424,7 +426,7 @@ Dock only (`obs-scene`), sticky; sent only when it changes (`lib/obs-scene.js`):
 - **`null` also means Watch OBS and the clipper are both off**: the app only holds OBS's connection while one of them is on.
 - In studio mode this is the **program**, so the deck flips when a scene is taken to air, not when it's picked into preview.
 
-### `wii_link` (Setup → Wiis)
+### `wii_link` (Settings → Wii → Wiis)
 
 Dock only (`wii-link`), sticky; sent on each change, and the same object is every answer from `/api/wii-link/*` (plus `ok`).
 
@@ -598,10 +600,11 @@ The dock's status snapshot. Identical shape to `GET /api/status`. Rebuilt every 
     error: null,                   // why OBS can't be reached
     lights: { obs: "up", live: "up", rec: "off", audio: "warn" },  // up | warn | down | idle (grey) | off (hidden)
     issues: [                      // errors first
-      { id: "source:Side panel", light: "obs", level: "warn",     // error | warn | note (the OBS card only)
+      { id: "source:Side panel", light: "obs", level: "warn",     // error | warn | note (OBS health only)
         text: "The overlay \"Side panel\" didn't load",
         fix: { label: "Refresh", action: "refresh-source", input: "Side panel" } },  // fix: optional
       // action: "refresh-source" | "restart-input" | "show-source" (with `scene`) | "bair-channel" (input: the channel) | "bair-on"
+      //   | "open-block" (input: a block's id in public/dock/blocks.js: the dock goes to it)
     ],
     stream: { active: true, kbps: 6000, dropPct: 0.3 },
     record: { active: false, paused: false },
@@ -635,20 +638,22 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/api/state` | The overlays' state — the same object `state:full` sends |
 | `GET` | `/api/player-stats` | The `player_stats` snapshot above — for checking what the side panel is being fed |
 | `GET` | `/api/event` | The loaded event, its phase groups and the last read's status |
-| `GET` | `/api/sets[?finished=1][&refresh=1]` | The set picker, playable sets first: `{ ok, data: [{ setId, status, roundName, identifier, names, seeds, scores, preview, streamId, … }], status }` (`streamId`: the start.gg stream it's on — the dock leads with ours). Answered from the last read; `refresh=1` re-reads start.gg first (the dock's ↻) |
+| `GET` | `/api/sets[?finished=1][&refresh=1]` | The set picker, playable sets first: `{ ok, data: [{ setId, status, roundName, identifier, names, seeds, scores, preview, streamId, … }], status }` (`streamId`: the start.gg stream it's on — the dock leads with ours). Answered from the last read; `refresh=1` re-reads start.gg first (the dock's Refresh) |
 | `POST` | `/api/load-set` | `{ setId }` → re-read that set from start.gg, fill pronouns and mains from the player DB, put it on the scoreboard. The outgoing set's mains are learned first. Then (not awaited) the set goes on our start.gg stream while `markOnStream` is on — a preview set once the bracket starts (`bracket_ops.lastMark`) |
 | `GET` | `/api/bracket-ops` | The `bracket_ops` snapshot above |
 | `POST` | `/api/bracket-ops/action` | `{ action, setId }` on any set of the loaded event: `call` (markSetCalled), `start` (markSetInProgress — **on a preview set it starts the whole bracket**), `stream` (assignStream to ours), `report` (`scores: { [entrantId]: 0–9 }`, the winner higher; the games go loser's first, ending on the winner's — or `dq: entrantId`), `reset` (resetSet, refused by start.gg if a later set depends on it). Refused: no token, a set not in the event, `report` on the set on the scoreboard, a tie. `call`/`stream` on a preview set while start.gg rebuilds the bracket are queued (`queued: true`) |
 | `POST` | `/api/bracket-ops/settings` | `{ markOnStream?, streamName? }` → `data/bracket-ops.json`. `streamName` "" = the tournament's only stream |
 | `POST` | `/api/bracket` | `{ kind: "singles" \| "doubles" }` → load this week's event of that kind |
 | `POST` | `/api/bracket-url` | `{ url }` → load the event a pasted start.gg URL names. Same reply as `/api/bracket` |
-| `GET` | `/api/tournaments` | The Tournaments card: `{ ok, via: "token" \| "luckystats", picked, shortLink, tournaments: [{ slug, name, startAt, endAt, online, city, upcoming }] }`, upcoming soonest first, then the last 30 days. `slug` is bare (no `tournament/`). Without a token or a LuckyStats login: `{ ok: false, signIn: true, error }` |
+| `GET` | `/api/tournaments` | Your tournaments: `{ ok, via: "token" \| "luckystats", picked, shortLink, tournaments: [{ slug, name, startAt, endAt, online, city, upcoming }] }`, upcoming soonest first, then the last 30 days. `slug` is bare (no `tournament/`). Without a token or a LuckyStats login: `{ ok: false, signIn: true, error }` |
 | `GET` | `/api/tournaments/:slug/events` | `{ ok, name, slug, events: [{ id, name, slug, numEntrants, startAt, kind }] }`: `kind` is the button (`singles` / `doubles`) whose keywords pick that event alone, else null |
 | `POST` | `/api/tournament` | `{ slug, eventSlug? }` → Singles / Doubles look in that tournament from now on, and its event loads; `{ slug: null }` → back to the short link. Same reply as `/api/bracket`, plus `choose: true` and `events` when no event could be picked |
-| `GET` | `/api/settings` | The Setup tab's Accounts & folders card (`lib/server/api/settings.js`): `SLP_FOLDER`, `REPLAY_ARCHIVE_FOLDER`, `BAIR_VIDEO_FOLDER` and the three keys, each secret only as `{ set, source, last4 }`, and the LuckyStats login |
+| `GET` | `/api/settings` | Accounts and folders (`lib/server/api/settings.js`): `SLP_FOLDER`, `REPLAY_ARCHIVE_FOLDER`, `BAIR_VIDEO_FOLDER` and the three keys, each secret only as `{ set, source, last4 }`, and the LuckyStats login |
 | `POST` | `/api/settings` | `{ values: { KEY: "value" \| null } }` → saved into `data/settings.json` and applied live; `null` goes back to `config.local.js`'s. `{ ok, changed, … }` with the card's view; 400 for a bad value, 409 for a new upload key while a set uploads with the current one |
 | `GET` | `/api/settings/launcher` | The Slippi Launcher's replay folders on this PC, the likeliest first (to offer as `SLP_FOLDER`): `{ ok, folders: [{ path, label, newestMs }] }` |
-| `POST` | `/api/replays/pause` | `{ paused: boolean }`: the Replays tab's switch. Sets keep queuing; nothing is sent while paused |
+| `POST` | `/api/replays/pause` | `{ paused: boolean }`. Sets keep queuing; nothing is sent while paused. The dock has no key for it |
+| `GET` | `/api/dock-layout[?history=1]` | `{ ok, layouts, history? }`: the `dock-layout` payload, and with `history=1` each series' last 20 replaced layouts, newest first: `[{ rev, at, keys, pages }]` |
+| `POST` | `/api/dock-layout` | `{ series, rev, keys, pages }`: save one series' whole layout, edited from `rev`. `{ ok, layouts }`, and every dock gets `dock-layout`. **409** when another device saved since, carrying the current `layouts` (send again with the new `rev` to save over it; the one replaced stays in the history); 400 for a layout `layoutError()` refuses. A block id the app doesn't know is kept |
 | `POST` | `/api/luckystats/login` | Start the LuckyStats browser login (`lib/luckystats-account.js`): opens luckystats.gg in this PC's browser and waits on 127.0.0.1 for the answer. `{ ok, url }`; 409 while a set uploads with the current key. Progress is the `settings` event's `account.login` |
 | `POST` | `/api/luckystats/login/cancel` | Stop waiting for the login |
 | `POST` | `/api/luckystats/logout` | Forget the login's key. 409 while a set uploads with it |
@@ -657,9 +662,9 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/bracket-camera` | What the bracket overlay is pointed at (`bracketShot`): `{ action: "auto" }` (tour from the action page), `"next"` / `"prev"` / `"live"` (hold a page), `{ action: "page", page }`, and the Board: `{ action: "pan", dir: "up"\|"down"\|"left"\|"right" }`, `{ action: "zoom", dir: "in"\|"out" }`, `{ action: "overview" }` (again: back to a readable zoom at the action), `{ action: "goto", cx, cy }` (board pixels — the dock's minimap). The first Board press frames the page that was up rather than moving. `{ ok, shot }`; 400 for a bad action, page or direction, 409 with no bracket or for the Board in Up Next |
 | `GET` | `/api/set-stats` | The stats popup's layouts, styles and modes (`lib/set-stats/catalog.js`), its `config` and `shot`, `packs` — the installed portrait packs, `[{ id, name, credits, cut? }]` (`cut`: a bust pack, which Random poses never draws) — and `stagePacks`, the installed stage picture sets (`[{ id, name, credits }]`; the first one draws) |
 | `POST` | `/api/set-stats/config` | Any of `{ layout, style, pack, auto, delaySec, holdSec, mode, combos, pools }` → `statsConfig` (`combos` replaced whole; `pools` per phase given). Applies live, the popup up or not. `{ ok, config }`; 400 for an unknown id or a value out of range |
-| `POST` | `/api/set-stats/show` | `{ action: "show" \| "hide" \| "toggle" }` (the dock's Show / Hide, the strip's Stats key; the hotkey is `toggle`). Hide also cancels an automatic show that's counting down. `{ ok, shot }`; 409 with `setStats.reason` when there is nothing to show (show, or toggle while down); 400 for an unknown action |
+| `POST` | `/api/set-stats/show` | `{ action: "show" \| "hide" \| "toggle" }` (the dock's Show / Hide, the Scoreboard's Stats key; the hotkey is `toggle`). Hide also cancels an automatic show that's counting down. `{ ok, shot }`; 409 with `setStats.reason` when there is nothing to show (show, or toggle while down); 400 for an unknown action |
 | `POST` | `/api/set-stats/refresh` | Read every game's replay again |
-| `POST` | `/api/set-rules` | Any of `{ singles, doubles, autoReport }`; each kind any of `{ topN, defaultLabel, topLabel }`: `defaultLabel` until the set's loser is guaranteed top `topN` (one of 0 = never, 2 = grand finals, 3, 4, 6, 8, 12, 16), `topLabel` from there; each `Flex`, `Bo3` or `Bo5`. `autoReport` a boolean. Saved (`setRules`), merged per kind; the strip's override still wins. `{ ok, rules }`; 400 for anything else |
+| `POST` | `/api/set-rules` | Any of `{ singles, doubles, autoReport }`; each kind any of `{ topN, defaultLabel, topLabel }`: `defaultLabel` until the set's loser is guaranteed top `topN` (one of 0 = never, 2 = grand finals, 3, 4, 6, 8, 12, 16), `topLabel` from there; each `Flex`, `Bo3` or `Bo5`. `autoReport` a boolean. Saved (`setRules`), merged per kind; the Scoreboard's override still wins. `{ ok, rules }`; 400 for anything else |
 | `POST` | `/api/auto-report/cancel` | Call the auto-report's countdown off. `{ ok: false }` when nothing is counting down |
 | `POST` | `/api/auto-report/now` | Report now, without waiting out the countdown. The `/api/report` answer |
 | `POST` | `/api/start-set` | Mark the loaded set in progress on start.gg (`markSetInProgress`). No body |
@@ -697,25 +702,25 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/api/players[?q=]` | The player DB: tags starting with `q`, then containing it; no `q` = the scoreboard's players. Each `{ ref, tag, prefix, pronoun, twitter, startggPlayerId, main, learnedMains, onAir }`; `main` is what their sets open on (set by hand since the last set learned, else learned, else stored), mains as `{ codename, name, skin }` |
 | `POST` | `/api/players/update` | `{ ref, tag, prefix?, pronoun?, twitter? }`. **`tag` must match the record at `ref`** (409 otherwise — a stale search can't edit someone else). A player on the scoreboard shows a prefix/pronoun change at once |
 | `POST` | `/api/players/main` | `{ ref, tag, codename, skin }` makes that character the first of the player's stored mains (TSH's `mains.ssbm`) — what their sets open on **until the next set Slippi learns from, which then wins**. `{ playerId, codename, skin }` for an entrant of the loaded event (the roster) instead of `ref, tag` — upserted into the DB if new, 404 if not an entrant. Doesn't change the set on air |
-| `GET` | `/api/players/event` | The Players tab's roster: every entrant of the loaded event, by seed. `{ event, players }` — `event` is the event's name (`null` with none loaded), each player as `/api/players/suggest`'s plus `learnedMains`; `ref` is `null` for an entrant not in the DB. An entrant with no start.gg id is matched by tag and carries the record's tag, so `{ ref, tag }` finds it |
+| `GET` | `/api/players/event` | The Event roster: every entrant of the loaded event, by seed. `{ event, players }` — `event` is the event's name (`null` with none loaded), each player as `/api/players/suggest`'s plus `learnedMains`; `ref` is `null` for an entrant not in the DB. An entrant with no start.gg id is matched by tag and carries the record's tag, so `{ ref, tag }` finds it |
 | `GET` | `/api/players/suggest[?q=][&scope=list]` | The name fields' autocomplete. **While an event is loaded, only its entrants** (from the bracket graphs — everyone in a set read so far), filled in from the DB; with none, or `scope=list` (the casters), the DB (`playerDb.search`). `{ scope: "event"\|"list", total, players }`, each as `/api/players` plus `team` (doubles) and `seed`; `ref` is `null` for an entrant not in the DB. No `q` (the field was just clicked): every entrant by seed, or the DB A–Z capped at 150 — `total` is the uncapped count |
 | `POST` | `/api/players/assign` | Puts a suggested player in one slot, like a set load: tag, prefix, pronoun, `playerId` and the preferred main. `{ side, index, playerId }` for an entrant of the loaded event (upserted into the DB), `{ side, index, ref, tag }` for a DB record (409 rules as `update`). `playerId` is overwritten — `null` for a record with no start.gg id — so the side panel can't show the previous player's stats under the new name. A different player in the slot unlinks the start.gg set, as `/api/player` does; `{ ok, tag, detached }`. The main also becomes the shown character **unless a game is running**; a player with no main leaves the character alone |
 | `GET` | `/api/players/values` | `{ prefixes, pronouns }`: each distinct value in the DB, most used first — the prefix and pronoun suggestions |
-| `GET` | `/api/setup` | The Setup tab: `{ overlays: [{ name, path, size, note? }], base, lan: [{ url, name, tailscale }], hotkeys: { mode, bindings, errors }, players: { file, count }, slippiFolder, startgg: { token, shortLink }, theme, themes }` — `theme` is the pack `overlays/theme.css` imports (null if unreadable), `themes` every folder under `overlays/themes/` with a `theme.css` |
+| `GET` | `/api/setup` | What the dock's Settings → This PC and Series and theme draw: `{ overlays: [{ name, path, size, note? }], base, lan: [{ url, name, tailscale }], hotkeys: { mode, bindings, errors }, players: { file, count }, slippiFolder, startgg: { token, shortLink }, theme, themes }` — `theme` is the pack `overlays/theme.css` imports (null if unreadable), `themes` every folder under `overlays/themes/` with a `theme.css` |
 | `GET` | `/api/art-packs` | The stats popup's art packs: `{ folder, source, packs: [{ id, kind: "portraits" or "stages", name, description, credits, size, latest, installed: { version, at } or null, current }], manifestError, job }`. Reads the release's pack list from GitHub (cached 10 min, 8s timeout — offline, `latest` and `size` are null and `manifestError` says why). `job` is the download running or last run: `{ running, ids, done, failed: [{ id, error }], pack, step: "downloading" or "unpacking", received, total }` |
 | `POST` | `/api/art-packs/download` | Downloads every pack that's missing or behind the release, in the background; answers at once with the same shape (plus `upToDate: true` when there was nothing to do). A press while one runs returns that job. 502 when GitHub's pack list can't be read |
 | `POST` | `/api/theme` | `{ pack }` — rewrites the `@import` line in `overlays/theme.css` (atomic; the header comment is kept) and sends `theme`, and switches the series to Hundred Acres. **`pack: "bair"`** is the Bair Necessities series instead: `theme.css` is left alone and no `theme` goes out. 400 for a pack not in `themes` or a `theme.css` with no `@import` line to repoint. `{ ok, pack, series, changed, warning? }` (`warning`: the series couldn't be saved, but is on for this session). The file is git-tracked, so a non-default pack shows as a local change |
 | `GET` | `/api/clipper` | `{ settings, obs, recentClips, clipsThisGame }` |
 | `POST` | `/api/clipper/settings` | Validate, clamp, persist to `clipper-settings.json`, apply live. Partial: only the keys sent change. Also OBS's: `obsUrl`, `obsPassword`, `obsMonitor`, `obsExpectRecording`, `obsGameAudio` |
 | `POST` | `/api/clipper/toggle` | `{ enabled }` — master switch, applied immediately |
-| `POST` | `/api/clipper/save` | Save a clip of the clip feed's buffer (15s) now (the Clips tab's Save clip); also proves the OBS chain |
+| `POST` | `/api/clipper/save` | Save a clip of the clip feed's buffer (15s) now (the dock's Save clip); also proves the OBS chain |
 | `POST` | `/api/clips/step` | `{ by: 1 \| -1 }` — the next or previous clip in the list playing, looping. `{ ok, …snapshot }` or `{ ok: false, error }` (no media source, no clips, or off air with the last 20 switched off) |
 | `POST` | `/api/clips/speed` | `{ speed: "slower" \| "faster" \| "normal" \| 25 \| 50 \| 75 \| 100 \| 150 \| 200 }` — the clip playing's speed: the clip at the new speed loads in the other source, is sent to the keyframe before where this one is, and is cut to. Answers once the cut is done (~0.3s). `{ ok, …snapshot, already? }` or `{ ok: false, error }` |
 | `POST` | `/api/clips/clear` | `{ list?: "queue" \| "recent" }` — empty the queue (the bank, the default) or the last 20. `{ ok, cleared, …snapshot }` |
 | `POST` | `/api/clips/clear/undo` | `{ list?: "queue" \| "recent" }` — put back what the last clear of that list took, once; clips saved since stay after it. `{ ok, …snapshot }` or `{ ok: false, error }` (nothing to undo) |
 | `POST` | `/api/clips/loop` | `{ on: true \| false }` — whether the last 20 play off air, for the series that's on. `{ ok, …snapshot }` |
 | `POST` | `/api/bair/channel` | `{ channel: "gameplay" \| "playerTv" \| "bracket" \| "casters" \| "replay" \| "soon" \| "den" }` — change the Bair channel (the pull back to the wall and the push in; Gameplay ↔ Player TV, a tilt between the two). Answers at once: `{ ok }`, `{ ok, retargeted }` (pressed while the camera pulls back: it goes here instead), `{ ok, already }`, or `{ ok: false, error }` (not connected, that channel's own scene missing, or already pushing into another set). The change itself is followed on `bair_channel` |
-| `POST` | `/api/bair/auto` | `{ on: true \| false }` — the channel row's Auto switch. `{ ok, on, warning? }` (`warning`: not saved to disk), or `{ ok: false, error }` without a boolean or while Hundred Acres is on. Followed on `bair-auto` |
+| `POST` | `/api/bair/auto` | `{ on: true \| false }` — the Channel block's Auto switch. `{ ok, on, warning? }` (`warning`: not saved to disk), or `{ ok: false, error }` without a boolean or while Hundred Acres is on. Followed on `bair-auto` |
 | `POST` | `/api/bair/tv` | `{ view: "both" \| "left" \| "right" \| "room" }` — the player TV's cameras: both split, one on the whole glass, or the room camera over them. `{ ok, view }`, `{ ok, already }`, or `{ ok: false, error }` for an unknown view. The switch is followed on `bair_tv` |
 | `POST` | `/api/bair/casters-tv` | `{ room: true \| false }` — TOSHIBAIR's room camera up or down. `{ ok, room }`, `{ ok, already }`, or `{ ok: false, error }` while Hundred Acres is on. Followed on `bair_casters` |
 | `POST` | `/api/bair/soon` | `{ mode?, glass? }` — SHINEY: each one sent changes, and a title's mode puts the title card up. Every route here answers `{ ok, …snapshot, warning? }` (`warning`: not saved to disk) or `{ ok: false, error }`; the video and the room are refused while Hundred Acres is on |
@@ -790,16 +795,16 @@ For a set loaded after its game 1 had started, or ports the operator suspects. L
 - **Concurrent calls are refused, not queued** (`"Still switching brackets…"`): the dock can be open in OBS and on a phone at once.
 - **Switching doesn't touch the scoreboard.** The set on air, its score and its set id survive, so a pending report still targets the right set. That is why the dock asks for no confirmation.
 
-**`/api/tournament`** (the Tournaments card) replaces the short link with a tournament the operator picked: `picked` is saved with the tournament, so Singles and Doubles keep looking there across a restart until `{ slug: null }`. Without `eventSlug` it loads the event of the kind on the buttons now, else singles, else doubles, else the tournament's only event, each by the same keyword rule (ambiguity still refused); with none it loads nothing and answers `choose: true` with the events. `/api/bracket-url` clears `picked`.
+**`/api/tournament`** (Your tournaments) replaces the short link with a tournament the operator picked: `picked` is saved with the tournament, so Singles and Doubles keep looking there across a restart until `{ slug: null }`. Without `eventSlug` it loads the event of the kind on the buttons now, else singles, else doubles, else the tournament's only event, each by the same keyword rule (ambiguity still refused); with none it loads nothing and answers `choose: true` with the events. `/api/bracket-url` clears `picked`.
 
-**`/api/bracket-url`** (`{ url }`, the Bracket tab's URL box) loads any event by a pasted start.gg link, with the same reply and the same rules (concurrent calls refused, the scoreboard untouched). An event URL in any shape `normalizeEventUrl` accepts (`/events/` plural, `/overview`, a query string) loads directly; a tournament URL or short link loads its event only if it has exactly one, and otherwise errors with the event names. It clears the tournament's `kind`, since it isn't this week's Singles or Doubles.
+**`/api/bracket-url`** (`{ url }`, Tonight's event's URL box) loads any event by a pasted start.gg link, with the same reply and the same rules (concurrent calls refused, the scoreboard untouched). An event URL in any shape `normalizeEventUrl` accepts (`/events/` plural, `/overview`, a query string) loads directly; a tournament URL or short link loads its event only if it has exactly one, and otherwise errors with the event names. It clears the tournament's `kind`, since it isn't this week's Singles or Doubles.
 
 ### `/api/start-set` and `currentSet.canStart`
 
 `canStart` is true only while start.gg reports the loaded set as state **1** (created) or **6** (called). It is **not** part of the 2s tick's round-trips: `lib/server/start-set.js` caches the state per set id and fetches it once, in the background, the first time a set id appears. Polling it would spend 30 of start.gg's 80-requests-per-60s on a value that changes twice a set, and the first casualty would be reporting.
 
 - **`canStart: false` is the normal first tick** after a set loads ("Checking start.gg…"). The real answer lands a tick or two later.
-- A **preview set id** (`preview_3400584_1_5`) is never startable or reportable from the strip — start.gg hasn't created the set because the bracket hasn't been started. When the bracket starts, the set on the scoreboard follows its match (same letter, same two entrants) to its real id by itself, games kept (`event-service.js` `_followOnAir`, `set-relinked`); no reload.
+- A **preview set id** (`preview_3400584_1_5`) is never startable or reportable from the Scoreboard — start.gg hasn't created the set because the bracket hasn't been started. When the bracket starts, the set on the scoreboard follows its match (same letter, same two entrants) to its real id by itself, games kept (`event-service.js` `_followOnAir`, `set-relinked`); no reload.
 - The route re-checks server-side, so a stale dock can't start a finished set.
 
 ### `/api/sets` is cheap; `?refresh=1` is not
@@ -810,7 +815,7 @@ What a poll reads (`event-service.js` `_pollOnce`), verified 2026-11-19 on live 
 
 - **One request for every group's changes**: each group's sets updated after its newest held change less 60s (`queries.changedSetsQuery`, start.gg's `updatedAfter`: strictly after, on start.gg's clock, never the PC's), and the event itself once a minute. It counts every set a whole read does, and a set a result moved a player into counts as changed.
 - **A group is read whole when that can't be the whole story**: never read, preview sets (no update time), rebuilding, just completed, a change it doesn't hold (renumbered), more changes than a page (a bracket that just started: every set changed at once), a finished GF with an empty reset still there (a deletion isn't a change), and every 5 min (the stalest group, one a poll).
-- **The operator's ↻ (`refresh=1`) always reads whole.** The same timer keeps retrying a saved event start.gg couldn't be reached for at boot.
+- **The operator's Refresh (`refresh=1`) always reads whole.** The same timer keeps retrying a saved event start.gg couldn't be reached for at boot.
 
 ---
 

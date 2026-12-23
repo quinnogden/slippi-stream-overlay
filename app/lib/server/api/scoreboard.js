@@ -1,5 +1,5 @@
 /**
- * The scoreboard's commands, for the dock's live strip: score, names,
+ * The scoreboard's commands, for the dock's Scoreboard: score, names,
  * characters, set text, sides and ports, and the two start.gg actions on the
  * loaded set (start, report).
  *
@@ -161,7 +161,7 @@ function register(app, deps) {
   // The best-of rules (set-text.js), any of { singles, doubles, autoReport },
   // each kind any of { topN, defaultLabel, topLabel }: `defaultLabel` until the
   // set's loser is guaranteed top `topN` (0 = never), `topLabel` from there.
-  // Saved; an override on the strip still wins.
+  // Saved; an override on the Scoreboard still wins.
   app.post("/api/set-rules", (req, res) => {
     const err = setRulesError(req.body);
     if (err) return bad(res, err);
@@ -169,7 +169,7 @@ function register(app, deps) {
     res.json({ ok: true, rules: store.setSetRules({ singles, doubles, autoReport }) });
   });
 
-  // The auto-report's countdown on the strip (lib/server/auto-report.js).
+  // The auto-report's countdown in the dock (lib/server/auto-report.js).
   app.post("/api/auto-report/cancel", (req, res) => {
     res.json(autoReport.cancel("Cancelled on the dock") ? { ok: true } : { ok: false, error: "Nothing is counting down" });
   });
@@ -210,7 +210,7 @@ function register(app, deps) {
   });
 
   // An empty scoreboard, for a set that isn't on start.gg (friendlies, an
-  // exhibition): the names are then typed into the live strip.
+  // exhibition): the names are then typed into the Scoreboard.
   app.post("/api/clear-set", (req, res) => {
     store.clearSet();
     refreshControlStatus();

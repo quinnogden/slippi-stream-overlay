@@ -10,7 +10,7 @@
  * rows, each with a bar of blocks out from the middle, the side ahead lit;
  * the two best callouts; and the summaries as a recap ticker. Each
  * character's portrait (the VS screen pack when it's there) stands at its
- * edge as a teal duotone. The Stats tab's layout, style and pack picks are
+ * edge as a teal duotone. The dock's layout, style and pack picks are
  * the Hundred Acres popup's and don't apply here.
  *
  * `build()` makes the screen and returns it with a `fit()` to call once it's

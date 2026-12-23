@@ -3,7 +3,7 @@
  * grand-finals [L] marks.
  *
  * Pure. The store calls these when a set loads; the operator can override
- * either from the dock's live strip, and an override always wins.
+ * either on the dock's Scoreboard, and an override always wins.
  *
  * The series runs **flex**: a Bo3 that becomes a Bo5 if it reaches 1-1, so it
  * is shown as "Flex" for the whole set rather than flipping mid-set. Top 6 is
@@ -24,7 +24,7 @@ const DEFAULTS = Object.freeze({
 const DOUBLES_DEFAULTS = Object.freeze({ topN: 2, topLabel: "Bo5", defaultLabel: "Bo3" });
 
 /**
- * The rule is the operator's to change (the dock's Set tab → Best-of), one for
+ * The rule is the operator's to change (the dock's Best-of rules), one for
  * singles and one for doubles: where the switch is moves with the bracket, and
  * the two run different formats. config.SET_TEXT gives the starting values
  * (a flat { topN, topLabel, defaultLabel } is the singles rule); what the dock

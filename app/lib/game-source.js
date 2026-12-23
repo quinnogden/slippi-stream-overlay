@@ -152,10 +152,10 @@ function createFolderSource(config, detector) {
   const emitter = new SafeEmitter("bridge");
 
   // Files already in a folder when it's first watched are old games, never a
-  // new one. The folder is read on every tick, so one changed on the Setup tab
+  // new one. The folder is read on every tick, so one changed in the dock's Settings
   // is followed at once; a game still being played finishes from the folder it
   // started in. A missing folder is waited for (the dock flags it), not fatal:
-  // the Setup tab is where it gets fixed.
+  // the dock's Settings is where it gets fixed.
   //
   // The Wii link (lib/console/wii-link.js) points the source at the on-air
   // Wii's own folder with setFolder(); null goes back to SLP_FOLDER. A game

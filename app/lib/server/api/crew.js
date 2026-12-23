@@ -1,7 +1,7 @@
 /**
- * Crew battles (lib/crew/), for the dock's Crew tab: starting and ending one,
+ * Crew battles (lib/crew/), for the dock's Crew battle: starting and ending one,
  * sending players in, stock corrections and live roster edits — and the saved
- * crews the tab loads rosters from.
+ * crews it loads rosters from.
  *
  * As with the scoreboard's routes, nothing answers with the new state: the
  * store's patch is the answer. A refusal from the rules (a player who is out,

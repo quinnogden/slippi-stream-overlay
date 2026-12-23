@@ -4,7 +4,7 @@
  *
  * The same bundle is archived (archive.js) and uploaded (uploader.js); its
  * `digest` (over every path, size and checksum) is how both tell "already
- * done" from "changed since": a game fixed in the Replays tab is a new digest,
+ * done" from "changed since": a game fixed in the dock's Stream sets is a new digest,
  * so a new upload revision and a fresh archive copy.
  *
  * LuckyStats' rules for a bundle: exactly one context.json, sharing one folder

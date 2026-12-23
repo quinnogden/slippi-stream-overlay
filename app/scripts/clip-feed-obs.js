@@ -29,8 +29,8 @@
  *                           defaults, or the same --clip/--cam/--camx as its
  *                           url's ?clip= ?cam= ?camx=), and "Clip Feed · Break"
  *                           holding them. Nest that under the highlights page
- *                           in the break scene, and name the break scene on
- *                           the Clips tab. --no-break leaves these out (Bair's
+ *                           in the break scene, and name the break scene in the
+ *                           dock. --no-break leaves these out (Bair's
  *                           collection: ZAINITH is its break), remembered
  *                           for the collection until --break.
  *
@@ -41,7 +41,7 @@
  * app/data/clip-feed-obs.json, per scene collection (scripts/obs-saved.js:
  * each event's collection has its own cameras and its own feed). --crop-from takes the game's crop (the capture
  * card's black bars) from a scene that already has it. --audio is the input
- * carrying the game's sound: the Clips tab's game audio, else the game input.
+ * carrying the game's sound: the game audio picked in the dock, else the game input.
  *
  * It touches only scenes, inputs and the filter whose names start with "Clip
  * Feed", and refuses to run without Source Record (Exeldro's plugin, 0.5 or
