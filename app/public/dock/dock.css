@@ -338,6 +338,11 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
   .page-key { flex: 0 0 auto; min-width: 104px; }
 }
 
+/* As wide as its columns can be, so the keys don't move from group to group. */
+.settings-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; max-width: 1160px; margin: 0 auto 12px; }
+.settings-head > h1 { margin: 0; font: 600 20px/1.2 var(--d-sign); }
+.settings-head > .seg { flex: 1 1 320px; }
+
 /* ── Editing pages ──────────────────────────────────────────────────────────── */
 
 .edit-line {
@@ -852,6 +857,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 
 .strip-hint { font-size: 12px; color: var(--d-ink-dim); min-height: 1em; }
 .strip-hint:empty { display: none; }
+#btn-add-token { justify-self: start; }
 
 /* An inline "are you sure", for anything that touches start.gg or loses work. */
 .confirm {
@@ -1465,6 +1471,7 @@ kbd {
   border-bottom: 1px solid var(--d-line);
 }
 .fact:last-child { border-bottom: 0; }
+.fact > .key { grid-column: 2; justify-self: start; }
 .fact .k { font: 600 13px/1.5 var(--d-sign); letter-spacing: .03em; color: var(--d-ink-dim); }
 .fact .v { font: 500 11px/1.6 var(--d-mono); overflow-wrap: anywhere; }
 

@@ -13,7 +13,8 @@
  *   - every block in the catalogue is in the page once, under its own name,
  *     and nothing in the page is missing from the catalogue (it could never be
  *     put up); the clipper form covers every setting;
- *   - the pages each series ships with are usable, and name only its blocks.
+ *   - the pages each series ships with are usable, and name only its blocks;
+ *   - every key that opens a block names a real one (it would do nothing).
  *
  * Usage: node tests/dock-static.test.js
  */
@@ -138,6 +139,15 @@ test("every key that stands in for another names one that exists", () => {
   // CSS the sandbox can't check: what a folded block and one on Main keys leave out.
   assert.match(css, /\.card\.folded > :not\(\.card-head\) \{ display: none; \}/);
   assert.match(css, /\.card\.short \[data-more\] \{ display: none; \}/);
+});
+
+test("every key and fix that opens a block names a real one", () => {
+  const health = fs.readFileSync(path.join(ROOT, "app", "lib", "obs-health.js"), "utf8");
+  const named = [html.matchAll(/data-open="([^"]+)"/g), js.matchAll(/openBlock\("([^"]+)"\)/g), js.matchAll(/openKey\("[^"]+", "([^"]+)"\)/g), health.matchAll(/toBlock\("([^"]+)"/g)]
+    .map((found) => [...found].map((m) => m[1]));
+  assert.ok(named.every((ids) => ids.length), "a pattern stopped matching");
+  const real = Blocks.BLOCKS.map((b) => b.id).filter((id) => !NOT_BUILT.includes(id));
+  assert.deepStrictEqual(named.flat().filter((id) => !real.includes(id)), []);
 });
 
 test("the pages each series ships with are usable, and name only blocks and keys that series has", () => {

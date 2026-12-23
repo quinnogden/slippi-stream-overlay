@@ -438,7 +438,7 @@ function checkClipper(config) {
 
   info("OBS health", settings.obsMonitor
     ? `watched — game audio: ${settings.obsGameAudio || "guessed by name"}${settings.obsExpectRecording ? "; a stream without a recording is flagged" : ""}`
-    : "not watched (Clips → OBS → Watch): no lights for the stream, the audio or the overlays");
+    : "not watched (the dock's OBS health → Watch): no lights for the stream, the audio or the overlays");
 
   if (!settings.enabled) {
     info("Clipper", "disabled — no combo detection");

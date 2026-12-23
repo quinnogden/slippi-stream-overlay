@@ -15,6 +15,9 @@
  * until Save sends it to the app and so to every dock. While there is one the
  * page draws it, each block dimmed under a bar of its own keys. The show goes
  * on: the lines under the header, the score and Report stay live.
+ *
+ * Settings takes the page's place, in the same columns: the blocks of one of the
+ * catalogue's `settings` groups. It isn't in the layout, so it can't be edited.
  */
 (function () {
   "use strict";
@@ -46,6 +49,7 @@
     let series = store(SERIES_KEY);                // this device's last, until the app says
     if (!Blocks.SERIES.includes(series)) series = Blocks.SERIES[0];
     let pageId = store(pageKey(series));
+    let group = null;                              // the settings group up in the page's place
     let columns = 0;
     let waiting = false;                           // a placing held back by someone typing
     let opener = null;                             // what had the focus before the sheet
@@ -69,6 +73,28 @@
         || (el.tagName === "INPUT" && !["checkbox", "radio"].includes(el.type)));
     };
 
+    // ── Settings ──
+
+    const SETTINGS_COLUMNS = 2;
+    const groups = [...new Set(Blocks.BLOCKS.filter((b) => b.settings && nodes.has(b.id)).map((b) => b.settings))];
+    let lastGroup = groups[0];
+    const settingsColumns = () => Math.min(columns, SETTINGS_COLUMNS);
+    const inGroup = () => Blocks.BLOCKS.filter((b) => b.settings === group && usable(b.id))
+      .map((b, i) => Blocks.block(b.id, (i % settingsColumns()) + 1));
+
+    function openSettings(name) {
+      leavePage();
+      group = lastGroup = name;
+      showPage(0);
+    }
+
+    $("settings-groups").append(...groups.map((name) => {
+      const b = button("key", name);
+      b.addEventListener("click", () => openSettings(name));
+      return b;
+    }));
+    $("btn-settings").addEventListener("click", () => (group ? goTo(pageNow().id) : openSettings(lastGroup)));
+
     // ── Placing ──
 
     const colOf = (b) => Math.min(b.col, columns);
@@ -78,7 +104,7 @@
       waiting = false;
       columns = Blocks.columnsFor(room.clientWidth);
       const editing = !!draft();
-      const here = pageNow().blocks.filter((b) => usable(b.id));
+      const here = group ? inGroup() : pageNow().blocks.filter((b) => usable(b.id));
       const items = here.filter((b) => (editing || !b.wide || columns >= 3) && !slot.contains(nodes.get(b.id)));
 
       const wanted = new Set(items.map((b) => nodes.get(b.id)));
@@ -93,7 +119,8 @@
         node.classList.toggle("pinned", b.pin && !editing);
         node.inert = editing;
       }
-      cols.style.setProperty("--used", String(editing ? placeDraft(items) : placeSaved(items)));
+      const used = editing ? placeDraft(items) : placeSaved(items);
+      cols.style.setProperty("--used", String(group ? settingsColumns() : used)); // Settings keeps its width from group to group
 
       $("page-empty").hidden = editing || items.length > 0;
       $("page-empty").textContent = here.length
@@ -164,29 +191,46 @@
     const renderBar = guard("page bar", () => {
       const now = pageNow();
       $("page-keys").replaceChildren(...layout().pages.map((p) => {
-        const b = button("page-key" + (p === now ? " on" : ""), p.name);
+        const on = p === now && !group;
+        const b = button("page-key" + (on ? " on" : ""), p.name);
         b.id = `page-${p.id}`;
         b.dataset.page = p.id;
         b.setAttribute("role", "tab");
         b.setAttribute("aria-controls", "page");
-        b.setAttribute("aria-selected", String(p === now));
+        b.setAttribute("aria-selected", String(on));
         b.tabIndex = p === now ? 0 : -1;
         b.addEventListener("click", () => goTo(p.id));
         return b;
       }));
-      room.setAttribute("aria-labelledby", `page-${now.id}`);
-      $(`page-${now.id}`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      room.setAttribute("aria-labelledby", group ? "btn-settings" : `page-${now.id}`);
+      if (!group) $(`page-${now.id}`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+
+      $("settings-head").hidden = !group;
+      for (const id of ["btn-settings", "btn-more"]) $(id).classList.toggle("lit", !!group);
+      $("btn-settings").setAttribute("aria-pressed", String(!!group));
+      for (const b of $("settings-groups").children) {
+        b.classList.toggle("lit", b.textContent === group);
+        b.setAttribute("aria-pressed", String(b.textContent === group));
+      }
     });
 
-    function goTo(id) {
+    function leavePage() {
       leaveField();
-      scrolls[pageNow().id] = room.scrollTop;
-      pageId = id;
-      store(pageKey(series), id);
+      if (!group) scrolls[pageNow().id] = room.scrollTop;
+    }
+    function showPage(scroll) {
       renderBar();
       place();
       renderEditLine();
-      room.scrollTop = scrolls[id] || 0;
+      room.scrollTop = scroll;
+    }
+
+    function goTo(id) {
+      leavePage();
+      group = null;
+      pageId = id;
+      store(pageKey(series), id);
+      showPage(scrolls[id] || 0);
     }
 
     /** What was being typed is sent as if the field were left, so the page is free to change. */
@@ -216,11 +260,16 @@
 
     // ── Over the page: one block, or the list of all of them ──
 
-    /** Bring a block to the operator: to where it is on this page, else over the page, where it works while editing too. */
+    /**
+     * Bring a block to the operator: to where it is on this page, or in Settings
+     * when that's what is up, else over the page, where it works while editing too.
+     */
     function openBlock(id) {
       if (!usable(id)) return;
       const node = nodes.get(id);
+      const home = catalogue.get(id).settings;
       leaveField();
+      if (group && home && home !== group) openSettings(home);
       if (cols.contains(node) && !draft()) {
         closeSheet();
         setFold(node, false);
@@ -332,6 +381,7 @@
 
     // On a narrow dock they're a pop-up: closed first, so the focus is back on More when the key pressed opens something.
     $("page-tools").addEventListener("click", () => $("page-tools").hidePopover?.(), true);
+    document.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => openBlock(b.dataset.open)));
     $("btn-all-blocks").addEventListener("click", () => openList(null));
     $("block-sheet-all").addEventListener("click", () => openList(null));
     $("block-sheet-close").addEventListener("click", closeSheet);
@@ -379,6 +429,7 @@
      * same block or page, else to Undo, which brings it back.
      */
     function redraw() {
+      if (draft()) group = null;
       const had = document.activeElement?.dataset.edit;
       renderBar();
       place();

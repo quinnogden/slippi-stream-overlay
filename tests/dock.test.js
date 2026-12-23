@@ -34,6 +34,8 @@
  *   - a layout saved on another dock never moves the field being typed in;
  *   - editing pages touches nobody else until Save, and a save from another dock
  *     meanwhile is a question, never overwritten; the score and Report stay up;
+ *   - Settings holds every settings block of its series, with the score and
+ *     Report still up, and a problem's key goes to the block that settles it;
  *   - a long list has a search, a short one doesn't, and one being searched
  *     keeps it however short it gets;
  *   - Bair's blocks and pages are there only with Bair on, and a push never
@@ -68,6 +70,7 @@ const { DockLayout } = require("../app/lib/dock-layout");
 const { createReplays } = require("../app/lib/replays");
 const { createSeries } = require("../app/lib/series");
 const { createSoon } = require("../app/lib/bair/soon");
+const Blocks = require("../app/public/dock/blocks");
 
 const ROOT = path.resolve(__dirname, "..");
 const PUBLIC = path.join(ROOT, "app", "public");
@@ -1360,6 +1363,63 @@ async function rig() {
       assert.ok(!sheet.classList.contains("open") && !card("upnext").classList.contains("folded") && !folds().upnext);
       r.Dock.openBlock("channel");
       assert.ok(!r.Dock.isShown("channel"), "Bair's blocks aren't there with Hundred Acres on");
+    } finally { r.close(); }
+  });
+
+  await test("Settings: every settings block in its group, under the score and Report; a problem's key goes to the block that settles it", async () => {
+    const r = await rig();
+    const shown = () => r.page.$$("#cols [data-block]").map((n) => n.dataset.block);
+    const settingsKey = r.page.$("#btn-settings");
+    const sheet = r.page.$("#block-sheet");
+    const fix = () => r.button(r.page.$("#alerts"), "OBS connection");
+    try {
+      r.store.loadSet(fresh(LOSERS_FINAL));
+      r.status({ currentSet: { canReport: true } });
+      await until(() => r.tagInput(0).value === "Player2", "the set");
+      fire(settingsKey, "click");
+      assert.deepStrictEqual(shown(), ["bestof", "autorep", "ourstream", "theme"], "The show first");
+      assert.strictEqual(r.page.$("#score-line").hidden, false);
+      assert.ok(!r.page.$("#page-keys .page-key.on"), "no page is up");
+
+      const inSettings = () => r.page.$$("#settings-groups button").flatMap((b) => { fire(b, "click"); return shown(); }).sort();
+      const wanted = (series) => Blocks.BLOCKS.filter((b) => b.settings && b.id !== "device" && (!b.series || b.series === series)).map((b) => b.id).sort();
+      assert.deepStrictEqual(inSettings(), wanted("hundred-acres"));
+
+      // The series is changed from in here: Settings stays up, with that series' blocks.
+      const isBair = () => r.page.document.body.classList.contains("series-bair");
+      r.series.set("bair");
+      await until(isBair, "Bair");
+      assert.strictEqual(r.page.$("#settings-head").hidden, false);
+      assert.deepStrictEqual(inSettings(), wanted("bair"));
+      r.series.set("hundred-acres");
+      await until(() => !isBair(), "Hundred Acres again");
+
+      r.status({ obsHealth: { monitor: true, connected: false, inputs: [], stream: {}, record: {}, fps: {}, lights: {},
+        issues: [{ id: "obs-down", light: "obs", level: "error", text: "Can't reach OBS", fix: { label: "OBS connection", action: "open-block", input: "obsconn" } }] } });
+      await until(fix, "the problem");
+      fire(fix(), "click");
+      assert.deepStrictEqual(shown(), ["obsconn"], "from Settings, to its group");
+      assert.ok(!sheet.classList.contains("open"));
+
+      fire(settingsKey, "click");
+      assert.deepStrictEqual([shown()[0], r.page.$("#settings-head").hidden], ["score", true], "pressed again, back to the page");
+      fire(fix(), "click");
+      assert.ok(sheet.classList.contains("open") && r.page.$('#block-slot [data-block="obsconn"]'), "from a page, over it");
+      r.Dock.closeSheet();
+
+      // Two streams on start.gg and neither known to be ours: trying again can't work, picking one can.
+      const mark = r.page.$("#stream-mark");
+      r.channel.emit("bracket_ops", { enabled: true, event: { name: "Melee Singles" }, stream: null, streams: [{ id: 1, name: "One" }, { id: 2, name: "Two" }],
+        settings: { markOnStream: true, streamName: "" }, lastMark: null, queue: [], sets: [], recent: [] });
+      await until(() => mark.textContent === "Not on stream", "the set's stream mark");
+      fire(mark, "click");
+      assert.ok(r.page.$('#block-slot [data-block="ourstream"]'));
+      r.Dock.closeSheet();
+
+      fire(settingsKey, "click");
+      assert.deepStrictEqual(shown(), ["obsconn"], "the group it was on");
+      fire(r.page.$("#btn-edit"), "click");
+      assert.ok(r.page.$("#settings-head").hidden && r.page.$('[data-box="score"]'), "Edit pages edits the page, not Settings");
     } finally { r.close(); }
   });
 

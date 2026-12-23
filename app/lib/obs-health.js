@@ -75,6 +75,8 @@ const pct = (n) => `${Number(n).toFixed(n >= 10 ? 0 : 1)}%`;
  */
 function evaluate(f, app = {}, now = Date.now()) {
   const issues = [];
+  /** A fix the operator makes themself, in one of the dock's blocks. */
+  const toBlock = (block, label) => ({ label, action: "open-block", input: block });
   const add = (light, level, id, text, fix) => issues.push(fix ? { id, light, level, text, fix } : { id, light, level, text });
   const lights = { obs: "off", live: "off", rec: "off", audio: "off" };
   const done = (game = { name: null, auto: true }) => {
@@ -94,7 +96,7 @@ function evaluate(f, app = {}, now = Date.now()) {
   if (!f.connected) {
     lights.obs = "down";
     if (f.monitor && now - (f.downSince ?? now) >= GRACE.down) {
-      add("obs", "error", "obs-down", f.lastError || "Can't reach OBS");
+      add("obs", "error", "obs-down", f.lastError || "Can't reach OBS", toBlock("obsconn", "OBS connection"));
     }
     return done();
   }
@@ -210,7 +212,7 @@ function evaluate(f, app = {}, now = Date.now()) {
   const quietFor = (i, since = 0) => now - Math.max(i.lastLoudAt || 0, i.firstSeenAt || 0, since);
 
   if (!game.name) {
-    add("audio", "note", "game-audio-unknown", "Pick which OBS input is the game's sound (Clips → OBS)");
+    add("audio", "note", "game-audio-unknown", "Pick which OBS input is the game's sound", toBlock("obsconn", "Pick it"));
   } else if (game.input && game.input.inMix) {
     const gi = game.input;
     const level = gameLive ? "error" : "warn";

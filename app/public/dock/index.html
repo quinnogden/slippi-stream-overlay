@@ -66,11 +66,17 @@
       <div class="page-tools" id="page-tools" popover>
         <button class="key ghost" id="btn-all-blocks" type="button" title="Every block, on a page or not">All blocks</button>
         <button class="key ghost" id="btn-edit" type="button" title="Move, add and take off blocks, and change the pages">Edit pages</button>
+        <button class="key ghost" id="btn-settings" type="button" aria-pressed="false" title="Rules, accounts, OBS, the Wiis and this PC">Settings</button>
       </div>
       <button class="key ghost" id="btn-pages" type="button" title="Add, rename, copy, reorder and delete pages" hidden>Pages</button>
     </nav>
 
     <main class="page" id="page" role="tabpanel">
+      <!-- Settings takes the page's place: the blocks of one group of the catalogue's. -->
+      <div class="settings-head" id="settings-head" hidden>
+        <h1>Settings</h1>
+        <div class="seg" id="settings-groups" role="group" aria-label="Settings"></div>
+      </div>
       <p class="empty-note" id="page-empty" hidden></p>
       <div class="cols" id="cols"></div>
     </main>
@@ -129,6 +135,7 @@
         </div>
         <div class="score-keys" id="score-more" hidden></div>
         <div class="strip-hint" id="strip-hint"></div>
+        <button class="key mini gone" id="btn-add-token" type="button" data-open="accounts">Add a start.gg token</button>
       </div>
     </section>
 
@@ -180,6 +187,7 @@
           </select></label>
         <div class="card-foot">
           <span class="hint" id="stats-source">OBS: /o/set-stats above the Players bar</span>
+          <button class="linkish gone" id="btn-stats-art" type="button" data-open="art">Get the art</button>
           <button class="linkish" id="btn-stats-refresh" type="button" title="Read every game's replay again">Re-read replays</button>
         </div>
       </div>
@@ -504,7 +512,7 @@
       <div class="hint" id="soon-video-note"></div>
       <div class="key-row">
         <button class="key" id="btn-soon-videos" type="button" title="Read the folder again">Refresh list</button>
-        <button class="key gone" id="btn-soon-folder" type="button">Set the folder</button>
+        <button class="key gone" id="btn-soon-folder" type="button" data-open="accounts">Set the folder</button>
       </div>
     </section>
 
@@ -556,6 +564,7 @@
       <div class="hint" id="replays-status">—</div>
       <div class="hint" id="replays-collection"></div>
       <div class="key-row">
+        <button class="key gone" id="btn-replays-login" type="button" data-open="accounts">Log in to LuckyStats</button>
         <button class="key" id="btn-replays-check" data-more type="button" title="Check the upload key with LuckyStats">Check key</button>
         <button class="key" id="btn-replays-status" data-more type="button" title="Read this tournament's upload status from LuckyStats">↻ Status</button>
         <button class="key arm" id="btn-replays-finish" type="button" title="Tell LuckyStats the tournament is over: it imports every uploaded set (asks first)">Finish tournament</button>

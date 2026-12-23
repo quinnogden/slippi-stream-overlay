@@ -200,6 +200,13 @@
   /** A hardware key, built rather than written as markup. */
   const key = (label, cls) => button("key" + (cls ? " " + cls : ""), label);
 
+  /** A key to the block that settles what's beside it (data-open, for one written in the page). */
+  function openKey(label, block) {
+    const b = key(label, "mini");
+    b.addEventListener("click", () => pages.openBlock(block));
+    return b;
+  }
+
   // ── Folding cards ───────────────────────────────────────────────────────────
 
   let folds = {};
@@ -1240,6 +1247,7 @@
     const rc = $("report-confirm");
     if (rc.firstChild && (!fromStartgg || !cs.canReport || rc._key !== reportKey())) rc.replaceChildren();
     $("strip-hint").textContent = why;
+    $("btn-add-token").classList.toggle("gone", !fromStartgg || !settingsState || settingsState.fields.STARTGG_TOKEN.set);
   });
 
   /** What a Report confirm asks about: the set, who's on each side and the score. */
@@ -1893,7 +1901,6 @@
     if (!r.ok) renderSoonVideo();
   });
   $("btn-soon-videos").addEventListener("click", fetchSoonVideos);
-  $("btn-soon-folder").addEventListener("click", () => pages.openBlock("accounts"));
 
   const renderSoonLists = guard("soon", () => Object.keys(SOON_LISTS).forEach(renderSoonList));
   const renderSoon = () => { renderSoonTv(); renderSoonLists(); renderSoonVideo(); };
@@ -2021,6 +2028,7 @@
     "show-source": (f) => act("/api/obs/show-source", { scene: f.scene, source: f.input }, `"${f.input}" is showing again`, "Couldn't show it"),
     "bair-channel": (f) => act("/api/bair/channel", { channel: f.input }, null, "Couldn't change the channel"),
     "bair-on": () => act("/api/theme", { pack: "bair" }, "The app is on Bair Necessities", "Couldn't switch"),
+    "open-block": (f) => pages.openBlock(f.input),
   };
   async function obsFix(fix) {
     if (OBS_FIXES[fix.action]) await OBS_FIXES[fix.action](fix);
@@ -2507,10 +2515,8 @@
       setSum("sum-tournaments", tours.signIn ? "Not logged in" : "Couldn't list them");
       const out = [h("div", "empty-note", tours.error || "Couldn't list your tournaments")];
       if (tours.signIn) {
-        const go = key("Log in", "mini");
-        go.addEventListener("click", () => pages.openBlock("accounts"));
         const chips = h("div", "chips");
-        chips.append(go);
+        chips.append(openKey("Log in", "accounts"));
         out.push(chips);
       }
       return list.replaceChildren(...out);
@@ -2921,7 +2927,7 @@
   function opsKeys(r) {
     const box = h("div", "ops-actions");
     if (!ops.enabled) {
-      box.append(h("div", "hint", "No start.gg token — the bracket is read-only here (config.local.js)."));
+      box.append(h("div", "hint", "Without a start.gg token the bracket can only be read here."), openKey("Add a start.gg token", "accounts"));
       return box;
     }
     const busy = opsBusy === r.setId;
@@ -2956,8 +2962,8 @@
         }, "Mark it in progress on start.gg");
       }
       if (!r.onStream && r.status !== "waiting") {
-        add("On stream", "", () => opsPress("stream", r, null, `${vs} is on stream on start.gg`),
-          ops.stream ? `Put it on ${ops.stream.name} on start.gg` : "Pick our stream first, in Our stream on start.gg");
+        if (streamUnpicked()) add("On stream…", "", () => pages.openBlock("ourstream"), "Pick which stream on start.gg is ours first");
+        else add("On stream", "", () => opsPress("stream", r, null, `${vs} is on stream on start.gg`), `Put it on ${ops.stream ? ops.stream.name : "our stream"} on start.gg`);
       }
       if (r.status !== "waiting" && !r.onAir) {
         add("Report…", "", () => {
@@ -3023,6 +3029,9 @@
     form.append(send, dqConfirm);
     return form;
   }
+
+  /** start.gg has streams for this tournament and the app can't tell which is ours: nothing can go on it until it's picked. */
+  const streamUnpicked = () => !ops.stream && ops.streams.length > 0;
 
   const opsFind = finder($("ops-filter"), { noun: "set", draw: () => renderOps() });
   const opsWords = (r) => [r.slots[0].name, r.slots[1].name, r.round, r.identifier, r.group].filter(Boolean).join(" ");
@@ -3090,6 +3099,7 @@
       const name = (o.stream && o.stream.name) || "our stream";
       if (row && row.onStream) { cls = "ok"; text = "On stream"; title = `start.gg has this set on ${name}`; }
       else if (mark && mark.queued) { cls = "warn"; text = "Stream: waits"; title = `Goes on ${name} once the bracket starts on start.gg`; }
+      else if (streamUnpicked() && o.settings.markOnStream) { cls = "warn"; text = "Not on stream"; title = "Tap to pick which stream on start.gg is ours"; }
       else if (mark && !mark.ok) { cls = "err"; text = "Not on stream"; title = `${mark.error || "start.gg refused"} — tap to try again`; }
       else if (row && row.status !== "done" && !sb.isPreview && o.settings.markOnStream) { cls = "warn"; text = "Not on stream"; title = `Tap to put it on ${name} on start.gg`; }
     }
@@ -3101,6 +3111,7 @@
 
   $("stream-mark").addEventListener("click", () => {
     if (!sb || sb.setId == null || $("stream-mark").classList.contains("ok")) return;
+    if (streamUnpicked()) return pages.openBlock("ourstream");
     act("/api/bracket-ops/action", { action: "stream", setId: sb.setId }, "On stream on start.gg", "Couldn't put it on stream");
   });
   $("ops-mark").addEventListener("change", () => act("/api/bracket-ops/settings", { markOnStream: $("ops-mark").checked },
@@ -4558,7 +4569,7 @@
     if (!up.enabled) {
       badge.textContent = "Off";
       badge.className = "badge";
-      $("replays-status").textContent = "No upload key — add LUCKYSTATS_UPLOAD_KEY to config.local.js to send stream sets to LuckyStats."
+      $("replays-status").textContent = "Not logged in to LuckyStats, so stream sets aren't sent there."
         + (r.archive ? ` Sets are still copied to ${r.archive}.` : "");
     } else if (conn && !conn.ok) {
       badge.textContent = "Key refused";
@@ -4575,6 +4586,7 @@
         + (c.totalUploadedSets != null ? ` · ${c.totalUploadedSets} set(s) from every uploader` : "")
         + (c.inFlightUploads ? ` · ${c.inFlightUploads} in flight` : "")
       : "";
+    $("btn-replays-login").classList.toggle("gone", up.enabled && !(conn && !conn.ok));
     $("btn-replays-check").disabled = !up.enabled;
     $("btn-replays-status").disabled = !up.enabled || !c;
     $("btn-replays-finish").disabled = !up.enabled || !c;
@@ -4827,9 +4839,10 @@
       ? lan.map((a) => copyRow(a.name + (a.tailscale ? " · Tailscale" : ""), a.url))
       : [h("div", "empty-note", "No network address — this machine isn't on a network.")]));
 
-    const fact = (k, v) => {
+    const fact = (k, v, fix) => {
       const row = h("div", "fact");
       row.append(h("span", "k", k), h("span", "v fit", v));
+      if (fix) row.append(openKey(fix, "accounts"));
       return row;
     };
     const gg = setup.startgg || {};
@@ -4837,9 +4850,9 @@
     setSum("sum-machine", `${pl.count == null ? "?" : pl.count} player${pl.count === 1 ? "" : "s"} · ${gg.token ? "start.gg token set" : "no start.gg token"}`);
     $("setup-files").replaceChildren(
       fact("Players", `${pl.file || "?"} · ${pl.count == null ? "?" : pl.count} players`),
-      fact("Slippi", setup.slippiFolder || "not set (Accounts & folders)"),
-      fact("start.gg", (gg.token ? "Token set — Start and Report work" : "No token — reads only (Accounts & folders)")
-        + (gg.shortLink ? ` · start.gg/${gg.shortLink}` : "")),
+      fact("Slippi", setup.slippiFolder || "No folder set", !setup.slippiFolder && "Set the folder"),
+      fact("start.gg", (gg.token ? "Token set — Start and Report work" : "No token — reads only")
+        + (gg.shortLink ? ` · start.gg/${gg.shortLink}` : ""), !gg.token && "Add a token"),
     );
   });
 
@@ -5740,8 +5753,10 @@
       cfg.auto ? `auto ${cfg.delaySec}s` : "auto off"].filter(Boolean).join(" · ");
     $("sum-stats").textContent = shot.shown ? `On · ${sum}` : sum;
     const sets = (statsCatalog && statsCatalog.stagePacks) || [];
+    const noArt = series !== "bair" && !!statsCatalog && !packs.length && !sets.length;
     $("stats-source").textContent = series === "bair" ? "OBS: the player TV's stats channel (/o/bair/player-tv)"
-      : statsCatalog && !packs.length && !sets.length ? "No art yet: download it in Art packs" : "OBS: in the Players bar, or /o/set-stats above it";
+      : noArt ? "No portraits or stage pictures yet" : "OBS: in the Players bar, or /o/set-stats above it";
+    $("btn-stats-art").classList.toggle("gone", !noArt);
   });
 
   $("btn-stats-show").addEventListener("click", () => statsShow("show"));

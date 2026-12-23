@@ -296,7 +296,7 @@ class StartggClient {
     } catch (err) {
       const status = err.response?.status;
       if (status === 401 || status === 403) {
-        return { ok: false, error: "start.gg rejected the token (invalid or expired — they expire yearly). Regenerate it and update config.local.js." };
+        return { ok: false, error: "start.gg rejected the token (invalid or expired — they expire yearly). Make a new one and save it in Accounts and folders." };
       }
       let failure;
       if (status === 429) {
