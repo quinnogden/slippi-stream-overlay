@@ -189,11 +189,14 @@ function register(app, { store, playerDb, event = null, iconsDir, refreshControl
     const before = store.scoreboard().sides[side].players[index] ?? {};
     const other = (before.playerId ?? null) !== (fields.playerId ?? null) || !sameName(before.tag, fields.tag)
       || !sameName(before.prefix, fields.prefix);
-    const detached = other && store.detachSet();
-    store.setPlayer(side, index, fields);
-    if (main && !gameLive()) store.setCharacter(side, index, main);
+    let detached = false;
+    const undo = store.undoable(() => {
+      detached = other && store.detachSet();
+      store.setPlayer(side, index, fields);
+      if (main && !gameLive()) store.setCharacter(side, index, main);
+    });
     refreshControlStatus();
-    res.json({ ok: true, tag: fields.tag, detached });
+    res.json({ ok: true, tag: fields.tag, detached, undo: detached ? undo : null });
   });
 
   // { ref, tag, prefix?, pronoun?, twitter? }. A player on the scoreboard

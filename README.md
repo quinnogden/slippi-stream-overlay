@@ -184,7 +184,7 @@ Bair Necessities has its own set of pages, with its channels on them and one mor
 
 <img src="docs/images/dock-wide.png" alt="The same Live page on a wide screen, in three columns: the Scoreboard, ports and casters, then Up next, then the stats popup and clips" width="100%">
 
-**New to it?** A line under the Scoreboard says what to do next, and the key to press turns bright green. **What's this?** lets you tap any key to read what it does without pressing it. **All blocks** lists everything the dock can do, on a page or not.
+**New to it?** A line on the Scoreboard says what to do next, and the key to press turns bright green. **What's this?** lets you tap any key to read what it does without pressing it. **All blocks** lists everything the dock can do, on a page or not.
 
 ### Making it yours
 
@@ -204,13 +204,15 @@ Under **Pages** there are ready-made pages for a helper with one job: **Clips de
 
 | Key | What it does |
 |---|---|
-| **Sides** | The players swap columns on the scoreboard. Use it to match where they actually sit. |
-| **Ports** | Fixes ports that are the wrong way round, before a point goes to the wrong player. The scoreboard doesn't move. |
-| **Detect** | Matches the ports to the players' characters again. |
+| **Swap sides** | The players swap columns on the scoreboard. Use it to match where they actually sit. |
+| **Swap ports** | Fixes ports that are the wrong way round, so points go to the right player. The scoreboard doesn't move. If games were already scored, the dock asks whether to swap those too. |
+| **Detect ports** | Matches the ports to the players' characters again. |
 | **Start** / **Report** | start.gg's "Start match" and the result report, for sets loaded from start.gg. See [Reporting](#reporting-to-startgg). |
 | **Stats** | Puts the [stats popup](#set-stats) up, or takes it down. |
 | **Save clip** | Saves the last 15 seconds. |
-| **More keys** | The rest: Clear score, Clear set (for friendlies), Doubles, Reload overlays. |
+| **More keys** | The rest: Clear score, Doubles, Clear set (for friendlies), Reload overlays. |
+
+Loading over a set, clearing one, or unlinking it from start.gg leaves an **Undo** for 8 seconds.
 
 ### Hotkeys
 
@@ -247,13 +249,13 @@ The hotkeys are **global**, so they work in whichever window has focus (OBS, Dol
 Each time Slippi reports a game's end, the winning side gets a game. **−** and **+** remove or add one by hand. Because the score *is* that list:
 
 - the report sent to start.gg always matches what's on screen, and
-- **Sides** moves names, scores and games together.
+- **Swap sides** moves names, scores and games together.
 
 ### Which port is which player
 
 At the start of every game, the app decides which side each Slippi port plays for:
 
-1. **Same ports as last game?** They keep their sides, so a manual **Ports** fix lasts for the rest of the set.
+1. **Same ports as last game?** They keep their sides, so a manual **Swap ports** fix lasts for the rest of the set.
 2. **Match by character.** Each port's character is compared with the players' mains (game 1) or the characters from the last game. If both players are on the same character, the costume breaks the tie.
 3. **Fall back to position.** The lower port goes on the left. The dock marks this in **amber** as a guess to check before game 1 ends.
 
@@ -291,7 +293,9 @@ The dock always shows the reason. The usual causes are:
 - **The bracket hasn't been started on start.gg yet.** Until the TO starts it, every set is a `preview_…` placeholder. Load the set again once the bracket starts.
 - The score is tied.
 
-**Start** and **Report** only appear for a set loaded from start.gg. Changing a player's tag on the Scoreboard unlinks the set, so they disappear; load it again from **Up next** to bring them back.
+**Start** and **Report** only appear for a set loaded from start.gg. If you change a player's tag, the dock asks whether it's still the same player. **Different player** unlinks the set from start.gg, so they disappear; **Undo** or loading it again from **Up next** brings them back.
+
+Before the set is won by its best-of, **Report** still works, but warns you that it isn't over.
 
 </details>
 
@@ -352,7 +356,7 @@ The same information in a bar along the bottom, with the tournament logo above t
 
 After each game, a popup puts the game just played beside the set so far: kills, damage, openings per kill, neutral wins, the biggest punish, a few callouts and a line on how it went. Once the set is won, it wraps up the whole set.
 
-- **Up and down.** **Stats** on the Scoreboard, the Stats popup block or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd>. With **Auto** on, it comes up a few seconds after each game, so the camera gets the players' reaction first, and goes down when the next game starts.
+- **Up and down.** **Stats** on the Scoreboard, the Stats popup block or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd>. With **After each game** on, it comes up a few seconds after each game, so the camera gets the players' reaction first, and goes down when the next game starts.
 - **Eight layouts**, from a full window to a lower third and a Condensed one that leaves the middle clear for the cam. Pick one under **Settings → Stats popup**, or leave it on **Auto** to rotate through the ones you tick.
 - **Character art** is downloaded from the dock's **Settings → This PC → Art packs** in one click. Without it, the popup has no portraits and nothing else changes.
 - **Singles sets loaded from start.gg only.** Doubles, crew battles and typed-in names have no stats.
@@ -402,8 +406,8 @@ A view that fits on screen at a readable size is shown whole, like the Top 8 abo
 - **A page is a group of rounds**, laid out on its own so there's no empty space where later rounds would be. A tall group of rounds is split down the middle and shown side by side, like the page above. A short winners group and a short losers group can share a page.
 - **Nothing is cut off.** Every page fits at a readable size (names stay around 22px or bigger), and no line inside a page runs off the edge. A 51-player bracket comes out as 4 pages.
 - **Empty rounds aren't drawn** further ahead than the next one anybody is in. Finished and live sets get the room instead.
-- **Auto tours the pages**, starting on the one with the set on stream (or the live round). Each page stays up for 10 seconds plus half a second per set, up to 30 seconds. The dots under the title show how many pages there are and fill up as each one plays.
-- **Holding a page:** tap a page in the dock, ◀ ▶, or **◎ Live** for the page with the action. It stays there until you press **Auto** again.
+- **Tour shows the pages in turn**, starting on the one with the set on stream (or the live round). Each page stays up for 10 seconds plus half a second per set, up to 30 seconds. The dots under the title show how many pages there are and fill up as each one plays.
+- **Holding a page:** tap a page in the dock, ◀ ▶, or **Action** for the page with the set being played. It stays there until you press **Tour** again.
 
 #### Up Next
 
@@ -413,13 +417,13 @@ A view that fits on screen at a readable size is shown whole, like the Top 8 abo
 
 #### Steering it from the dock
 
-<img src="docs/images/dock-bracket.png" alt="The dock's Bracket camera: the view keys, the phase group, Auto, the page keys and Live, then the Board's arrows, zoom, Overview and minimap" width="300" align="right">
+<img src="docs/images/dock-bracket.png" alt="The dock's Bracket camera: the view keys, the phase group, Tour, the page keys and Action, then the Board's arrows, zoom, Overview and minimap" width="300" align="right">
 
 The dock's **Bracket camera** has the controls (there are no hotkeys for them):
 
 - **The view keys** and the **phase group** (or *Follow the set on air*).
-- **Pages:** **Auto**, back and forward, a key for each page, and **Live**.
-- **Board:** the classic connected bracket, for when you want to point at something. The arrows move a column or a card at a time and settle on clean edges. − / + zoom between readable sizes. **Overview** shows the whole bracket at once, with the live sets glowing. Tap the **minimap** to jump to a spot. Round names stay pinned to the top as you move. The Board only moves when you press something; **Auto** goes back to the page tour.
+- **Pages:** **Tour**, back and forward, a key for each page, and **Action**.
+- **Board:** the classic connected bracket, for when you want to point at something. The arrows move a column or a card at a time and settle on clean edges. − / + zoom between readable sizes. **Overview** shows the whole bracket at once, with the live sets glowing. Tap the **minimap** to jump to a spot. Round names stay pinned to the top as you move. The Board only moves when you press something; **Tour** goes back to the pages.
 
 The minimap is in the dock only, so the stream stays clean.
 
@@ -545,7 +549,7 @@ When the break scene comes on, it plays every clip saved since the last break, o
 | **The app closes right after starting** | `SLP_FOLDER` doesn't exist on this machine. Set it in `config.local.js`. |
 | **"Port already in use"** | Usually handled for you: an older copy of the app is stopped automatically. If a *different* program is on port 5001, the app refuses to start. Free the port (`netstat -ano \| findstr :5001`, then `taskkill /PID <pid> /F`) or change `BRIDGE_PORT`, and update every OBS source to match. |
 | **An OBS source is blank** | It loaded while the app was off. Refresh the source. |
-| **Points go to the wrong player** | Press **Ports** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). If the *names* are on the wrong sides, use **Sides** instead. |
+| **Points go to the wrong player** | Press **Swap ports** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). If the *names* are on the wrong sides, use **Swap sides** instead. |
 | **Players have no character or pronouns** | There's no player file; the console warns about this at startup. See [the player database](#3--set-up-the-player-database-optional). |
 | **An overlay has no styling or is missing a logo** | `overlays/theme.css` names a theme pack that isn't there. Preflight tells you which. |
 | **Report or Start is greyed out or missing** | The dock shows why. See [Why is Report greyed out, or missing?](#reporting-to-startgg) |

@@ -60,12 +60,12 @@ function pickCharacter(characters, codename, skin) {
 /**
  * @param {import("express").Express} app
  * @param {object} deps — { store, iconsDir, refreshControlStatus, swapPorts,
- *   switchSides, reresolvePorts, reportCurrentSet, startCurrentSet, autoReport }
+ *   switchSides, reresolvePorts, settleEarlier, reportCurrentSet, startCurrentSet, autoReport, bracketOps }
  */
 function register(app, deps) {
   const {
-    store, iconsDir, refreshControlStatus, swapPorts, switchSides, reresolvePorts,
-    reportCurrentSet, startCurrentSet, autoReport,
+    store, iconsDir, refreshControlStatus, swapPorts, switchSides, reresolvePorts, settleEarlier,
+    reportCurrentSet, startCurrentSet, autoReport, bracketOps,
   } = deps;
 
   const characters = characterList(iconsDir);
@@ -90,14 +90,15 @@ function register(app, deps) {
     res.json({ ok: true });
   });
 
-  // A player's displayed name fields: { side, index, tag?, prefix?, pronoun? }.
+  // A player's displayed name fields: { side, index, tag?, prefix?, pronoun?, keepLink? }.
   //
   // A changed tag or prefix means the scoreboard isn't the start.gg set any
   // more, so it's unlinked from it (store.detachSet: no report, no seed, no
   // team name hiding the new tags). A changed tag is also a different person,
   // so the start.gg player id goes too — the side panel can't show the old
   // player's stats under the new name. Capitalisation alone is a correction,
-  // not a change. `detached` says it happened.
+  // not a change, and so is anything sent with `keepLink`: the operator says
+  // it's the same player. `detached` says it happened, with an `undo`.
   app.post("/api/player", (req, res) => {
     const { side, index = 0, ...rest } = req.body ?? {};
     if (!isSide(side) || !isIndex(index)) return bad(res, "side (0|1) and index (0-3) required");
@@ -109,12 +110,15 @@ function register(app, deps) {
       fields[k] = rest[k].trim().slice(0, 40);
     }
     const before = store.scoreboard().sides[side].players[index] ?? {};
-    const changed = (k) => fields[k] !== undefined && !sameName(fields[k], before[k]);
+    const changed = (k) => rest.keepLink !== true && fields[k] !== undefined && !sameName(fields[k], before[k]);
     if (changed("tag")) fields.playerId = null;
-    const detached = (changed("tag") || changed("prefix")) && store.detachSet();
-    store.setPlayer(side, index, fields);
+    let detached = false;
+    const undo = store.undoable(() => {
+      detached = (changed("tag") || changed("prefix")) && store.detachSet();
+      store.setPlayer(side, index, fields);
+    });
     refreshControlStatus();
-    res.json({ ok: true, detached });
+    res.json({ ok: true, detached, undo: detached ? undo : null });
   });
 
   // The character shown for a player: { side, index, codename, skin } or
@@ -180,9 +184,19 @@ function register(app, deps) {
   // Back to 0–0 on the set that's loaded (Ctrl+Shift+0 does the same).
   app.post("/api/clear-score", (req, res) => {
     if (store.isCrew()) return bad(res, "A crew battle's stocks are fixed one at a time in the Crew battle block", 409);
-    store.clearScore();
+    const undo = store.clearScore();
     refreshControlStatus();
-    res.json({ ok: true });
+    res.json({ ok: true, undo });
+  });
+
+  // Put back what the answer to a load, a clear or a name change gave an
+  // `undo` for: { id }. Refused once anything has happened on the scoreboard since.
+  app.post("/api/undo", (req, res) => {
+    const r = store.undo(String(req.body?.id));
+    if (r.ok) refreshControlStatus();
+    // The set that's back goes on our start.gg stream again, as a load's does.
+    if (r.replaced && r.setId != null && bracketOps) bracketOps.markLoaded(r.setId).catch(() => {});
+    res.json(r);
   });
 
   // Singles or doubles by hand: { on: boolean }. A doubles game with no
@@ -212,9 +226,9 @@ function register(app, deps) {
   // An empty scoreboard, for a set that isn't on start.gg (friendlies, an
   // exhibition): the names are then typed into the Scoreboard.
   app.post("/api/clear-set", (req, res) => {
-    store.clearSet();
+    const undo = store.clearSet();
     refreshControlStatus();
-    res.json({ ok: true });
+    res.json({ ok: true, undo });
   });
 
   // The ports are the wrong way round: flip which side each port plays for.
@@ -228,6 +242,17 @@ function register(app, deps) {
   // Throw away the port map and re-derive it from the players' mains.
   app.post("/api/reresolve", (req, res) => {
     const result = reresolvePorts();
+    refreshControlStatus();
+    res.json(result);
+  });
+
+  // The ports were put right after a game or more had been scored by the old
+  // ones (control status `portMapping.earlier`): { move: boolean } moves those
+  // points to the other player, or leaves them.
+  app.post("/api/earlier-games", (req, res) => {
+    const move = req.body?.move;
+    if (typeof move !== "boolean") return bad(res, "move must be true or false");
+    const result = settleEarlier(move);
     refreshControlStatus();
     res.json(result);
   });

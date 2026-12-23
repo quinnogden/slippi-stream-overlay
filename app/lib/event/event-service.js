@@ -924,10 +924,10 @@ class EventService extends EventEmitter {
     this._store.closeSet();
     const payload = loadPayload(group.graph, id);
     this._enrich(payload);
-    this._store.loadSet(payload);
+    const undo = this._store.loadSet(payload);
     this.emit("change");
     return {
-      ok: true, setId: id, roundName: payload.roundName,
+      ok: true, undo, setId: id, roundName: payload.roundName,
       names: payload.sides.map((s) => s.name), warning,
     };
   }

@@ -217,7 +217,8 @@ Run these after touching `game-source.js`, `lib/modes/`, `lib/ports/port-map.js`
 - [ ] Real singles game → the point goes to the **correct** side
 - [ ] Handwarmer (both quit out early, low damage) → characters update, score does **not**
 - [ ] Rage quit (real damage, then LRAS) → point to the *other* player
-- [ ] Ports backwards at game 1 → Ports (or the swap-ports hotkey) during the game → the point still lands on the right side, and game 2 keeps the correction
+- [ ] Ports backwards at game 1 → Swap ports (or the hotkey) during the game → the point still lands on the right side, and game 2 keeps the correction
+- [ ] Ports backwards, noticed after game 1 → Swap ports asks about game 1 → **Swap them** moves its point
 - [ ] Switch Sides mid-set → names, scores and characters cross together; **Report** afterwards names the right winner (`tests/scoreboard-store.test.js` pins this; check the dock's confirm text too)
 - [ ] Load a set while game 1 is running → the ports re-detect on their own (toast) against the new players' mains
 - [ ] Kill the app mid-set and restart → the scoreboard, score and game list come back (`data/live-state.json`)
@@ -247,6 +248,7 @@ For the stream PC, with OBS open and nothing live. If a step goes wrong, note th
 - [ ] Go through every page. Nothing is cut off and nothing scrolls sideways. Do it again with the dock dragged as narrow as you would ever have it, and once floating and wide: the blocks spread into columns and the page bar moves to the top.
 - [ ] Rest the mouse on a few keys: the explanation shows in full, at the edges of the dock too. Open a list (best-of, Phase group) and pick from it.
 - [ ] **Edit pages:** drag a block by its bar, move one with the arrows, **Undo**, **Cancel**. Nothing has changed.
+- [ ] Load a set over one with a score: it asks, and **Undo** at the bottom brings the first one back, score and all.
 - [ ] Close and reopen OBS: the dock comes back on the page you left.
 - [ ] Mute the game's sound in OBS with a set loaded: within a few seconds a line under the header says so, on every page. Unmute and it goes.
 
@@ -265,4 +267,4 @@ For the stream PC, with OBS open and nothing live. If a step goes wrong, note th
 - [ ] start.gg shows the right winner and every game.
 - [ ] Turn on **Change pages by itself** (Settings → This device) and play another: the page changes when the game starts and when you report, and never while you're typing.
 
-**With Bair on**, if its scenes are in OBS: each **Channel** key changes the scene on air, and the Soon page changes the Starting Soon TV.
+**With Bair on**, if its scenes are in OBS: each **Channel** key changes the scene on air, one pressed while the camera is still pushing in is where it goes next, and the Soon page changes the Starting Soon TV.

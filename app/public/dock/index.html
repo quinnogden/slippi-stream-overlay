@@ -28,7 +28,7 @@
         <span class="led off" id="led-wii">Wii</span>
         <span class="led" id="led-obs">OBS</span>
         <!-- OBS's health (lib/obs-health.js): the stream, the recording, the audio. -->
-        <span class="led off" id="led-live">Live</span>
+        <span class="led off" id="led-live">Streaming</span>
         <span class="led off" id="led-rec">Rec</span>
         <span class="led off" id="led-audio">Audio</span>
       </button>
@@ -36,12 +36,14 @@
 
     <!-- What needs an answer, on every page: OBS's problems, one line each with its fix
          (✕ hides one until it clears and comes back), then the questions Report,
-         Auto-report, Doubles and Clear set ask. -->
+         Auto-report, Doubles, Clear set, a changed name and late ports ask. -->
     <div class="lines">
       <div class="alerts" id="alerts" aria-live="polite"></div>
       <div id="report-confirm"></div>
       <div id="auto-report"></div>
       <div id="clear-confirm"></div>
+      <div id="name-confirm"></div>
+      <div id="earlier-games" aria-live="polite"></div>
       <div id="edit-ask"></div>
       <!-- What's this? is on (explaining() in dock.js). -->
       <div class="explain-line" id="explain-line" role="status" hidden>
@@ -61,7 +63,7 @@
     <!-- The score and Report, on a page without the Scoreboard and all through editing. -->
     <div class="score-line" id="score-line" hidden>
       <button class="strip-summary" id="strip-summary" type="button"></button>
-      <button class="key mini arm gone" type="button" data-proxy="btn-report">Report</button>
+      <button class="key mini gone" type="button" data-proxy="btn-report">Report</button>
     </div>
 
     <nav class="page-bar" aria-label="Pages">
@@ -78,10 +80,12 @@
     </nav>
 
     <main class="page" id="page" role="tabpanel">
+      <h1 class="unseen" id="page-title"></h1>
       <!-- Settings takes the page's place: the blocks of one group of the catalogue's. -->
       <div class="settings-head" id="settings-head" hidden>
         <h1>Settings</h1>
         <div class="seg" id="settings-groups" role="group" aria-label="Settings"></div>
+        <p class="hint">A change is kept as you make it, unless there's a Save key beside it.</p>
       </div>
       <p class="empty-note" id="page-empty" hidden></p>
       <div class="cols" id="cols"></div>
@@ -106,8 +110,8 @@
       </div>
       <div class="strip-body">
         <div class="strip-meta">
-          <input class="round fit" id="round" type="text" placeholder="Round" spellcheck="false" title="The round shown on stream. Clear it to go back to start.gg's" />
-          <select class="best-of" id="best-of" title="Best-of label. Auto = the Best-of rules. None hides the scoreboard's best-of pill">
+          <input class="round fit" id="round" type="text" placeholder="Round" aria-label="Round shown on stream" spellcheck="false" title="The round shown on stream. Clear it to go back to start.gg's" />
+          <select class="best-of" id="best-of" aria-label="Best-of shown on stream" title="The best-of shown on stream. Auto: what the Best-of rules say. Flex: a Bo3 that becomes a Bo5 at 1–1. None: not shown">
             <option value="">Auto</option>
             <option value="Flex">Flex</option>
             <option value="Bo3">Bo3</option>
@@ -117,18 +121,22 @@
           <button class="key ghost mini" id="btn-text-auto" type="button" title="Back to start.gg's round, the Flex/Bo5 rule and the automatic [L]">Auto text</button>
         </div>
 
+        <!-- What to do now (nextStep() in blocks.js), unless This device has it off. -->
+        <div class="next-step" id="next-step" role="status"></div>
+
+        <!-- From here down stays in sight while the page scrolls (--away in dock.css). -->
         <div class="side s0" id="side-0"></div>
         <div class="side s1" id="side-1"></div>
         <!-- The keys, in the layout's order; the ones it leaves out are under More keys
              (placeKeys() in pages.js). A key with data-proxy presses the one it names,
              which lives in another block, and mirrors its state. -->
         <div class="score-keys" id="score-keys">
-          <button class="key ico ico-sides" id="btn-sides" data-score-key="sides" type="button" aria-label="Switch sides" title="Swaps the two players left and right on stream, with their score. The ports follow">Sides</button>
-          <button class="key ico ico-ports" id="btn-ports" data-score-key="ports" type="button" aria-label="Swap ports" title="For when points go to the wrong player: swaps which controller is whose. The names stay put">Ports</button>
-          <button class="key ico ico-again" id="btn-redetect" data-score-key="detect" type="button" aria-label="Detect ports" title="Works out whose controller is whose again, from the characters they're playing">Detect</button>
+          <button class="key ico ico-sides" id="btn-sides" data-score-key="sides" type="button" aria-label="Switch sides" title="The two players trade places on stream, left and right, with their score. The ports follow">Swap sides</button>
+          <button class="key ico ico-ports" id="btn-ports" data-score-key="ports" type="button" aria-label="Swap ports" title="For when points go to the wrong player: swaps which controller is whose. The names stay put">Swap ports</button>
+          <button class="key ico ico-again" id="btn-redetect" data-score-key="detect" type="button" aria-label="Detect ports" title="Works out whose controller is whose again, from the characters they're playing">Detect ports</button>
           <!-- start.gg's two: only on a set loaded from start.gg. -->
           <button class="key go gone" id="btn-start" data-score-key="start" type="button" title="Mark this set in progress on start.gg">Start</button>
-          <button class="key arm gone" id="btn-report" data-score-key="report" type="button" title="Report the result to start.gg (asks first)">Report</button>
+          <button class="key gone" id="btn-report" data-score-key="report" type="button" title="Report the result to start.gg (asks first)">Report</button>
           <button class="key" id="btn-stats" data-score-key="stats" type="button" title="Put the set stats popup on stream, or take it down">Stats</button>
           <button class="key" type="button" data-score-key="clip" data-proxy="btn-clip-test">Save clip</button>
           <button class="key" id="btn-clear-score" data-score-key="clrscore" type="button" title="Back to 0–0 on this set. The names stay">Clear score</button>
@@ -140,8 +148,6 @@
           <button class="key ghost" id="btn-more-keys" type="button" title="The Scoreboard's keys that aren't in its row" aria-expanded="false" aria-controls="score-more">More keys</button>
         </div>
         <div class="score-keys" id="score-more" hidden></div>
-        <!-- What to do now (nextStep() in blocks.js), unless This device has it off. -->
-        <div class="next-step" id="next-step" role="status"></div>
         <div class="strip-hint" id="strip-hint"></div>
         <button class="key mini gone" id="btn-add-token" type="button" title="Start and Report need one. Opens Accounts and folders, where it's saved" data-open="accounts">Add a start.gg token</button>
       </div>
@@ -154,7 +160,7 @@
         <span class="badge" id="method-badge">—</span>
       </div>
       <div id="ports-list"></div>
-      <div class="hint" data-more>Set loaded after game 1 started? <b>Detect</b> re-matches the ports against the players' characters. Reversed? <b>Ports</b> flips them. Amber is a positional guess — check it before the game ends.</div>
+      <div class="hint" data-more>Set loaded after game 1 started? <b>Detect ports</b> matches them again, from the characters being played. The wrong way round? <b>Swap ports</b>. Amber is only a guess, by port order: check it before the game ends.</div>
     </section>
 
     <section class="card" data-block="upnext">
@@ -179,7 +185,7 @@
         <span class="label">Stats popup</span>
         <span class="fold-sum" id="sum-stats"></span>
         <label class="switch" title="Put it up after each game, Wait seconds after it ends">
-          <input type="checkbox" id="stats-auto" /> <span>Auto</span>
+          <input type="checkbox" id="stats-auto" /> <span>After each game</span>
         </label>
       </div>
       <div class="key-row">
@@ -187,7 +193,7 @@
         <button class="key" id="btn-stats-hide" type="button" title="Take it down (and cancel an automatic show that's counting down)">Hide</button>
       </div>
       <div class="hint stats-status" id="stats-status">—</div>
-      <div class="hint bair-only" data-more>Bair Necessities: the player TV's stats channel. It comes up and goes down with Show, Hide and Auto, in the reading below; the Hundred Acres popup's layouts and looks don't apply.</div>
+      <div class="hint bair-only" data-more>Bair Necessities: the player TV's stats channel. It comes up and goes down with Show, Hide and After each game, in the reading below; the Hundred Acres popup's layouts and looks don't apply.</div>
       <div data-more>
         <label class="field"><span>Reads</span>
           <select id="stats-mode" title="Auto: the game just played, then the wrap-up once the set is won. Random: either one, picked at each show">
@@ -215,7 +221,7 @@
         <button class="key" id="btn-casters-save" type="button" title="Viewers see the names once you press this">Put on stream</button>
         <button class="key" id="btn-casters-revert" type="button" title="Back to the names on stream now">Revert</button>
       </div>
-      <div class="hint" data-more>Caster 1 is <b>/o/casters?i=0</b>, caster 2 <b>?i=1</b> — keep each under their own cam. A blank tag hides that card. Pick a tag from the suggestions to fill in the rest.</div>
+      <div class="hint" data-more>A blank tag hides that card. Pick a tag from the suggestions to fill in the rest.</div>
     </section>
 
     <section class="card" data-block="camera">
@@ -239,13 +245,13 @@
       <div class="cam">
         <div class="cam-head"><span class="label">Pages</span><span class="hint" id="bracket-shot-hint"></span></div>
         <div class="cam-pages">
-          <button class="key mini" id="btn-cam-auto" type="button" title="Tour the pages">Auto</button>
+          <button class="key mini" id="btn-cam-auto" type="button" title="Show each page in turn, by itself">Tour</button>
           <button class="key mini ico alone ico-prev" id="btn-cam-prev" type="button" title="Previous page" aria-label="Previous page"></button>
           <div class="seg" id="bracket-pages"></div>
           <button class="key mini ico alone ico-next" id="btn-cam-next" type="button" title="Next page" aria-label="Next page"></button>
-          <button class="key mini ico ico-target" id="btn-cam-live" type="button" title="The page with the action">Live</button>
+          <button class="key mini ico ico-target" id="btn-cam-live" type="button" title="The page with the set being played">Action</button>
         </div>
-        <div class="cam-head" data-more><span class="label">Board</span><span class="hint">steer the whole bracket · Auto returns to pages</span></div>
+        <div class="cam-head" data-more><span class="label">Board</span><span class="hint">steer the whole bracket · Tour goes back to the pages</span></div>
         <div class="cam-board" data-more>
           <div class="dpad" id="bracket-dpad">
             <button class="key mini ico alone ico-up" type="button" data-pan="up" aria-label="Up" title="Move across the whole bracket: up"></button>
@@ -343,7 +349,7 @@
       </div>
       <div class="find gone"><input id="browse-filter" type="search" placeholder="Find a player or round…" autocomplete="off" spellcheck="false" /></div>
       <div class="browse-list" id="browse-list"></div>
-      <div class="hint" data-more>Every set in the loaded event, finished ones too, by pool. Tap one to put it on the scoreboard.</div>
+      <div class="hint" data-more>Every set in the loaded event, finished ones too, by pool. Load puts one on the scoreboard.</div>
     </section>
 
     <!-- Working start.gg's bracket beside the TOs: call, start, stream, report, reset,
@@ -448,8 +454,8 @@
       <div class="bair-row gone" id="bair-row" role="group" aria-label="Bair channel">
         <span class="bair-keys" id="bair-keys"></span>
       </div>
-      <div class="bair-row gone" id="bair-tv-row" role="group" aria-label="On the TV's glass">
-        <span class="bair-row-label">Glass</span>
+      <div class="bair-row gone" id="bair-tv-row" role="group" aria-label="What the TV on air shows">
+        <span class="bair-row-label">TV shows</span>
         <span class="bair-keys" id="bair-tv-keys"></span>
       </div>
       <div class="empty-note" id="bair-none">OBS has none of Bair's scenes open yet.</div>
@@ -476,9 +482,9 @@
       <div class="card-head">
         <span class="label">Soon: main screen</span>
         <span class="fold-sum" id="sum-soon-screen"></span>
-        <label class="switch" title="Move to the next item by itself. Off: what's up stays"><input type="checkbox" id="soon-screen-auto" /> <span>Auto-scroll</span></label>
+        <label class="switch" title="Move to the next item by itself. Off: what's up stays"><input type="checkbox" id="soon-screen-auto" /> <span>Rotate</span></label>
       </div>
-      <label class="soon-every" title="How long each item stays up under Auto-scroll">Each item for <input type="number" id="soon-screen-seconds" min="3" max="300" /> seconds</label>
+      <label class="soon-every" title="How long each item stays up while they rotate">Each item for <input type="number" id="soon-screen-seconds" min="3" max="300" /> seconds</label>
       <div class="soon-rows" id="soon-screen-rows"></div>
       <div class="key-row">
         <button class="key" id="btn-soon-screen-add" type="button" title="A new card for the TV's screen">Add item</button>
@@ -491,9 +497,9 @@
       <div class="card-head">
         <span class="label">Soon: lower third</span>
         <span class="fold-sum" id="sum-soon-lines"></span>
-        <label class="switch" title="Move to the next line by itself. Off: what's up stays"><input type="checkbox" id="soon-lines-auto" /> <span>Auto-scroll</span></label>
+        <label class="switch" title="Move to the next line by itself. Off: what's up stays"><input type="checkbox" id="soon-lines-auto" /> <span>Rotate</span></label>
       </div>
-      <label class="soon-every" title="How long each line stays up under Auto-scroll">Each line for <input type="number" id="soon-lines-seconds" min="3" max="300" /> seconds</label>
+      <label class="soon-every" title="How long each line stays up while they rotate">Each line for <input type="number" id="soon-lines-seconds" min="3" max="300" /> seconds</label>
       <div class="soon-rows" id="soon-lines-rows" data-empty="No lines: it reads BAIR NECESSITIES Nº 2."></div>
       <div class="key-row"><button class="key" id="btn-soon-lines-add" type="button" title="A new line along the bottom">Add line</button></div>
       <div class="hint" data-more>In "Sponsor: The Park", the part before the colon is gold. The clock is always at the right.</div>
@@ -503,7 +509,7 @@
       <div class="card-head">
         <span class="label">Soon: credits</span>
         <span class="fold-sum" id="sum-soon-credits"></span>
-        <label class="switch" title="Roll by themselves. Off: they stop where they are"><input type="checkbox" id="soon-credits-auto" /> <span>Auto-scroll</span></label>
+        <label class="switch" title="Roll by themselves. Off: they stop where they are"><input type="checkbox" id="soon-credits-auto" /> <span>Roll</span></label>
       </div>
       <div class="soon-rows" id="soon-credits-rows" data-empty="No credits yet."></div>
       <div class="key-row"><button class="key" id="btn-soon-credits-add" type="button" title="A new name in the credits">Add credit</button></div>
@@ -575,6 +581,8 @@
         <button class="key gone" id="btn-replays-login" type="button" title="Opens Accounts and folders, where you log in" data-open="accounts">Log in to LuckyStats</button>
         <button class="key" id="btn-replays-check" data-more type="button" title="Check the upload key with LuckyStats">Check key</button>
         <button class="key ico ico-again" id="btn-replays-status" data-more type="button" title="Read this tournament's upload status from LuckyStats">Status</button>
+      </div>
+      <div class="key-row apart">
         <button class="key arm" id="btn-replays-finish" type="button" title="Tell LuckyStats the tournament is over: it imports every uploaded set (asks first)">Finish tournament</button>
         <button class="key ghost mini" id="btn-replays-reopen" data-more type="button" title="Let LuckyStats take late sets and corrections again">Reopen</button>
       </div>
@@ -860,7 +868,7 @@
       <div class="wii-list" id="wii-list"></div>
       <div class="obs-checks" id="wii-link-notes"></div>
       <div class="url-load" id="wii-add">
-        <input type="text" id="wii-add-ip" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="A Wii by address, e.g. 192.168.0.225" />
+        <input class="u-url" type="text" id="wii-add-ip" aria-label="A Wii's address" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="A Wii by address, e.g. 192.168.0.225" />
         <button class="key" id="btn-wii-add" type="button" title="Connect to the Wii at this address: for one whose announcements don't reach this PC">Connect</button>
       </div>
       <label class="field check" title="Pass each Wii's game on, at port 53741 and up, to programs that read a Slippi relay"><input type="checkbox" id="wii-relay" /><span>Relay each Wii's game to other programs</span></label>
@@ -958,7 +966,7 @@
 
   <!-- The character picker: Melee's select screen, one tap to set. -->
   <div class="sheet" id="picker">
-    <div class="sheet-card" role="dialog" aria-label="Character">
+    <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="picker-title">
       <div class="sheet-head">
         <div>
           <div class="label" id="picker-title">Character</div>

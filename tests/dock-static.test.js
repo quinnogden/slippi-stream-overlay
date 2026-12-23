@@ -181,7 +181,7 @@ test("the next step, for each state of a set", () => {
     [{ ...set, canStart: true, auto: true }, "Waiting for the next game. − and + fix a wrong score."],
     [{ ...set, live: true }, "Game on. The score changes by itself when it ends."],
     // A point on the wrong player is worse than a set not marked started.
-    [{ ...set, live: true, guessed: true, canStart: true }, "Game on, but the ports are a guess. Wrong? Press Ports. > ports"],
+    [{ ...set, live: true, guessed: true, canStart: true }, "Game on, but the ports are a guess. Wrong? Press Swap ports."],
     [{ ...set, won: true }, "The set is over. Send it to start.gg. > report"],
     [{ ...set, won: true, live: true }, "The set is over. Send it to start.gg. > report"], // a friendly before the next set
     [{ ...set, won: true, counting: true }, "Reporting by itself. Cancel is at the top."],

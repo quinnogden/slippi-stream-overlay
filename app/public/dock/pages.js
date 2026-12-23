@@ -38,7 +38,7 @@
    * @param {Object<string, () => void>} dock.onShown  by block id: runs when the
    *   block comes into view, and when it changes between Everything and Main keys
    */
-  window.DockPages = function DockPages({ guard, api, act, toast, confirmIn, store, button, finder, setFold, isFolded, fitNames, onShown, device, onPlaced }) {
+  window.DockPages = function DockPages({ guard, api, act, toast, confirmIn, store, button, finder, focusFirst, setFold, isFolded, fitNames, onShown, device, onPlaced }) {
     const room = $("page");
     const cols = $("cols");
     const shelf = $("shelf");
@@ -124,7 +124,12 @@
         node.classList.toggle("pinned", b.pin && !editing);
         node.inert = editing;
       }
+      $("page-title").textContent = group ? "" : pageNow().name;
       const used = editing ? placeDraft(items) : placeSaved(items);
+      // Editing shows the columns nothing is in yet, but slim: they aren't there once it's saved.
+      const empty = (i) => !items.some((b) => colOf(b) === i + 1);
+      cols.style.gridTemplateColumns = editing && items.length
+        ? Array.from({ length: columns }, (_, i) => (empty(i) ? "132px" : "minmax(0, 1fr)")).join(" ") : "";
       cols.style.setProperty("--used", String(group ? settingsColumns() : used)); // Settings keeps its width from group to group
 
       $("page-empty").hidden = editing || items.length > 0;
@@ -241,7 +246,7 @@
 
     const FOLLOWED = { game: "A game started", report: "The set was reported" };
     /** Something on the page is half done: a question, a drag, a form, names not sent. */
-    const HALF_DONE = [".sheet.open", ".lines .confirm", ...[".confirm", ".dragging", ".dirty", ".soon-form", ".pl-edit", ".ops-actions"].map((s) => `#cols ${s}`)].join(", ");
+    const HALF_DONE = [".sheet.open", ...["report-confirm", "clear-confirm", "name-confirm", "auto-report", "edit-ask"].map((id) => `#${id} .confirm`), ...[".confirm", ".dragging", ".dirty", ".soon-form", ".pl-edit", ".ops-actions"].map((s) => `#cols ${s}`)].join(", ");
 
     /** @param {"game"|"report"} what — has just happened: its page opens, unless that would pull this one from under someone */
     function follow(what) {
@@ -359,7 +364,7 @@
     const renderList = guard("all blocks", () => {
       const pagesWith = (id) => layout().pages.filter((p) => p.blocks.some((b) => b.id === id)).map((p) => p.name);
       const all = Blocks.BLOCKS.filter((b) => usable(b.id));
-      const { rows, foot } = find.sift(all, (b) => `${b.name} ${b.what} ${b.group}`, { whole: true });
+      const { rows, foot } = find.sift(all, (b) => `${b.name} ${b.what} ${b.group} ${b.find}`, { whole: true });
       const groups = [...new Set(rows.map((b) => b.group))];
       $("block-groups").replaceChildren(...groups.map((name) => {
         const box = h("section", "block-group");
@@ -386,6 +391,11 @@
         }));
         return box;
       }), ...foot);
+    });
+
+    $("block-find").addEventListener("keydown", (e) => {
+      const rows = $("block-groups").querySelectorAll(".block-row");
+      if (e.key === "Enter" && find.text() && rows.length === 1) rows[0].click();
     });
 
     function openList(column) {
@@ -419,6 +429,7 @@
       leaveField();
       drafts[series] = { rev: saved().rev, added: saved().added, ...copyOf(saved()), was: copyOf(saved()), undo: [] };
       redraw();
+      $("btn-edit-cancel").focus(); // Edit pages has gone
     }
 
     function endEdit() {
@@ -426,6 +437,7 @@
       picked = pickedKey = null;
       $("edit-ask").replaceChildren();
       redraw();
+      focusFirst($("btn-edit"), $("btn-more"));
     }
 
     /** One step of the draft, which Undo takes back. */

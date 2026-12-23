@@ -152,6 +152,32 @@ test("a manual port swap mid-game credits the corrected side, and sticks for the
   assert.strictEqual(portMap.sideOf(0), 1);
 });
 
+test("ports put right after a game was scored: that game is asked about, and moves whole", () => {
+  const { store, modes } = rig();
+  loadSingles(store, null, null);
+  modes.onGameStart([raw(0, "fox"), raw(1, "marth")]);
+  win(modes, 0, "Game_1.slp");
+  assert.deepStrictEqual(modes.portInfo().earlier, [], "nobody has said the ports were wrong");
+  modes.swapPorts();
+  assert.deepStrictEqual(modes.portInfo().earlier, [0]);
+  modes.onGameStart([raw(0, "fox"), raw(1, "marth")]);
+  win(modes, 0, "Game_2.slp");
+  assert.deepStrictEqual(modes.portInfo().earlier, [0], "the game on the right ports isn't in question");
+
+  const { undo } = modes.settleEarlier(true);
+  assert.deepStrictEqual(score(store), [0, 2]);
+  const [g] = store.scoreboard().games;
+  assert.deepStrictEqual([g.characters[1][0].codename, replayPorts(g)], ["fox", [[1], [0]]], "its characters and replay with it");
+  assert.deepStrictEqual(modes.portInfo().earlier, []);
+  assert.ok(store.undo(undo).ok);
+  assert.deepStrictEqual(score(store), [1, 1]);
+
+  modes.swapPorts();
+  modes.swapPorts();
+  modes.settleEarlier(false);
+  assert.deepStrictEqual([score(store), modes.portInfo().earlier], [[1, 1], []], "the players changed ports: left, and not asked again");
+});
+
 test("a set loaded mid-game re-detects against the new set's mains", () => {
   const { store, portMap, modes } = rig();
   loadSingles(store, main("peach"), main("jigglypuff"));         // the previous set, still loaded

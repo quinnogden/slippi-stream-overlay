@@ -92,6 +92,9 @@ body.series-bair { --d-accent: rgb(96, 205, 196); --d-accent-rgb: 96, 205, 196; 
 
 * { box-sizing: border-box; }
 
+/* For a screen reader alone. */
+.unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 [hidden], .gone { display: none !important; }
 
 html { -webkit-text-size-adjust: 100%; }
@@ -107,7 +110,7 @@ input, textarea { caret-color: var(--d-accent); }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--d-line-hover); }
 /* A key reached by keyboard says so; a field lights its border instead. */
 :focus-visible { outline: 2px solid rgba(var(--d-accent-rgb), .9); outline-offset: 2px; }
-input:focus-visible, select:focus-visible { outline: none; }
+input:not([type="checkbox"]):focus-visible, select:focus-visible { outline: none; }
 
 /* Text that takes its box's width (fitNames() in dock.js sets the width on
    the element): a seed inside it keeps its own. A field still too long at its
@@ -183,6 +186,7 @@ body.offline .offline-bar { display: block; }
   min-height: 0;
   display: flex;
   flex-direction: column;
+  reading-flow: flex-visual; /* Tab reaches the page keys where they're drawn */
 }
 
 /* The series (its key opens the theme), the event, the lamp and the lights;
@@ -195,6 +199,7 @@ body.offline .offline-bar { display: block; }
   padding: 7px var(--pad);
 }
 .series-key, .lights {
+  min-height: 24px;
   color: inherit;
   background: none;
   border: 0;
@@ -207,26 +212,22 @@ body.offline .offline-bar { display: block; }
 .lights { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 0; }
 .lights:hover .led { color: var(--d-ink); }
 
-/* The lamp: dark until a Slippi game is running. Unlit, its words still
-   read (3:1) — plainly off beside the lit red, but a new operator can see
-   what it's for. */
+/* The lamp: dark until a Slippi game is running. Unlit, its words still read,
+   so a new operator can see what it's for. */
 .lamp {
   position: relative;
   font: 700 13px/1 var(--d-sign);
   letter-spacing: .03em;
   padding: 6px 9px 5px;
   border-radius: 3px;
-  color: #9a4a41;
-  background: #1a0b0a;
-  border: 1px solid #3a1714;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+  color: var(--d-ink-dim);
+  background: var(--d-well);
+  border: 1px solid var(--d-line-2);
 }
 .lamp.on {
-  color: #fff;
-  /* Deep enough under the letters for white to read at 5:1; the glow and the rim stay bright. */
-  background: radial-gradient(circle at 50% 35%, #d42a20, #a0140c 72%);
-  border-color: #ff7a6e;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35);
+  color: var(--d-on-accent);
+  background: var(--d-accent);
+  border-color: var(--d-accent);
 }
 /* The glow throbs for the whole game, so it is a layer of its own that only
    fades: opacity is the compositor's, where a box-shadow animation repainted
@@ -236,7 +237,7 @@ body.offline .offline-bar { display: block; }
   position: absolute;
   inset: -1px;
   border-radius: inherit;
-  box-shadow: 0 0 16px rgba(255, 59, 48, .6);
+  box-shadow: 0 0 16px rgba(var(--d-accent-rgb), .6);
   pointer-events: none;
   animation: lamp 2.6s ease-in-out infinite;
 }
@@ -261,6 +262,8 @@ body.offline .offline-bar { display: block; }
 .led.up::before   { background: var(--d-green); box-shadow: 0 0 8px var(--d-green); }
 .led.down::before { background: var(--d-red);   box-shadow: 0 0 8px var(--d-red); }
 .led.warn::before { background: var(--d-amber); box-shadow: 0 0 8px var(--d-amber); }
+/* Not on, and nothing wrong: OBS isn't streaming, or isn't recording. */
+.led.idle::before { background: none; border: 1.5px solid var(--d-ink-dim); box-shadow: none; }
 .led.off { display: none; }
 /* No status for a while: the app is up (the socket is) but not talking. */
 body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
@@ -271,13 +274,15 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .lines { flex: none; display: grid; gap: 4px; max-height: 50%; padding: 0 var(--pad); overflow-y: auto; }
 .lines > :empty { display: none; }
 .lines > :last-child { margin-bottom: 6px; }
+/* A question's keys stay together, and near the key that asked, however wide the dock is. */
+.lines .confirm { max-width: 560px; }
 
 .score-line { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px var(--pad); background: var(--d-panel); border-block: 1px solid var(--d-line); }
 
 .page {
   flex: 1 1 0;
   min-height: 0;
-  padding: var(--pad) max(var(--pad), env(safe-area-inset-right)) var(--pad) max(var(--pad), env(safe-area-inset-left));
+  padding: var(--pad) max(var(--pad), env(safe-area-inset-right)) 64px max(var(--pad), env(safe-area-inset-left)); /* the last row can be scrolled clear of a message */
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -289,9 +294,10 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .col > .card, #block-slot > .card { margin-bottom: 0; }
 /* A block on Main keys. */
 .card.short [data-more] { display: none; }
-/* Kept in view, unless it would be most of what there is to see. */
+/* Kept in view, unless it would be most of what there is to see. The Scoreboard's top,
+   down to the names (--away, measured in dock.js), scrolls off with the page. */
 @media (min-height: 621px) {
-  .pinned { position: sticky; top: calc(-1 * var(--pad)); z-index: 5; } /* over the page's padding, or blocks show above it */
+  .pinned { position: sticky; top: calc(-1 * var(--pad) - var(--away, 0px)); z-index: 5; } /* over the page's padding, or blocks show above it */
 }
 .flash { animation: flash 1.4s ease-out; }
 @keyframes flash { from { border-color: var(--d-accent); box-shadow: 0 0 0 2px rgba(var(--d-accent-rgb), .6); } }
@@ -348,6 +354,7 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .settings-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; max-width: 1160px; margin: 0 auto 12px; }
 .settings-head > h1 { margin: 0; font: 600 20px/1.2 var(--d-sign); }
 .settings-head > .seg { flex: 1 1 320px; }
+.settings-head > .hint { flex: 1 0 100%; max-width: none; margin: 0; }
 
 /* ── What's this? (catchPresses() in dock.js) ───────────────────────────────── */
 
@@ -391,7 +398,8 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .edit-grip::before { content: ""; position: absolute; inset: 0 auto 0 8px; width: 12px; height: 18px; margin: auto; background: radial-gradient(circle, var(--d-ink-dim) 1.2px, transparent 1.6px) 0 0 / 6px 6px; }
 .edit-box.dragging .edit-grip { cursor: grabbing; }
 .edit-name { font: 600 16px/1.15 var(--d-sign); }
-.edit-traits { font-size: 12px; color: var(--d-ink-dim); }
+.edit-bar > .key:last-child { margin-left: 8px; } /* taking it off, clear of its options */
+.edit-traits { font-size: 12px; }
 .edit-traits:empty { display: none; }
 /* The block itself: enough of it to know it by. */
 .edit-box > .card { margin: 0; max-height: 110px; overflow: hidden; border: 0; border-radius: 0 0 8px 8px; box-shadow: none; opacity: .38; }
@@ -406,7 +414,7 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .edit-picked { padding: 4px; border-radius: 6px; background: var(--d-well); }
 
 .page-rows { display: grid; gap: 4px; margin-bottom: 6px; }
-.page-row { display: flex; align-items: center; gap: 2px; min-height: 40px; }
+.page-row { display: flex; align-items: center; gap: 6px; min-height: 40px; }
 .page-row > input { flex: 1 1 auto; min-width: 0; min-height: 36px; margin-right: 4px; padding: 0 9px; color: var(--d-ink); background: var(--d-well); border: 1px solid var(--d-line-2); border-radius: 6px; }
 .page-row > input:focus { border-color: var(--d-accent); }
 .page-words { flex: 1 1 auto; min-width: 0; display: grid; padding: 4px 8px 4px 0; }
@@ -439,6 +447,7 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .b-name { font-weight: 600; }
 .b-what { grid-column: 1 / -1; grid-row: 2; font-size: 13px; color: var(--d-ink-dim); }
 .b-on { font-size: 12px; color: var(--d-ink-dim); }
+.block-row.on :is(.b-what, .b-on) { color: var(--d-ink); }
 
 /* ── Icons ──────────────────────────────────────────────────────────────────────
    One drawn set, on a 16px grid in one stroke, in the colour of the text beside
@@ -519,7 +528,10 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
   transform: translateY(1px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03), 0 1px 0 rgba(0, 0, 0, .5);
 }
-.key:disabled { opacity: .36; cursor: not-allowed; }
+.key:disabled { opacity: .45; cursor: not-allowed; }
+.key.quiet:disabled, .edit-line > .key:disabled { opacity: .6; } /* dim already, or on the accent */
+/* Nothing left for it to do: words, not a key that won't press. */
+.key.done:disabled { opacity: 1; background: none; border-color: transparent; box-shadow: none; color: var(--d-ink-dim); cursor: default; }
 .key.mini { min-height: 28px; padding: 0 9px; font-size: 12px; }
 /* A key that doesn't apply right now (Start and Report on a manual set) takes no room. */
 .key.wide { width: 100%; }
@@ -541,14 +553,17 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
   color: var(--d-on-accent);
   background: linear-gradient(180deg, rgba(var(--d-accent-rgb), 1), rgba(var(--d-accent-rgb), .82));
   border-color: rgba(var(--d-accent-rgb), 1);
-  box-shadow: 0 0 14px rgba(var(--d-accent-rgb), .35), inset 0 1px 0 rgba(255, 255, 255, .4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4);
 }
 
-/* Next: what to press now, and nothing else on the dock is this green. */
-.key.next, .key.next:hover:not(:disabled) { color: #04140a; background: linear-gradient(180deg, #4bea8c, #2bcb6c); border-color: #7af3ac; }
+/* Next: what to press now, and nothing else on the dock is this green, or glows. */
+.key.next, .key.next:hover:not(:disabled) { color: #04140a; background: linear-gradient(180deg, #4bea8c, #2bcb6c); border-color: #7af3ac; box-shadow: 0 0 14px rgba(52, 224, 122, .35), inset 0 1px 0 rgba(255, 255, 255, .4); }
+/* Report has asked: what comes next is in the question. */
+#dock:has(#report-confirm .confirm) .key.next:not(#report-confirm *) { color: inherit; background: var(--d-panel-2); border-color: var(--d-line-2); box-shadow: none; }
 
 .key-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .key-row > .key { flex: 1 1 120px; }
+.key-row.apart { margin-top: 14px; }
 
 .seg { display: flex; flex-wrap: wrap; gap: 4px; }
 .seg > .key { flex: 1 1 64px; min-height: 36px; padding: 0 6px; }
@@ -598,6 +613,7 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .linkish {
   background: none;
   border: 0;
+  min-height: 24px;
   padding: 4px 0;
   font-size: 12px;
   color: var(--d-ink-dim);
@@ -860,6 +876,10 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 
 .score-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 5px; }
 .score-keys .key { min-height: 38px; padding: 0 4px; line-height: 1.05; }
+/* Two even rows, where the keys would leave one over. */
+@container strip (320px <= width < 643px) {
+  .score-keys { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 
 /* A dock squeezed to a phone's narrowest (under ~340px): smaller
    chips and score keys, so the tags keep a few letters more. */
@@ -904,7 +924,9 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .bair-row-label { font-size: 12px; color: var(--d-ink-dim); }
 .bair-keys { display: flex; flex: 1 1 auto; gap: 5px; min-width: 0; }
 .bair-keys .key { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bair-keys .key.heading { animation: bair-heading 0.9s ease-in-out infinite alternate; }
+/* On its way: amber, over a wash that throbs (opacity alone, as the lamp's glow). */
+.bair-keys .key.heading { border-color: var(--d-amber); color: var(--d-amber); }
+.bair-keys .key.heading::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(255, 176, 32, .24); pointer-events: none; animation: bair-heading .9s ease-in-out infinite alternate; }
 /* Seven channels and Auto: two rows of four, so every name reads whole in an OBS dock; one row where they fit. */
 #bair-row { align-items: flex-start; }
 #bair-row .bair-row-label { padding-top: 7px; }
@@ -914,7 +936,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 /* ZAINITH's bank, counted on its key's corner, clear of the name. */
 .bair-keys .key { position: relative; }
 .bair-keys .kc { position: absolute; top: -6px; right: -3px; min-width: 15px; padding: 0 3px; border-radius: 8px; font-size: 11px; line-height: 15px; text-align: center; background: var(--d-accent); color: var(--d-bg); font-family: var(--d-mono); }
-@keyframes bair-heading { to { border-color: var(--d-amber); color: var(--d-amber); } }
+@keyframes bair-heading { from { opacity: 0; } }
 
 /* As tall as its key, so the scoreboard doesn't move when one comes or goes. */
 .next-step { display: flex; align-items: center; gap: 8px; min-height: 28px; }
@@ -927,6 +949,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 
 /* An inline "are you sure", for anything that touches start.gg or loses work. */
 .confirm {
+  outline-offset: 2px;
   padding: 10px;
   background: #1f1710;
   border: 1px solid var(--d-amber);
@@ -963,6 +986,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .fold-btn {
   flex: 1 1 150px;
   min-width: 0;
+  min-height: 24px;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1090,6 +1114,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .switch {
   display: inline-flex;
   align-items: center;
+  min-height: 24px;
   gap: 6px;
   font: 600 13px/1 var(--d-sign);
   letter-spacing: .03em;
@@ -1123,7 +1148,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
   border-radius: 7px;
   cursor: pointer;
 }
-.set-row:hover { border-color: var(--d-line-hover); }
+button.set-row:hover { border-color: var(--d-line-hover); }
 .set-row::before {
   content: "";
   position: absolute;
@@ -1134,14 +1159,19 @@ body:not(.series-bair) .bair-only { display: none !important; }
   border-radius: 2px;
   background: var(--d-line-2);
 }
-.set-row.playable::before { background: var(--d-green); box-shadow: 0 0 6px rgba(52, 224, 122, .6); }
+.set-row.playable::before { background: var(--d-green); }
 .set-row.live::before     { background: var(--d-amber); }
 .set-row.air {
   cursor: default;
-  border-color: rgba(255, 59, 48, .7);
-  background: linear-gradient(90deg, rgba(255, 59, 48, .12), var(--d-panel-2) 60%);
+  border-color: rgba(var(--d-accent-rgb), .7);
+  background: linear-gradient(90deg, rgba(var(--d-accent-rgb), .12), var(--d-panel-2) 60%);
 }
-.set-row.air::before { background: var(--d-red); box-shadow: 0 0 8px var(--d-red); }
+.set-row.air::before { background: var(--d-accent); }
+
+/* In Every set a row is only read; its Load key puts it on the scoreboard. */
+div.set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; cursor: default; }
+div.set-row > .key { grid-area: 1 / 2 / span 2; }
+div.set-row > :not(.key) { grid-column: 1; }
 
 .set-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 3px; }
 .set-meta .round-name { font: 700 13px/1 var(--d-sign); letter-spacing: .03em; }
@@ -1155,7 +1185,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
   border-radius: 3px;
 }
 .chip.ready { color: var(--d-green); background: rgba(52, 224, 122, .12); }
-.chip.air   { color: #fff; background: #d0261c; /* deeper than --d-red: white on it reads at 5:1 */ }
+.chip.air   { color: var(--d-on-accent); background: var(--d-accent); }
 
 .set-players { display: flex; align-items: baseline; gap: 8px; font-size: 14px; }
 .set-players .p { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1216,7 +1246,7 @@ a.key { display: inline-flex; align-items: center; text-decoration: none; }
 .ops-stream-field { flex: 1 1 220px; margin-top: 0; }
 #ops-recent { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--d-line); }
 .ops-row.called::before { background: var(--d-blue); }
-.ops-row.waiting { opacity: .55; }
+.ops-row.waiting { color: var(--d-ink-dim); }
 .ops-row.done::before { background: var(--d-ink-faint); }
 .ops-row.open { border-color: rgba(var(--d-accent-rgb), .7); border-bottom-left-radius: 0; border-bottom-right-radius: 0; margin-bottom: 0; }
 .chip.order { color: var(--d-bg); background: var(--d-green); }
@@ -1239,7 +1269,7 @@ a.key { display: inline-flex; align-items: center; text-decoration: none; }
 .ops-score .n { flex: 0 0 28px; text-align: center; font: 700 18px/1 var(--d-mono); color: var(--d-accent); }
 
 /* The Scoreboard's stream chip: a badge that's also a key (a tap puts the set on stream). */
-.stream-mark { flex: 0 0 auto; border: 0; cursor: pointer; }
+.stream-mark { flex: 0 0 auto; min-height: 24px; border: 0; cursor: pointer; }
 .stream-mark.ok { cursor: default; }
 .strip.folded .stream-mark { display: none; }
 
@@ -1429,7 +1459,7 @@ a.key { display: inline-flex; align-items: center; text-decoration: none; }
   border: 1px solid var(--d-line);
   border-radius: 7px;
 }
-.pl-row.air { border-color: rgba(255, 59, 48, .55); }
+.pl-row.air { border-color: rgba(var(--d-accent-rgb), .6); }
 .pl-row.open { border-color: rgba(var(--d-accent-rgb), .6); }
 
 .pl-name {
@@ -1465,7 +1495,7 @@ a.key { display: inline-flex; align-items: center; text-decoration: none; }
 /* The event roster: the loaded event's players, a tap to set each one's main. */
 .roster-tools { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .roster-tools .find { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
-.roster-tools .field.check { flex: none; min-height: 0; margin-bottom: 0; }
+.roster-tools .field.check { flex: none; min-height: 24px; margin-bottom: 0; }
 
 .pl-row.roster-row { margin-bottom: 4px; padding: 4px 8px; }
 .roster-row .char:disabled { cursor: default; opacity: .5; }
@@ -1583,11 +1613,12 @@ kbd {
 @keyframes appear { from { opacity: 0; } }
 
 /* Reduced motion: nothing throbs, blinks or travels, and every state still
-   shows. The lamp is lit and steady, a Bair channel on its way is held amber
-   rather than blinking, and a sheet fades in where it would have risen. */
+   shows. The lamp is lit and steady, a Bair channel on its way is held amber,
+   and a sheet fades in where it would have risen. */
 @media (prefers-reduced-motion: reduce) {
   .lamp.on::after { animation: none; }
-  .bair-keys .key.heading { animation: none; border-color: var(--d-amber); color: var(--d-amber); }
+  .bair-keys .key.heading::after { animation: none; }
+  .fold-chev::before, .obs-meter > i, .art-progress > i { transition: none; }
   .sheet-card { animation-name: appear; }
   .flash { animation-timing-function: step-end; }
 }
@@ -1669,7 +1700,7 @@ kbd {
   cursor: pointer;
 }
 .ac-item:hover { background: rgba(255, 255, 255, .05); }
-.ac-item.on { background: rgba(var(--d-accent-rgb), .15); box-shadow: inset 2px 0 0 var(--d-accent); }
+.ac-item.on { background: rgba(var(--d-accent-rgb), .22); }
 .ac-item img, .ac-noimg { flex: none; width: 22px; height: 22px; object-fit: contain; }
 .ac-noimg { border-radius: 4px; background: rgba(255, 255, 255, .05); }
 .ac-label { display: flex; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
@@ -1725,6 +1756,7 @@ kbd {
 }
 .toast > span { flex: 1 1 auto; }
 .toast.ok  { display: flex; color: #c9f7da; background: #0f2a1b; border: 1px solid var(--d-green); }
+.toast.note { display: flex; color: var(--d-ink); background: var(--d-panel-2); border: 1px solid var(--d-line-hover); }
 .toast.err { display: flex; color: #ffd0cb; background: #2e0f0d; border: 1px solid var(--d-red); }
 @media (min-width: 900px) { .toast { left: auto; bottom: var(--pad); width: 420px; } }
 
@@ -1754,7 +1786,8 @@ kbd {
 .stats-table select:focus { border-color: rgba(var(--d-accent-rgb), .9); }
 .stats-table select:disabled { opacity: .5; }
 .stats-table input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: rgb(var(--d-accent-rgb)); }
-.stats-table.dim .tick { opacity: .45; }
+.stats-table label.tick { display: grid; place-items: center; min-width: 24px; min-height: 24px; }
+.stats-table.dim input { opacity: .6; }
 .stats-table-note { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .stats-table-note > .hint { flex: 1 1 auto; margin: 0; min-width: 0; }
 .stats-table-note > .key { flex: 0 0 auto; }
@@ -1842,9 +1875,19 @@ body.roomy { --nav-h: 60px; font-size: 16px; }
 :where(.roomy) .swatch { width: 26px; height: 26px; }
 :where(.roomy) .field input[type="checkbox"], :where(.roomy) .switch input, :where(.roomy) .stats-table input[type="checkbox"] { width: 24px; height: 24px; }
 :where(.roomy) .field.check > span { font-size: 15px; }
+:where(.roomy) .switch, :where(.roomy) .field.check, .roomy .roster-tools .field.check { min-height: 44px; }
+:where(.roomy) .fold-btn { min-width: 44px; }
+:where(.roomy) .stats-table label.tick { min-width: 40px; min-height: 44px; }
+:where(.roomy) .player .prefix { min-height: 28px; }
+:where(.roomy) .player .tag { min-height: 32px; }
+:where(.roomy) .dpad { grid-template-columns: repeat(3, 44px); grid-auto-rows: 44px; }
+/* The small print, read at arm's length. */
+:where(.roomy) .set-ref, :where(.roomy) .port, :where(.roomy) .side-sub, :where(.roomy) .card-meta, :where(.roomy) .set-players .seed,
+:where(.roomy) .tour-when, :where(.roomy) .clip-row .when, :where(.roomy) .replay-game .num, :where(.roomy) .replay-game .file,
+:where(.roomy) .u-meta, :where(.roomy) .u-url, :where(.roomy) .fact .v, :where(.roomy) .wii-line { font-size: 13px; }
 :where(.roomy) .field input[type="text"], :where(.roomy) .field input[type="password"], :where(.roomy) .field input[type="number"], :where(.roomy) .field select, :where(.roomy) .find input,
 :where(.roomy) .c-fields input, :where(.roomy) .cm-tag, :where(.roomy) .cm-add, :where(.roomy) .soon-every input { min-height: 42px; }
-:where(.roomy) .soon-grip { width: 40px; }
+:where(.roomy) .soon-grip { width: 40px; padding: 13px 14px; }
 
 /* The score's keys and the character: what's pressed most mid-set. */
 :where(.roomy) .score-box { grid-template-columns: 44px 46px 44px; }
@@ -1867,6 +1910,7 @@ body.roomy { --nav-h: 60px; font-size: 16px; }
   .c-fields input, .cm-tag, .cm-add, .soon-every input { font-size: 16px; }
   /* [L] keeps its size beside the name and takes a fingertip's reach around
      it: the 8px gap to the character is enough for both. */
-  .l-chip { position: relative; }
+  .l-chip, .stream-mark { position: relative; }
   .l-chip::after { content: ""; position: absolute; inset: -7px -6px; }
+  .stream-mark::after { content: ""; position: absolute; inset: -10px 0; }
 }

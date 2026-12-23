@@ -18,7 +18,7 @@ const { evaluateStartability }  = require("./start-set");
 const { evaluate: judgeObs }    = require("../obs-health");
 
 /** The Current Set card before anything is known about the loaded set. */
-const emptyCurrentSet = (reason) => ({ setId: null, canReport: false, reason, canStart: false });
+const emptyCurrentSet = (reason) => ({ setId: null, canReport: false, reason, canStart: false, startReason: reason });
 
 /**
  * @param {object} ctx
@@ -123,8 +123,8 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
     const { canReport, reason } = evaluateReportability(ctx, setId);
     // Synchronous by contract — it reads a cache and schedules its own lookup
     // in the background, so the tick never waits on start.gg.
-    const { canStart } = evaluateStartability(ctx, setId);
-    return { setId, canReport, reason, canStart };
+    const { canStart, reason: startReason } = evaluateStartability(ctx, setId);
+    return { setId, canReport, reason, canStart, startReason };
   }
 
   let sentJson = null;

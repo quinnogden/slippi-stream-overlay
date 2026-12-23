@@ -181,7 +181,7 @@ Clips come from Source Record's buffer on a scene of the game and the two camera
 ### obs-websocket
 - [ ] Tools → WebSocket Server Settings → **Enable WebSocket server**, port **4455**
 - [ ] Show Connect Info → copy the password
-- [ ] In the dock's **Settings → OBS**: the URL (`ws://127.0.0.1:4455`) and the password → **Save connection**. The app watches OBS's health from then on (the header's Live · Rec · Audio lights), clipper on or not
+- [ ] In the dock's **Settings → OBS**: the URL (`ws://127.0.0.1:4455`) and the password → **Save connection**. The app watches OBS's health from then on (the header's Streaming · Rec · Audio lights), clipper on or not
 - [ ] There, check **Game audio** names the capture card's input (it guesses by name), and turn on **Expect a recording** if this setup records locally
 - [ ] In **Settings → Clips**: the **Break scene** (Hundred Acres: the scene that plays the clips, Phase 6) → **Save settings**
 - [ ] Turn the clipper **on**, then press **Save clip** (or `Ctrl+Shift+C`) — a clip should hit the feed's folder and appear in the recent list with its file name (a name proves the plugin's event came back). Do this *before* a bracket starts; it proves the whole chain.
@@ -220,10 +220,10 @@ With the app and OBS up, every live section should pass: the app identifies itse
 
 - [ ] On **Prep**, press **Singles** in Tonight's event; on **Live**, load a ready set from Up next
 - [ ] Play one real game start to finish: characters update, the score goes to the **right** player
-- [ ] Check the dock's ports badge — `character` and `manual` are confident; **amber `positional` is a guess to verify before game 1**. Wrong? Ports (swap ports) fixes it for the rest of the set.
+- [ ] Check the dock's ports badge — **Matched** and **Set by hand** are confident; **amber Guess is one to verify before game 1 ends**. Wrong? **Swap ports** fixes it for the rest of the set.
 - [ ] Press each hotkey once by hand and watch the `[hotkey]` line and the dock agree
 - [ ] Play a handwarmer (both players quit out early): characters update, **score does not**
-- [ ] Switch sides (Sides) and back: names, score and characters cross together
+- [ ] **Swap sides** and back: names, score and characters cross together
 - [ ] If reporting: play a set out on a throwaway tournament and report it, then confirm on start.gg — never against a live bracket as a test
 
 ---

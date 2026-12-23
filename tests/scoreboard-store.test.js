@@ -270,6 +270,34 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-store-"));
     assert.strictEqual(store.rev, rev, "already 0–0: no change, no patch");
   });
 
+  await test("undo: a load, a clear or an unlink goes back as it was, until something else has happened to the set", async () => {
+    const store = freshStore();
+    const seen = () => { const s = store.scoreboard(); return [s.setId, s.games, s.sides.map((x) => [x.entrantId, x.players[0].tag])]; };
+    const loads = [];
+    store.on("set-loaded", ({ setId }) => loads.push(setId));
+    store.recordGame({ winnerSide: 1, characters: null, replay: { file: "Game_1.slp" } });
+    const before = seen();
+
+    let id = store.clearSet();
+    store.setCharacter(0, 0, { codename: "fox", name: "Fox", skin: 0 }); // Slippi, meanwhile
+    assert.ok(store.undo(id).ok);
+    assert.deepStrictEqual(seen(), before, "the wrong set loaded over a live one");
+    assert.deepStrictEqual(loads, [null, before[0]], "a set back on the scoreboard is a set loaded: the ports are matched again");
+    assert.ok(!store.undo(id).ok, "once");
+
+    id = store.clearScore();
+    store.setCharacter(0, 0, { codename: "marth", name: "Marth", skin: 0 });
+    assert.ok(store.undo(id).ok);
+    assert.deepStrictEqual(seen(), before);
+    assert.strictEqual(store.scoreboard().sides[0].players[0].character.codename, "marth", "what's being played now stays");
+    assert.strictEqual(loads.length, 2, "the same set: its ports stay");
+
+    id = store.clearScore();
+    store.recordGame({ winnerSide: 0, characters: null });
+    assert.ok(!store.undo(id).ok, "a game since: undoing would lose it");
+    assert.strictEqual(store.scoreboard().games.length, 1);
+  });
+
   // Auto-report against the real report path, with start.gg stubbed. The
   // countdown is shortened; the 2s control-status tick that warms Start's
   // state cache is one evaluateStartability call.

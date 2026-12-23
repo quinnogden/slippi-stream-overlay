@@ -16,7 +16,7 @@ const API = ["status", "scoreboard", "crew", "event", "players", "casters", "cli
  * @param {object} deps — {
  *   publicDir, iconsDir, store, event, playerDb, savedCrews, clipperSettings, obs,
  *   refreshControlStatus, clipperSnapshot, reportCurrentSet, startCurrentSet, replays, setStats,
- *   swapPorts, switchSides, reresolvePorts, gameLive, saveClip, clipTv, obsScene, playerStatsSnapshot,
+ *   swapPorts, switchSides, reresolvePorts, settleEarlier, gameLive, saveClip, clipTv, obsScene, playerStatsSnapshot,
  *   setupInfo, overlaysDir, emit, settings, settingsView, wiiNetwork, wiiLink,
  *   dockLayout
  * }

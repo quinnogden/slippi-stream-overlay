@@ -90,22 +90,28 @@ function setRulesError(body) {
   return null;
 }
 
+const games = (score) => [Number(score?.[0]) || 0, Number(score?.[1]) || 0];
+
 /**
- * Whether a set with this best-of label has been won at `score`.
- *   BoN   first to ceil(N/2): Bo3 at 2, Bo5 at 3.
- *   Flex  2–0 (the Bo3 swept), else first to 3 (it reached 1–1 and became a
- *         Bo5): over at 2–0, 3–1, 3–2; not at 2–1.
- * Anything else (None, a hand-typed label) has no rule: never won.
+ * How many games win a set with this best-of label, as it stands at `score`.
+ *   BoN   ceil(N/2): 2 in a Bo3, 3 in a Bo5.
+ *   Flex  2 while one side has none (the Bo3 swept), else 3 (it reached 1–1
+ *         and became a Bo5).
+ * Anything else (None, a hand-typed label) has no rule: null.
  * @param {string} label
  * @param {[number, number]} score
  */
-function setIsWon(label, score) {
-  const [a, b] = [Number(score?.[0]) || 0, Number(score?.[1]) || 0];
-  const hi = Math.max(a, b), lo = Math.min(a, b);
+function firstTo(label, score) {
   const l = String(label ?? "").trim();
-  if (/^flex$/i.test(l)) return (hi === 2 && lo === 0) || hi >= 3;
+  if (/^flex$/i.test(l)) return Math.min(...games(score)) === 0 ? 2 : 3;
   const m = /^bo\s*(\d+)$/i.exec(l);
-  return m ? hi >= Math.ceil(Number(m[1]) / 2) : false;
+  return m ? Math.ceil(Number(m[1]) / 2) : null;
+}
+
+/** Whether a set with this best-of label has been won at `score`; with no rule, never. */
+function setIsWon(label, score) {
+  const wins = firstTo(label, score);
+  return wins != null && Math.max(...games(score)) >= wins;
 }
 
 /** The override that shows no best-of at all: the overlays hide the label. */
@@ -143,4 +149,4 @@ function stripUndefined(o) {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 }
 
-module.exports = { bestOfLabel, losersMarks, setIsWon, normalizeSetRules, mergeSetRules, setRulesError, DEFAULTS, NO_BEST_OF };
+module.exports = { bestOfLabel, losersMarks, firstTo, setIsWon, normalizeSetRules, mergeSetRules, setRulesError, DEFAULTS, NO_BEST_OF };

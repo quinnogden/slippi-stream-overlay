@@ -25,9 +25,9 @@ The dock is **pages of movable blocks**. A page is a moment of the night (Live, 
 
 - **Columns:** one for each 350px of width, up to four. A block has a column (1–4), and a window with fewer puts it in its last one. A block marked **wide screens only** shows from three columns.
 - **The page bar** is along the bottom, and across the top once the dock is 900px wide. **All blocks, What's this?, Edit pages** and **Settings** are under **More** in the narrow one. Number keys 1–9 change page when no field has the focus.
-- **Always up, on every page:** the header (the series, whose key opens Series and theme; the event; In game; the health lights, which open OBS health) and, under it, a line per problem and every question the dock asks (Report, the Auto-report countdown, Doubles, Clear set). On a page without the Scoreboard a **score line** shows the score with a **Report** key.
+- **Always up, on every page:** the header (the series, whose key opens Series and theme; the event; In game; the health lights, which open OBS health) and, under it, a line per problem and every question the dock asks (Report, the Auto-report countdown, Doubles, Clear set, a changed name, games scored on the wrong ports). On a page without the Scoreboard a **score line** shows the score with a **Report** key.
 - **A pushed layout never moves a block under someone typing**: it waits until the field is left. Pressing a page key doesn't wait; the field is sent first.
-- **All blocks** lists every block of the series, on a page or not, and opens one over the page. Your tournaments, Player list and Crew battle are on no shipped page, so that's where they are.
+- **All blocks** lists every block of the series, on a page or not, and opens one over the page. Its search reads each block's `find` words too ("token", "music"), and Enter opens the only one left. Your tournaments, Player list and Crew battle are on no shipped page, so that's where they are.
 - Each device remembers its page for each series (`dock.page.<series>`).
 
 ### Editing
@@ -48,7 +48,7 @@ The layout is `app/data/dock-layout.json` (`lib/dock-layout.js`, [`/api/dock-lay
 **This device** is kept in the browser (`dock.device`), never shared:
 
 - **Size:** Compact or Roomy (44px keys, bigger text). A touch screen starts roomy, everything else compact: by the pointer, not the width, because the OBS dock is as narrow as a phone but has a mouse. Roomy's rules sit in `:where(.roomy)`, so a box's own container rules still win.
-- **Say what to do next:** a line under the Scoreboard's keys, with the key it means in **bright green** (`nextStep()`, a table of states in `tests/dock-static.test.js`). Green like that means "press this next" and nothing else; the accent means selected or on; red is a problem or something that can't be taken back.
+- **Say what to do next:** a line above the two sides, with the key it means in **bright green** (`nextStep()`, a table of states in `tests/dock-static.test.js`). Green like that means "press this next" and nothing else, and it's the only key that glows; the accent means selected, on or on air; red is a problem or something that can't be taken back. Ports that are a guess get the sentence and no green key: whether they're wrong is the operator's to see.
 - **Change pages by itself** (Follow, off by default): a game starting opens one page and a report another, as picked under Edit pages → Pages. It does nothing while someone is typing, editing, dragging, answering a question or partway through a form (`HALF_DONE` in `pages.js`: a new half-finished state belongs in it).
 - **Stop this device editing pages.**
 
@@ -59,8 +59,12 @@ The layout is `app/data/dock-layout.json` (`lib/dock-layout.js`, [`/api/dock-lay
 - **No `innerHTML`**: nodes are built with `Overlay.h()`. **Every renderer is wrapped in `guard()`**, so one that throws is logged instead of freezing the dock. `tests/dock-static.test.js` checks that every id the scripts look up exists, and every route they call exists with that method.
 - **Input survives pushes.** A name being typed isn't overwritten mid-word (it commits on change; Escape sends nothing). The casters are a **draft until Put on stream**. The clip and OBS forms latch dirty.
 - **A copied key is a proxy** (`data-proxy="<id>"`): it presses the real key, and `syncProxies()` copies its state once per push (`afterRender()`), so there's one handler and one set of rules. The score line's Report and the Scoreboard's Save clip, Gameplay, Player TV and Reload overlays are proxies.
+- **What can be put back isn't asked about twice.** A load, a clear, a crew battle's start or end and an unlinked name answer with an `undo` id, and `act()` puts an **Undo** in the toast for 8s (`POST /api/undo`; refused once anything has happened on the scoreboard since).
+- **A question takes the keyboard and gives it back** (`confirmIn()`): Escape is its No, and the focus returns to the key that asked, found by `data-key` if its list was redrawn (`redraw()` keeps the focus the same way). The character picker does too, with the dock behind it `inert`.
+- **A lit key says so out loud:** `light(el, on)`, never `classList.toggle("lit")`, so `aria-pressed` follows. A field with only a placeholder has an `aria-label`.
+- **Sizes:** nothing to press is under 24px with a mouse or 44px in Roomy; [L], the stream chip and the name fields are smaller and have a wider reach on touch, or a line of their own.
 - **Every block folds to its header** (`foldable()`), remembered in this browser (`dock.folds`). Folded, it keeps its label, a one-line `.fold-sum` its renderer keeps current, and its badges; `.open-only` parts go. `confirmIn()` opens a folded block before asking in it.
-- **Tooltips are the dock's own** (`tooltips()`, `#tip`): OBS's dock browser cuts native ones off. A hovered element's `title` moves to `data-tip` and back, so code reading `.title` sees what it set.
+- **Tooltips are the dock's own** (`tooltips()`, `#tip`): OBS's dock browser cuts native ones off. A hovered element's `title` moves to `data-tip` and back, so a renderer sets one with `setTitle()`. A field too narrow for its text shows the text instead, and nothing shows under a pointer that hasn't moved since it pressed.
 - **A field's own keydown handler goes after `autocomplete()`** and skips a `defaultPrevented` key, or Enter on a suggestion also commits the typed text. The menu is one shared `#ac-menu`, not a `<datalist>`.
 - **Icons are drawn** (`.ico-*` in `dock.css`), never typed glyphs: a phone draws those as emoji. An icon-only key has an `aria-label` and a title (`iconKey()`).
 - **It has to run in a phone's browser as well as OBS's**: no CSS nesting, no `rgb(from …)`. `:has()`, `:where()`, container queries and `popover` are fine.
@@ -71,18 +75,19 @@ The layout is `app/data/dock-layout.json` (`lib/dock-layout.js`, [`/api/dock-lay
 
 ### Score
 
-- **Scoreboard:** both sides' names, characters (a select-screen picker: a tap sets, a hold or right-click opens costumes, **None** clears), score ±, round, best-of and [L] with **Auto text**, and the key row. **Start and Report exist only for a set loaded from start.gg.** **Changing a tag or prefix unlinks the set** (`store.detachSet()`); capitalisation alone doesn't, nor does an edit in the Player list. Reload the set from Up next to relink.
+- **Scoreboard:** both sides' names, characters (a select-screen picker: a tap sets, a hold or right-click opens costumes, **None** clears), score ±, round, best-of and [L] with **Auto text**, and the key row. **Start and Report exist only for a set loaded from start.gg**, and say why when they're off. Before the set is won, Report warns ("Not over yet: … first to 3") and **Report anyway** sends it. **A changed tag or prefix asks "Is X still Y?"**: Same player keeps the link (`keepLink`), Different player unlinks the set (`store.detachSet()`), Cancel puts the name back. Capitalisation alone doesn't ask, nor does an edit in the Player list.
+  - **Pinned**, it scrolls up as far as the two sides (`--away`, measured in `dock.js`), so the names, score and keys stay in view and its header doesn't.
   - **Doubles** gives each side two players (tags only: the overlay shows no prefixes in doubles) and swaps the characters for a red, blue or green **team colour**. The side bars are violet and yellow, none of Melee's team colours.
   - **The stream chip** beside the set's name: **On stream** while start.gg has it on ours, **Stream: waits** for a preview set, **Not on stream** otherwise; a tap puts it there.
   - **In a crew battle** each side is the crew's name over the player in, with the crew's stocks; Doubles, best-of, [L] and the clear keys go, and a lit **Crew** key opens the rosters.
-- **Ports:** which port is whose and how that was decided. Amber is a guess by position.
+- **Ports:** which port is whose and how that was decided: **Matched**, **Set by hand**, or an amber **Guess** by port order. **Swap ports** after a game or more was scored asks whether those winners swap too (`portMapping.earlier`, `POST /api/earlier-games`).
 - **Up next:** sets that can be played now, ours on start.gg's stream first. A tap loads one. Over a set with games it asks first, unless start.gg already has exactly that result. It follows `sets:changed`; the 90s poll is a fallback. **Hide waiting** and **Show finished** are filters, and the set on air is never hidden.
 
 ### On stream and clips
 
-- **Stats popup:** Show, Hide, what it reads and **Auto**. Its look (**Best fit**, or a style and portraits by hand, with **Save** making them the drawn layout's best fit), its layouts (**Stats layouts**: a row per layout with its look, and ticks for Mid-set and Over that Auto draws from) and its timing are under Settings → Stats popup. Only downloaded art packs are offered. [STATS-POPUP.md](STATS-POPUP.md).
+- **Stats popup:** Show, Hide, what it reads and **After each game** (up by itself). Its look (**Best fit**, or a style and portraits by hand, with **Save** making them the drawn layout's best fit), its layouts (**Stats layouts**: a row per layout with its look, and ticks for Mid-set and Over that Auto draws from) and its timing are under Settings → Stats popup. Only downloaded art packs are offered. [STATS-POPUP.md](STATS-POPUP.md).
 - **Casters:** a draft until **Put on stream**.
-- **Bracket camera:** the view (five of the bracket, and Up Next) and group, then **Auto** (the tour), back and forward, a key per page and **Live**; then the Board, with a D-pad, zoom and a minimap drawn with the overlay's own `layout.js`, so a tap lands where the overlay will look.
+- **Bracket camera:** the view (five of the bracket, and Up Next) and group, then **Tour**, back and forward, a key per page and **Action** (the page with the set being played); then the Board, with a D-pad, zoom and a minimap drawn with the overlay's own `layout.js`, so a tap lands where the overlay will look.
 - **Save a clip** lists each clip with its grade and score. **Clip playback** (`clip-tv`): which list is playing, which clip of how many, Back, Next, Slower, 1×, Faster; **Clear** acts at once and leaves an **Undo** for 8 seconds. [CLIP-FEED.md](CLIP-FEED.md).
 - **What gets clipped** (Settings → Clips): **Use the old limits** switches between the combo score's bar and the older fields; then cooldown, save delay and the cap per game. Whether the last 20 play off air is **Clip playback settings**, kept for each series.
 
@@ -90,7 +95,7 @@ The layout is `app/data/dock-layout.json` (`lib/dock-layout.js`, [`/api/dock-lay
 
 - **Tonight's event:** Singles, Doubles, or any event by URL.
 - **Your tournaments** (`GET /api/tournaments`): the start.gg token's account, else the LuckyStats login's. **Use it** points Singles and Doubles at that tournament instead of the short link, until **Back to the short link**. The URL box clears a pick.
-- **Every set** (`/api/sets?finished=1`): the event pool by pool, ready sets first, with a search. A tap loads the set through the same row and the same question as Up next.
+- **Every set** (`/api/sets?finished=1`): the event pool by pool, ready sets first, with a search. Its rows are for reading, so only a row's **Load** key loads the set, with the same question as Up next.
 - **Run the bracket** (`bracket-ops`): sets in progress, called and ready, in a suggested call order. A tap opens a set's keys: **Call, Start** (on a preview set it asks first: it starts the whole bracket), **On stream, Report** (± per player and a DQ each; games go loser's first, ending on the winner's), **Load**, and **Reset** on a result. The set on the scoreboard has no Report here: the Scoreboard's sends its games in order. **Rebuilding** shows while start.gg reads the bracket as empty.
 - **Event roster:** the entrants by seed with the main each one's sets open on; a tap sets it. It counts from the next load. **Player list** edits the player DB, addressed by `ref` plus tag.
 - **Crew battle:** two drafts (kept in this browser, with saved crews to load), then the live rosters: **In** sends a player in, −/+ is a stock, edits go straight to `/api/crew/roster`. Rows are rebuilt only when the member ids change, so a push can't take the focus.
@@ -99,12 +104,12 @@ The layout is `app/data/dock-layout.json` (`lib/dock-layout.js`, [`/api/dock-lay
 
 Hidden, and out of All blocks, with Hundred Acres on. [BAIR.md](BAIR.md).
 
-- **Channel:** a key per TV, **Auto** (with the Player TV on air a game's start goes to Gameplay and its end comes back; it never leaves another channel) and, for a TV with a choice, what's on its glass.
-- **Soon** (five blocks): **on the TV** (Cards, Credits, Video or Room, one at a time; one asked for and refused turns amber and says why), **main screen**, **lower third** and **credits** (lists with a drag handle, Show, Skip and Edit; a push never moves or rebuilds an open form) and **video**. **Add pictures** makes an item of each file; one over 1920×1080 is shrunk in the dock first, except a GIF.
+- **Channel:** a key per TV, **Follow the game** (with the Player TV on air a game's start goes to Gameplay and its end comes back; it never leaves another channel) and, for a TV with a choice, **TV shows** (not for the Soon TV while **Soon: on the TV** is on the page).
+- **Soon** (five blocks): **on the TV** (Cards, Credits, Video or Room, one at a time; one asked for and refused turns amber and says why), **main screen**, **lower third** and **credits** (lists with a drag handle, Show, Skip and Edit; **Rotate** moves the first two on by themselves and **Roll** the credits; a push never moves or rebuilds an open form) and **video**. **Add pictures** makes an item of each file; one over 1920×1080 is shrunk in the dock first, except a GIF.
 
 ### OBS and the app
 
-- **The lights:** start.gg, Slippi, **Wii** (only with the app's own link on), **OBS, Live, Rec** (once recording, or with **Expect a recording** on) and **Audio**. `control_status` is sent on change plus a **5s heartbeat**; none for ~12s dims them.
+- **The lights:** start.gg, Slippi, **Wii** (only with the app's own link on), **OBS, Streaming, Rec** (once recording, or with **Expect a recording** on) and **Audio**. `control_status` is sent on change plus a **5s heartbeat**; none for ~12s dims them. A hollow light is off with nothing wrong.
 - **Problems** (`lib/obs-health.js`): a line each, errors first, with its fix (`OBS_FIXES` in `dock.js`) and ✕, which hides it until it clears and comes back. The lines are rebuilt only when they say something else, so a key isn't swapped out under a press. **What's flagged:**
   - OBS unreachable, or connected and answering nothing (frozen).
   - Not streaming with a set loaded (warning) or a game on (error); reconnecting, sending nothing, dropping frames (over 1% warns, over 5% is an error, across 60s), congestion.

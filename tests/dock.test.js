@@ -336,6 +336,10 @@ async function rig() {
       tag.value = "PlayerTwo";
       fire(tag, "input");
       fire(tag, "change");
+      r.store.bump(0, 1);
+      await until(() => r.scoreText(0) === "2", "a push while it asks whose name it is");
+      assert.strictEqual(tag.value, "PlayerTwo");
+      fire(r.button(r.page.$("#name-confirm"), "Same player"), "click");
       await until(() => r.store.scoreboard().sides[0].players[0].tag === "PlayerTwo", "the tag reached the scoreboard");
       tag.blur();
 
@@ -424,19 +428,34 @@ async function rig() {
       r.status({ currentSet: { canReport: true } });
       await until(() => !r.page.$("#btn-report").disabled, "on once it can");
       fire(r.page.$("#btn-report"), "click");
-      const ask = texts(r.page.$("#report-confirm")).join("");
-      assert.match(ask, /Player2/);
-      assert.match(ask, /2–0/);
+      const ask = () => texts(r.page.$("#report-confirm")).join("");
+      assert.match(ask(), /^Not over yet: Team1 Player2 2–0, first to 3/, "a Bo5: it can go in early, but not by mistake");
+      assert.ok(r.button(r.page.$("#report-confirm"), "Report anyway").classList.contains("arm"));
       fire(r.button(r.page.$("#report-confirm"), "Cancel"), "click");
       assert.strictEqual(r.page.$("#report-confirm").children.length, 0, "the confirm is gone");
       await sleep(20);
       assert.strictEqual(r.calls.report, 0, "Cancel reported nothing");
 
+      r.store.bump(0, 1);
+      await until(() => r.scoreText(0) === "3", "won");
       fire(r.page.$("#btn-report"), "click");
+      assert.match(ask(), /^Report Team1 Player2 wins 3–0/);
       fire(r.button(r.page.$("#report-confirm"), "Report it"), "click");
       await until(() => r.calls.report === 1, "one report");
       await sleep(20);
       assert.strictEqual(r.calls.report, 1);
+
+      // start.gg has it: not again, until the score says something else. It says so itself
+      // too, so a dock opened since knows.
+      r.channel.emit("set_reported", { setId: r.store.scoreboard().setId });
+      assert.ok(r.page.$("#btn-report").disabled);
+      const { setId, sides } = r.store.scoreboard();
+      const listed = (score) => r.channel.emit("bracket_ops", { enabled: true, event: { name: "Melee Singles" }, stream: null, streams: [], settings: {}, lastMark: null, queue: [], sets: [],
+        recent: [{ setId, status: "done", slots: [{ entrantId: sides[1].entrantId, score: 0 }, { entrantId: sides[0].entrantId, score }] }] });
+      listed(2);
+      assert.ok(!r.page.$("#btn-report").disabled, "a TO put in another score");
+      listed(3);
+      assert.ok(r.page.$("#btn-report").disabled);
     } finally { r.close(); }
   });
 
@@ -732,7 +751,16 @@ async function rig() {
       type(prefix, "te");
       await until(() => rowNamed(r, "Team1"), "the list's prefixes");
       fire(rowNamed(r, "Team1"), "click");
+      assert.match(r.page.$("#name-confirm").textContent, /^Is Team1 Player3 still Player3\?/);
+      fire(r.button(r.page.$("#name-confirm"), "Cancel"), "click");
+      await until(() => prefix.value === "", "Cancel puts the field back");
+      focusIn(prefix);
+      type(prefix, "te");
+      await until(() => rowNamed(r, "Team1"), "the list's prefixes again");
+      fire(rowNamed(r, "Team1"), "click");
+      fire(r.button(r.page.$("#name-confirm"), "Same player"), "click");
       await until(() => r.store.scoreboard().sides[1].players[0].prefix === "Team1", "the prefix");
+      assert.strictEqual(r.store.scoreboard().setId, LOSERS_FINAL.setId, "their team, not another player: still start.gg's set");
 
       // Casters: a picked tag is that person — blanks included.
       r.store.setCasters([{ tag: "Old", prefix: "OldTeam", twitter: "@old" }]);
@@ -764,7 +792,7 @@ async function rig() {
       const rows = () => r.page.$$("#players-list .pl-row");
       await until(() => rows().length === 1, "the scoreboard's player who's in the list");
       const row = () => rows()[0];
-      assert.match(texts(row().querySelector(".pl-name")).join(" "), /Player2.*On stream/);
+      assert.match(texts(row().querySelector(".pl-name")).join(" "), /Player2.*On air/);
       assert.strictEqual(row().querySelector(".char img").src, "/assets/icons/chara_2_fox_02.png", "the learned main");
       assert.strictEqual(row().querySelectorAll(".pl-learned img").length, 2);
 
@@ -941,14 +969,18 @@ async function rig() {
     const gone = (id) => r.page.$(id).classList.contains("gone");
     try {
       r.store.clearSet();
-      r.status({ currentSet: { canReport: false, canStart: true, reason: "No start.gg set loaded" } });
+      const none = "No start.gg set loaded";
+      r.status({ currentSet: { canReport: false, canStart: false, reason: none, startReason: none } });
       await until(() => r.Dock.status && r.Dock.status.currentSet, "the status");
       assert.ok(gone("#btn-report") && gone("#btn-start"), "a manual set has nothing to report or start");
       assert.strictEqual(r.page.$("#strip-hint").textContent, "", "and no start.gg reason under it");
 
       r.store.loadSet(fresh(LOSERS_FINAL));
+      r.status({ currentSet: { canReport: false, canStart: false, reason: "Score is tied (0–0)", startReason: "Set is already in progress on start.gg" } });
       await until(() => !gone("#btn-report"), "Report shows for a start.gg set");
-      assert.ok(!gone("#btn-start"), "Start too, while start.gg can start it");
+      assert.ok(!gone("#btn-start") && r.page.$("#btn-start").disabled, "Start too, off once it's started: Report doesn't move");
+      assert.match(r.page.$("#btn-start").title, /already in progress/);
+      assert.strictEqual(r.page.$("#strip-hint").textContent, "", "a tie is no news");
 
       r.store.bump(0, 1);
       r.store.bump(1, 1);
@@ -966,7 +998,7 @@ async function rig() {
     } finally { r.close(); }
   });
 
-  await test("changing a name unlinks the start.gg set; capitalisation and the Player list don't", async () => {
+  await test("a different player's name unlinks the start.gg set, with an Undo; capitalisation and the Player list don't ask", async () => {
     const r = await rig();
     const gone = (id) => r.page.$(id).classList.contains("gone");
     const commit = (input, v) => { input.focus(); input.value = v; fire(input, "input"); fire(input, "change"); input.blur(); };
@@ -988,8 +1020,11 @@ async function rig() {
       await until(() => r.store.scoreboard().sides[0].players[0].prefix === "NewTeam", "the prefix on stream");
       assert.strictEqual(r.store.scoreboard().setId, LOSERS_FINAL.setId, "a Player-list edit doesn't unlink");
 
+      assert.ok(!r.page.$("#name-confirm .confirm"));
+
       commit(r.tagInput(1), "Somebody Else");
-      await until(() => r.store.scoreboard().setId === null, "a different name unlinks the set");
+      fire(r.button(r.page.$("#name-confirm"), "Different player"), "click");
+      await until(() => r.store.scoreboard().setId === null, "a different player unlinks the set");
       sb = r.store.scoreboard();
       assert.deepStrictEqual(sb.sides.map((s) => [s.entrantId, s.seed]), [[null, null], [null, null]], "no entrants or seeds");
       assert.strictEqual(sb.sides[1].players[0].playerId, null, "the renamed slot is no longer the start.gg player");
@@ -1001,10 +1036,10 @@ async function rig() {
       // The patch can beat the route's reply, which is what carries `detached`.
       await until(() => /unlinked/i.test(r.page.$("#toast").textContent), "and the dock says why");
       await until(() => !r.page.$$(".set-row").some((x) => x.classList.contains("air")), "nothing in Up next is on air");
-
-      r.store.loadSet(fresh(LOSERS_FINAL));
-      commit(r.side(0).querySelector(".prefix"), "Sponsor");
-      await until(() => r.store.scoreboard().setId === null, "a changed prefix unlinks too");
+      fire(r.button(r.page.$("#toast"), "Undo"), "click");
+      await until(() => r.store.scoreboard().setId === LOSERS_FINAL.setId, "Undo links it again");
+      assert.strictEqual(r.store.scoreboard().sides[1].players[0].tag, "Player3");
+      assert.deepStrictEqual(r.store.scoreboard().sides.map((s) => s.score), [1, 0]);
 
       // A suggestion picked into the slot: the same player keeps the set, someone else unlinks it.
       const pickInto = async (who) => {
@@ -1172,7 +1207,7 @@ async function rig() {
       fire(report, "click");
       assert.match(texts(r.page.$("#report-confirm")).join(""), /Player2.*1–0/);
       assert.ok(!r.page.$("#shelf #report-confirm"), "the question is asked in sight, not in the Scoreboard");
-      fire(r.button(r.page.$("#report-confirm"), "Report it"), "click");
+      fire(r.button(r.page.$("#report-confirm"), "Report anyway"), "click");
       await until(() => r.calls.report === 1, "one report");
 
       // Folded, the Scoreboard says no more than when it isn't there.
@@ -1572,7 +1607,7 @@ async function rig() {
       assert.match(tip.textContent, /^Swap ports.*wrong player/);
       assert.ok(tip.classList.contains("on"));
       caught(r.page.$("#set-filter"));
-      assert.strictEqual(tip.textContent, "Find a player or round…Part of Up next: Sets that can be played now. Tap one to load it");
+      assert.strictEqual(tip.textContent, "Find a player or roundPart of Up next: Sets that can be played now. Tap one to load it");
       caught(r.page.$("#sets-list"));
       assert.strictEqual(tip.textContent, "Up nextSets that can be played now. Tap one to load it");
       assert.ok(!caught(r.page.$("#page-keys .page-key"), "click") && !caught(r.page.$("#report-confirm"), "click"));

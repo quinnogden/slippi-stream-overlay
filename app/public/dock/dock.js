@@ -87,9 +87,9 @@
         if (!o) { p.disabled = true; return; } // Bair's channel keys, before the app has said what they are
         if (p.disabled !== o.disabled) p.disabled = o.disabled;
         for (const c of ["gone", "lit", "next"]) p.classList.toggle(c, o.classList.contains(c));
-        const title = o.title || o.dataset.tip || "";
-        if (p === tip.el) p.dataset.tip = title; // hovered: its title is the tooltip's
-        else if (p.title !== title) p.title = title;
+        const pressed = o.getAttribute("aria-pressed");
+        if (pressed != null) p.setAttribute("aria-pressed", pressed);
+        setTitle(p, o.title || o.dataset.tip || "");
       });
     } catch (err) {
       console.error("[dock] proxies failed", err);
@@ -124,7 +124,10 @@
     }
   }
 
-  /** @param {() => void} [undo] — given: an Undo key beside the message, up for longer */
+  /**
+   * @param {boolean|"note"} ok — "note": it was done, and it isn't good news
+   * @param {() => void} [undo] — given: an Undo key beside the message, up for longer
+   */
   function toast(msg, ok, undo) {
     const t = $("toast");
     const down = () => { t.className = "toast"; };
@@ -134,21 +137,25 @@
       b.addEventListener("click", () => { down(); undo(); });
       t.append(b);
     }
-    t.className = "toast " + (ok ? "ok" : "err");
+    t.className = "toast " + (ok === "note" ? "note" : ok ? "ok" : "err");
     clearTimeout(toast.timer);
     toast.timer = setTimeout(down, undo ? 8000 : ok ? 3000 : 6000);
   }
 
   /**
-   * POST and toast the outcome — the shape every key here shares.
+   * POST and toast the outcome — the shape every key here shares. An answer that
+   * can be put back (`undo`) gets an Undo key.
    * @param {string|((r: object) => string)|null} okMsg — null: only a failure is toasted
    */
   async function act(path, body, okMsg, failLabel) {
     const r = await api(path, body);
     if (!r.ok) toast(`${failLabel}: ${r.error || "no answer from the app"}`, false);
-    else if (okMsg != null) toast(typeof okMsg === "function" ? okMsg(r) : okMsg, true);
+    else if (okMsg != null) toast(typeof okMsg === "function" ? okMsg(r) : okMsg, true, putBack(r));
     return r;
   }
+
+  /** What an answer's Undo key does. */
+  const putBack = (r) => (r.undo ? () => act("/api/undo", { id: r.undo }, "Put back as it was", "Couldn't undo that") : undefined);
 
   function store(key, value) {
     try {
@@ -159,32 +166,65 @@
   }
 
   /**
-   * An inline "are you sure", rendered into `slot`.
-   * @param {{ html: Node[], yes: string, onYes: Function, other?: string, onOther?: Function, no?: string, onNo?: Function }} o —
-   *   html is nodes, not a string; other: a second answer between the two
+   * An inline "are you sure", rendered into `slot`. The keyboard goes to it and
+   * back to where it was once it's answered; Escape is No.
+   * @param {{ html: Node[], yes: string, onYes: Function, tone?: string, other?: string, onOther?: Function, no?: string, onNo?: Function, quiet?: boolean }} o —
+   *   html is nodes, not a string; tone: yes's key, red ("arm") unless it's simply what
+   *   comes next ("next") or loses nothing (""); other: a second answer between the two;
+   *   quiet: nobody here pressed anything, so the keyboard stays where it is
+   * @returns {HTMLElement}
    */
   function confirmIn(slot, o) {
     const folded = slot.closest(".card.folded");
     if (folded) setFold(folded, false);
     if (slot.closest(".lines")) pages.closeSheet(); // it would ask from under the block that's open
+    const from = document.activeElement;
     const box = h("div", "confirm");
     const msg = h("div", "confirm-msg");
+    msg.id = `ask-${++asked}`;
     msg.append(...o.html);
+    box.tabIndex = -1;
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-labelledby", msg.id);
     const row = h("div", "key-row");
-    const yes = button("key arm", o.yes);
-    const no = button("key", o.no || "Cancel");
-    yes.addEventListener("click", () => { slot.replaceChildren(); o.onYes(); });
-    no.addEventListener("click", () => { slot.replaceChildren(); if (o.onNo) o.onNo(); });
-    row.append(yes);
-    if (o.other) {
-      const other = button("key", o.other);
-      other.addEventListener("click", () => { slot.replaceChildren(); o.onOther(); });
-      row.append(other);
-    }
-    row.append(no);
+    const answer = (then) => {
+      const here = box.contains(document.activeElement);
+      slot.replaceChildren();
+      if (here && from) focusFirst(from, ...sameKey(document, from)); // its list may have been redrawn since
+      if (then) then();
+    };
+    const add = (cls, label, then) => {
+      const b = button(cls, label);
+      b.addEventListener("click", () => answer(then));
+      row.append(b);
+    };
+    add(`key ${o.tone ?? "arm"}`, o.yes, o.onYes);
+    if (o.other) add("key", o.other, o.onOther);
+    add("key", o.no || "Cancel", o.onNo);
+    box.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      answer(o.onNo);
+    });
     box.append(msg, row);
     slot.replaceChildren(box);
+    if (!o.quiet) box.focus();
+    return box;
   }
+  let asked = 0;
+
+  /**
+   * Redraw a list, the keyboard staying where it was: on the same node, or on the
+   * one with its data-key.
+   */
+  function redraw(list, ...nodes) {
+    const at = list.contains(document.activeElement) ? document.activeElement : null;
+    list.replaceChildren(...nodes);
+    if (!at) return;
+    const again = list.contains(at) ? at : sameKey(list, at)[0];
+    if (again) again.focus({ preventScroll: true });
+  }
+  const sameKey = (within, el) => (el.dataset.key ? [...within.querySelectorAll("[data-key]")].filter((n) => n.dataset.key === el.dataset.key) : []);
 
   /** Text, with <b> around the parts in `bold` — for confirm messages. */
   function rich(...parts) {
@@ -197,6 +237,15 @@
     b.type = "button";
     return b;
   }
+
+  /** Whether a key is the one that's on. */
+  function light(el, on) {
+    el.classList.toggle("lit", on);
+    el.setAttribute("aria-pressed", String(on));
+  }
+
+  /** The first of these that takes the focus: one in a closed pop-up doesn't. */
+  const focusFirst = (...els) => els.find((el) => { el.focus(); return document.activeElement === el; });
 
   /** A hardware key, built rather than written as markup. */
   const key = (label, cls) => button("key" + (cls ? " " + cls : ""), label);
@@ -243,7 +292,11 @@
     // A named card is a heading to jump between, its fold key inside it (the
     // heading takes no box of its own: dock.css .card-h).
     let top = btn;
-    if (label) { top = h("h2", "card-h"); top.append(btn); }
+    if (label) {
+      top = h("h2", "card-h");
+      top.setAttribute("aria-label", label.textContent); // not its summary as well
+      top.append(btn);
+    }
     head.replaceChildren(top, ...Array.from(head.children));
     btn.addEventListener("click", () => {
       setFold(card, !card.classList.contains("folded"));
@@ -281,6 +334,7 @@
 
   const TIP_DELAY_MS = 450;
   const tip = { el: null, timer: null };
+  let pressedAt = null; // where the pointer last went down
 
   function tipPlace() {
     const box = $("tip");
@@ -295,6 +349,12 @@
     const left = Math.max(8, Math.min(r.left + r.width / 2 - b.width / 2, vw - b.width - 8));
     box.style.left = Math.round(left) + "px";
     box.style.top = Math.round(top) + "px";
+  }
+
+  /** An element's title, which the tooltip holds while the pointer is on it. */
+  function setTitle(el, text) {
+    if (el === tip.el) el.dataset.tip = text;
+    else if (el.title !== text) el.title = text;
   }
 
   /** @param {...(string|Node)} parts — said beside tip.el */
@@ -321,21 +381,27 @@
   function tooltips() {
     document.addEventListener("pointerover", (e) => {
       if (e.pointerType && e.pointerType !== "mouse") return;
-      const el = e.target && e.target.closest ? e.target.closest("[title], [data-tip]") : null;
+      const at = e.target && e.target.closest ? e.target : null;
+      // A field too narrow for what's in it shows that instead: a folder, an address, a long tag.
+      const cut = at && at.tagName === "INPUT" && /^(text|url|search)$/.test(at.type) && at !== document.activeElement
+        && at.scrollWidth > at.clientWidth ? at.value : "";
+      const el = cut ? at : at && at.closest("[title], [data-tip]");
       if (el === tip.el) return;
       tipHide();
-      const text = el && el.getAttribute("title");
-      if (!text) return;
+      const text = el && (el.getAttribute("title") || "");
+      if (!text && !cut) return;
       tip.el = el;
       el.dataset.tip = text;
       el.removeAttribute("title");
-      tip.timer = setTimeout(() => { if (tip.el === el) tipShow(el.dataset.tip || ""); }, TIP_DELAY_MS);
+      // Brought under a pointer that hasn't moved since it pressed something: nobody is asking about it.
+      if (pressedAt && pressedAt.x === e.clientX && pressedAt.y === e.clientY) return;
+      tip.timer = setTimeout(() => { if (tip.el === el) tipShow(cut || el.dataset.tip || ""); }, TIP_DELAY_MS);
     });
     document.addEventListener("pointerout", (e) => {
       if (e.pointerType && e.pointerType !== "mouse") return; // a finger lifting: What's this? has just put one up
       if (tip.el && !(e.relatedTarget && tip.el.contains(e.relatedTarget))) tipHide();
     });
-    document.addEventListener("pointerdown", tipHide, true);
+    document.addEventListener("pointerdown", (e) => { pressedAt = { x: e.clientX, y: e.clientY }; tipHide(); }, true);
     document.addEventListener("keydown", tipHide, true);
     if (window.addEventListener) {
       window.addEventListener("scroll", tipHide, true);
@@ -360,7 +426,8 @@
     tipHide();
     document.body.classList.toggle("explaining", on);
     $("explain-line").hidden = !on;
-    $(on ? "btn-explain-done" : "btn-explain").focus();
+    if (on) $("btn-explain-done").focus();
+    else focusFirst($("btn-explain"), $("btn-more"));
   }
 
   const blockOf = (id) => Blocks.BLOCKS.find((b) => b.id === id);
@@ -841,7 +908,7 @@
       const r = await commit(input.value.trim());
       delete input.dataset.dirty;
       if (!r.ok) {
-        toast(`Couldn't save that: ${r.error}`, false);
+        if (!r.cancelled) toast(`Couldn't save that: ${r.error}`, false);
         input.value = input.dataset.saved || "";
       }
     });
@@ -874,7 +941,7 @@
     const r = await send();
     delete input.dataset.sending;
     if (!r.ok) {
-      toast(`Couldn't save that: ${r.error}`, false);
+      if (!r.cancelled) toast(`Couldn't save that: ${r.error}`, false);
       if (input.dataset.saved === value) input.dataset.saved = before;
     }
     if (document.activeElement !== input && !input.dataset.dirty) input.value = input.dataset.saved || "";
@@ -899,14 +966,45 @@
   }
 
   /**
-   * A name change on the scoreboard. Changing a tag or prefix unlinks the
-   * scoreboard from its start.gg set (the app says `detached`), so say so —
-   * Report and the seed have just gone.
+   * A name change on the scoreboard. A different player unlinks the scoreboard
+   * from its start.gg set (the app says `detached`), so say so — Report and the
+   * seed have just gone.
    */
   async function editPlayer(path, body) {
     const r = await api(path, body);
-    if (r.ok && r.detached) toast("Name changed — unlinked from the start.gg set. Load it again from Up next to relink", true);
+    if (r.ok && r.detached) toast("Unlinked from the start.gg set: this one can't be reported", "note", putBack(r));
     return r;
+  }
+
+  const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  let dropRename = null; // cancels the open question about a name
+
+  /**
+   * A tag or team typed over a start.gg set's player: only the operator knows
+   * whether that's their name put right or someone else, so it asks.
+   * @param {"tag"|"prefix"} field
+   */
+  function retype(side, index, field, value) {
+    const body = { side, index, [field]: value };
+    const p = sb.sides[side].players[index] || {};
+    const now = playerName({ ...p, [field]: value });
+    if (sb.setId == null || !p.tag || !now || sameName(p[field] || "", value)) return editPlayer("/api/player", body);
+    if (dropRename) dropRename();
+    return new Promise((done) => {
+      const slot = $("name-confirm");
+      const settle = (r) => { dropRename = null; done(r); };
+      const cancel = () => settle({ ok: false, cancelled: true });
+      dropRename = () => { slot.replaceChildren(); cancel(); };
+      confirmIn(slot, {
+        html: rich("Is ", { b: now }, " still ", { b: playerName(p) }, "? For a different player this stops being start.gg's set, and can't be reported."),
+        yes: "Same player",
+        tone: "",
+        onYes: async () => settle(await editPlayer("/api/player", { ...body, keepLink: true })),
+        other: "Different player",
+        onOther: async () => settle(await editPlayer("/api/player", body)),
+        onNo: cancel,
+      });
+    });
   }
 
   /**
@@ -964,22 +1062,25 @@
         charWrap.append(charBtn);
       }
       const port = h("span", "port");
+      const who1 = `${i ? "Right" : "Left"} player${count > 1 ? ` ${n + 1}` : ""}`;
       const tag = h("input", "tag fit");
       tag.type = "text";
+      tag.setAttribute("aria-label", `${who1}'s tag`);
       tag.placeholder = count > 1 ? `Player ${n + 1}` : "Player";
       tag.spellcheck = false;
       // The suggestions first: their Enter must run before the field's own.
       tagSuggest(tag, i, n);
-      bindField(tag, (v) => editPlayer("/api/player", { side: i, index: n, tag: v }));
+      bindField(tag, (v) => retype(i, n, "tag", v));
       const names = h("div", "names");
       let prefix = null;
       if (!doubles) {
         prefix = h("input", "prefix fit");
         prefix.type = "text";
+        prefix.setAttribute("aria-label", `${who1}'s team`);
         prefix.placeholder = "Team";
         prefix.spellcheck = false;
-        prefixSuggest(prefix, (v) => commitPick(prefix, v, () => editPlayer("/api/player", { side: i, index: n, prefix: v })));
-        bindField(prefix, (v) => editPlayer("/api/player", { side: i, index: n, prefix: v }));
+        prefixSuggest(prefix, (v) => commitPick(prefix, v, () => retype(i, n, "prefix", v)));
+        bindField(prefix, (v) => retype(i, n, "prefix", v));
         const preRow = h("div", "pre-row");
         preRow.append(prefix, seedSub, teamSub);
         names.append(preRow);
@@ -1081,6 +1182,7 @@
     if (url && ui.img.getAttribute("src") !== url) ui.img.src = url;
     ui.charBtn.disabled = !m;
     ui.charBtn.title = !m ? "Send someone in first" : ch ? `${ch.name} — change` : "Pick a character";
+    ui.charBtn.setAttribute("aria-label", `${m ? m.tag : team.name}'s character: ${ch ? ch.name : "none"}`);
     s.score.textContent = String(team.total);
     s.dec.disabled = !m;
     s.inc.disabled = !m || m.stocks >= stocksEach;
@@ -1114,7 +1216,7 @@
 
     const doubles = !!sb.isDoubles;
     const mode = $("btn-doubles");
-    mode.classList.toggle("lit", doubles);
+    light(mode, doubles);
     mode.setAttribute("aria-pressed", String(doubles));
 
     sb.sides.forEach((side, i) => {
@@ -1136,6 +1238,7 @@
         ui.charBtn.classList.toggle("empty", !url);
         if (url && ui.img.getAttribute("src") !== url) ui.img.src = url;
         ui.charBtn.title = p.character ? `${p.character.name} — change` : "Pick a character";
+        ui.charBtn.setAttribute("aria-label", `${playerName(p) || (i ? "Right player" : "Left player")}'s character: ${p.character ? p.character.name : "none"}`);
       });
       (s.swatches || []).forEach((w) => {
         const on = sameHex(side.color, w.hex);
@@ -1178,9 +1281,7 @@
       h("span", "sum-name fit", tags(b) || "Right"),
     );
     sum._key = key;
-    const full = `${sideName(a) || "Left"} ${a.score}–${b.score} ${sideName(b) || "Right"}. Tap to open the scoreboard`;
-    if (sum === tip.el) sum.dataset.tip = full; // hovered: its title is the tooltip's
-    else if (sum.title !== full) sum.title = full;
+    setTitle(sum, `${sideName(a) || "Left"} ${a.score}–${b.score} ${sideName(b) || "Right"}. Tap to open the scoreboard`);
   }
 
   $("strip-summary").addEventListener("click", () => pages.openBlock("score"));
@@ -1257,6 +1358,9 @@
 
   // ── Ports (the scoreboard's chips + the Ports block) ───────────────────────────────
 
+  /** How the ports were matched, in words: the app's `method`. */
+  const PORT_METHODS = { positional: "Guess", character: "Matched", manual: "Set by hand" };
+
   const renderPorts = guard("ports", () => {
     const pm = (status && status.portMapping) || { method: null, ports: [] };
     const mapped = !!(pm.ports && pm.ports.length);
@@ -1268,18 +1372,20 @@
         const p = (pm.ports || []).find((x) => x.side === i && x.slot === n);
         ui.port.textContent = p ? `P${p.port + 1}` : "";
         ui.port.className = "port" + (p ? (guess ? " guess" : " set") : "");
-        ui.port.title = p ? (guess ? "Port guessed from position — check it" : `Port ${p.port + 1} (${pm.method})`) : "";
+        ui.port.title = p ? (guess ? `Port ${p.port + 1} is only a guess: check it` : `Port ${p.port + 1}, ${pm.method === "manual" ? "set by hand" : "matched by character"}`) : "";
       });
     });
 
     const badge = $("method-badge");
     // The app reports "positional" before any game: there is no guess yet.
-    badge.textContent = mapped ? pm.method || "—" : "—";
+    badge.textContent = (mapped && PORT_METHODS[pm.method]) || "—";
     badge.className = "badge" + (mapped && pm.method ? " " + pm.method : "");
 
     setSum("sum-ports", mapped
       ? pm.ports.map((p) => `P${p.port + 1} ${p.name || (p.side === 0 ? "Left" : "Right")}`).join(" · ")
       : "No game yet");
+
+    renderEarlier(pm.earlier || []);
 
     const list = $("ports-list");
     if (!pm.ports || !pm.ports.length) {
@@ -1294,33 +1400,60 @@
     }));
   });
 
+  /**
+   * The ports were put right after some games: were those points on the wrong
+   * player too? Asked on every dock until one answers.
+   * @param {number[]} games — which, by their place in the set
+   */
+  function renderEarlier(games) {
+    const slot = $("earlier-games");
+    const at = games.filter((i) => sb && sb.games[i]);
+    const says = at.length ? JSON.stringify([sb.setId, at.map((i) => [i, sb.games[i].winnerSide]), sb.sides.map(sideName)]) : "";
+    if ((slot.dataset.says || "") === says) return;
+    slot.dataset.says = says;
+    if (!at.length) return slot.replaceChildren();
+    const one = at.length === 1;
+    const [had, gets] = one ? [0, 1].map((n) => sideName(sb.sides[n ? 1 - sb.games[at[0]].winnerSide : sb.games[at[0]].winnerSide]) || "the other player") : [];
+    const which = one ? `Game ${at[0] + 1}` : `Games ${at.slice(0, -1).map((i) => i + 1).join(", ")} and ${at[at.length - 1] + 1}`;
+    confirmIn(slot, {
+      html: one ? rich(`${which} went to `, { b: had }, " on the old ports. Should it be ", { b: gets }, "'s?")
+        : rich(`${which} were scored on the old ports. Should their winners swap too?`),
+      yes: one ? `Give it to ${gets}` : "Swap them",
+      tone: "",
+      onYes: () => act("/api/earlier-games", { move: true }, one ? `${which} is ${gets}'s` : `${which} swapped`, "Couldn't change that"),
+      no: "Leave it",
+      onNo: () => act("/api/earlier-games", { move: false }, null, "Couldn't save that"),
+      quiet: true,
+    });
+  }
+
   // ── The scoreboard's keys: sides, ports, detect, start, report ──────────────────────
 
   let startBusy = false;
 
   // Start and Report exist only for a set loaded from start.gg: a manual set
-  // has nothing to report to. Start also only while start.gg has it waiting.
+  // has nothing to report to. One that can't be pressed yet stays where it is and
+  // says why in its tooltip, so neither moves while a set is played.
   const renderActions = guard("actions", () => {
     const cs = (status && status.currentSet) || {};
     const fromStartgg = !!(sb && sb.setId);
     const start = $("btn-start");
-    if (!startBusy) {
-      start.classList.toggle("gone", !fromStartgg || !cs.canStart);
-      start.disabled = !cs.canStart;
-    }
+    start.classList.toggle("gone", !fromStartgg);
+    if (!startBusy) start.disabled = !cs.canStart;
+    setTitle(start, fromStartgg && !cs.canStart && cs.startReason ? `Start is off: ${cs.startReason}` : "Mark this set in progress on start.gg");
     const report = $("btn-report");
     report.classList.toggle("gone", !fromStartgg);
-    report.disabled = !fromStartgg || !cs.canReport;
-    // The score line has no hint under it: its Report says why in its tooltip.
+    const sent = hasResult();
+    report.disabled = !fromStartgg || !cs.canReport || sent;
     const why = fromStartgg && !cs.canReport ? cs.reason || "" : "";
-    const reportTitle = why ? `Can't report yet: ${why}` : "Report the result to start.gg (asks first)";
-    if (report === tip.el) report.dataset.tip = reportTitle; // hovered: the tooltip holds its title
-    else if (report.title !== reportTitle) report.title = reportTitle;
+    setTitle(report, sent ? "start.gg has this result" : why ? `Can't report yet: ${why}` : "Report the result to start.gg (asks first)");
     // An open "Report X wins 2–1?" that no longer reads true goes: Yes would
     // report whatever the scoreboard says then, not what it asked.
     const rc = $("report-confirm");
-    if (rc.firstChild && (!fromStartgg || !cs.canReport || rc._key !== reportKey())) rc.replaceChildren();
-    $("strip-hint").textContent = why;
+    if (rc.firstChild && (report.disabled || rc._key !== reportKey())) rc.replaceChildren();
+    // Worth a line only when it stops both: no token, or a bracket that hasn't started.
+    // A tie stops Report alone, and settles itself.
+    $("strip-hint").textContent = why === cs.startReason ? why : "";
     $("btn-add-token").classList.toggle("gone", !fromStartgg || !settingsState || settingsState.fields.STARTGG_TOKEN.set);
     renderNext();
   });
@@ -1329,7 +1462,7 @@
   // green (nextStep() in blocks.js). The line carries that key itself while it's
   // under More keys, or a key to the block it names while that isn't on the page.
 
-  const STEP_KEYS = { start: "btn-start", report: "btn-report", ports: "btn-ports" };
+  const STEP_KEYS = { start: "btn-start", report: "btn-report" };
   let reportedId = null;   // the last set the app said it reported
   let reportedAs = null;   // …and what it was reported as (reportKey())
   let counting = false;    // Auto-report's countdown is up
@@ -1390,9 +1523,16 @@
     return sb ? [sb.setId, ...sb.sides.map((s) => `${sideName(s)}:${s.score}`)].join("|") : "";
   }
 
+  /** Whether start.gg has this set's result as the scoreboard has it now. */
+  function hasResult() {
+    const row = opsRowNow();
+    if (!row) return !!sb?.setId && reportKey() === reportedAs;
+    return row.status === "done" && sb.sides.every((s) => row.slots.some((x) => x.entrantId === String(s.entrantId) && x.score === s.score));
+  }
+
   $("btn-sides").addEventListener("click", () => act("/api/swap-sides", {}, "Sides switched", "Switch sides failed"));
 
-  // No confirm, as ± has none: it's a couple of + to put back.
+  // No confirm, as ± has none: the message has an Undo.
   $("btn-clear-score").addEventListener("click", () => {
     const was = sb ? sb.sides.map((x) => x.score).join("–") : "";
     act("/api/clear-score", {}, `Score cleared${was ? ` (was ${was})` : ""}`, "Couldn't clear the score");
@@ -1405,12 +1545,13 @@
     confirmIn($("clear-confirm"), {
       html: rich("Clear ", { b: sb.sides.map(sideName).map((n) => n || "?").join(" vs ") }, " off the scoreboard? Nothing is reported."),
       yes: "Clear it",
+      tone: "",
       onYes: clear,
     });
   });
   $("btn-ports").addEventListener("click", () => act("/api/swap", {}, "Ports swapped", "Swap failed"));
   $("btn-redetect").addEventListener("click", () => act("/api/reresolve", {},
-    (r) => `Detected (${r.method}): ${r.summary}` + (r.method === "positional" ? " — no character match, check it" : ""),
+    (r) => (r.method === "positional" ? `Still a guess, check it: ${r.summary}` : `Matched by character: ${r.summary}`),
     "Detect failed"));
 
   // No confirm: it only moves the set from waiting to in progress, which is
@@ -1429,11 +1570,15 @@
     const cs = status && status.currentSet;
     if (!cs || !cs.canReport || !sb) return;
     const [a, b] = sb.sides.map((s) => s.score);
-    const w = sb.sides[a > b ? 0 : 1];
+    const w = sideName(sb.sides[a > b ? 0 : 1]) || "the winner";
+    const score = `${Math.max(a, b)}–${Math.min(a, b)}`;
+    const early = sb.firstTo && !sb.isWon;
     $("report-confirm")._key = reportKey();
     confirmIn($("report-confirm"), {
-      html: rich("Report ", { b: sideName(w) || "the winner" }, " wins ", { b: `${Math.max(a, b)}–${Math.min(a, b)}` }, " to start.gg?"),
-      yes: "Report it",
+      html: early ? rich("Not over yet: ", { b: `${w} ${score}` }, `, first to ${sb.firstTo}. Report anyway?`)
+        : rich("Report ", { b: w }, " wins ", { b: score }, " to start.gg?"),
+      yes: early ? "Report anyway" : "Report it",
+      tone: early ? "arm" : "next",
       onYes: async () => {
         // The reported set leaves the open list, so the next is one tap away.
         const r = await act("/api/report", {}, (x) => `Reported: ${x.winnerName} ${x.score}`, "Report failed");
@@ -1468,16 +1613,16 @@
     const r = await act("/api/bair/channel", { channel: c.id }, null, c.label);
     if (r.ok && r.already) toast(`${c.label} is already on air`, true);
   }
-  /** The channel row's Auto switch (lib/bair/auto-channel.js), after the channels' keys. */
+  /** The channel row's Follow the game switch (lib/bair/auto-channel.js), after the channels' keys. */
   function autoSwitch() {
     const box = Object.assign(h("input"), { type: "checkbox", id: "bair-auto" });
     box.addEventListener("change", async () => {
       const on = box.checked;
-      await act("/api/bair/auto", { on }, (r) => r.warning || (on ? "Auto on: Player TV to Gameplay and back with each game" : "Auto off"), "Auto");
+      await act("/api/bair/auto", { on }, (r) => r.warning || (on ? "Player TV to Gameplay and back with each game" : "The channel changes only when you change it"), "Couldn't change that");
       renderBair();   // refused: back to what it is
     });
     const label = h("label", "switch bair-auto");
-    label.append(box, h("span", "", "Auto"));
+    label.append(box, h("span", "", "Follow the game"));
     label.dataset.more = "";
     return label;
   }
@@ -1503,9 +1648,9 @@
       : "Off: the channel changes only when you change it. On, a game starting takes the Player TV to Gameplay and its end brings it back";
     s.channels.forEach((c, i) => {
       const b = row.children[i];
-      b.classList.toggle("lit", s.onAir === c.id && !s.moving);
+      light(b, s.onAir === c.id && !s.moving);
       b.setAttribute("aria-pressed", String(s.onAir === c.id && !s.moving));
-      b.classList.toggle("heading", s.moving && s.target === c.id);
+      b.classList.toggle("heading", s.moving && (s.next || s.target) === c.id);
       const gone = !s.ready || (s.missing || []).includes(c.id);
       b.disabled = gone;
       // ZAINITH's key counts its bank in its corner: the clips it will play when it's next on air.
@@ -1516,7 +1661,7 @@
       const chord = chords[c.action] ? ` (${chords[c.action]})` : "";
       b.title = gone ? (s.problem || "OBS isn't ready")
         : s.moving && s.target === c.id ? `The camera is on its way to ${c.label}`
-        : `Put ${c.label} on air: ${!s.moves ? "a fade, no wall zoom (OBS has no Bair Move transition)" : c.tilt && c.tilt === s.onAir ? "the camera tilts across to it" : "the camera pulls back to the wall and pushes in"}${chord}${c.id === "replay" ? (banked ? `. ${banked} clip${banked === 1 ? "" : "s"} banked since it was last shown` : ". No clips banked: it plays the last 20") : ""}`;
+        : `Put ${c.label} on air${c.id === "den" ? ", the whole wall of TVs" : ""}: ${!s.moves ? "a fade, no wall zoom (OBS has no Bair Move transition)" : c.tilt && c.tilt === s.onAir ? "the camera tilts across to it" : "the camera pulls back to the wall and pushes in"}${chord}${c.id === "replay" ? (banked ? `. ${banked} clip${banked === 1 ? "" : "s"} banked since it was last shown` : ". No clips banked: it plays the last 20") : ""}`;
     });
     $("bair-row").title = s.ready && s.problem ? s.problem : "";
     renderBairTv();
@@ -1541,7 +1686,7 @@
         send: () => act("/api/bair/tv", { view: "room" }, null, "Room camera") },
     ],
     casters: () => [
-      { view: "casters", label: () => "Casters", title: "The casters' camera on TOSHIBAIR, their names on the tape",
+      { view: "casters", label: () => "Casters", title: "The casters' camera on their TV, their names on the tape",
         send: () => act("/api/bair/casters-tv", { room: false }, null, "Casters' camera") },
       { view: "room", action: "bairRoom", label: () => "Room", title: `${ROOM_TITLE}; the casters' names peel off until it comes down`,
         send: () => act("/api/bair/casters-tv", { room: true }, null, "Room camera") },
@@ -1561,8 +1706,9 @@
   }
   function renderBairTv() {
     const now = glassNow();
-    $("bair-tv-row").classList.toggle("gone", !now);
-    if (!now) return;
+    const hide = !now || (now.tv === "soon" && pages.isShown("soontv")); // Soon: on the TV has the same keys
+    $("bair-tv-row").classList.toggle("gone", hide);
+    if (hide) return;
     const row = $("bair-tv-keys");
     const views = GLASS_KEYS[now.tv]();
     if (row.dataset.tv !== now.tv) {
@@ -1578,7 +1724,7 @@
       const name = v.label();
       if (b.textContent !== name) b.textContent = name;
       const lit = now.view === v.view;
-      b.classList.toggle("lit", lit);
+      light(b, lit);
       b.classList.toggle("soon-fail", lit && !!now.error);
       b.setAttribute("aria-pressed", String(lit));
       const chord = v.action && chords[v.action] ? ` (${chords[v.action]}${v.view === "room" ? ", again to go back" : ""})` : "";
@@ -1631,8 +1777,7 @@
       }));
     }
     list.forEach((o, i) => {
-      seg.children[i].classList.toggle("lit", lit(o));
-      seg.children[i].setAttribute("aria-pressed", String(lit(o)));
+      light(seg.children[i], lit(o));
     });
     return seg;
   }
@@ -1970,7 +2115,7 @@
   }
   for (const list of Object.keys(SOON_LISTS)) {
     $(`soon-${list}-auto`).addEventListener("change", async (e) => {
-      const r = await act("/api/bair/soon/list", { list, auto: e.target.checked }, null, "Auto-scroll");
+      const r = await act("/api/bair/soon/list", { list, auto: e.target.checked }, null, "Couldn't change that");
       if (!r.ok) renderSoon();
     });
     $(`btn-soon-${list}-add`).addEventListener("click", () => soonOpen(list, null));
@@ -2144,7 +2289,7 @@
     };
     for (const [key, el] of Object.entries(leds)) {
       const light = oh ? oh.lights[key] : "off";
-      el.className = "led" + (light === "idle" ? "" : " " + light);
+      el.className = "led " + light;
       const said = oh ? oh.issues.filter((i) => i.light === key && i.level !== "note").map((i) => i.text) : [];
       el.title = said.join("\n") || quiet[key];
     }
@@ -2266,6 +2411,10 @@
   if (typeof ResizeObserver === "function") {
     const ro = new ResizeObserver(queueFit);
     for (const id of ["strip", "cols", "head", "block-slot"]) ro.observe($(id));
+    new ResizeObserver(() => {
+      const strip = $("strip");
+      strip.style.setProperty("--away", `${strip.classList.contains("folded") ? 0 : Math.max(0, $("side-0").offsetTop - 8)}px`);
+    }).observe($("strip"));
   }
 
   // ── Long lists ──────────────────────────────────────────────────────────────
@@ -2285,6 +2434,7 @@
   function finder(input, { noun, draw }) {
     const box = input.parentElement;
     const clearKey = button("find-clear");
+    input.setAttribute("aria-label", input.placeholder.replace("…", ""));
     clearKey.title = "Clear the search";
     clearKey.setAttribute("aria-label", "Clear the search");
     box.append(clearKey);
@@ -2367,8 +2517,7 @@
     renderSets();
   }
 
-  let pendingLoad = null; // the set waiting on the "replace the set in progress?" confirm
-  let pendingFrom = "sets"; // which list it was tapped in: the confirm shows under that row only
+  let pendingLoad = null; // { set, from, says, slot }: the set waiting on "replace the set in progress?", asked under its row in that list
   let drawnLiveId;        // the on-air set the list was last drawn with
 
   const setWords = (s) => [s.names[0], s.names[1], s.roundName, s.phase].filter(Boolean).join(" ");
@@ -2413,19 +2562,61 @@
 
     const out = [];
     for (const set of rows) out.push(...setRow(set, { onAir: isOnAir(set), queued: queued(set), from: "sets" }));
-    list.replaceChildren(...out, ...foot);
+    redraw(list, ...out, ...foot);
   });
 
   /** Whether a set's row, in that list, has the "replace the set in progress?" question under it. */
-  const isAsking = (set, from) => !!pendingLoad && pendingLoad.setId === set.setId && pendingFrom === from;
+  const isAsking = (set, from) => !!pendingLoad && pendingLoad.set.setId === set.setId && pendingLoad.from === from;
 
   /**
-   * One set as a tappable row (Up next, Every set), and the "replace the set
-   * in progress?" confirm under it while it's waiting on one.
-   * @param {{ onAir: boolean, queued?: boolean, from: string, phase?: boolean }} o — from: which list
+   * What putting another set on the scoreboard would lose there, as a question's
+   * words: a score or a crew battle nobody has reported, or the set of the game
+   * that's on. Null when there's nothing to lose.
+   */
+  function loadLoses() {
+    if (!sb || hasResult()) return null;
+    const score = sb.sides.map((s) => s.score).join("–");
+    if (sb.crew) return rich("A crew battle is on the scoreboard (", { b: `${score} stocks` }, "). Loading this set ends it.");
+    if (sb.sides.some((s) => s.score > 0)) return rich("The set on the scoreboard is at ", { b: score }, ". Loading this replaces it.");
+    const names = sb.sides.map(sideName);
+    return gameLive && names.some(Boolean)
+      ? rich("There's a game on, for ", { b: names.map((n) => n || "?").join(" vs ") }, ". Loading this puts it on this set instead.") : null;
+  }
+
+  /** That question under a set's row. The same nodes through every redraw, until it reads differently. */
+  function loadAsk() {
+    const p = pendingLoad;
+    const says = loadLoses();
+    if (!says) { // reported meanwhile, or taken down
+      pendingLoad = null;
+      return [];
+    }
+    const text = says.map((n) => n.textContent).join("");
+    if (p.says !== text) {
+      p.says = text;
+      p.slot = h("div");
+      confirmIn(p.slot, {
+        html: says,
+        yes: sb.crew ? "End it and load" : "Load anyway",
+        tone: "",
+        onYes: () => loadSet(p.set),
+        onNo: () => { pendingLoad = null; },
+        quiet: true, // not in the page yet: requestLoad() takes the keyboard to it
+      });
+    }
+    return [p.slot];
+  }
+
+  /**
+   * One set in Up next, where a tap loads it, or in Every set, a list to read
+   * with a Load key on each; and the "replace the set in progress?" question
+   * under it while it's waiting on one.
+   * @param {{ onAir: boolean, queued?: boolean, from: "sets"|"browse", phase?: boolean }} o — from: which list
    */
   function setRow(set, o) {
-    const row = button(`set-row ${set.status}` + (o.onAir ? " air" : ""));
+    const cls = `set-row ${set.status}` + (o.onAir ? " air" : "");
+    const tap = o.from === "sets";
+    const row = tap ? button(cls) : h("div", cls);
 
     const meta = h("div", "set-meta");
     meta.append(h("span", "round-name", set.roundName || `Set ${set.identifier}`));
@@ -2435,7 +2626,7 @@
     else if (set.status === "live") meta.append(h("span", "chip", "In progress"));
     else if (set.status === "waiting") meta.append(h("span", "chip", "Waiting"));
     else if (set.status === "done") meta.append(h("span", "chip", "Done"));
-    if (o.queued) meta.append(h("span", "chip stream", "Stream"));
+    if (o.queued) meta.append(h("span", "chip stream", "On stream"));
 
     const players = h("div", "set-players");
     const side = (n) => {
@@ -2448,21 +2639,17 @@
     players.append(side(0), h("span", "sc", t1 || t2 ? `${t1}–${t2}` : "vs"), side(1));
 
     row.append(meta, players);
-    if (o.onAir) row.disabled = true;
-    else row.addEventListener("click", () => requestLoad(set, o.from));
-    if (!isAsking(set, o.from)) return [row];
-
-    const slot = h("div");
-    const score = sb.sides.map((s) => s.score).join("–");
-    confirmIn(slot, {
-      html: sb.crew
-        ? rich("A crew battle is on the scoreboard (", { b: `${score} stocks` }, "). Loading this set ends it.")
-        : rich("The set on the scoreboard is at ", { b: score }, ". Loading this replaces it."),
-      yes: sb.crew ? "End it and load" : "Load anyway",
-      onYes: () => loadSet(set),
-      onNo: () => { pendingLoad = null; },
-    });
-    return [row, slot];
+    if (tap && o.onAir) row.disabled = true;
+    else if (!o.onAir) {
+      const load = tap ? row : key("Load", "mini");
+      load.dataset.key = `${o.from}:${set.setId}`;
+      load.addEventListener("click", () => requestLoad(set, o.from));
+      if (!tap) {
+        load.title = "Put this set on the scoreboard";
+        row.append(load);
+      }
+    }
+    return isAsking(set, o.from) ? [row, ...loadAsk()] : [row];
   }
 
   /** The lists' ON AIR rows follow the scoreboard without a refetch. */
@@ -2471,17 +2658,14 @@
     if ((sb ? sb.setId : null) !== browseLiveId) renderBrowse();
   }
 
-  /** One tap loads, except over a set that already has games on it, or a crew battle. */
-  function requestLoad(set, from = "sets") {
-    const scored = sb && (sb.crew || sb.sides.some((s) => s.score > 0));
-    if (scored && reportKey() !== reportedAs) { // start.gg has the result: nothing to lose
-      pendingLoad = set;
-      pendingFrom = from;
-      renderSets();
-      renderBrowse();
-      return;
-    }
-    loadSet(set);
+  /** One press loads, unless that loses something (loadLoses()). */
+  function requestLoad(set, from) {
+    if (!loadLoses()) return loadSet(set);
+    pendingLoad = { set, from };
+    renderSets();
+    renderBrowse();
+    const box = pendingLoad.slot && pendingLoad.slot.querySelector(".confirm");
+    if (box) box.focus();
   }
 
   async function loadSet(set) {
@@ -2803,7 +2987,7 @@
         }));
       }
     }
-    list.replaceChildren(...out, ...foot);
+    redraw(list, ...out, ...foot);
   });
 
   let view = null;
@@ -2813,7 +2997,7 @@
 
   const renderBracketTab = guard("bracket", () => {
     document.querySelectorAll("#bracket-views .key").forEach((b) =>
-      b.classList.toggle("lit", !!view && b.dataset.view === view.bracketView));
+      light(b, !!view && b.dataset.view === view.bracketView));
 
     const sel = $("bracket-group");
     const groups = (bracket && bracket.groups) || [];
@@ -2860,7 +3044,7 @@
     const pages = (bracket && bracket.pages && bracket.pages[v]) || [];
     const s = shot && shot.view === v ? shot : null;
     const mode = (s && s.mode) || "tour";
-    $("btn-cam-auto").classList.toggle("lit", mode === "tour");
+    light($("btn-cam-auto"), mode === "tour");
     ["btn-cam-auto", "btn-cam-prev", "btn-cam-next", "btn-cam-live"].forEach((id) => { $(id).disabled = !pages.length; });
 
     const strip = $("bracket-pages");
@@ -2877,7 +3061,7 @@
       strip.dataset.keys = want;
     }
     strip.querySelectorAll(".key").forEach((b) =>
-      b.classList.toggle("lit", mode !== "board" && !!s && b.dataset.page === s.page));
+      light(b, mode !== "board" && !!s && b.dataset.page === s.page));
 
     const at = s ? pages.findIndex((p) => p.key === s.page) : -1;
     $("bracket-shot-hint").textContent = !bracket ? ""
@@ -2890,7 +3074,7 @@
 
     const lay = boardLayout();
     document.querySelectorAll("#bracket-dpad .key").forEach((b) => { b.disabled = !lay; });
-    $("btn-cam-overview").classList.toggle("lit", mode === "board" && !!(s.camera && s.camera.overview));
+    light($("btn-cam-overview"), mode === "board" && !!(s.camera && s.camera.overview));
     drawCamMap(lay, s, pages[at]);
   });
 
@@ -2968,7 +3152,7 @@
   let opsOpen = null;       // the set whose keys are open
   let opsDraft = null;      // { setId, scores: { [entrantId]: n } } — the report form
   let opsBusy = null;       // the set a press is out for
-  let opsAsk = null;        // { setId, status, where, o } — an open confirm, kept through redraws
+  let opsAsk = null;        // { setId, status, where, box } — an open confirm, kept through redraws
   let opsWaiting = false;
   let opsRecent = false;
   const OPS_STATUS = { live: "In progress", called: "Called", ready: "Ready", waiting: "Waiting", done: "Done" };
@@ -2991,19 +3175,16 @@
    * answered, or when the set's status moves (the question no longer stands).
    */
   function opsConfirm(slot, r, where, o) {
-    opsAsk = { setId: r.setId, status: r.status, where, o };
-    showOpsAsk(slot, r, where);
+    const box = h("div");
+    opsAsk = { setId: r.setId, status: r.status, where, box };
+    slot.replaceChildren(box);
+    confirmIn(box, { ...o, onYes: () => { opsAsk = null; o.onYes(); }, onNo: () => { opsAsk = null; } });
   }
   function showOpsAsk(slot, r, where) {
     const a = opsAsk;
     if (!a || a.setId !== r.setId || a.where !== where) return;
     if (a.status !== r.status) { opsAsk = null; return; }
-    confirmIn(slot, {
-      html: a.o.html,
-      yes: a.o.yes,
-      onYes: () => { opsAsk = null; a.o.onYes(); },
-      onNo: () => { opsAsk = null; },
-    });
+    slot.replaceChildren(a.box);
   }
 
   async function opsPress(action, r, extra, okMsg) {
@@ -3033,7 +3214,7 @@
     meta.append(h("span", "chip" + (r.status === "ready" ? " ready" : r.status === "live" ? " live" : r.status === "called" ? " called" : ""),
       r.status === "live" && ago(r.startedAt) ? `${OPS_STATUS.live} · ${ago(r.startedAt)}` : OPS_STATUS[r.status]));
     if (r.station != null) meta.append(h("span", "chip", `Station ${r.station}`));
-    if (r.onStream) meta.append(h("span", "chip stream", "Stream"));
+    if (r.onStream) meta.append(h("span", "chip stream", "On stream"));
     if (r.preview) meta.append(h("span", "chip", "Preview"));
 
     const players = h("div", "set-players");
@@ -3048,6 +3229,8 @@
     const score = dq ? "DQ" : (a != null || b != null) && (a || b || r.status === "done") ? `${Math.max(0, a || 0)}–${Math.max(0, b || 0)}` : "vs";
     players.append(side(0), h("span", "sc", score), side(1));
     row.append(meta, players);
+    row.setAttribute("aria-expanded", String(open));
+    row.dataset.key = `ops:${r.setId}`;
     row.addEventListener("click", () => {
       opsOpen = open ? null : r.setId;
       opsAsk = null;
@@ -3071,6 +3254,7 @@
     const add = (label, cls, fn, title) => {
       const k = key(label, cls);
       k.disabled = busy;
+      k.dataset.key = `ops:${r.setId}:${label}`;
       if (title) k.title = title;
       k.addEventListener("click", fn);
       row.append(k);
@@ -3110,14 +3294,10 @@
       }
       if (!r.onAir && r.status !== "waiting") {
         add("Load", "", () => {
-          const scored = sb && (sb.crew || sb.sides.some((s) => s.score > 0));
+          const loses = loadLoses();
           const go = () => loadSet({ setId: r.setId, roundName: r.round });
-          if (!scored) return go();
-          opsConfirm(confirm, r, "keys", {
-            html: rich("The set on the scoreboard is at ", { b: sb.sides.map((s) => s.score).join("–") }, ". Loading this replaces it."),
-            yes: "Load anyway",
-            onYes: go,
-          });
+          if (!loses) return go();
+          opsConfirm(confirm, r, "keys", { html: loses, yes: "Load anyway", tone: "", onYes: go });
         }, "Put it on the scoreboard");
       }
     }
@@ -3207,7 +3387,7 @@
     if (!o.event) out.push(h("div", "empty-note", "No event loaded: press Singles or Doubles in Tonight's event."));
     else if (!listed.length) out.push(h("div", "empty-note", "Nothing to call or play right now."));
     else for (const r of shown) opsRow(r, out);
-    $("ops-list").replaceChildren(...out, ...foot);
+    redraw($("ops-list"), ...out, ...foot);
 
     $("ops-recent").classList.toggle("gone", !opsRecent);
     if (opsRecent) {
@@ -3215,7 +3395,7 @@
       const rec = o.recent.filter((r) => Blocks.matches(opsWords(r), opsFind.text()));
       if (!rec.length) done.push(h("div", "empty-note", o.recent.length ? `No result matches “${opsFind.text()}”.` : "No results yet."));
       for (const r of rec) opsRow(r, done);
-      $("ops-recent").replaceChildren(...done);
+      redraw($("ops-recent"), ...done);
     }
     renderStreamMark();
   });
@@ -3243,8 +3423,7 @@
     }
     el.className = "badge stream-mark" + (cls ? ` ${cls}` : "") + (text ? "" : " gone");
     if (el.textContent !== text) el.textContent = text;
-    if (el === tip.el) el.dataset.tip = title;
-    else el.title = title;
+    setTitle(el, title);
   });
 
   $("stream-mark").addEventListener("click", () => {
@@ -3319,6 +3498,7 @@
       const input = h("input", "c-" + f.key + " fit");
       input.type = "text";
       input.placeholder = f.placeholder;
+      input.setAttribute("aria-label", `Caster ${i + 1}: ${f.placeholder}`);
       input.spellcheck = false;
       input.value = c[f.key] || "";
       input.addEventListener("input", () => {
@@ -3747,7 +3927,7 @@
         r.row.className = "cm-row live " + m.status;
         setField(r.tag, m.tag);
         const isIn = m.status === "active";
-        r.inBtn.classList.toggle("lit", isIn);
+        light(r.inBtn, isIn);
         r.inBtn.disabled = m.status === "out";
         r.inBtn.title = isIn ? `${m.tag} is in — tap to take them out of the game` : m.status === "out" ? `${m.tag} is out` : `Send ${m.tag} in`;
         r.stocks.textContent = String(m.stocks);
@@ -3926,7 +4106,7 @@
     if (p.prefix) name.append(h("span", "pl-prefix fit", p.prefix));
     name.append(h("span", "pl-tag fit", p.tag || "?"));
     if (p.pronoun) name.append(h("span", "chip", p.pronoun));
-    if (p.onAir) name.append(h("span", "chip air", "On stream"));
+    if (p.onAir) name.append(h("span", "chip air", "On air"));
     name.addEventListener("click", () => {
       editingRef = open ? null : p.ref;
       renderPlayers();
@@ -4081,7 +4261,7 @@
     const name = button("pl-name");
     if (p.prefix) name.append(h("span", "pl-prefix fit", p.prefix));
     name.append(h("span", "pl-tag fit", p.tag || "?"));
-    if (p.onAir) name.append(h("span", "chip air", "On stream"));
+    if (p.onAir) name.append(h("span", "chip air", "On air"));
 
     if (p.findAs) {
       name.title = charBtn.title;
@@ -4272,7 +4452,7 @@
     $("btn-clipq-clear").disabled = !q || !q.queued;
     $("btn-clipq-clear-recent").disabled = !q || !q.recent;
     if (!q || !q.ready) {
-      $("clipq-status").textContent = q ? "OBS has no \"Clip Feed · Clip\" yet: run app/scripts/clip-feed-obs.js." : "Waiting for the app…";
+      $("clipq-status").textContent = q ? "Clips can't play yet: OBS on this PC has no clip feed. It's set up once (docs/CLIP-FEED.md)." : "Waiting for the app…";
       $("clipq-now").textContent = "";
       setSum("sum-clip-queue", q ? "No clip source" : "");
       for (const id of keys) $(id).disabled = true;
@@ -4295,7 +4475,7 @@
     for (const id of ["btn-clipq-slower", "btn-clipq-normal", "btn-clipq-faster"]) $(id).disabled = !q.playing;
     $("btn-clipq-slower").disabled ||= q.speed <= 25;
     $("btn-clipq-faster").disabled ||= q.speed >= 200;
-    $("btn-clipq-normal").classList.toggle("lit", q.speed === 100);
+    light($("btn-clipq-normal"), q.speed === 100);
     $("btn-clipq-normal").textContent = q.speed === 100 ? "1×" : `${q.speed}% → 1×`;
   });
 
@@ -4914,6 +5094,7 @@
     const btn = $("btn-art-download");
     btn.disabled = !!job || (!missing && !art.manifestError && packs.every((p) => p.latest));
     btn.textContent = job ? `Downloading ${Math.floor((100 * job.received) / Math.max(1, job.total))}%` : have && missing ? `Update ${missing}` : missing ? "Download all" : "All downloaded";
+    btn.classList.toggle("done", !job && btn.disabled);
     $("art-progress").classList.toggle("gone", !job);
     $("art-bar").style.width = job ? `${Math.min(100, (100 * job.received) / Math.max(1, job.total))}%` : "0";
     const total = packs.reduce((t, p) => t + (p.current ? 0 : p.size || 0), 0);
@@ -5013,7 +5194,7 @@
       row.append(h("span", "k", k), h("span", "v fit", val));
       return row;
     };
-    $("wii-mode").querySelectorAll(".key").forEach((b) => b.classList.toggle("lit", b.dataset.value === v.mode));
+    $("wii-mode").querySelectorAll(".key").forEach((b) => light(b, b.dataset.value === v.mode));
 
     const choices = v.choices || [];
     $("wii-adapter-field").classList.toggle("gone", choices.length < 2);
@@ -5204,14 +5385,14 @@
   // only touch its status line.
 
   const SETTING_ROWS = [
+    { key: "STARTGG_TOKEN", name: "start.gg token", kind: "secret",
+      note: "start.gg → Developer settings → Personal access tokens. Start, Report, the bracket's keys and the stats need one. Without it, a LuckyStats login lists your tournaments." },
     { key: "SLP_FOLDER", name: "Slippi replays", kind: "folder", launcher: true,
       note: "Where Slippi writes the stream console's games (its mirror folder). A change is followed at once; a game in progress finishes where it started." },
     { key: "REPLAY_ARCHIVE_FOLDER", name: "Replay archive", kind: "folder",
       note: "Each stream set's replays and context.json are copied here, one folder per set. Clear it for no copy." },
     { key: "BAIR_VIDEO_FOLDER", name: "Bair video folder", kind: "folder",
       note: "The break videos listed for Bair's Starting Soon TV. They stay where they are." },
-    { key: "STARTGG_TOKEN", name: "start.gg token", kind: "secret",
-      note: "start.gg → Developer settings → Personal access tokens. Start, Report, the bracket's keys and the stats need one. Without it, a LuckyStats login lists your tournaments." },
     { key: "LUCKYSTATS_KEY", name: "LuckyStats ratings key", kind: "secret",
       note: "The side panel's Lucky Rank, Elo and win chance (luckystats.gg → Account → API)." },
     { key: "LUCKYSTATS_UPLOAD_KEY", name: "LuckyStats upload key", kind: "secret", pattern: /^l7u_[0-9a-f]{64}$/,
@@ -5539,23 +5720,31 @@
     $("picker-costumes").replaceChildren(...row);
   });
 
-  function openPicker(side, index) {
-    if (!sb) return;
-    picking = { side, index, main: null, costumesFor: null };
+  let pickerFrom = null; // what had the focus before it opened
+
+  function showPicker(who) {
+    picking = who;
+    pickerFrom = document.activeElement;
     renderPicker();
     $("picker").classList.add("open");
+    for (const id of ["dock", "block-sheet"]) $(id).inert = true;
+    ($("picker-grid").querySelector(".tile.current") || $("picker-close")).focus();
+  }
+
+  function openPicker(side, index) {
+    if (sb) showPicker({ side, index, main: null, costumesFor: null });
   }
 
   /** The picker, choosing a player-list or roster entry's main. */
-  function openMainPicker(entry) {
-    picking = { main: entry, costumesFor: null };
-    renderPicker();
-    $("picker").classList.add("open");
-  }
+  const openMainPicker = (entry) => showPicker({ main: entry, costumesFor: null });
 
   function closePicker() {
+    if (!picking) return;
     picking = null;
     $("picker").classList.remove("open");
+    $("block-sheet").inert = false;
+    $("dock").inert = $("block-sheet").classList.contains("open");
+    if (pickerFrom) pickerFrom.focus();
   }
 
   /** Set the character (null = none) or the main, and close. */
@@ -5836,7 +6025,7 @@
 
     statsPick($("stats-layout"), cfg.layout);
     statsPick($("stats-mode"), cfg.mode);
-    $("stats-look").querySelectorAll(".key").forEach((b) => b.classList.toggle("lit", b.dataset.value === (manual ? "manual" : "fit")));
+    $("stats-look").querySelectorAll(".key").forEach((b) => light(b, b.dataset.value === (manual ? "manual" : "fit")));
     $("stats-manual").classList.toggle("gone", !manual);
     statsPick($("stats-style"), cfg.style === "auto" ? "auto" : fit.style);
     statsPick($("stats-pack"), fit.pack || "");
@@ -5868,12 +6057,12 @@
     status.classList.toggle("live", !!shot.shown);
 
     $("btn-stats-show").disabled = !available;
-    $("btn-stats-show").classList.toggle("lit", !!shot.shown);
+    light($("btn-stats-show"), !!shot.shown);
     $("btn-stats-hide").disabled = !shot.shown && pending == null;
 
     const strip = $("btn-stats");
     strip.disabled = !available && !shot.shown;
-    strip.classList.toggle("lit", !!shot.shown);
+    light(strip, !!shot.shown);
     strip.setAttribute("aria-pressed", String(!!shot.shown));
     strip.textContent = pending != null ? `Stats ${pending}s` : "Stats";
     strip.title = shot.shown ? "Take the stats popup down" : available ? "Put the stats popup on stream" : (d && d.reason) || "No stats yet";
@@ -5881,12 +6070,11 @@
     const packs = (statsCatalog && statsCatalog.packs) || [];
     const sum = [cfg.layout === "auto" ? "Auto" : nameIn(layouts, cfg.layout),
       manual ? [fit.pack && statsPackName(fit.pack), cfg.style === "auto" ? "best-fit style" : nameIn(statsCatalog && statsCatalog.styles, fit.style)].filter(Boolean).join(" · ") : "best fit",
-      cfg.auto ? `auto ${cfg.delaySec}s` : "auto off"].filter(Boolean).join(" · ");
+      cfg.auto ? `by itself after ${cfg.delaySec}s` : "by hand"].filter(Boolean).join(" · ");
     $("sum-stats").textContent = shot.shown ? `On · ${sum}` : sum;
     const sets = (statsCatalog && statsCatalog.stagePacks) || [];
     const noArt = series !== "bair" && !!statsCatalog && !packs.length && !sets.length;
-    $("stats-source").textContent = series === "bair" ? "OBS: the player TV's stats channel (/o/bair/player-tv)"
-      : noArt ? "No portraits or stage pictures yet" : "OBS: in the Players bar, or /o/set-stats above it";
+    $("stats-source").textContent = noArt ? "No portraits or stage pictures yet" : "";
     $("btn-stats-art").classList.toggle("gone", !noArt);
   });
 
@@ -6008,7 +6196,7 @@
     document.body.classList.toggle("roomy", device.roomy);
     for (const b of $("device-size").children) {
       const on = (b.dataset.value === "roomy") === device.roomy;
-      b.classList.toggle("lit", on);
+      light(b, on);
       b.setAttribute("aria-pressed", String(on));
     }
     for (const name of ["steps", "follow", "locked"]) $(`device-${name}`).checked = device[name];
@@ -6045,8 +6233,8 @@
     phone: () => fetchSetup(),
     machine: () => fetchSetup(),
   };
-  const pages = window.DockPages({ guard, api, act, toast, confirmIn, store, button, finder, setFold, fitNames, onShown, device,
-    onPlaced: () => renderNext(), // which keys and blocks are in sight
+  const pages = window.DockPages({ guard, api, act, toast, confirmIn, store, button, finder, focusFirst, setFold, fitNames, onShown, device,
+    onPlaced: () => { renderNext(); renderBairTvGuarded(); }, // which keys and blocks are in sight
     isFolded: (card) => !!folds[card.dataset.foldKey] });
 
   // ── Wiring ──────────────────────────────────────────────────────────────────
@@ -6055,6 +6243,7 @@
 
   let onAirKey = null;
   ov.select("scoreboard", (now) => {
+    if (dropRename && (!now || !sb || now.setId !== sb.setId)) dropRename(); // it asked about the set that's gone
     sb = now;
     renderStrip();
     renderStreamMark();
@@ -6118,8 +6307,8 @@
   ov.on("game:end", () => { gameLive = followed = false; renderLamp(); });
   ov.on("set-reported", ({ setId }) => {
     reportedId = String(setId);
-    reportedAs = reportKey();
-    renderNext();
+    if (sb && String(sb.setId) === reportedId) reportedAs = reportKey();
+    renderActions();
     pages.follow("report");
   });
   ov.on("clip:saved", (c) => toast(`Clip saved${c && c.playerName ? ` — ${c.playerName}` : ""}`, true));
@@ -6136,7 +6325,7 @@
   ov.on("wii-network", (v) => { wiiNet = v; renderWiiNet(); });
   ov.on("wii-link", (v) => { wiiLink = v; renderWiiLink(); renderWiiLed(); });
   ov.on("replays", (r) => { replays = r; renderReplays(); });
-  ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); renderNext(); });
+  ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); renderActions(); });
   ov.on("auto-report", renderAutoReport);
   ov.on("bair-channel", (b) => { bair = b; renderBair(); renderSoon(); });
   ov.on("bair-auto", (a) => { bairAuto = a; renderBair(); });

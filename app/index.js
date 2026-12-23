@@ -355,7 +355,7 @@ const hotkeys = installHotkeys(config.HOTKEYS, {
   }])),
   ...Object.fromEntries(CHANNELS.map((c) => [c.action, () => {
     const r = bairChannels.change(c.id);
-    const how = !r.ok ? ` — ${r.error}` : r.already ? " (already on air)" : r.retargeted ? " (changed where the camera goes)" : "";
+    const how = !r.ok ? ` — ${r.error}` : r.already ? " (already on air)" : r.retargeted ? " (changed where the camera goes)" : r.queued ? " (once the camera is there)" : "";
     console.log(`[hotkey] Bair channel ${c.ch}: ${c.label}${how}`);
   }])),
   ...Object.fromEntries([["bairTvBoth", "both"], ["bairTvLeft", "left"], ["bairTvRight", "right"]].map(([action, view]) => [action, () => {
@@ -421,6 +421,7 @@ registerRoutes(app, {
   swapPorts,
   switchSides: () => store.switchSides(),
   reresolvePorts: modes.reresolvePorts,
+  settleEarlier: modes.settleEarlier,
   gameLive: () => !!ctx.state.currentGameState,
   saveClip: clipRecorder.saveNow,
   clipTv,

@@ -44,7 +44,7 @@
  */
 
 const { SafeEmitter } = require("../safe-emitter");
-const { bestOfLabel, losersMarks, setIsWon, normalizeSetRules, mergeSetRules } = require("./set-text");
+const { bestOfLabel, losersMarks, firstTo, setIsWon, normalizeSetRules, mergeSetRules } = require("./set-text");
 const Crew = require("../crew/crew-model");
 const { defaultStatsConfig, normalizeStatsConfig } = require("../set-stats/catalog");
 
@@ -107,6 +107,17 @@ const emptyStatsShot = () => ({ shown: false, mode: "game", since: 0, pendingAt:
 
 const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
+/** What an undo would put back over, characters aside: they follow Slippi. */
+const standing = (s) => JSON.stringify([s.setId, s.doubles, s.games, s.crew, s.sides.map((x) => x.players.map((p) => [p.tag, p.prefix]))]);
+
+/** A game's two sides trade places: who won it, and what and which port each played. */
+function flipGame(g) {
+  g.winnerSide = 1 - g.winnerSide;
+  g.characters?.reverse();
+  g.replay?.players?.reverse();
+  g.replay?.teamIds?.reverse();
+}
+
 class ScoreboardStore extends SafeEmitter {
   /**
    * @param {{ setText?: object }} [opts] — config.SET_TEXT ({ singles, doubles }, or one flat
@@ -133,6 +144,8 @@ class ScoreboardStore extends SafeEmitter {
     // Held as JSON: it's rebuilt on every scoreboard change, mostly to the same numbers.
     this._setStatsJson = "null";
     this._statsShot = emptyStatsShot();
+    this._undo = null;   // { id, before, after, replaced } (undoable())
+    this._undoSeq = 0;
   }
 
   get rev() { return this._rev; }
@@ -155,6 +168,7 @@ class ScoreboardStore extends SafeEmitter {
       identifier: s.identifier,
       bestOfLabel: label,
       isWon: setIsWon(label, scores),
+      firstTo: firstTo(label, scores),
       isGrandFinal: s.isGrandFinal,
       isReset: s.isReset,
       isPreview: s.isPreview,
@@ -215,7 +229,7 @@ class ScoreboardStore extends SafeEmitter {
       return { ok: false, reason: "This set is a bracket preview — start the event on start.gg first" };
     }
     const [a, b] = sb.sides.map((x) => x.score);
-    if (a === b) return { ok: false, reason: `Score is tied (${a}-${b})` };
+    if (a === b) return { ok: false, reason: `Score is tied (${a}–${b})` };
     const winnerSide = a > b ? 0 : 1;
     const winnerEntrantId = sb.sides[winnerSide].entrantId;
     if (!winnerEntrantId) return { ok: false, reason: "The winning side has no start.gg entrant" };
@@ -231,6 +245,7 @@ class ScoreboardStore extends SafeEmitter {
    *
    * A set loaded mid-way (score already on start.gg) keeps its score, as
    * manual games — the order of games already played isn't known.
+   * @returns {string|null} the id undo() takes
    */
   loadSet(payload) {
     const next = emptySet();
@@ -272,10 +287,54 @@ class ScoreboardStore extends SafeEmitter {
         }
       }
     }
+    return this._replace(next);
+  }
+
+  _replace(next) {
     this.closeSet();
-    this._set = next;
+    const undo = this.undoable(() => { this._set = next; });
     this._changed(["scoreboard"]);
     this.emit("set-loaded", { setId: next.setId });
+    return undo;
+  }
+
+  /**
+   * Make a change that can't be put back by hand, keeping the set as it was
+   * for undo(). Only the last one is kept.
+   * @param {() => void} change
+   * @returns {string|null} the id undo() takes; null when nothing changed
+   */
+  undoable(change) {
+    const was = this._set;
+    const before = clone(was);
+    change();
+    if (standing(before) === standing(this._set)) return null;
+    this._undo = { id: String(++this._undoSeq), before, after: clone(this._set), replaced: this._set !== was };
+    return this._undo.id;
+  }
+
+  /**
+   * Put the set back as it was before undoable() change `id` — unless
+   * something has happened to it since (a game, a ±, a name, another load).
+   * @returns {{ ok: true, replaced: boolean, setId: string|null } | { ok: false, error: string }}
+   */
+  undo(id) {
+    const u = this._undo;
+    if (!u || u.id !== id || standing(u.after) !== standing(this._set)) {
+      return { ok: false, error: "the scoreboard has changed since" };
+    }
+    this._undo = null;
+    const now = this._set;
+    this._set = u.before;
+    // The same set: a character Slippi has put up since is the true one.
+    if (!u.replaced) {
+      now.sides.forEach((side, i) => side.players.forEach((p, n) => {
+        if (!sameChar(p.character, u.after.sides[i].players[n].character)) u.before.sides[i].players[n].character = p.character;
+      }));
+    }
+    this._changed(["scoreboard"]);
+    if (u.replaced) this.emit("set-loaded", { setId: u.before.setId });
+    return { ok: true, replaced: u.replaced, setId: u.before.setId };
   }
 
   /**
@@ -295,7 +354,7 @@ class ScoreboardStore extends SafeEmitter {
    * (mains-learning.js skips a side with two players). Doubles is one tap.
    */
   clearSet() {
-    this.loadSet(null);
+    return this.loadSet(null);
   }
 
   /**
@@ -357,10 +416,7 @@ class ScoreboardStore extends SafeEmitter {
   startCrew(battle) {
     const next = emptySet();
     next.crew = Crew.createCrew(battle);
-    this.closeSet();
-    this._set = next;
-    this._changed(["scoreboard"]);
-    this.emit("set-loaded", { setId: null });
+    return this._replace(next);
   }
 
   /**
@@ -509,8 +565,17 @@ class ScoreboardStore extends SafeEmitter {
 
   /** Back to 0–0 on the same set: every game goes, the names stay. Not a crew battle's. */
   clearScore() {
-    if (this._set.crew || !this._set.games.length) return;
-    this._set.games = [];
+    if (this._set.crew || !this._set.games.length) return null;
+    const undo = this.undoable(() => { this._set.games = []; });
+    this._changed(["scoreboard"]);
+    return undo;
+  }
+
+  /** These games (indexes) went to the wrong side: the ports were the wrong way round. */
+  flipGames(indexes) {
+    const games = indexes.map((i) => this._set.games[i]).filter(Boolean);
+    if (!games.length) return;
+    games.forEach(flipGame);
     this._changed(["scoreboard"]);
   }
 
@@ -532,14 +597,7 @@ class ScoreboardStore extends SafeEmitter {
     s.sides.reverse();
     s.overrides.losers.reverse();
     if (s.crew) Crew.flip(s.crew);
-    for (const g of s.games) {
-      g.winnerSide = 1 - g.winnerSide;
-      if (g.characters) g.characters.reverse();
-      if (g.replay) {
-        g.replay.players?.reverse();
-        g.replay.teamIds?.reverse();
-      }
-    }
+    s.games.forEach(flipGame);
     this._changed(["scoreboard"]);
     this.emit("sides-switched");
   }

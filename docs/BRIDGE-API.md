@@ -24,7 +24,7 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `bracket-ops` | app → dock | The `bracket_ops` payload: Run the bracket and the Scoreboard's stream chip. Sticky |
 | `auto-report` | app → dock | The `auto_report` payload (`lib/server/auto-report.js`): `{ pending: { setId, winner, score, ms } \| null, last: { ok, text, at } \| null }` — the countdown at the top of the dock (`ms` left when sent) and the last outcome, which the dock toasts when `at` changes. Sticky |
 | `bair-channel` | app → page, dock | The `bair_channel` payload: the Channel block; ZAINITH's page plays its bank and shows PLAY when a push in lands on it. Sticky |
-| `bair-auto` | app → dock | `{ on }` (from `bair_auto`, `lib/bair/auto-channel.js`): the Channel block's Auto switch, Player TV to Gameplay and back with the game. Sticky |
+| `bair-auto` | app → dock | `{ on }` (from `bair_auto`, `lib/bair/auto-channel.js`): the Channel block's Follow the game switch, Player TV to Gameplay and back with the game. Sticky |
 | `bair-tv` | app → page, dock | The `bair_tv` payload: the player TV's cameras or the room. Sticky |
 | `bair-casters` | app → page, dock | The `bair_casters` payload: TOSHIBAIR's casters' camera or the room. Sticky |
 | `bair-replay` | app → page, dock | The `bair_replay` payload: ZAINITH's clip; the dock counts the bank. Sticky |
@@ -56,6 +56,7 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
   round: "Winners Semi-Final",     // the override if set, else start.gg's round name
   bestOfLabel: "Flex",             // derived from lPlacement (set-text.js) unless overridden; "" = override "None"
   isWon: false,                    // by that best-of (set-text.js setIsWon); always false with no rule to go by, or in a crew battle
+  firstTo: 2,                      // the games that win it from here (set-text.js firstTo): Flex is 2 until both sides have one, then 3; null with no rule to go by
   isGrandFinal, isReset, isPreview,
   isDoubles,                       // the set's shape on load; the dock's toggle; a doubles game with no set
   sides: [                         // [left, right] — switchSides() reverses the array
@@ -319,6 +320,7 @@ The dock and the pages (`bair-channel`; `/o/bair/casters`, `/o/bair/replay` and 
   problem: null | "…",     // not connected, or OBS isn't answering; else the scenes and cameras OBS lacks; else the last change's failure; else no "Bair Move"
   onAir: "gameplay" | "playerTv" | "bracket" | "casters" | "replay" | "soon" | "den" | null,   // the program scene, when it's a channel's real scene
   target: null | "bracket",// the channel the camera is heading for
+  next: null | "den",      // pressed while it was already pushing in: where it goes from there
   moving: false,
   selected: "gameplay" | … | "den" | null,   // whose labels show on the wall: the channel on air (a camera counts); "den" from the press until the camera has landed on the next (then it, before the rest cut), but the target throughout a tilt between the stacked sets; null with no Bair scene on air. Every Bair page reads it (live.js picked(), which counts the selected set's `tilt` as picked too)
   channels: [{ id, label, ch, action, tilt }],   // the row's keys in order: ch is the wall's tape number, action the hotkey's, tilt the set stacked on it ("playerTv" for "gameplay" and back, else null): between those two the camera tilts, no wide shot
@@ -578,12 +580,14 @@ The dock's status snapshot. Identical shape to `GET /api/status`. Rebuilt every 
   portMapping: {
     method: "character",           // "character" | "positional" | "manual"
     ports: [ { port: 0, side: 1, slot: 0, name: "PlayerTag" }, … ],
+    earlier: [],                   // the games (indexes) scored the other way before the ports were put right, until /api/earlier-games answers
   },
   currentSet: {
     setId: "12345678",             // or null for a manual set
     canReport: true,
     reason: "",                    // why reporting is blocked, when canReport is false
     canStart: false,               // start.gg still has this set as not-started/called
+    startReason: "",               // why not, when it isn't
   },
   tournament: { name: "Hundred Acres #51", eventName: "Melee Singles (Flex Bo5)" },  // "" when none
   startggEnabled: true,            // a token is configured
@@ -679,11 +683,13 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/replays/collection` | `{ action: "status" \| "complete" \| "reopen" }` on the tournament collection the latest upload went to. `complete`/`reopen` read a fresh `collectionVersion` first; `uploads_in_progress` comes back as a readable refusal |
 | `POST` | `/api/replays/connection` | Re-check the upload key (`GET /connection`) |
 | `POST` | `/api/swap` | The ports are the wrong way round: flip which side each port plays for. The scoreboard doesn't move. Same as the swap-ports hotkey |
+| `POST` | `/api/earlier-games` | `{ move: boolean }` — the answer to `portMapping.earlier`: give those games to the other player, or leave them. `{ ok, undo }` |
+| `POST` | `/api/undo` | `{ id }` — the `undo` a load, a clear, a crew battle's start or end, an unlinking name or `/api/earlier-games` answered with (`null` when it changed nothing): the set goes back as it was, but for what Slippi has said about the characters since. Only the last one is kept, and it's refused once anything else has happened on the scoreboard. `{ ok, replaced, setId }` or `{ ok: false, error }`. A set brought back goes on our start.gg stream again; the one it replaced isn't taken off there |
 | `POST` | `/api/swap-sides` | The two sides trade columns — names, scores, entrant ids and the game list together. Same as the switch-sides hotkey |
 | `POST` | `/api/reresolve` | Throw the port map away and re-derive it from the players' mains. No body. Needs a live game |
 | `GET` | `/api/characters` | The picker's 26 characters in Melee's select-screen order: `[{ id, codename, name, skins }]`, `skins` counted from the icons on disk |
 | `POST` | `/api/score` | `{ side, delta: 1 \| -1 }` adds or removes one game; `{ side, score }` (0–9) sets it. The score is the game list, so ± is a game, not a number. **In a crew battle** ± is one stock for that column's player in; `score`, or ± with nobody in, is a 409 |
-| `POST` | `/api/player` | `{ side, index, tag?, prefix?, pronoun? }` — the names shown. **A changed tag or prefix unlinks the scoreboard from its start.gg set** (`store.detachSet()`: set id, entrants, seeds and team name go; names, score and round stay; nothing to report) and a changed tag clears that slot's `playerId`. Capitalisation alone is a correction and changes neither. Replies `{ ok, detached }`. 409 during a crew battle (as are `/api/doubles` and `/api/players/assign`): its names are the roster's |
+| `POST` | `/api/player` | `{ side, index, tag?, prefix?, pronoun?, keepLink? }` — the names shown. **A changed tag or prefix unlinks the scoreboard from its start.gg set** (`store.detachSet()`: set id, entrants, seeds and team name go; names, score and round stay; nothing to report) and a changed tag clears that slot's `playerId`. Capitalisation alone is a correction and changes neither, and nor does anything with `keepLink: true` (the operator says it's the same player). Replies `{ ok, detached, undo }`. 409 during a crew battle (as are `/api/doubles` and `/api/players/assign`): its names are the roster's |
 | `POST` | `/api/character` | `{ side, index, codename, skin }`, or `codename: null` for none. Also becomes the player's `main` for the set, which the port map matches the next game's Slippi characters against |
 | `POST` | `/api/set-text` | `{ round?, bestOf?, losers?: [bool\|null, bool\|null] }` — overrides; `null` goes back to derived. `bestOf: "None"` makes `bestOfLabel` `""`: the scoreboard hides its best-of pill. Send **both** `losers` entries: JSON turns a missing one into `null`, which clears that side's override |
 | `POST` | `/api/clear-set` | An empty scoreboard, for a set that isn't on start.gg. Always singles. The outgoing set's mains are learned first (as on any load) |
@@ -719,8 +725,8 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/clips/clear` | `{ list?: "queue" \| "recent" }` — empty the queue (the bank, the default) or the last 20. `{ ok, cleared, …snapshot }` |
 | `POST` | `/api/clips/clear/undo` | `{ list?: "queue" \| "recent" }` — put back what the last clear of that list took, once; clips saved since stay after it. `{ ok, …snapshot }` or `{ ok: false, error }` (nothing to undo) |
 | `POST` | `/api/clips/loop` | `{ on: true \| false }` — whether the last 20 play off air, for the series that's on. `{ ok, …snapshot }` |
-| `POST` | `/api/bair/channel` | `{ channel: "gameplay" \| "playerTv" \| "bracket" \| "casters" \| "replay" \| "soon" \| "den" }` — change the Bair channel (the pull back to the wall and the push in; Gameplay ↔ Player TV, a tilt between the two). Answers at once: `{ ok }`, `{ ok, retargeted }` (pressed while the camera pulls back: it goes here instead), `{ ok, already }`, or `{ ok: false, error }` (not connected, that channel's own scene missing, or already pushing into another set). The change itself is followed on `bair_channel` |
-| `POST` | `/api/bair/auto` | `{ on: true \| false }` — the Channel block's Auto switch. `{ ok, on, warning? }` (`warning`: not saved to disk), or `{ ok: false, error }` without a boolean or while Hundred Acres is on. Followed on `bair-auto` |
+| `POST` | `/api/bair/channel` | `{ channel: "gameplay" \| "playerTv" \| "bracket" \| "casters" \| "replay" \| "soon" \| "den" }` — change the Bair channel (the pull back to the wall and the push in; Gameplay ↔ Player TV, a tilt between the two). Answers at once: `{ ok }`, `{ ok, retargeted }` (pressed while the camera pulls back: it goes here instead), `{ ok, already }`, `{ ok, queued }` (pressed while it pushes in: it goes on from there; only the last such press), or `{ ok: false, error }` (not connected, or that channel's own scene missing). The change itself is followed on `bair_channel` |
+| `POST` | `/api/bair/auto` | `{ on: true \| false }` — the Channel block's Follow the game switch. `{ ok, on, warning? }` (`warning`: not saved to disk), or `{ ok: false, error }` without a boolean or while Hundred Acres is on. Followed on `bair-auto` |
 | `POST` | `/api/bair/tv` | `{ view: "both" \| "left" \| "right" \| "room" }` — the player TV's cameras: both split, one on the whole glass, or the room camera over them. `{ ok, view }`, `{ ok, already }`, or `{ ok: false, error }` for an unknown view. The switch is followed on `bair_tv` |
 | `POST` | `/api/bair/casters-tv` | `{ room: true \| false }` — TOSHIBAIR's room camera up or down. `{ ok, room }`, `{ ok, already }`, or `{ ok: false, error }` while Hundred Acres is on. Followed on `bair_casters` |
 | `POST` | `/api/bair/soon` | `{ mode?, glass? }` — SHINEY: each one sent changes, and a title's mode puts the title card up. Every route here answers `{ ok, …snapshot, warning? }` (`warning`: not saved to disk) or `{ ok: false, error }`; the video and the room are refused while Hundred Acres is on |

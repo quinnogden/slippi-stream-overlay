@@ -14,13 +14,13 @@ const { startggSetGate } = require("./set-gate");
 
 /**
  * Determine whether the current set can be reported, and why not if it can't.
- * Shared with the control-status loop, which surfaces `reason` in the panel.
+ * Shared with the control-status loop, which surfaces `reason` in the dock.
  *
- * @param {object} deps — { startgg }
+ * @param {object} deps — { startgg, store }
  * @param {string|number|null} setId
  */
-function evaluateReportability({ startgg }, setId) {
-  const reason = startggSetGate(startgg, setId);
+function evaluateReportability({ startgg, store }, setId) {
+  const reason = startggSetGate(startgg, setId) ?? store.reportable().reason ?? null;
   return { canReport: reason === null, reason };
 }
 
@@ -47,8 +47,6 @@ function createReportSet(ctx, refreshControlStatus) {
     if (!canReport) return { ok: false, error: reason };
 
     const r = store.reportable();
-    if (!r.ok) return { ok: false, error: r.reason };
-
     const result = await startgg.reportSet(r.setId, r.winnerEntrantId, gameDataOf(r));
     if (!result.ok) return result;
 

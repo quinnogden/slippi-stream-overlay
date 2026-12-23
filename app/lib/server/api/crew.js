@@ -81,17 +81,17 @@ function register(app, { store, playerDb, savedCrews = null, refreshControlStatu
       if (r.error) return bad(res, r.error);
       parsed.push(r.team);
     }
-    store.startCrew({ teams: parsed, stocksEach });
+    const undo = store.startCrew({ teams: parsed, stocksEach });
     refreshControlStatus();
-    res.json({ ok: true });
+    res.json({ ok: true, undo });
   });
 
   // The battle off the scoreboard, leaving it blank.
   app.post("/api/crew/end", (req, res) => {
     if (!store.isCrew()) return bad(res, NO_CREW, 409);
-    store.clearSet();
+    const undo = store.clearSet();
     refreshControlStatus();
-    res.json({ ok: true });
+    res.json({ ok: true, undo });
   });
 
   // Send a member in: { side, id }, or { side, id: null } for nobody. Mid-game

@@ -39,6 +39,7 @@ function createModes(ctx) {
   const { onGameEnd: endGame } = createGameEnd(ctx);
 
   let held = null; // { result, timer } — a game end waiting for a set load to land
+  let earlierAsked = false; // the dock is asking about games scored before the ports were put right
 
   /** Called by the game source when a game ends. */
   function onGameEnd(result) {
@@ -157,9 +158,31 @@ function createModes(ctx) {
     });
   }
 
-  /** For control_status: the mapping and the heuristic that chose it. */
+  /** This set's Slippi games (their indexes) scored with every port on the other side from now. */
+  function scoredOtherWay() {
+    return store.scoreboard().games.flatMap((g, i) => {
+      const ports = (g.replay?.players ?? []).flatMap((list, side) => list.filter(Boolean).map((p) => ({ side, now: portMap.sideOf(p.port) })));
+      return ports.length && ports.every((p) => p.now === 1 - p.side) ? [i] : [];
+    });
+  }
+
+  /**
+   * For control_status: the mapping and the heuristic that chose it, and the
+   * games (indexes) the dock asks about, until settleEarlier() answers.
+   */
   function portInfo() {
-    return { method: portMap.method ?? "positional", ports: portSummary() };
+    return { method: portMap.method ?? "positional", ports: portSummary(), earlier: earlierAsked ? scoredOtherWay() : [] };
+  }
+
+  /**
+   * The operator's answer about the games scored before they put the ports
+   * right: those were wrong too (`move`), or the players changed ports since.
+   * @returns {{ ok: true, undo: string|null }}
+   */
+  function settleEarlier(move) {
+    const games = scoredOtherWay();
+    earlierAsked = false;
+    return { ok: true, undo: move ? store.undoable(() => store.flipGames(games)) : null };
   }
 
   /**
@@ -180,6 +203,7 @@ function createModes(ctx) {
     const ports = portSummary();
     const summary = ports.map((p) => `P${p.port + 1}→${p.side === 0 ? "L" : "R"}${p.name ? ` ${p.name}` : ""}`).join(", ");
     console.log(`[bridge] Re-detected ports (${mode}, ${method}): ${summary}`);
+    earlierAsked = method === "character";
     return { ok: true, mode, method, ports, summary };
   }
 
@@ -198,12 +222,14 @@ function createModes(ctx) {
       if (state.currentGameState.isDoubles) doubles.apply(sorted);
       else singles.apply(sorted);
     }
+    earlierAsked = true;
     return { ok: true };
   }
 
   store.on("set-loaded", () => {
     portMap.reset("A new set was loaded");
     if (state.currentGameState) reresolvePorts("A new set was loaded mid-game");
+    earlierAsked = false;
   });
 
   store.on("sides-switched", () => {
@@ -217,7 +243,7 @@ function createModes(ctx) {
     io.emit("slippi_game_start", game);
   });
 
-  return { onGameStart, onGameEnd, reresolvePorts, swapPorts, portInfo };
+  return { onGameStart, onGameEnd, reresolvePorts, swapPorts, settleEarlier, portInfo };
 }
 
 module.exports = { createModes };

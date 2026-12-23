@@ -1403,10 +1403,12 @@ const TEMPO = 0.15;
     switches.length = 0;
     ch.change("gameplay");
     for (let i = 0; i < 200 && switches.length < 1; i++) await sleep(1);
-    const late = ch.change("playerTv");
-    assert.match(String(late.error), /Already moving into Gameplay/, `pushing in: refused (${JSON.stringify(late)})`);
+    assert.ok(ch.change("bracket").queued && ch.change("den").queued, "pushing in: too late to turn, so the last press waits");
+    assert.strictEqual(ch.snapshot().next, "den");
+    for (let i = 0; i < 400 && ch.snapshot().moving; i++) await sleep(1);
+    assert.deepStrictEqual(switches, [`${MOVE}→Bair Den · Gameplay camera`, "Cut→Bair Gameplay", "Cut→Bair Den · Gameplay camera", `${MOVE}→Bair Den`]);
+    ch.change("gameplay");
     for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
-    assert.deepStrictEqual(switches, [`${MOVE}→Bair Den · Gameplay camera`, "Cut→Bair Gameplay"]);
 
     // Gameplay ↔ player TV, stacked on the wall: one tilt from camera to camera, no wide shot.
     // The pair's labels stay on throughout: the selected set is the one it tilts to, never the Den.

@@ -67,7 +67,7 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
     const w = sb.sides[a > b ? 0 : 1];
     const winner = w.teamName || w.players.map((p) => p.tag).filter(Boolean).join(" / ") || "the winner";
     const score = `${Math.max(a, b)}–${Math.min(a, b)}`;
-    const { canReport, reason } = evaluateReportability({ startgg }, sb.setId);
+    const { canReport, reason } = evaluateReportability({ startgg, store }, sb.setId);
     if (!canReport) {
       outcome(false, `${winner} won ${score} (${sb.bestOfLabel}) — not reported: ${reason}`);
       return publish();
