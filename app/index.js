@@ -382,7 +382,7 @@ registerOverlays(app, { overlaysDir, luckyImageDir, bairSlidesDir });
 // sets, and without a start.gg token it lists the operator's tournaments.
 const luckyAccount = new LuckyStatsAccount({
   settings: ctx.settings,
-  busy: () => (replays.uploadBusy() ? "A set is still uploading with the current key — wait for it (or cancel it on the Replays tab) first" : null),
+  busy: () => (replays.uploadBusy() ? "A set is still uploading with the current key — wait for it (or cancel it in LuckyStats uploads) first" : null),
   onChange: () => channel.emit("settings_state", settingsView()),
 });
 ctx.startgg.setRelay((operation, variables) => luckyAccount.startgg(operation, variables));
@@ -491,7 +491,7 @@ if (playersMissing) {
   console.warn("[bridge]     user_data/ to that path, or set PLAYERS_FILE in config.local.js. Starting fresh?");
   console.warn("[bridge]     Nothing to do: start.gg players are added as their sets load (format: data/local_players.example.json)");
 }
-console.log(`[bridge] start.gg report: ${ctx.startgg.enabled ? "enabled" : "disabled (no token: the dock's Setup tab)"}`);
+console.log(`[bridge] start.gg report: ${ctx.startgg.enabled ? "enabled" : "disabled (no token: the dock's Accounts and folders)"}`);
 console.log(`[bridge] Player stats:   ${ctx.startgg.enabled
   ? `from start.gg (histories saved in stats-cache/)${config.LUCKYSTATS_KEY ? ", ratings from luckystats.gg" : "; no luckystats (no LUCKYSTATS_KEY)"}`
   : "off (no start.gg token)"}`);
@@ -501,9 +501,9 @@ console.log(`[bridge] Brackets:       ${ctx.event.shortLink
   : "no short link configured (config.BRACKETS.shortLink)"}`);
 console.log(`[bridge] Event:          ${loadedEvent.eventSlug
   ? `${loadedEvent.name} — ${loadedEvent.eventName} (reloading from start.gg)`
-  : "none yet — press Singles or Doubles in the dock's Bracket tab"}`);
+  : "none yet — press Singles or Doubles in the dock's Tonight's event"}`);
 console.log(`[bridge] Replays:        ${[
-  replays.uploads.enabled ? `reported sets upload${replays.uploads.paused ? " (paused)" : ""} to LuckyStats` : "no LuckyStats uploads (no key: the dock's Setup tab)",
+  replays.uploads.enabled ? `reported sets upload${replays.uploads.paused ? " (paused)" : ""} to LuckyStats` : "no LuckyStats uploads (no key: the dock's Accounts and folders)",
   config.REPLAY_ARCHIVE_FOLDER ? `archived to ${config.REPLAY_ARCHIVE_FOLDER}` : "no archive (REPLAY_ARCHIVE_FOLDER)",
 ].join("; ")}`);
 console.log(`[bridge] OBS:            ${clipper.obsMonitor || clipper.enabled

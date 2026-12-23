@@ -133,6 +133,7 @@
 
   const MAX_PAGES = 12;
   const MAX_COLUMNS = 4;
+  const COLUMN_MIN = 350;
   const PAGE_NAME_MAX = 24;
   const MAX_ON_PAGE = 100;
   const FOLLOWS = ["game", "report"];
@@ -184,7 +185,17 @@
     })),
   });
 
-  const Blocks = { BLOCKS, KEYS, SERIES: Object.keys(SHIPPED), shipped, layoutError, cleanLayout };
+  /** How many columns a page this wide has. */
+  const columnsFor = (width) => Math.min(MAX_COLUMNS, Math.max(1, Math.floor(width / COLUMN_MIN)));
+
+  const plain = (text) => String(text ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  /** Whether every word of a search is somewhere in the text: any order, any case, accents aside. */
+  function matches(text, query) {
+    const hay = plain(text);
+    return plain(query).split(/\s+/).every((word) => hay.includes(word));
+  }
+
+  const Blocks = { BLOCKS, KEYS, SERIES: Object.keys(SHIPPED), shipped, layoutError, cleanLayout, columnsFor, matches };
 
   if (typeof module !== "undefined" && module.exports) module.exports = Blocks;
   else root.Blocks = Blocks;

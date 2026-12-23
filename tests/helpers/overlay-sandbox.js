@@ -13,7 +13,8 @@
  * (every element is 200px wide with 100px of content, so fitText never
  * shrinks). innerHTML parses markup with the same parser. Animations finish on a timer, `timeScale` × their real length, so
  * their ordering is a browser's: a cancelled one never finishes. Events are
- * delivered to the element's own listeners only — nothing bubbles — and
+ * delivered to the element's own listeners only — nothing bubbles but the
+ * focusout of a blur() — and
  * fire(el, type) is how a test clicks or types. It answers "did the script do
  * the right thing", never "does it look right".
  *
@@ -114,6 +115,7 @@ function makeEl(doc, tag, ns = null) {
     clientWidth: 200,
     scrollWidth: 100,
     clientHeight: 100,
+    scrollTop: 0,
 
     get className() { return classes.join(" "); },
     set className(v) { classes = String(v ?? "").split(/\s+/).filter(Boolean); },
@@ -131,6 +133,9 @@ function makeEl(doc, tag, ns = null) {
     set id(v) { el.attrs.id = String(v); },
     get parentElement() { return el.parentNode && el.parentNode.nodeType === 1 ? el.parentNode : null; },
     get elementChildren() { return el.children.filter((c) => c.nodeType === 1); },
+    get firstElementChild() { return el.elementChildren[0] ?? null; },
+    get lastElementChild() { return el.elementChildren.at(-1) ?? null; },
+    contains(n) { while (n && n !== el) n = n.parentNode; return Boolean(n); },
     get firstChild() { return el.children[0] ?? null; },
     get nextSibling() { const all = el.parentNode?.children ?? []; return all[all.indexOf(el) + 1] ?? null; },
     get lastChild() { return el.children[el.children.length - 1] ?? null; },
@@ -151,6 +156,7 @@ function makeEl(doc, tag, ns = null) {
 
     setAttribute(k, v) {
       if (k === "class") el.className = v;
+      else if (k === "hidden") el.hidden = true;
       else if (k.startsWith("data-")) el.dataset[camel(k)] = String(v);
       else el.attrs[k] = String(v);
     },
@@ -252,6 +258,7 @@ function makeEl(doc, tag, ns = null) {
       if (doc.activeElement !== el) return;
       doc.activeElement = null;
       fire(el, "blur");
+      for (let n = el; n && n.nodeType === 1; n = n.parentNode) fire(n, "focusout");
     },
     getBoundingClientRect() { return { left: 0, top: 0, right: 200, bottom: 100, width: 200, height: 100 }; },
   };
@@ -405,8 +412,10 @@ async function loadOverlay({
     },
     querySelector: (s) => doc.documentElement.querySelector(s),
     querySelectorAll: (s) => doc.documentElement.querySelectorAll(s),
-    addEventListener() {},
-    fonts: { status: "loaded", ready: Promise.resolve(), addEventListener() {} },
+    _listeners: {},
+    addEventListener: doc.documentElement.addEventListener,
+    dispatchEvent: doc.documentElement.dispatchEvent,
+    fonts: { status: "loaded", ready: Promise.resolve(), addEventListener() {}, forEach() {} },
     visibilityState: "visible",
   });
 
@@ -469,6 +478,7 @@ async function loadOverlay({
       opacity: el.style.opacity || "1",
       transform: el.style.transform || "none",
       fontSize: el.style.fontSize || "20px",
+      fontFamily: "",
       paddingLeft: "0px",
       paddingRight: "0px",
       getPropertyValue: (k) => el.style[k] ?? "",

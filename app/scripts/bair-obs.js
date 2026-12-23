@@ -258,7 +258,7 @@ function soonScene({ port, room = false }) {
     { source: SOON_VIDEO,
       make: { kind: "ffmpeg_source", settings: {}, initial: { is_local_file: true, local_file: "", looping: true, restart_on_activate: true, close_when_inactive: true } },
       transform: { ...holeTransform(g, { left: 0, right: 0, top: 0, bottom: 0 }), boundsType: "OBS_BOUNDS_SCALE_INNER" },
-      note: `the break video, fitted inside the glass (${g.w}×${g.h} at (${g.x}, ${g.y})); its file is picked on the dock's Soon tab (or here, until one is)` },
+      note: `the break video, fitted inside the glass (${g.w}×${g.h} at (${g.x}, ${g.y})); its file is picked in the dock's Soon: video (or here, until one is)` },
     ...(room ? [roomIn(g, "the break video")] : []),
     page("Bair · Starting Soon page", "/o/bair/soon", port),
   ], enabled: { [SOON_VIDEO]: false, ...(room ? { [ROOM_CAM]: false } : {}) } };

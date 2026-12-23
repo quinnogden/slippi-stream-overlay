@@ -64,8 +64,8 @@ const ACTION_RETRY_MS = 30000;    // a Finish or Reopen whose answer was lost
 
 /** LuckyStats' error codes, in the words its own app uses. */
 const MESSAGES = {
-  account_connection_required: "Reconnect your LuckyStats account (Setup → LuckyStats).",
-  invalid_credentials: "The LuckyStats key expired or was revoked — log in again on the Setup tab.",
+  account_connection_required: "Reconnect your LuckyStats account (Accounts and folders).",
+  invalid_credentials: "The LuckyStats key expired or was revoked — log in again in Accounts and folders.",
   startgg_connection_required: "Connect (or reconnect) start.gg in your LuckyStats account settings, then try again.",
   startgg_unavailable: "LuckyStats couldn't reach your start.gg connection. Try again.",
   startgg_rate_limited: "start.gg is busy. Wait a minute and try again.",
@@ -564,7 +564,7 @@ class LuckyStatsUploads {
   }
 }
 
-const NO_KEY = "No LuckyStats key — log in on the Setup tab, or save an upload key there";
+const NO_KEY = "No LuckyStats key — log in under Accounts and folders, or save an upload key there";
 
 /** A refused request as an UploadError: LuckyStats' code, in plain words where it has some. */
 function errorFrom(res, json, text, now) {

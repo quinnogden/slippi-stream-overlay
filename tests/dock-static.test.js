@@ -10,7 +10,9 @@
  *     back as a toast at best, and as nothing at all from a fire-and-forget);
  *   - it loads nothing from off the app, and every file it loads is there
  *     (the fonts are self-hosted so venue wifi can't restyle the console);
- *   - every tab has a panel, and the clipper form covers every setting;
+ *   - every block in the catalogue is in the page once, under its own name,
+ *     and nothing in the page is missing from the catalogue (it could never be
+ *     put up); the clipper form covers every setting;
  *   - the pages each series ships with are usable, and name only its blocks.
  *
  * Usage: node tests/dock-static.test.js
@@ -24,12 +26,13 @@ const { resolveOverlayPath } = require("../app/lib/server/overlays");
 const { FIELDS: CLIPPER_FIELDS } = require("../app/lib/clipper-settings");
 const Blocks = require("../app/public/dock/blocks");
 const { SERIES } = require("../app/lib/series");
+const { CHANNELS } = require("../app/lib/bair/scenes");
 
 const ROOT = path.resolve(__dirname, "..");
 const DOCK = path.join(ROOT, "app", "public", "dock");
 const API  = path.join(ROOT, "app", "lib", "server", "api");
 const html = fs.readFileSync(path.join(DOCK, "index.html"), "utf8");
-const js   = fs.readFileSync(path.join(DOCK, "dock.js"), "utf8");
+const js   = ["dock.js", "pages.js"].map((f) => fs.readFileSync(path.join(DOCK, f), "utf8")).join("\n");
 const css  = fs.readFileSync(path.join(DOCK, "dock.css"), "utf8");
 
 let failed = 0;
@@ -57,11 +60,23 @@ test("every id the script looks up exists in the page", () => {
   assert.deepStrictEqual(missing, [], `read but never declared: ${missing.join(", ")}`);
 });
 
-test("every tab has a panel, and the script knows exactly these tabs", () => {
-  const tabs = [...html.matchAll(/data-tab="([^"]+)"/g)].map((m) => m[1]);
-  const listed = JSON.parse(/const TABS = (\[[^\]]*\])/.exec(js)[1].replace(/'/g, '"'));
-  assert.deepStrictEqual(tabs, listed);
-  for (const t of tabs) assert.ok(declared.has(`panel-${t}`), `tab ${t} has no #panel-${t}`);
+/** Listed in the catalogue before its card is built. */
+const NOT_BUILT = ["device"];
+
+test("every block and scoreboard key in the catalogue is in the page once, and the page has no others", () => {
+  const inPage = (attr) => [...html.matchAll(new RegExp(`\\b${attr}="([^"]+)"`, "g"))].map((m) => m[1]).sort();
+  const ids = (list) => list.map((x) => x.id).filter((id) => !NOT_BUILT.includes(id)).sort();
+  assert.deepStrictEqual(inPage("data-block"), ids(Blocks.BLOCKS));
+  assert.deepStrictEqual(inPage("data-score-key"), ids(Blocks.KEYS));
+});
+
+test("a block's header is its name in All blocks, and is what it folds by", () => {
+  const text = (s) => s.replace(/&amp;/g, "&").replace(/<[^>]+>/g, "").trim();
+  const heads = new Map([...html.matchAll(/data-block="([^"]+)"[^>]*>\s*<div class="card-head">\s*<span class="label">([\s\S]*?)<\/span>/g)]
+    .map((m) => [m[1], text(m[2])]));
+  const wrong = Blocks.BLOCKS.filter((b) => !NOT_BUILT.includes(b.id) && heads.get(b.id) !== b.name)
+    .map((b) => `${b.id}: "${heads.get(b.id)}", not "${b.name}"`);
+  assert.deepStrictEqual(wrong, []);
 });
 
 test("every /api route the dock calls exists, with the method it uses", () => {
@@ -92,7 +107,7 @@ test("the page loads nothing from off the app, and every file it loads is there"
       : resolveOverlayPath(u, { overlaysDir: path.join(ROOT, "overlays") });
     assert.ok(file && fs.existsSync(file), `${u} doesn't resolve to a file`);
   }
-  const fonts = [...css.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]);
+  const fonts = [...css.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]).filter((u) => !u.startsWith("data:")); // the icons are drawn inline
   assert.strictEqual(fonts.length, 3, "three font faces: Sign, Text, Mono");
   for (const f of fonts) {
     assert.ok(f.startsWith("./fonts/"), `${f} isn't self-hosted`);
@@ -113,19 +128,16 @@ test("the clipper form covers every setting but the switches drawn by hand", () 
   assert.deepStrictEqual(dup, [], `generated AND hand-written: ${dup.join(", ")}`);
 });
 
-test("every folded key presses a key that exists, and every foldable card has a header to fold to", () => {
+test("every key that stands in for another names one that exists", () => {
   const proxies = [...html.matchAll(/data-proxy="([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(proxies.length >= 8, `only ${proxies.length} proxies`);
-  const missing = proxies.filter((id) => !declared.has(id));
+  assert.ok(proxies.length >= 4, `only ${proxies.length} proxies`);
+  // The channel keys are drawn from the app's list of channels, as bair-key-<channel>.
+  const channels = CHANNELS.map((c) => `bair-key-${c.id}`);
+  const missing = proxies.filter((id) => !declared.has(id) && !channels.includes(id));
   assert.deepStrictEqual(missing, [], `proxies for keys that aren't in the page: ${missing.join(", ")}`);
-  const keys = [...html.matchAll(/data-fold="([^"]+)"/g)].map((m) => m[1]);
-  assert.strictEqual(new Set(keys).size, keys.length, "fold keys are unique — two cards would share a state");
-  for (const m of html.matchAll(/data-fold="([^"]+)">\s*<div class="card-head">\s*<span class="label">/g)) keys.splice(keys.indexOf(m[1]), 1);
-  assert.deepStrictEqual(keys, [], `cards whose header doesn't open on a label: ${keys.join(", ")}`);
-  // CSS the sandbox can't check: folded, the strip swaps Doubles for its keys.
-  assert.match(css, /\.strip\.folded \.mode-key \{ display: none; \}/);
-  assert.match(css, /\.strip:not\(\.folded\) \.strip-fold-keys \{ display: none; \}/);
+  // CSS the sandbox can't check: what a folded block and one on Main keys leave out.
   assert.match(css, /\.card\.folded > :not\(\.card-head\) \{ display: none; \}/);
+  assert.match(css, /\.card\.short \[data-more\] \{ display: none; \}/);
 });
 
 test("the pages each series ships with are usable, and name only blocks and keys that series has", () => {

@@ -318,7 +318,7 @@ function createSetStats(ctx, opts = {}) {
       unwatchStats = playerStats ? playerStats.onChange(onPlayerStats) : null;
       rebuild();
       const ids = portraits.packs().map((p) => p.id);
-      console.log(`[set-stats] Portraits: ${ids.length ? ids.join(", ") : "none downloaded (the dock's Setup tab → Art packs)"}`);
+      console.log(`[set-stats] Portraits: ${ids.length ? ids.join(", ") : "none downloaded (the dock's Art packs)"}`);
     },
     stop() {
       store.off("change", onChange);

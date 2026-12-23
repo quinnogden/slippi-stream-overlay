@@ -580,7 +580,7 @@ class StartggClient {
       return { ok: true, via: "token", tournaments: nodes };
     }
     if (!this._relay) {
-      return { ok: false, signIn: true, error: "Log in to LuckyStats (Setup → Accounts & folders) or add a start.gg token to list your tournaments" };
+      return { ok: false, signIn: true, error: "Log in to LuckyStats (Accounts and folders) or add a start.gg token to list your tournaments" };
     }
     const listed = await this._relay("TournamentsQuery", {});
     if (!listed.ok) return listed;

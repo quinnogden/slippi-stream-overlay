@@ -250,7 +250,7 @@ function createSoon({ obs, io, config = {}, series = null, file, slidesDir, seed
     if (!name) return null;
     const r = videos();
     if (!r.ok) return r.error;
-    if (!r.folder) return "No Bair video folder: set it on Setup → Accounts & folders";
+    if (!r.folder) return "No Bair video folder: set it in Accounts and folders";
     return r.files.includes(name) ? null : `No "${name}" in ${r.folder}`;
   }
 

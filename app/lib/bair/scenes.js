@@ -61,6 +61,6 @@ const AUDIO = "Bair Audio";
 const MOVE = "Bair Move";
 
 /** Why a Bair key does nothing while Hundred Acres is on (lib/series.js). */
-const OFF = "Bair is off: pick Bair Necessities in Setup → Theme";
+const OFF = "Bair is off: pick Bair Necessities in the dock's Series and theme";
 
 module.exports = { OFF, AUDIO, CHANNELS, GAMEPLAY_CAMS, PLAYER_TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, SOON_VIDEO, ROOM_CAM, MOVE };

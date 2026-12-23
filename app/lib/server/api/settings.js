@@ -29,7 +29,7 @@ function register(app, { settings, settingsView, replays, luckyAccount }) {
     // The upload key in use can't change under a set that's on its way:
     // LuckyStats would see the rest of it from another account.
     if ("LUCKYSTATS_UPLOAD_KEY" in values && !settings.account()?.key && replays?.uploadBusy?.()) {
-      return res.status(409).json({ ok: false, error: "A set is still uploading with the current key — wait for it (or cancel it on the Replays tab), then change the key" });
+      return res.status(409).json({ ok: false, error: "A set is still uploading with the current key — wait for it (or cancel it in LuckyStats uploads), then change the key" });
     }
     const r = settings.save(values);
     if (!r.ok) return res.status(400).json(r);

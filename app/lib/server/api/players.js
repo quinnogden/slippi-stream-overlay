@@ -61,11 +61,11 @@ function register(app, { store, playerDb, event = null, iconsDir, refreshControl
     return rec;
   }
 
-  // ?q= searches by tag; no q = the players on the scoreboard now.
+  // ?q= searches by tag, ?all=1 is everyone, A to Z; neither = the players on the scoreboard now.
   app.get("/api/players", (req, res) => {
     const q = String(req.query.q ?? "").trim();
     const onAir = onAirRecords();
-    const recs = q ? playerDb.search(q) : [...onAir];
+    const recs = q ? playerDb.search(q) : req.query.all ? playerDb.byTag() : [...onAir];
     res.json({ ok: true, total: playerDb.size, file: playerDb.file, players: recs.map((r) => entry(r, onAir)) });
   });
 
@@ -128,7 +128,7 @@ function register(app, { store, playerDb, event = null, iconsDir, refreshControl
     if (!inEvent) {
       const onAir = onAirRecords();
       const all = q ? null : playerDb.byTag();
-      const recs = q ? playerDb.search(q, 12) : all.slice(0, LIST_ALL);
+      const recs = q ? playerDb.search(q).slice(0, 12) : all.slice(0, LIST_ALL);
       const players = recs.map((r) => ({ ...entry(r, onAir), team: "", seed: null }));
       return res.json({ ok: true, scope: "list", total: all ? all.length : players.length, players });
     }

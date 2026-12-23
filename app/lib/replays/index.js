@@ -265,7 +265,7 @@ function createReplays(ctx, opts = {}) {
   /** A game of a closed set, corrected. The set on the scoreboard is the strip's. */
   function editGame(setId, index, edit) {
     if (onScoreboard(setId)) {
-      return { ok: false, error: "This set is still on the scoreboard — fix it on the strip, then it's kept when the set closes" };
+      return { ok: false, error: "This set is still on the scoreboard — fix it there, then it's kept when the set closes" };
     }
     const res = sets.editGame(setId, index, edit);
     if (res.ok) {
@@ -347,7 +347,7 @@ function createReplays(ctx, opts = {}) {
     const res = await uploads.collectionAction(action, id ?? undefined);
     if (res.ok && action === "complete") {
       const n = sets.clearWhere((r) => !moving(r) && (ofLoaded(r) || String(r.upload?.tournamentUploadId ?? "") === String(id)));
-      if (n) console.log(`[replays] Tournament finished — ${n} set${n === 1 ? "" : "s"} cleared from the Replays tab`);
+      if (n) console.log(`[replays] Tournament finished — ${n} set${n === 1 ? "" : "s"} cleared from Stream sets`);
     }
     return res;
   }

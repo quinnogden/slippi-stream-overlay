@@ -177,7 +177,7 @@ function createFolderSource(config, detector) {
   }
   if (!follow()) {
     console.error(`[bridge] SLP_FOLDER does not exist: ${config.SLP_FOLDER}`);
-    console.error("         Set it on the dock's Setup tab (Accounts & folders); games are watched for once it exists.");
+    console.error("         Set it in the dock's Accounts and folders; games are watched for once it exists.");
   }
 
   let currentFile = null;

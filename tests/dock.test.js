@@ -9,8 +9,8 @@
  * What is pinned here is the operator's side of the failures that reach the
  * broadcast without anyone noticing at the desk:
  *
- *   - the live strip shows what's on stream, and its keys change it;
- *   - a name being typed survives a push arriving mid-word (the strip is
+ *   - the Scoreboard shows what's on stream, and its keys change it;
+ *   - a name being typed survives a push arriving mid-word (the Scoreboard is
  *     redrawn on every patch — a score, a game start — and the old panel's
  *     2s repaint ate half-typed values);
  *   - the [L] toggle sends both sides, because JSON turns an omitted array
@@ -24,15 +24,18 @@
  *     someone else;
  *   - the event roster lists the entrants by seed and sets a main on one the
  *     player list doesn't have yet, by start.gg id — and only an entrant;
- *   - the Setup tab's urls are the full ones OBS needs, and the bound chords
- *     reach the strip's keys;
+ *   - the overlay urls are the full ones OBS needs, and the bound chords
+ *     reach the scoreboard's keys;
  *   - Start and Report never show on a manual set; doubles swaps characters
  *     for a team colour, and back to singles asks before dropping a partner;
- *   - folded, the strip's ⇆ ⇄ Report keys and every card's folded keys press
- *     the real key and show its state — a proxy that drifts is a Report that
- *     looks live and isn't — and a folded card opens for a question it asks;
- *   - the Soon tab is there only with Bair on, and a push never moves or
- *     empties the form open in one of its lists;
+ *   - on a page without the Scoreboard, the score line's Report presses the real
+ *     key and shows its state — one that drifts is a Report that looks live and
+ *     isn't — and its question is asked in sight;
+ *   - a layout saved on another dock never moves the field being typed in;
+ *   - a long list has a search, a short one doesn't, and one being searched
+ *     keeps it however short it gets;
+ *   - Bair's blocks and pages are there only with Bair on, and a push never
+ *     moves or empties the form open in one of the Soon lists;
  *   - a saved layout reaches the docks and no overlay, a save from an older
  *     one is refused, and a file that can't be used is kept aside.
  *
@@ -209,6 +212,8 @@ async function rig() {
     file: path.join(TMP, `soon-${dbNo}.json`), slidesDir: path.join(TMP, `slides-${dbNo}`),
   });
   const layoutFile = path.join(TMP, `layout-${dbNo}.json`);
+  const dockLayout = new DockLayout(layoutFile);
+  channel.emit("dock_layout", { layouts: dockLayout.snapshot() }); // as index.js does at boot
   const app = express();
   app.use(express.json());
   registerRoutes(app, {
@@ -218,7 +223,7 @@ async function rig() {
     event,
     playerDb: db,
     savedCrews: new SavedCrews(path.join(TMP, `crews-${dbNo}.json`)),
-    dockLayout: new DockLayout(layoutFile),
+    dockLayout,
     setupInfo: () => SETUP,
     overlaysDir: THEME_DIR,
     series,
@@ -263,7 +268,7 @@ async function rig() {
 (async () => {
   console.log("dock");
 
-  await test("the strip shows the set on the scoreboard and follows it", async () => {
+  await test("the Scoreboard shows the set on stream and follows it", async () => {
     const r = await rig();
     try {
       r.store.loadSet(fresh(LOSERS_FINAL));
@@ -297,7 +302,7 @@ async function rig() {
       assert.strictEqual(r.keys(1)[0].disabled, true, "− is off at 0");
       fire(r.keys(1)[1], "click");
       await until(() => r.store.scoreboard().sides[1].score === 1, "the store got the game");
-      await until(() => r.scoreText(1) === "1", "the strip shows it");
+      await until(() => r.scoreText(1) === "1", "the dock shows it");
       assert.strictEqual(r.store.scoreboard().games.length, 1, "+ is one game, not a typed score");
       fire(r.keys(1)[0], "click");
       await until(() => r.scoreText(1) === "0", "− takes it back");
@@ -314,7 +319,7 @@ async function rig() {
       tag.value = "Play";
       fire(tag, "input");
 
-      r.store.bump(0, 1); // a game ends mid-word: the strip redraws
+      r.store.bump(0, 1); // a game ends mid-word: the Scoreboard redraws
       await until(() => r.scoreText(0) === "1", "the push landed");
       assert.strictEqual(tag.value, "Play", "the half-typed name is still there");
 
@@ -584,7 +589,7 @@ async function rig() {
     const r = await rig();
     try {
       r.store.clearSet();
-      await until(() => r.tagInput(0), "the strip");
+      await until(() => r.tagInput(0), "the Scoreboard");
       const tag = r.tagInput(0);
       focusIn(tag);
       await until(() => menuRows(r).length === 3, "a click lists the player list");
@@ -630,7 +635,7 @@ async function rig() {
       const bySeed = [...entrants].sort((a, b) => a.seed - b.seed);
       r.store.clearSet();
       r.store.setTournament({ name: "100 Acres", eventName: "Melee Singles", eventSlug: "tournament/x/event/melee-singles", kind: "singles" });
-      await until(() => r.tagInput(0), "the strip");
+      await until(() => r.tagInput(0), "the Scoreboard");
       const tag = r.tagInput(0);
 
       focusIn(tag);
@@ -653,7 +658,7 @@ async function rig() {
     const r = await rig();
     try {
       r.store.clearSet();
-      await until(() => r.tagInput(0), "the strip");
+      await until(() => r.tagInput(0), "the Scoreboard");
       const tag = r.tagInput(0);
       focusIn(tag);
       type(tag, "Play");
@@ -730,7 +735,7 @@ async function rig() {
     const r = await rig();
     try {
       r.store.loadSet(fresh(LOSERS_FINAL));
-      r.Dock.showTab("players");
+      r.Dock.openBlock("players");
       const rows = () => r.page.$$("#players-list .pl-row");
       await until(() => rows().length === 1, "the scoreboard's player who's in the list");
       const row = () => rows()[0];
@@ -765,6 +770,10 @@ async function rig() {
       assert.deepStrictEqual(rows().map((x) => x.querySelector(".pl-tag").textContent), ["Player2", "xPlayer"],
         "tags starting with it, then containing it");
 
+      const list = async (q) => (await (await fetch(`${r.base}/api/players?${q}`)).json()).players.map((p) => p.tag).join();
+      assert.strictEqual(await list("q=player2%20TEAM"), "Player2", "every word, in any order");
+      assert.strictEqual(await list("all=1"), "Commentator,Player2,xPlayer", "everyone, A–Z");
+
       // A ref from a search that no longer means that player.
       const stale = await fetch(`${r.base}/api/players/update`, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -781,9 +790,13 @@ async function rig() {
       const entrants = EventService.prototype.players.call({ _groups: [{ graph: pgraph }] });
       const bySeed = [...entrants].sort((a, b) => a.seed - b.seed);
       r.store.setTournament({ name: "100 Acres", eventName: "Melee Singles", eventSlug: "tournament/x/event/melee-singles", kind: "singles" });
-      r.Dock.showTab("players");
+      r.Dock.openBlock("roster");
       const rows = () => r.page.$$("#roster-list .pl-row");
-      await until(() => rows().length === entrants.length, "every entrant");
+      const box = r.page.$("#roster-search").parentElement;
+      await until(() => rows().length === 8, "the first eight");
+      assert.ok(entrants.length > 8 && !box.classList.contains("gone"), "a search bar, for a list with more");
+      fire(r.page.$("#roster-list .list-more"), "click");
+      assert.strictEqual(rows().length, entrants.length, "Show all");
       assert.deepStrictEqual(rows().map((x) => x.querySelector(".pl-tag").textContent), bySeed.map((p) => p.tag), "by seed");
 
       const pick = bySeed.find((p) => !r.db.find(p));
@@ -802,6 +815,21 @@ async function rig() {
       fire(r.page.$("#roster-missing"), "change");
       await until(() => rows().length === entrants.length - before - 1, "No main only hides everyone with one");
 
+      // Eight fit without a search; one with something in it stays, or it couldn't be cleared.
+      const search = r.page.$("#roster-search");
+      r.page.$("#roster-missing").checked = false;
+      search.value = "nobody";
+      fire(search, "input");
+      assert.match(r.page.$("#roster-list").textContent, /No player matches “nobody”/);
+      r.event.players = () => entrants.slice(0, 8);
+      r.Dock.closeSheet();
+      r.Dock.openBlock("roster");
+      await until(() => /^\d+\/8 /.test(r.page.$("#roster-stamp").textContent), "a smaller event");
+      assert.ok(!box.classList.contains("gone"));
+      fire(search, "keydown", { key: "Escape" });
+      assert.strictEqual(rows().length, 8);
+      assert.ok(box.classList.contains("gone"));
+
       const outsider = await fetch(`${r.base}/api/players/main`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ playerId: "999999999", codename: "fox" }),
@@ -810,11 +838,11 @@ async function rig() {
     } finally { r.close(); }
   });
 
-  await test("setup: full overlay urls, the bound hotkeys, and their chords on the strip's keys", async () => {
+  await test("setup: full overlay urls, the bound hotkeys, and their chords on the scoreboard's keys", async () => {
     const r = await rig();
     try {
       r.store.loadSet(fresh(LOSERS_FINAL));
-      r.Dock.showTab("setup");
+      r.Dock.openBlock("sources");
       await until(() => r.page.$$("#setup-overlays .u-url").length >= 6, "the overlays");
       assert.strictEqual(r.page.$$("#setup-overlays .u-url")[0].value, "http://localhost:5001/o/scoreboard");
       assert.strictEqual(r.page.$("#theme-pack").value, "hundred-acres");
@@ -840,7 +868,7 @@ async function rig() {
     const emit = overlayNsp.emit;
     overlayNsp.emit = (event, payload) => { heard.push([event, payload]); return emit.call(overlayNsp, event, payload); };
     try {
-      r.Dock.showTab("setup");
+      r.Dock.openBlock("theme");
       await until(() => r.page.$("#theme-pack").value === "hundred-acres", "the theme list");
       r.page.$("#theme-pack").value = "salty-suite";
       fire(r.page.$("#theme-pack"), "change");
@@ -883,7 +911,7 @@ async function rig() {
     }
   });
 
-  await test("Start and Report only on a start.gg set; Clear score and Clear set are on the strip", async () => {
+  await test("Start and Report only on a start.gg set; Clear score and Clear set work", async () => {
     const r = await rig();
     const gone = (id) => r.page.$(id).classList.contains("gone");
     try {
@@ -913,7 +941,7 @@ async function rig() {
     } finally { r.close(); }
   });
 
-  await test("changing a name unlinks the start.gg set; capitalisation and the Players tab don't", async () => {
+  await test("changing a name unlinks the start.gg set; capitalisation and the Player list don't", async () => {
     const r = await rig();
     const gone = (id) => r.page.$(id).classList.contains("gone");
     const commit = (input, v) => { input.focus(); input.value = v; fire(input, "input"); fire(input, "change"); input.blur(); };
@@ -928,12 +956,12 @@ async function rig() {
       assert.strictEqual(sb.setId, LOSERS_FINAL.setId, "capitalisation alone keeps the set");
       assert.strictEqual(sb.sides[0].players[0].playerId, PLAYER2_ID, "and the player");
 
-      // The Players tab corrects the record, not the set: still linked.
+      // The Player list corrects the record, not the set: still linked.
       const ref = (await (await fetch(r.base + "/api/players?q=Player2")).json()).players[0];
       await fetch(r.base + "/api/players/update", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ref: ref.ref, tag: ref.tag, prefix: "NewTeam" }) });
       await until(() => r.store.scoreboard().sides[0].players[0].prefix === "NewTeam", "the prefix on stream");
-      assert.strictEqual(r.store.scoreboard().setId, LOSERS_FINAL.setId, "a Players-tab edit doesn't unlink");
+      assert.strictEqual(r.store.scoreboard().setId, LOSERS_FINAL.setId, "a Player-list edit doesn't unlink");
 
       commit(r.tagInput(1), "Somebody Else");
       await until(() => r.store.scoreboard().setId === null, "a different name unlinks the set");
@@ -944,7 +972,7 @@ async function rig() {
       assert.deepStrictEqual(sb.sides.map((s) => s.score), [1, 0], "the score stays");
       assert.strictEqual(sb.round, "Losers Final", "and the round");
       await until(() => gone("#btn-report"), "Report goes");
-      assert.strictEqual(r.page.$(".side-sub").textContent, "", "the seed goes from the strip");
+      assert.strictEqual(r.page.$(".side-sub").textContent, "", "the seed goes too");
       // The patch can beat the route's reply, which is what carries `detached`.
       await until(() => /unlinked/i.test(r.page.$("#toast").textContent), "and the dock says why");
       await until(() => !r.page.$$(".set-row").some((x) => x.classList.contains("air")), "nothing in Up next is on air");
@@ -960,7 +988,7 @@ async function rig() {
           body: JSON.stringify({ side: 0, index: 0, ref: rec.ref, tag: rec.tag }) })).json();
       };
       r.store.loadSet(fresh(LOSERS_FINAL));
-      r.store.setPlayer(0, 0, { prefix: "NewTeam" }); // as the Players tab left it
+      r.store.setPlayer(0, 0, { prefix: "NewTeam" }); // as the Player list left it
       assert.strictEqual((await pickInto("Player2")).detached, false, "picking who's already there");
       assert.strictEqual(r.store.scoreboard().setId, LOSERS_FINAL.setId);
       assert.strictEqual((await pickInto("Commentator")).detached, true, "picking someone else");
@@ -998,7 +1026,7 @@ async function rig() {
       assert.strictEqual(bad.status, 400, "only Melee's three");
 
       r.store.setPlayer(0, 1, { tag: "Partner" });
-      await until(() => r.side(0).querySelectorAll(".tag")[1].value === "Partner", "the partner on the strip");
+      await until(() => r.side(0).querySelectorAll(".tag")[1].value === "Partner", "the partner on the Scoreboard");
       fire(r.page.$("#btn-doubles"), "click");
       assert.match(texts(r.page.$("#clear-confirm")).join(""), /Partner/, "dropping a partner asks first");
       fire(r.button(r.page.$("#clear-confirm"), "Cancel"), "click");
@@ -1012,13 +1040,13 @@ async function rig() {
     } finally { r.close(); }
   });
 
-  await test("crew battle: drafted, saved and started from the Crew tab; the strip and the rosters run it", async () => {
+  await test("crew battle: drafted, saved and started from its block; the Scoreboard and the rosters run it", async () => {
     const r = await rig();
     try {
       r.store.loadSet(fresh(LOSERS_FINAL));
       r.store.recordGame({ winnerSide: 0 });
       await until(() => r.scoreText(0) === "1", "a set with a game on it");
-      r.Dock.showTab("crew");
+      r.Dock.openBlock("crew");
       await until(() => r.Dock.savedCrews, "the saved crews read");
       const card = (i) => r.page.$(`#crew-draft .crew-card.s${i}`);
       const type = (el, v) => { el.value = v; fire(el, "input"); };
@@ -1044,8 +1072,8 @@ async function rig() {
         ["Team1", "fox", 2], "the player list's prefix and main");
       assert.strictEqual(crew.teams[1].members[0].pronoun, "he/him");
 
-      // The strip: crews, stocks, nobody in.
-      await until(() => r.page.$("#strip").classList.contains("crew"), "the strip in crew mode");
+      // The Scoreboard: crews, stocks, nobody in.
+      await until(() => r.page.$("#strip").classList.contains("crew"), "the Scoreboard in crew mode");
       await until(() => r.page.$("#crew-setup").hidden, "the draft put away");
       assert.strictEqual(r.side(0).querySelector(".crew-sub").textContent, "ACRES");
       assert.match(r.side(0).querySelector(".crew-in").textContent, /Nobody in/);
@@ -1055,11 +1083,11 @@ async function rig() {
       assert.strictEqual((await post("/api/score", { side: 1, delta: -1 })).status, 409, "a stock taken from nobody");
       assert.strictEqual((await post("/api/player", { side: 0, tag: "Typed" })).status, 409, "a name typed over a crew");
 
-      // Sent in from the roster; the strip's − is his stock.
+      // Sent in from the roster; the Scoreboard's − is his stock.
       const row = (i, n) => r.page.$(`#crew-rosters .crew-card.s${i}`).querySelectorAll(".cm-row")[n];
       await until(() => row(0, 0), "the rosters drawn");
       fire(r.button(row(0, 0), "In"), "click");
-      await until(() => r.side(0).querySelector(".crew-in").textContent === "Player2", "Player2 in on the strip");
+      await until(() => r.side(0).querySelector(".crew-in").textContent === "Player2", "Player2 in on the Scoreboard");
       assert.ok(row(0, 0).classList.contains("active"));
       fire(r.keys(0)[0], "click");
       await until(() => r.scoreText(0) === "7", "a stock off the left");
@@ -1075,7 +1103,7 @@ async function rig() {
       fire(r.page.$("#btn-crew-end"), "click");
       fire(r.button(r.page.$("#crew-end-confirm"), "End it"), "click");
       await until(() => !r.store.scoreboard().crew, "the battle ended");
-      await until(() => !r.page.$("#strip").classList.contains("crew"), "the strip back to a set");
+      await until(() => !r.page.$("#strip").classList.contains("crew"), "the Scoreboard back to a set");
       assert.strictEqual(r.tagInput(0).value, "", "the scoreboard is blank");
       assert.ok(!r.page.$("#crew-setup").hidden);
       assert.strictEqual(card(0).querySelector(".crew-name-in").value, "ACRES");
@@ -1090,132 +1118,141 @@ async function rig() {
     } finally { r.close(); }
   });
 
-  await test("the strip folds to one line: names, score, and ⇆ Sides, ⇄ Ports, Report and Stats, each the real key", async () => {
+  await test("pages: a page shows its blocks, and the score and Report wherever the Scoreboard isn't", async () => {
     const r = await rig();
-    const proxy = (id) => r.page.$$(".strip-fold-keys [data-proxy]").find((b) => b.dataset.proxy === id);
+    const shown = () => r.page.$$("#cols [data-block]").map((n) => n.dataset.block);
+    const pageKeys = () => r.page.$$("#page-keys .page-key");
+    const line = r.page.$("#score-line");
+    const report = line.querySelector("[data-proxy]");
     try {
       r.store.loadSet(fresh(LOSERS_FINAL));
       r.store.bump(0, 1);
       r.status({ currentSet: { canReport: false, reason: "Score is tied" } });
       await until(() => r.scoreText(0) === "1", "the set");
-      assert.ok(!r.page.$("#strip").classList.contains("folded"), "open by default");
-      fire(r.page.$("#btn-strip-fold"), "click");
-      assert.ok(r.page.$("#strip").classList.contains("folded"));
-      assert.strictEqual(r.page.$("#btn-strip-fold").getAttribute("aria-expanded"), "false");
+      assert.deepStrictEqual(pageKeys().map((b) => b.textContent), ["Live", "Break", "Bracket", "Prep", "Wrap up"]);
+      assert.deepStrictEqual(shown(), ["score", "upnext", "stats", "ports"], "one column, without the blocks for a wide one");
+      assert.ok(r.page.$('[data-block="ports"]').classList.contains("short"), "Ports on its main keys");
+      assert.strictEqual(line.hidden, true);
+
+      fire(pageKeys()[3], "click");
+      assert.deepStrictEqual(shown(), ["event", "obs", "casters", "bestof", "roster"]);
+      assert.strictEqual(pageKeys()[3].getAttribute("aria-selected"), "true");
+      assert.strictEqual(line.hidden, false, "Prep has no Scoreboard");
       assert.deepStrictEqual(texts(r.page.$("#strip-summary")), ["Player2", "1–0", "Player3"], "tags alone: the line is narrow");
-      assert.strictEqual(r.page.$("#strip-summary").title, "Team1 Player2 1–0 Player3", "the full names in its tooltip");
-      assert.strictEqual(r.page.window.localStorage.getItem("dock.stripFolded"), "1", "remembered for the next load");
-      assert.deepStrictEqual(r.page.$$(".strip-fold-keys [data-proxy]").map((b) => b.dataset.proxy), ["btn-sides", "btn-ports", "btn-report", "btn-stats"]);
-
-      // Report mirrors the real key: off, with start.gg's reason as its tooltip.
-      await until(() => proxy("btn-report").disabled, "Report is off while it can't report");
-      assert.ok(!proxy("btn-report").classList.contains("gone"), "but shown: it's a start.gg set");
-      assert.match(proxy("btn-report").title, /Score is tied/);
-
-      fire(proxy("btn-sides"), "click");
-      await until(() => r.store.scoreboard().sides[0].players[0].tag === "Player3", "⇆ switched the sides");
-      fire(proxy("btn-ports"), "click");
-      await until(() => r.calls.swapPorts === 1, "⇄ swapped the ports");
+      assert.ok(report.disabled && !report.classList.contains("gone"), "a start.gg set that can't be reported yet");
+      assert.match(report.title, /Score is tied/);
 
       r.status({ currentSet: { canReport: true } });
-      await until(() => !proxy("btn-report").disabled, "on once it can");
-      fire(proxy("btn-report"), "click");
-      assert.ok(r.page.$("#strip").classList.contains("folded"), "asks without unfolding the strip");
-      assert.ok(!r.page.$("#strip-body").querySelector("#report-confirm"), "the question sits outside the folded body");
+      await until(() => !report.disabled, "on once it can");
+      fire(report, "click");
       assert.match(texts(r.page.$("#report-confirm")).join(""), /Player2.*1–0/);
+      assert.ok(!r.page.$("#shelf #report-confirm"), "the question is asked in sight, not in the Scoreboard");
       fire(r.button(r.page.$("#report-confirm"), "Report it"), "click");
       await until(() => r.calls.report === 1, "one report");
 
-      r.store.clearSet();
-      await until(() => proxy("btn-report").classList.contains("gone"), "a manual set has no Report, folded or not");
-      fire(r.page.$("#btn-strip-fold"), "click");
-      assert.ok(!r.page.$("#strip").classList.contains("folded"));
+      // Folded, the Scoreboard says no more than when it isn't there.
+      fire(r.page.document, "keydown", { key: "1", target: r.page.document.body });
+      assert.deepStrictEqual([shown()[0], line.hidden], ["score", true], "1 is the first page");
+      const foldKey = r.page.$("#strip .fold-btn");
+      fire(foldKey, "click");
+      assert.strictEqual(line.hidden, false);
+      fire(foldKey, "click");
+
+      r.page.$("#page").clientWidth = 1100;
+      r.Dock.goTo("live");
+      assert.deepStrictEqual(r.page.$("#cols").children.map((c) => c.children.map((n) => n.dataset.block)),
+        [["score", "ports", "casters"], ["upnext", "camera"], ["stats", "clips", "queue"]], "three columns");
+      r.Dock.goTo("break");
+      assert.strictEqual(r.page.window.localStorage.getItem("dock.page.hundred-acres"), "break", "this device opens on it next time");
     } finally { r.close(); }
   });
 
-  await test("every card folds to its header line, keeps a summary or its keys, and stays folded", async () => {
+  await test("a layout saved on another dock waits for the field being typed in; a block this app doesn't have is left out", async () => {
     const r = await rig();
-    const card = (k) => r.page.$$("[data-fold]").find((c) => c.dataset.fold === k);
-    const fold = (c) => fire(c.querySelector(".fold-btn"), "click");
+    try {
+      r.store.loadSet(fresh(LOSERS_FINAL));
+      await until(() => r.tagInput(0).value === "Player2", "the set");
+      const tag = r.tagInput(0);
+      tag.focus();
+      tag.value = "Play";
+      fire(tag, "input");
+      const url = `${r.base}/api/dock-layout`;
+      const ha = (await (await fetch(url)).json()).layouts["hundred-acres"];
+      const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ series: "hundred-acres", ...ha, keys: ["report", "later-key"],
+          pages: [{ id: "desk", name: "Desk", blocks: [{ id: "later-block", col: 1 }, { id: "casters", col: 1 }] }] }) });
+      assert.strictEqual(res.status, 200);
+      await until(() => r.page.$("#page-keys").textContent === "Desk", "the new page on the bar");
+      assert.ok(r.Dock.isShown("score"), "the Scoreboard stays under the typing");
+      assert.strictEqual(tag.value, "Play");
+      tag.blur();
+      await until(() => !r.Dock.isShown("score"), "then it goes");
+      assert.deepStrictEqual(r.page.$$("#cols [data-block]").map((n) => n.dataset.block), ["casters"]);
+      assert.deepStrictEqual(r.page.$$("#score-keys [data-score-key]").map((n) => n.dataset.scoreKey), ["report"]);
+      assert.ok(r.page.$("#score-more #btn-sides"), "a key off the row is under More keys");
+    } finally { r.close(); }
+  });
+
+  await test("any block opens over the page and goes back; every one folds, and stays folded in the next dock", async () => {
+    const r = await rig();
+    const sheet = r.page.$("#block-sheet");
+    const card = (id) => r.page.$(`[data-block="${id}"]`);
     const folds = () => JSON.parse(r.page.window.localStorage.getItem("dock.folds") || "{}");
     try {
-      const cards = r.page.$$("[data-fold]");
-      assert.ok(cards.length >= 17, `only ${cards.length} foldable cards`);
+      const cards = r.page.$$("[data-block]");
+      assert.ok(cards.length > 30, `only ${cards.length} blocks`);
       for (const c of cards) {
         const btn = c.querySelector(".card-head .fold-btn");
-        assert.ok(btn, `${c.dataset.fold} has a fold key`);
-        assert.ok(btn.querySelector(".label"), `${c.dataset.fold}: its label is the fold key`);
-        fold(c);
-        assert.ok(c.classList.contains("folded"), `${c.dataset.fold} folds`);
+        assert.ok(btn && btn.querySelector(".label"), `${c.dataset.block}: its name is the fold key`);
+        fire(btn, "click");
+        assert.ok(c.classList.contains("folded"), `${c.dataset.block} folds`);
         assert.strictEqual(btn.getAttribute("aria-expanded"), "false");
-        assert.ok(c.querySelector(".fold-sum, .fold-keys, .card-meta, .badge, .switch"), `${c.dataset.fold} keeps something on its line`);
       }
       assert.strictEqual(Object.keys(folds()).length, cards.length, "each remembered");
 
-      // What a folded card says: the ports, as the map has them.
-      r.store.loadSet(fresh(LOSERS_FINAL));
       r.status({ portMapping: { method: "character", ports: [{ port: 0, side: 0, slot: 0, name: "Player2" }, { port: 3, side: 1, slot: 0, name: "Player3" }] } });
-      await until(() => r.page.$("#sum-ports").textContent === "P1 Player2 · P4 Player3", "the ports on the folded line");
+      await until(() => r.page.$("#sum-ports").textContent === "P1 Player2 · P4 Player3", "what a folded block says");
 
-      // Folded casters: the draft's tags, and Put on stream is the real key.
-      r.Dock.showTab("casters");
-      const put = card("casters.mic").querySelector("[data-proxy]");
-      assert.strictEqual(put.disabled, true, "nothing to put on stream");
-      fold(card("casters.mic")); // open it to type a tag
-      fire(r.page.$("#btn-caster-add"), "click");
-      const tag = r.page.$("#casters-list .c-tag");
-      tag.value = "Commentator";
-      fire(tag, "input");
-      fold(card("casters.mic"));
-      await until(() => !put.disabled, "a draft to send");
-      assert.strictEqual(r.page.$("#sum-casters").textContent, "Commentator");
-      fire(put, "click");
-      await until(() => r.store.casters().some((c) => c.tag === "Commentator"), "on stream from the folded card");
+      fire(r.page.$("#btn-all-blocks"), "click");
+      const names = () => r.page.$$("#block-groups .b-name").map((n) => n.textContent);
+      assert.ok(names().includes("Hotkeys") && !names().includes("Channel"), "every block but Bair's");
+      r.page.$("#block-find").value = "keys hot";
+      fire(r.page.$("#block-find"), "input");
+      assert.deepStrictEqual(names(), ["Hotkeys"], "the words in any order");
+      fire(r.page.$("#block-groups .block-row"), "click");
+      assert.ok(r.page.$('#block-slot [data-block="hotkeys"]'));
+      assert.ok(!card("hotkeys").classList.contains("folded"), "open to be read");
+      assert.strictEqual(r.page.$("#dock").inert, true);
+      fire(r.page.document, "keydown", { key: "Escape", target: sheet });
+      assert.ok(!sheet.classList.contains("open") && !r.Dock.isShown("hotkeys"));
+      assert.strictEqual(r.page.$("#dock").inert, false);
+      assert.ok(card("hotkeys").classList.contains("folded") && folds().hotkeys, "and folded where it's kept");
 
-      // A folded card opens for the question it asks: Start over a set with games.
-      r.store.bump(0, 1);
-      await until(() => r.scoreText(0) === "1", "a game on the set");
-      const start = card("crew.start");
-      assert.ok(start.classList.contains("folded"));
-      assert.match(r.page.$("#sum-crew-start").textContent, /stocks each/);
-      fire(start.querySelector("[data-proxy]"), "click");
-      assert.ok(!start.classList.contains("folded"), "it opened");
-      assert.match(texts(r.page.$("#crew-start-confirm")).join(""), /1–0/);
-
-      // Folded, This week's event keeps Singles and Doubles — off while a switch runs.
-      const ev = card("bracket.event").querySelectorAll("[data-proxy]");
-      assert.deepStrictEqual(ev.map((b) => b.textContent), ["Singles", "Doubles"]);
-      fire(ev[1], "click");
-      assert.ok(ev[0].disabled && ev[1].disabled, "both off mid-switch");
-      await until(() => r.store.tournament().kind === "doubles", "the doubles event loaded");
-      await until(() => !ev[0].disabled && !ev[1].disabled, "and back on");
-
-      // Opening one forgets it; the rest stay folded in the next dock.
-      assert.ok(!folds()["crew.start"], "opened by the question, and remembered open");
-      fold(card("set.ports"));
-      assert.ok(!folds()["set.ports"] && folds()["setup.machine"]);
+      // One already on the page is shown there, unfolded for good.
+      r.Dock.openBlock("upnext");
+      assert.ok(!sheet.classList.contains("open") && !card("upnext").classList.contains("folded") && !folds().upnext);
+      r.Dock.openBlock("channel");
+      assert.ok(!r.Dock.isShown("channel"), "Bair's blocks aren't there with Hundred Acres on");
     } finally { r.close(); }
   });
 
-  await test("the Soon tab is Bair's; its rows act by id, and a push leaves an open form alone", async () => {
+  await test("the Soon page is Bair's; its rows act by id, and a push leaves an open form alone", async () => {
     const r = await rig();
     try {
-      const onBar = () => r.page.$("#tabbar-list").querySelectorAll(".tabbar-name").map((n) => n.textContent);
+      const onBar = () => r.page.$$("#page-keys .page-key").map((n) => n.textContent);
       const rows = () => r.page.$("#soon-lines-rows").querySelectorAll(".soon-row");
       const names = () => rows().map((n) => n.querySelector(".s-name").textContent);
       const rowOf = (name) => rows().find((n) => n.querySelector(".s-name").textContent === name);
       const press = (name, label) => fire(r.button(rowOf(name), label), "click");
 
-      r.channel.emit("series_changed", { series: "hundred-acres" });
-      await until(() => !onBar().includes("Soon"), "no Soon tab with Hundred Acres on");
-      r.Dock.showTab("soon");
-      assert.ok(!r.page.$("#panel-soon").classList.contains("on"), "nor by name");
+      assert.ok(!onBar().includes("Soon"), "no Soon page with Hundred Acres on");
+      r.Dock.goTo("prep");
 
       r.series.set("bair");
       r.bairSoon.start();
-      await until(() => onBar().includes("Soon"), "the Soon tab with Bair on");
+      await until(() => onBar().includes("Soon"), "the Soon page with Bair on");
       for (const text of ["One", "Two", "Three"]) r.bairSoon.saveItem({ list: "lines", text });
-      r.Dock.showTab("soon");
+      r.Dock.goTo("soon");
       await until(() => rows().length === 3, "the lines");
 
       const form = () => r.page.$("#soon-lines-rows").querySelector(".soon-form");
@@ -1245,22 +1282,24 @@ async function rig() {
       fire(r.button(form(), "Save"), "click");
       await until(() => !form() && names().includes("One more"), "Save adds it back");
 
-      // Hundred Acres again: off the tab, and its place on the bar kept.
+      // Each series keeps the page this dock had open on it.
+      const now = () => r.page.$("#page-keys .page-key.on").textContent;
       r.series.set("hundred-acres");
-      await until(() => r.page.$("#panel-set").classList.contains("on"), "the dock moved to Set");
+      await until(() => now() === "Prep", "Hundred Acres, where it was");
+      assert.ok(!r.Dock.isShown("soonlines"));
       r.series.set("bair");
-      await until(() => onBar().includes("Soon"), "back where it was");
+      await until(() => now() === "Soon", "and Bair");
     } finally { r.close(); }
   });
 
-  await test("a stream set's games land in the Replays tab when it closes; its fixes go through the real history", async () => {
+  await test("a stream set's games land in Stream sets when it closes; its fixes go through the real history", async () => {
     const r = await rig();
     try {
       r.store.loadSet(fresh(LOSERS_FINAL));
       r.store.recordGame({ winnerSide: 0, characters: [[{ codename: "fox", name: "Fox", skin: 0 }], [{ codename: "marth", name: "Marth", skin: 0 }]],
         replay: { file: path.join(TMP, "Game_1.slp"), players: [[{ port: 0, characterId: 2, costume: 0 }], [{ port: 1, characterId: 9, costume: 0 }]], teamIds: [null, null] } });
       r.store.bump(0, 1); // a game scored by hand
-      r.Dock.showTab("replays");
+      r.Dock.openBlock("replays");
       // On the scoreboard: listed only once it's reported or closed.
       r.store.clearSet();
       await until(() => r.page.$("#replays-list").querySelectorAll(".replay-set").length === 1, "the closed set in the list");

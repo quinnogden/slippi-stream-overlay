@@ -3,14 +3,14 @@
  *
  * Two feeds, both on the app's /dock namespace (overlay-client.js):
  *
- *   state   the same state the overlays draw: the scoreboard (the live strip),
- *           the tournament, the bracket view. Arrives as patches, so a score
+ *   state   the same state the overlays draw: the scoreboard, the tournament,
+ *           the bracket view. Arrives as patches, so a score
  *           or a swap shows here the moment it lands on stream.
  *   status  control-status.js: health, the report/start buttons, the port map,
  *           the clipper. Sent when it changes, and every 5s regardless.
  *
  * Every write is a POST to /api/*; the answer that matters is the state patch
- * that follows, so nothing here updates the strip optimistically.
+ * that follows, so nothing here updates the scoreboard optimistically.
  *
  * Three rules this file keeps, each a way a console fails on stream:
  *
@@ -21,21 +21,21 @@
  *     has focus, or has unsent edits, is left alone until it's committed.
  *   - No innerHTML. Names come from start.gg and from whoever typed them.
  *
- * Every card folds to its header line (foldable()), keeping a summary or a
- * key or two there; a folded key is a proxy that presses the real one and
- * mirrors its state (syncProxies(), run after every render).
+ * This file draws every block and answers its keys, by id, wherever the block
+ * is; pages.js puts the blocks on pages. Every block folds to its header line
+ * (foldable()), keeping a summary there.
  */
 (function () {
   "use strict";
 
   const { h, icon } = window.Overlay;
+  const { Blocks } = window;
   const $ = (id) => document.getElementById(id);
 
-  const TABS = ["set", "bracket", "stats", "casters", "soon", "players", "clips", "replays", "crew", "setup"];
-  const TAB_KEY = "dock.tab";
-  const FOLD_KEY = "dock.stripFolded";
   const FOLDS_KEY = "dock.folds";     // { [card key]: 1 } for every folded card
   const WAITING_KEY = "dock.hideWaiting";
+  const LIST_MAX = 8;         // rows a list shows before "Show all"; more than this and it has a search
+  const LIST_BRIEF = 3;       // and with the block set to Main keys
   const HOLD_MS = 450;        // a long-press on a character opens its costumes
   const SETS_POLL_MS = 90000; // a fallback: the app says when the list changes (sets:changed)
   const STALE_MS = 12000;     // no status for this long = the app has stopped talking
@@ -74,16 +74,17 @@
   }
 
   /**
-   * A folded card's keys (and the folded strip's) are proxies: data-proxy
-   * names the real key, which a press clicks, so there is one handler and one
-   * set of rules. Each proxy shows what its key does now — disabled, gone,
-   * lit, its title. Run after every guarded render: those are what change them.
+   * The scoreboard's keys that belong to another block, and the score line's
+   * Report, are proxies: data-proxy names the real key, which a press clicks,
+   * so there is one handler and one set of rules. Each proxy shows what its key
+   * does now — disabled, gone, lit, its title. Run after every guarded render:
+   * those are what change them.
    */
   function syncProxies() {
     try {
       document.querySelectorAll("[data-proxy]").forEach((p) => {
         const o = document.getElementById(p.dataset.proxy);
-        if (!o) return;
+        if (!o) { p.disabled = true; return; } // Bair's channel keys, before the app has said what they are
         if (p.disabled !== o.disabled) p.disabled = o.disabled;
         for (const c of ["gone", "lit"]) p.classList.toggle(c, o.classList.contains(c));
         const title = o.title || o.dataset.tip || "";
@@ -154,8 +155,9 @@
    * @param {{ html: Node[], yes: string, onYes: Function, onNo?: Function }} o — html is nodes, not a string
    */
   function confirmIn(slot, o) {
-    const folded = slot.closest ? slot.closest(".card.folded") : null;
+    const folded = slot.closest(".card.folded");
     if (folded) setFold(folded, false);
+    if (slot.closest(".lines")) pages.closeSheet(); // it would ask from under the block that's open
     const box = h("div", "confirm");
     const msg = h("div", "confirm-msg");
     msg.append(...o.html);
@@ -192,7 +194,7 @@
   /**
    * Make a card fold to its header. The header's label (and its .fold-sum,
    * the line a folded card shows) go into a fold key; the rest of the header
-   * stays — badges, a switch, .fold-only keys — and .open-only parts of it go
+   * stays — badges, a switch — and .open-only parts of it go
    * when folded. Remembered per key in this browser. A card rebuilt with a new
    * header is made foldable again; its state comes back from its key.
    * @param {(open: boolean) => void} [onToggle] — after the operator folds or opens it
@@ -322,7 +324,7 @@
   // set its own in dock.css (--fit-min / --fit-max; --fit-max: 0 never
   // widens). Past the narrowest, the ellipsis takes over as before, and a
   // name cut short shows in full as its tooltip (a field shows it when
-  // clicked into); a box that wraps (a Players tab tag) wraps as before.
+  // clicked into); a box that wraps (a Player list tag) wraps as before.
   //
   // A `fit` element is a field or a box of one line of text; a seed inside it
   // keeps its own width (dock.css). Only a box wider than its text widens: one
@@ -330,7 +332,7 @@
   // fit children share one width: boxes sized by their own text, where
   // narrowing one would only hand its room to the other.
   //
-  // fitNames() runs after every guarded render, a resize, a tab or card
+  // fitNames() runs after every guarded render, a resize, a page or block
   // opening or folding, and typing. A box whose width and text haven't
   // changed is skipped, and the rest are measured in a few passes for all of
   // them, not one layout a name. Never throws: a name that doesn't fit is
@@ -467,7 +469,7 @@
       measure(todo, false);
 
       // A name cut short even so shows in full as its tooltip — unless it, or
-      // a box around it, has a tooltip of its own (the folded strip's line
+      // a box around it, has a tooltip of its own (the score line
       // already names both sides in full).
       todo.forEach((u) => u.els.forEach((el) => {
         if (el.tagName === "INPUT") return;
@@ -644,7 +646,7 @@
   }
 
   // The player list's prefixes and pronouns. Re-read at most every 30s: a
-  // save on the Players tab adds one rarely, and these are only suggestions.
+  // save in the Player list adds one rarely, and these are only suggestions.
   let fieldValues = null;
   async function knownValues() {
     if (fieldValues && Date.now() - fieldValues.at < 30000) return fieldValues;
@@ -716,7 +718,7 @@
 
   // ── The live strip ──────────────────────────────────────────────────────────
 
-  /** Per side: the nodes the strip updates in place. Rebuilt only when the player count or the mode changes. */
+  /** Per side: the nodes the scoreboard updates in place. Rebuilt only when the player count or the mode changes. */
   const sides = [null, null];
 
   // Melee's team colours, as the app stores them (modes/doubles.js TEAM_COLORS).
@@ -802,7 +804,7 @@
   }
 
   /**
-   * A name change on the strip. Changing a tag or prefix unlinks the
+   * A name change on the scoreboard. Changing a tag or prefix unlinks the
    * scoreboard from its start.gg set (the app says `detached`), so say so —
    * Report and the seed have just gone.
    */
@@ -831,7 +833,7 @@
   }
 
   /**
-   * One side of the strip. Singles: a character per player. Doubles: the
+   * One side of the scoreboard. Singles: a character per player. Doubles: the
    * team's colour instead — the overlay shows the colour, not four
    * characters. No prefix either: the overlay shows doubles players by tag
    * alone. The colour dots go on a line under the players, with the seed and
@@ -927,10 +929,10 @@
   }
 
   /**
-   * One side of the strip in a crew battle: the crew's name over whoever is
+   * One side of the scoreboard in a crew battle: the crew's name over whoever is
    * in, their character, and the crew's stocks left, whose ± is one stock for
    * the player in (as the score hotkeys are). Names aren't typed here — a tap
-   * on them opens the Crew tab, where the roster is.
+   * on them opens the Crew battle block, where the roster is.
    */
   function buildCrewSide(i) {
     const root = $("side-" + i);
@@ -945,8 +947,8 @@
     const charWrap = h("div", "char-wrap");
     charWrap.append(charBtn, port);
     const names = button("crew-names");
-    names.title = "The crew's roster — Crew tab";
-    names.addEventListener("click", () => showTab("crew"));
+    names.title = "Open the crew's roster";
+    names.addEventListener("click", () => pages.openBlock("crew"));
     const crewName = h("span", "crew-sub fit");
     const inName = h("span", "crew-in fit");
     names.append(crewName, inName);
@@ -1064,9 +1066,9 @@
   });
 
   /**
-   * The folded strip's one line: both tags and the score. Tags alone — the
-   * line is narrow, and a sponsor in front would leave a letter of each — with
-   * the full names in its tooltip.
+   * The score line, for when the Scoreboard isn't in view: both tags and the
+   * score. Tags alone — the line is narrow, and a sponsor in front would leave
+   * a letter of each — with the full names in its tooltip.
    */
   function renderSummary() {
     const [a, b] = sb.sides;
@@ -1081,21 +1083,12 @@
       h("span", "sum-name fit", tags(b) || "Right"),
     );
     sum._key = key;
-    const full = `${sideName(a) || "Left"} ${a.score}–${b.score} ${sideName(b) || "Right"}`;
+    const full = `${sideName(a) || "Left"} ${a.score}–${b.score} ${sideName(b) || "Right"}. Tap to open the scoreboard`;
     if (sum === tip.el) sum.dataset.tip = full; // hovered: its title is the tooltip's
     else if (sum.title !== full) sum.title = full;
   }
 
-  function setFolded(folded) {
-    $("strip").classList.toggle("folded", folded);
-    const btn = $("btn-strip-fold");
-    btn.setAttribute("aria-expanded", String(!folded));
-    btn.title = folded ? "Open the scoreboard" : "Fold the scoreboard to one line";
-    store(FOLD_KEY, folded ? "1" : "0");
-    fitNames(); // the summary's names come into view, or the inputs do
-  }
-  $("btn-strip-fold").addEventListener("click", () => setFolded(!$("strip").classList.contains("folded")));
-  setFolded(store(FOLD_KEY) === "1");
+  $("strip-summary").addEventListener("click", () => pages.openBlock("score"));
 
   /** Tap a colour to set it; tap the lit one to clear it. */
   function setTeamColor(i, name, hex) {
@@ -1167,7 +1160,7 @@
   $("btn-text-auto").addEventListener("click", () =>
     act("/api/set-text", { round: null, bestOf: null, losers: [null, null] }, "Set text back to automatic", "Couldn't reset it"));
 
-  // ── Ports (strip chips + the Set tab's card) ────────────────────────────────
+  // ── Ports (the scoreboard's chips + the Ports block) ───────────────────────────────
 
   const renderPorts = guard("ports", () => {
     const pm = (status && status.portMapping) || { method: null, ports: [] };
@@ -1206,7 +1199,7 @@
     }));
   });
 
-  // ── Strip actions: sides, ports, detect, start, report ──────────────────────
+  // ── The scoreboard's keys: sides, ports, detect, start, report ──────────────────────
 
   let startBusy = false;
 
@@ -1223,7 +1216,7 @@
     const report = $("btn-report");
     report.classList.toggle("gone", !fromStartgg);
     report.disabled = !fromStartgg || !cs.canReport;
-    // The folded strip has no hint line: its Report says why in its tooltip.
+    // The score line has no hint under it: its Report says why in its tooltip.
     const why = fromStartgg && !cs.canReport ? cs.reason || "" : "";
     const reportTitle = why ? `Can't report yet: ${why}` : "Report the result to start.gg (asks first)";
     if (report === tip.el) report.dataset.tip = reportTitle; // hovered: the tooltip holds its title
@@ -1295,16 +1288,20 @@
 
   // ── Header ──────────────────────────────────────────────────────────────────
 
-  // ── The Bair channel (the strip's last row) ────────────────────────────────
-
-  // Hundred Acres or Bair (lib/series.js): the body's class hides the other's controls.
+  // Hundred Acres or Bair (lib/series.js): each has its own pages, and the
+  // body's class hides the other's controls.
   let series = null;   // not said yet
   function setSeries(s) {
     series = s === "bair" ? "bair" : "hundred-acres";
     document.body.classList.toggle("series-bair", series === "bair");
-    if (tabHere(currentTab)) renderTabBar();
-    else showTab("set");
+    $("btn-series").textContent = series === "bair" ? "Bair" : "Hundred Acres";
+    pages.setSeries(series);
   }
+  $("btn-series").addEventListener("click", () => pages.openBlock("theme"));
+  $("btn-lights").addEventListener("click", () => pages.openBlock("obs"));
+
+  // ── The Bair channel ────────────────────────────────────────────────────────
+
   let bair = null;    // the bair_channel snapshot
   let bairAuto = null;  // the bair_auto snapshot: { on }
   let bairTv = null;  // the bair_tv snapshot: { view, seq, error }
@@ -1324,16 +1321,20 @@
     });
     const label = h("label", "switch bair-auto");
     label.append(box, h("span", "", "Auto"));
+    label.dataset.more = "";
     return label;
   }
   const renderBair = guard("bair", () => {
     const s = bair;
-    $("bair-row").classList.toggle("gone", !(s && s.show));
-    if (!s || !s.show) return;
+    const show = !!(s && s.show);
+    $("bair-row").classList.toggle("gone", !show);
+    $("bair-none").classList.toggle("gone", show);
+    if (!show) return;
     const row = $("bair-keys");
     if (row.children.length !== s.channels.length + 1) {
       row.replaceChildren(...s.channels.map((c) => {
         const b = key(c.label, "mini bair-key");
+        b.id = `bair-key-${c.id}`; // the scoreboard's Gameplay and Player TV keys press these
         b.addEventListener("click", () => changeChannel(c));
         return b;
       }), autoSwitch());
@@ -1429,7 +1430,7 @@
   }
   const renderBairTvGuarded = guard("bair-tv", renderBairTv);
 
-  // ── SHINEY, the Starting Soon TV (the Soon tab, Bair only) ────────────────
+  // ── SHINEY, the Starting Soon TV (Bair only) ────────────────
 
   let soon = null;  // the bair_soon snapshot
   const SOON_TITLES = [
@@ -1443,7 +1444,7 @@
     { glass: "video", label: "Video", title: "The break video on the glass instead of the cards" },
     { glass: "room", label: "Room", title: "The room camera on the glass instead of the cards" },
   ];
-  // The Soon tab's own row: the credits take the cards' place, so they're a pick beside them.
+  // The Soon block's own row: the credits take the cards' place, so they're a pick beside them.
   const SOON_ON_TV = [
     { ...SOON_GLASSES[0], send: () => ({ glass: "cards", ...(soon.mode === "credits" ? { mode: soon.title } : {}) }) },
     { glass: "credits", label: "Credits", title: "Roll the credits instead of the cards", send: () => ({ glass: "cards", mode: "credits" }) },
@@ -1580,13 +1581,14 @@
     const from = rows.indexOf(row);
     const step = boxes[from].height + (boxes.length > 1 ? Math.max(0, boxes[1].top - boxes[0].bottom) : 0);
     const middle = boxes[from].top + boxes[from].height / 2;
-    const startY = e.clientY, scrolled = window.scrollY || 0;
+    const scroller = row.closest(".page, .sheet-card");
+    const startY = e.clientY, scrolled = scroller.scrollTop;
     let to = from;
     soonDrag = list;
     row.classList.add("dragging");
     const move = (ev) => {
       if (ev.pointerId !== e.pointerId) return;
-      const by = ev.clientY - startY + (window.scrollY || 0) - scrolled;
+      const by = ev.clientY - startY + scroller.scrollTop - scrolled;
       to = boxes.filter((b, i) => i !== from && b.top + b.height / 2 < middle + by).length;
       rows.forEach((r, i) => {
         const shift = i === from ? by : i > from && i <= to ? -step : i < from && i >= to ? step : 0;
@@ -1649,7 +1651,7 @@
     note.setAttribute("role", "status");
 
     if (title) {
-      node.append(h("div", "hint", "What the title card says is picked under On the TV."));
+      node.append(h("div", "hint", "What the title card says is picked in Soon: on the TV."));
       read = () => ({});
     } else if (list === "screen") {
       const heading = field("Heading", "input", text(item && item.heading), { maxlength: 80 });
@@ -1829,6 +1831,7 @@
     soonVideos = await api("/api/bair/soon/videos");
     renderSoonVideo();
   }
+  const soonVideoFind = finder($("soon-video-find"), { noun: "video", draw: () => renderSoonVideo() });
   const renderSoonVideo = guard("soon-video", () => {
     if (!soon) return;
     const { file, loop } = soon.video;
@@ -1836,7 +1839,8 @@
     setSum("sum-soon-video", `${file || "The file set in OBS"}${loop ? ", looping" : ", once"}`);
     if (!soonVideos) return;
     const up = soon.glass === "video";
-    $("soon-videos").replaceChildren(...(soonVideos.files || []).map((name) => {
+    const { rows, foot } = soonVideoFind.sift(soonVideos.files || [], (name) => name, { keep: (name) => name === file });
+    $("soon-videos").replaceChildren(...rows.map((name) => {
       const row = h("div", "soon-row");
       const pick = h("label", "soon-text soon-video");
       const radio = h("input");
@@ -1859,11 +1863,11 @@
       row.append(pick, keys);
       markSoonRow(row, up && soon.shown && name === file);
       return row;
-    }));
+    }), ...foot);
     const note = $("soon-video-note");
     const { folder, files, error } = soonVideos;
-    note.textContent = error ? `${error}. Check the Bair video folder in Setup.`
-      : !folder ? "Set a Bair video folder in Setup to pick a video here. Until then, Video plays the file set in OBS."
+    note.textContent = error ? `${error}. Check the Bair video folder.`
+      : !folder ? "Set a Bair video folder to pick a video here. Until then, Video plays the file set in OBS."
       : !files.length ? `No videos in ${folder} (mp4, mov, mkv, webm or m4v).`
       : !file ? "None picked yet: Video plays the file set in OBS."
       : !files.includes(file) ? `${file} isn't in ${folder} any more: pick another.` : "";
@@ -1875,7 +1879,7 @@
     if (!r.ok) renderSoonVideo();
   });
   $("btn-soon-videos").addEventListener("click", fetchSoonVideos);
-  $("btn-soon-folder").addEventListener("click", () => { showTab("setup"); toTop(); });
+  $("btn-soon-folder").addEventListener("click", () => pages.openBlock("accounts"));
 
   const renderSoonLists = guard("soon", () => Object.keys(SOON_LISTS).forEach(renderSoonList));
   const renderSoon = () => { renderSoonTv(); renderSoonLists(); renderSoonVideo(); };
@@ -1990,7 +1994,7 @@
   });
 
   // ── OBS's problems ──────────────────────────────────────────────────────────
-  // Under the header on every tab: each error and warning with its fix. ✕ hides
+  // Under the header on every page: each error and warning with its fix. ✕ hides
   // one until it clears; if it comes back, so does its line.
 
   const hiddenAlerts = new Set();
@@ -2057,7 +2061,7 @@
   }
 
   /**
-   * The Bracket tab's line under Singles / Doubles, unless a switch is running
+   * The line under Singles / Doubles, unless a switch is running
    * or left a message. Also drawn when a switch ends: its tournament patch
    * lands mid-switch, and a re-press of the loaded event sends none.
    */
@@ -2066,133 +2070,12 @@
     $("bracket-hint").textContent = eventTitle ? `Loaded: ${eventTitle}` : "No event loaded — press Singles or Doubles.";
   }
 
-  // ── Tabs ────────────────────────────────────────────────────────────────────
+  // ── Fitting to the window ───────────────────────────────────────────────────
 
-  // The bar holds the tabs used most; the rest sit under More (a dropdown, lit
-  // while one of its tabs is open). Which are on the bar is per device — the
-  // OBS dock and a phone want different ones — and picked on Setup → Tab bar.
-  const TAB_NAMES = { set: "Set", bracket: "Bracket", stats: "Stats", casters: "Casters", soon: "Soon", players: "Players", clips: "Clips", replays: "Replays", crew: "Crew", setup: "Setup" };
-  const BAR_KEY = "dock.tabbar";
-  const BAR_DEFAULT = ["set", "bracket", "stats", "casters", "soon", "players"];
-  let currentTab = "set";
-  // The Soon tab is Bair's: with Hundred Acres on it's nowhere, and keeps its place on the bar for when it's back.
-  const tabHere = (t) => t !== "soon" || series === "bair" || series === null;
-  let tabBar = (() => {
-    try {
-      const v = JSON.parse(store(BAR_KEY) || "null");
-      // In the operator's order; unknown or repeated ids dropped.
-      if (Array.isArray(v)) { const ok = v.filter((t, i) => TABS.includes(t) && v.indexOf(t) === i); if (ok.length) return ok; }
-    } catch (_) { /* a bad value: the default */ }
-    return BAR_DEFAULT.slice();
-  })();
-
-  function renderTabBar() {
-    // The bar's order is the operator's (flex/grid `order`), More always last.
-    // A wide window shows the rest too (dock.css), after the bar's.
-    document.querySelectorAll(".tab[data-tab]").forEach((t) => {
-      const at = tabBar.indexOf(t.dataset.tab);
-      t.classList.toggle("gone", at < 0);
-      t.style.order = String(at < 0 ? 50 + TABS.indexOf(t.dataset.tab) : at);
-    });
-    const rest = TABS.filter((t) => !tabBar.includes(t) && tabHere(t));
-    const more = $("tab-more");
-    const inMore = rest.includes(currentTab);
-    const head = h("option", null, inMore ? TAB_NAMES[currentTab] : "More");
-    head.value = "";
-    head.disabled = true;
-    head.hidden = true;
-    more.replaceChildren(head, ...rest.map((t) => { const o = h("option", null, TAB_NAMES[t]); o.value = t; return o; }));
-    more.value = "";
-    more.classList.toggle("on", inMore);
-    $("tab-more-wrap").classList.toggle("gone", !rest.length);
-    $("tab-more-wrap").classList.toggle("on", inMore);
-    renderTabBarPick(rest);
-    $("sum-tabbar").textContent = `${tabBar.filter(tabHere).length} on the bar${rest.length ? ` · ${rest.length} under More` : ""}`;
-  }
-  function setTabBar(list) {
-    tabBar = list.filter((t, i) => TABS.includes(t) && list.indexOf(t) === i);
-    store(BAR_KEY, JSON.stringify(tabBar));
-    renderTabBar();
-  }
-  /** Setup → Tab bar: the bar's tabs in order (↑ ↓, → More), then the rest (+ adds one to the end). */
-  function renderTabBarPick(rest) {
-    const key = (text, title, onClick, disabled) => {
-      const b = h("button", "key mini", text);
-      b.type = "button";
-      b.title = title;
-      b.disabled = !!disabled;
-      b.addEventListener("click", onClick);
-      return b;
-    };
-    const bar = tabBar.filter(tabHere);
-    const move = (i, d) => {
-      const l = tabBar.slice(), a = l.indexOf(bar[i]), b = l.indexOf(bar[i + d]);
-      [l[a], l[b]] = [l[b], l[a]];
-      setTabBar(l);
-    };
-    $("tabbar-list").replaceChildren(...bar.map((t, i) => {
-      const row = h("div", "tabbar-row");
-      row.append(
-        h("span", "tabbar-name", TAB_NAMES[t]),
-        key("↑", "Move left on the bar", () => move(i, -1), i === 0),
-        key("↓", "Move right on the bar", () => move(i, 1), i === bar.length - 1),
-        key("More", "Move it under More", () => setTabBar(tabBar.filter((x) => x !== t)), bar.length === 1),
-      );
-      return row;
-    }));
-    $("tabbar-rest").replaceChildren(...rest.map((t) => key(`+ ${TAB_NAMES[t]}`, "Put it on the bar, at the end", () => setTabBar([...tabBar, t]))));
-    $("tabbar-rest-field").classList.toggle("gone", !rest.length);
-  }
-  $("btn-tabbar-reset").addEventListener("click", () => setTabBar(BAR_DEFAULT));
-  $("tab-more").addEventListener("change", (e) => { if (e.target.value) { showTab(e.target.value); toTop(); } e.target.blur(); });
-
-  /**
-   * A tab pressed opens at its top. The portrait tab bar is along the bottom,
-   * so it's pressed from anywhere down the page — the open tab's own height
-   * would otherwise leave the next one scrolled to wherever that was.
-   */
-  function toTop() {
-    if (window.scrollTo && (window.scrollY || 0) > 0) window.scrollTo(0, 0);
-  }
-
-  function showTab(name) {
-    if (!TABS.includes(name) || !tabHere(name)) name = "set";
-    currentTab = name;
-    document.querySelectorAll(".tab[data-tab]").forEach((t) => {
-      t.classList.toggle("on", t.dataset.tab === name);
-      t.setAttribute("aria-selected", String(t.dataset.tab === name));
-    });
-    TABS.forEach((t) => $("panel-" + t).classList.toggle("on", t === name));
-    renderTabBar();
-    store(TAB_KEY, name);
-    // Read when looked at: neither changes on its own mid-set.
-    if (name === "players" && !playersFetched) fetchPlayers();
-    // The roster each time: a main set elsewhere or a bracket refresh may have changed it.
-    if (name === "players" && rosterOpen()) fetchRoster();
-    if (name === "setup") { fetchSetup(); fetchArt(); fetchWiiNet(); fetchWiiLink(); }
-    if (name === "crew" && !savedCrews) fetchSavedCrews();
-    if (name === "soon") fetchSoonVideos();
-    if (name === "bracket" && !tours) fetchTournaments();
-    if (name === "bracket" && !browse) fetchBrowse();
-    fitNames();
-  }
-  document.querySelectorAll(".tab[data-tab]").forEach((t) => t.addEventListener("click", () => { showTab(t.dataset.tab); toTop(); }));
-
-  // ── Layout: what fits where ─────────────────────────────────────────────────
-
-  // dock.css picks the shape from the window: portrait is one column (the
-  // strip pinned at the top, the tab bar fixed along the bottom), landscape a
-  // rail of what's live beside the desk, and container queries the strip's
-  // symbols, its split and the desk's columns from each box's own width.
-  // In landscape with the height for it, Up next moves into the rail, under
-  // the tabs, so the next set is a tap away from any tab; it moves back to
-  // the Set tab otherwise. --head-h is the pinned header's height, which the
-  // pinned strip sits under. Measured a frame after a resize, never inside
-  // the observer's callback, so a change of height they cause can't
-  // loop it.
-  const RAIL_UPNEXT = window.matchMedia
-    ? window.matchMedia("(min-width: 1200px) and (min-height: 640px), (min-width: 800px) and (orientation: landscape) and (min-height: 640px)")
-    : null;
+  // dock.css shapes a block from its own width (container queries) and
+  // pages.js the columns; what's measured here is the names and the seeds. A
+  // frame after a resize, never inside the observer's callback, so a change of
+  // height they cause can't loop it.
   /** Each side's seed in full, or short ("#20") when the full one would be cut off: the number always shows. */
   function fitSeeds() {
     document.querySelectorAll(".pre-row .side-sub").forEach((el) => {
@@ -2200,37 +2083,18 @@
       if (el.scrollWidth > el.clientWidth + 1) el.classList.add("short");
     });
   }
-  function fitLayout() {
-    if (RAIL_UPNEXT) {
-      const upnext = $("col-upnext");
-      const home = RAIL_UPNEXT.matches ? $("rail") : $("panel-set");
-      if (upnext.parentElement !== home) {
-        if (home.id === "rail") home.appendChild(upnext);
-        else home.insertBefore(upnext, home.firstChild);
-      }
-    }
-    const strip = $("strip");
-    fitNames(); // every box may have a new width
-    fitSeeds();
-    const head = $("head");
-    const headH = head.offsetHeight;
-    if (!headH) return;
-    // --pin-h: what's pinned over the page (the strip, and the header above it
-    // in a tall window), so a field scrolled to by Tab or a search lands
-    // below it, not under it (dock.css scroll-padding).
-    const pinned = (el) => window.getComputedStyle(el).position === "sticky" && $("rail").contains(el) && window.getComputedStyle($("rail")).display === "contents";
-    const pinH = (pinned(head) ? headH : 0) + (pinned(strip) ? strip.offsetHeight : 0);
-    const root = document.documentElement.style;
-    root.setProperty("--head-h", headH + "px");
-    root.setProperty("--pin-h", pinH + "px");
+  /** Room for a block kept in view, so a field tabbed to doesn't stop behind it. */
+  function clearPinned() {
+    const pinned = document.querySelector("#cols .pinned");
+    const covers = pinned && $("cols").children.length === 1 && window.getComputedStyle(pinned).position === "sticky";
+    $("page").style.scrollPaddingTop = covers ? `${pinned.offsetHeight}px` : "";
   }
   let fitQueued = false;
   function queueFit() {
     if (fitQueued) return;
     fitQueued = true;
-    requestAnimationFrame(() => { fitQueued = false; fitLayout(); });
+    requestAnimationFrame(() => { fitQueued = false; fitNames(); fitSeeds(); clearPinned(); });
   }
-  fitLayout();
   // The pack's accent as "r, g, b" for dock.css's washes (--d-accent-rgb).
   // Once is enough: a theme switch doesn't reload the dock's stylesheets.
   guard("accent", () => {
@@ -2244,11 +2108,86 @@
   })();
   if (typeof ResizeObserver === "function") {
     const ro = new ResizeObserver(queueFit);
-    for (const id of ["strip", "desk", "head"]) ro.observe($(id));
+    for (const id of ["strip", "cols", "head", "block-slot"]) ro.observe($(id));
   }
-  if (RAIL_UPNEXT && RAIL_UPNEXT.addEventListener) RAIL_UPNEXT.addEventListener("change", queueFit);
 
-  // ── Set tab: the picker ─────────────────────────────────────────────────────
+  // ── Long lists ──────────────────────────────────────────────────────────────
+
+  /** Whether a block is set to Main keys where it is: a list in it is then its first few, with no search. */
+  const isBrief = (id) => document.querySelector(`[data-block="${id}"]`).classList.contains("short");
+
+  /**
+   * A list's search bar, and the rows of it to show. The bar is there only for
+   * a list longer than LIST_MAX, or while it has text: a list that shrinks
+   * under a search would otherwise stay filtered by something nobody can see.
+   * It shows the first LIST_MAX rows, all of them after Show all. Every word
+   * typed has to match, in any order.
+   * @param {HTMLInputElement} input — in its .find box
+   * @param {{ noun: string, draw: () => void }} o — draw: the list's renderer
+   */
+  function finder(input, { noun, draw }) {
+    const box = input.parentElement;
+    const clearKey = button("find-clear");
+    clearKey.title = "Clear the search";
+    clearKey.setAttribute("aria-label", "Clear the search");
+    box.append(clearKey);
+    let all = false;
+    const text = () => input.value.trim();
+
+    function redraw() {
+      clearKey.hidden = !input.value;
+      draw();
+    }
+    function clear() {
+      input.value = "";
+      all = false;
+      redraw();
+    }
+    clearKey.hidden = true;
+    clearKey.addEventListener("click", () => { clear(); input.focus(); });
+    input.addEventListener("input", () => { all = false; redraw(); });
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || !input.value) return;
+      e.preventDefault(); // the first Escape empties it, and only the next closes what it's in
+      e.stopPropagation();
+      clear();
+    });
+
+    /**
+     * The rows to show of those found, and what goes under them.
+     * @param {{ keep?: (row) => boolean, total?: number }} [o] — keep: a row that
+     *   stays whatever its place (it's open); total: when there are more than were passed
+     */
+    function cut(found, { keep = () => false, total = found.length } = {}) {
+      if (!found.length && text()) return { rows: [], foot: [h("div", "empty-note", `No ${noun} matches “${text()}”.`)] };
+      const rows = all ? found : found.filter((r, i) => i < LIST_MAX || keep(r));
+      if (rows.length === total && total <= LIST_MAX) return { rows, foot: [] };
+      const more = button("linkish list-more", all ? "Show fewer" : `Show all ${total}`);
+      more.addEventListener("click", () => {
+        const list = more.parentElement;
+        all = !all;
+        draw();
+        list.querySelector(".list-more")?.focus(); // the redraw replaced the one pressed
+      });
+      return { rows, foot: rows.length < total || all ? [more] : [] };
+    }
+
+    return {
+      text,
+      clear,
+      cut,
+      get all() { return all; },
+      bar(total) { box.classList.toggle("gone", total <= LIST_MAX && !text()); },
+      /** @param {{ whole?: boolean, keep?: (row) => boolean }} [o] — whole: every match, however many */
+      sift(rows, wordsOf, { whole, keep } = {}) {
+        this.bar(rows.length);
+        const found = text() ? rows.filter((r) => Blocks.matches(wordsOf(r), text())) : rows;
+        return whole && found.length ? { rows: found, foot: [] } : cut(found, { keep });
+      },
+    };
+  }
+
+  // ── Up next ─────────────────────────────────────────────────────────────────
 
   let sets = [];
   let setsError = null;
@@ -2275,9 +2214,11 @@
   let pendingFrom = "sets"; // which list it was tapped in: the confirm shows under that row only
   let drawnLiveId;        // the on-air set the list was last drawn with
 
+  const setWords = (s) => [s.names[0], s.names[1], s.roundName, s.phase].filter(Boolean).join(" ");
+  const setsFind = finder($("set-filter"), { noun: "set", draw: () => renderSets() });
+
   const renderSets = guard("sets", () => {
     const list = $("sets-list");
-    const filter = $("set-filter");
     drawnLiveId = sb ? sb.setId : null;
 
     // The on-air set stays even if start.gg has it waiting — it's the one being played.
@@ -2292,7 +2233,6 @@
     $("btn-toggle-waiting").textContent = hideWaiting
       ? (waiting ? `Show waiting (${waiting})` : "Show waiting")
       : "Hide waiting";
-    filter.classList.toggle("gone", shown.length <= 8);
 
     const ready = sets.filter((s) => s.status === "playable" && !isOnAir(s));
     const next = ready[0];
@@ -2311,15 +2251,16 @@
       return list.replaceChildren(h("div", "empty-note",
         "Every open set is waiting on an earlier one. Tap Show waiting to see them."));
     }
-    const f = filter.value.trim().toLowerCase();
-    const rows = f ? shown.filter((s) => [s.names[0], s.names[1], s.roundName, s.phase]
-      .some((v) => String(v || "").toLowerCase().includes(f))) : shown;
-    if (!rows.length) return list.replaceChildren(h("div", "empty-note", "Nothing matches that filter."));
+    const { rows, foot } = isBrief("upnext") ? { rows: shown.slice(0, LIST_BRIEF), foot: [] }
+      : setsFind.sift(shown, setWords, { keep: (s) => isAsking(s, "sets") });
 
     const out = [];
     for (const set of rows) out.push(...setRow(set, { onAir: isOnAir(set), queued: queued(set), from: "sets" }));
-    list.replaceChildren(...out);
+    list.replaceChildren(...out, ...foot);
   });
+
+  /** Whether a set's row, in that list, has the "replace the set in progress?" question under it. */
+  const isAsking = (set, from) => !!pendingLoad && pendingLoad.setId === set.setId && pendingFrom === from;
 
   /**
    * One set as a tappable row (Up next, Every set), and the "replace the set
@@ -2352,7 +2293,7 @@
     row.append(meta, players);
     if (o.onAir) row.disabled = true;
     else row.addEventListener("click", () => requestLoad(set, o.from));
-    if (!pendingLoad || pendingLoad.setId !== set.setId || pendingFrom !== o.from) return [row];
+    if (!isAsking(set, o.from)) return [row];
 
     const slot = h("div");
     const score = sb.sides.map((s) => s.score).join("–");
@@ -2394,7 +2335,6 @@
   }
 
   $("btn-refresh-sets").addEventListener("click", () => fetchSets(true));
-  $("set-filter").addEventListener("input", () => renderSets());
   $("btn-toggle-finished").addEventListener("click", () => {
     showFinished = !showFinished;
     $("btn-toggle-finished").textContent = showFinished ? "Hide finished" : "Show finished";
@@ -2406,7 +2346,7 @@
     renderSets();
   });
 
-  // ── Bracket tab ─────────────────────────────────────────────────────────────
+  // ── Tonight's event ─────────────────────────────────────────────────────────
 
   // No confirm on the event switch: it keeps the set on the scoreboard, its
   // score and its set id, so a misclick costs one re-read of start.gg.
@@ -2467,7 +2407,7 @@
   // ── Your tournaments ──
   // GET /api/tournaments: the start.gg token's account, else the LuckyStats
   // login's. Picking one makes Singles / Doubles look in it (state.tournament
-  // .picked) until Back to the short link. Read when the Bracket tab is first
+  // .picked) until Back to the short link. Read when the block is first
   // shown, on ↻, and when the login changes.
 
   let tours = null;           // the last GET /api/tournaments reply
@@ -2526,6 +2466,7 @@
 
   const KIND_NAMES = { singles: "Singles", doubles: "Doubles" };
 
+  const tourFind = finder($("tour-search"), { noun: "tournament", draw: () => renderTournaments() });
   const renderTournaments = guard("tournaments", () => {
     const t = loadedTournament;
     const picked = t.picked || "";
@@ -2552,8 +2493,8 @@
       setSum("sum-tournaments", tours.signIn ? "Not logged in" : "Couldn't list them");
       const out = [h("div", "empty-note", tours.error || "Couldn't list your tournaments")];
       if (tours.signIn) {
-        const go = key("Log in on Setup", "mini");
-        go.addEventListener("click", () => { showTab("setup"); toTop(); });
+        const go = key("Log in", "mini");
+        go.addEventListener("click", () => pages.openBlock("accounts"));
         const chips = h("div", "chips");
         chips.append(go);
         out.push(chips);
@@ -2566,9 +2507,11 @@
       return list.replaceChildren(h("div", "empty-note", "Nothing of yours coming up or in the last 30 days."));
     }
 
+    const { rows, foot } = tourFind.sift(all, (x) => [x.name, x.city, bareSlug(x.slug)].filter(Boolean).join(" "),
+      { keep: (x) => bareSlug(x.slug) === tourOpen });
     const out = [];
     let group = null;
-    for (const tour of all) {
+    for (const tour of rows) {
       const g = tour.upcoming ? "Coming up" : "Last 30 days";
       if (g !== group) { group = g; out.push(h("div", "tour-group", g)); }
       const slug = bareSlug(tour.slug);
@@ -2583,7 +2526,7 @@
       out.push(row);
       if (open) out.push(tourEventsBox(slug));
     }
-    list.replaceChildren(...out);
+    list.replaceChildren(...out, ...foot);
   });
 
   /** An open tournament's events, and Use it. */
@@ -2641,8 +2584,8 @@
     renderBrowse();
   }
   $("btn-browse-refresh").addEventListener("click", () => fetchBrowse(true));
-  $("browse-filter").addEventListener("input", () => renderBrowse());
 
+  const browseFind = finder($("browse-filter"), { noun: "set", draw: () => renderBrowse() });
   const renderBrowse = guard("browse", () => {
     const list = $("browse-list");
     browseLiveId = sb ? sb.setId : null;
@@ -2654,11 +2597,17 @@
     const sets = browse.data || [];
     const ready = sets.filter((s) => s.status === "playable").length;
     setSum("sum-browse", `${sets.length} sets · ${ready} ready`);
-    $("browse-filter").classList.toggle("gone", sets.length <= 8);
     if (!sets.length) return list.replaceChildren(h("div", "empty-note", "No sets in this event yet."));
 
+    // Several pools: folded heads, and an opened one shows all its sets. One
+    // pool, or a search, is a list like any other.
+    const pools = new Set(sets.map((s) => String(s.phaseGroupId))).size;
+    const searching = !!browseFind.text();
+    const { rows: found, foot } = browseFind.sift(sets, setWords,
+      { whole: !searching && pools > 1, keep: (s) => isAsking(s, "browse") });
+
     const byGroup = new Map();
-    for (const s of sets) {
+    for (const s of found) {
       const id = String(s.phaseGroupId);
       if (!byGroup.has(id)) byGroup.set(id, []);
       byGroup.get(id).push(s);
@@ -2670,21 +2619,19 @@
       return (g && g.label) || byGroup.get(id)[0].phase || "Bracket";
     };
 
-    const f = $("browse-filter").value.trim().toLowerCase();
-    const match = (s) => !f || [s.names[0], s.names[1], s.roundName].some((v) => String(v || "").toLowerCase().includes(f));
     const out = [];
     for (const id of order) {
-      const rows = byGroup.get(id).filter(match);
-      if (!rows.length) continue;
+      const rows = byGroup.get(id);
       const live = rows.some((s) => browseLiveId != null && String(s.setId) === String(browseLiveId));
       // A search opens every pool with a match; one pool is always open.
-      const open = !!f || order.length === 1 || browseOpen.has(id);
+      const open = searching || pools === 1 || browseOpen.has(id);
       const head = button("browse-group" + (open ? " open" : ""));
       head.setAttribute("aria-expanded", String(open));
-      const n = rows.filter((s) => s.status === "playable").length;
+      const inPool = searching ? rows : sets.filter((s) => String(s.phaseGroupId) === id); // not only the rows shown
+      const n = inPool.filter((s) => s.status === "playable").length;
       head.append(h("span", "tour-name fit", label(id)), h("span", "tour-when",
-        [live ? "On air" : null, n ? `${n} ready` : null, `${rows.length} set${rows.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")));
-      if (!f && order.length > 1) {
+        [live ? "On air" : null, n ? `${n} ready` : null, `${inPool.length} set${inPool.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")));
+      if (!searching && pools > 1) {
         head.addEventListener("click", () => {
           if (browseOpen.has(id)) browseOpen.delete(id); else browseOpen.add(id);
           renderBrowse();
@@ -2701,8 +2648,7 @@
         }));
       }
     }
-    if (!out.length) return list.replaceChildren(h("div", "empty-note", "Nothing matches that search."));
-    list.replaceChildren(...out);
+    list.replaceChildren(...out, ...foot);
   });
 
   let view = null;
@@ -2858,7 +2804,7 @@
   $("bracket-group").addEventListener("change", () =>
     act("/api/bracket-view", { phaseGroupId: $("bracket-group").value || null }, null, "Group switch failed"));
 
-  // ── Bracket tab: run the bracket ──
+  // ── Run the bracket ──
   // Every press is a POST to /api/bracket-ops/action; the card redraws from the
   // `bracket-ops` event that follows (lib/event/bracket-ops.js), which already
   // shows the press over start.gg's lagging lists.
@@ -2997,7 +2943,7 @@
       }
       if (!r.onStream && r.status !== "waiting") {
         add("On stream", "", () => opsPress("stream", r, null, `${vs} is on stream on start.gg`),
-          ops.stream ? `Put it on ${ops.stream.name} on start.gg` : "Pick our stream above first");
+          ops.stream ? `Put it on ${ops.stream.name} on start.gg` : "Pick our stream first, in Our stream on start.gg");
       }
       if (r.status !== "waiting" && !r.onAir) {
         add("Report…", "", () => {
@@ -3020,7 +2966,7 @@
         }, "Put it on the scoreboard");
       }
     }
-    if (!row.children.length) box.append(h("div", "hint", r.onAir ? "On the scoreboard: Start and Report are on the strip." : "Waiting on an earlier set."));
+    if (!row.children.length) box.append(h("div", "hint", r.onAir ? "On the scoreboard: Start and Report are there." : "Waiting on an earlier set."));
     else box.append(row);
     if (opsDraft && opsDraft.setId === r.setId) box.append(opsReportForm(r, busy));
     showOpsAsk(confirm, r, "keys");
@@ -3064,6 +3010,8 @@
     return form;
   }
 
+  const opsFind = finder($("ops-filter"), { noun: "set", draw: () => renderOps() });
+  const opsWords = (r) => [r.slots[0].name, r.slots[1].name, r.round, r.identifier, r.group].filter(Boolean).join(" ");
   const renderOps = guard("bracket-ops", () => {
     const o = ops;
     $("ops-rebuilding").classList.toggle("gone", !(o && o.rebuilding));
@@ -3091,33 +3039,30 @@
       : [`${count("live")} playing`, `${count("ready")} ready`, count("called") ? `${count("called")} called` : "",
         o.queue.length ? `${o.queue.length} waiting on start.gg` : "", o.enabled ? "" : "read-only"].filter(Boolean).join(" · "));
 
-    const f = $("ops-filter").value.trim().toLowerCase();
-    const match = (r) => !f || [r.slots[0].name, r.slots[1].name, r.round, r.identifier, r.group]
-      .some((v) => String(v || "").toLowerCase().includes(f));
     const waiting = count("waiting");
     $("btn-ops-waiting").textContent = opsWaiting ? "Hide waiting" : waiting ? `Show waiting (${waiting})` : "Show waiting";
     $("btn-ops-recent").textContent = opsRecent ? "Hide recent results" : `Recent results${o.recent.length ? ` (${o.recent.length})` : ""}`;
-    $("ops-filter").classList.toggle("gone", o.sets.length <= 8 && !f);
 
-    const shown = o.sets.filter((r) => (opsWaiting || r.status !== "waiting") && match(r));
+    const listed = o.sets.filter((r) => opsWaiting || r.status !== "waiting");
+    const { rows: shown, foot } = opsFind.sift(listed, opsWords, { keep: (r) => r.setId === opsOpen });
     const out = [];
-    if (!o.event) out.push(h("div", "empty-note", "No event loaded — press Singles or Doubles above."));
-    else if (!shown.length) out.push(h("div", "empty-note", f ? "Nothing matches that filter." : "Nothing to call or play right now."));
+    if (!o.event) out.push(h("div", "empty-note", "No event loaded — press Singles or Doubles in Tonight's event."));
+    else if (!listed.length) out.push(h("div", "empty-note", "Nothing to call or play right now."));
     else for (const r of shown) opsRow(r, out);
-    $("ops-list").replaceChildren(...out);
+    $("ops-list").replaceChildren(...out, ...foot);
 
     $("ops-recent").classList.toggle("gone", !opsRecent);
     if (opsRecent) {
       const done = [];
-      const rec = o.recent.filter(match);
-      if (!rec.length) done.push(h("div", "empty-note", "No results yet."));
+      const rec = o.recent.filter((r) => Blocks.matches(opsWords(r), opsFind.text()));
+      if (!rec.length) done.push(h("div", "empty-note", o.recent.length ? `No result matches “${opsFind.text()}”.` : "No results yet."));
       for (const r of rec) opsRow(r, done);
       $("ops-recent").replaceChildren(...done);
     }
     renderStreamMark();
   });
 
-  /** The strip's chip: whether start.gg has the set on air on our stream. A tap puts it there. */
+  /** The scoreboard's chip: whether start.gg has the set on air on our stream. A tap puts it there. */
   const renderStreamMark = guard("stream-mark", () => {
     const el = $("stream-mark");
     const id = sb && sb.setId != null ? String(sb.setId) : null;
@@ -3148,13 +3093,12 @@
     $("ops-mark").checked ? "Loaded sets go on our start.gg stream" : "Loaded sets are left off start.gg's stream", "Couldn't save that"));
   $("ops-stream").addEventListener("change", () => act("/api/bracket-ops/settings", { streamName: $("ops-stream").value },
     null, "Couldn't save that"));
-  $("ops-filter").addEventListener("input", () => renderOps());
   $("btn-ops-waiting").addEventListener("click", () => { opsWaiting = !opsWaiting; renderOps(); });
   $("btn-ops-recent").addEventListener("click", () => { opsRecent = !opsRecent; renderOps(); });
   // "In progress · 12m" ages while nothing else changes.
-  setInterval(() => { if (ops && $("panel-bracket").classList.contains("on")) renderOps(); }, 30000);
+  setInterval(() => { if (ops && pages.isShown("ops")) renderOps(); }, 30000);
 
-  // ── Casters tab ─────────────────────────────────────────────────────────────
+  // ── Casters ─────────────────────────────────────────────────────────────────
 
   // Edited as a draft and sent whole with Put on stream: the casters' cards
   // are on the broadcast, so a half-typed tag must never reach them, and a
@@ -3337,7 +3281,7 @@
     else renderCasters();
   }
 
-  // ── Crew tab ────────────────────────────────────────────────────────────────
+  // ── Crew battle ───────────────────────────────────────────────────────────────
   //
   // Before a battle, the two crews are a draft kept in this browser, so a
   // refresh doesn't lose ten typed tags, and loaded from or saved to the app's
@@ -3392,9 +3336,10 @@
     $("crew-setup").hidden = live;
     $("crew-live").hidden = !live;
     if (live) renderRosters();
+    else renderCrewStartSum();
   });
 
-  // ── Crew tab: the draft ──
+  // ── Crew battle: the draft ──
 
   let savedCrews = null;   // /api/crews, A–Z; null until first read
   let savedSelects = [];   // the draft cards' saved-crew pickers, refilled when the list changes
@@ -3411,18 +3356,22 @@
   }
 
   function fillSavedSelect(picker) {
-    const { sel } = picker;
+    const { sel, find } = picker;
     const was = sel.value;
     const list = savedCrews || [];
+    find.bar(list.length);
+    const found = list.filter((c) => Blocks.matches(c.name, find.text()));
     const opt = (value, label) => {
       const o = h("option", "", label);
       o.value = value;
       return o;
     };
     sel.replaceChildren(
-      opt("", !savedCrews ? "Saved crews…" : list.length ? `Saved crews (${list.length})…` : "No saved crews yet"),
-      ...list.map((c) => opt(c.name, `${c.name} · ${c.members.length}`)));
-    sel.value = list.some((c) => c.name === was) ? was : "";
+      opt("", !savedCrews ? "Saved crews…" : !list.length ? "No saved crews yet"
+        : found.length ? `Saved crews (${found.length})…` : `No crew matches “${find.text()}”`),
+      ...found.map((c) => opt(c.name, `${c.name} · ${c.members.length}`)));
+    // One left after a search is the one meant.
+    sel.value = found.some((c) => c.name === was) ? was : find.text() && found.length === 1 ? found[0].name : "";
     picker.refresh();
   }
 
@@ -3434,10 +3383,11 @@
     renderCrewStartSum();
   });
 
-  /** The Crew battle card's folded line: what Start would put on. */
+  /** The block's folded line with no battle on: what Start would put on. */
   function renderCrewStartSum() {
+    if (sb && sb.crew) return;
     const [a, b] = crewDraft.teams.map((t, i) => t.name.trim() || `${SIDE_NAMES[i]} crew`);
-    setSum("sum-crew-start", `${a} vs ${b} · ${crewDraft.stocksEach} stock${crewDraft.stocksEach === 1 ? "" : "s"} each`);
+    setSum("sum-crew", `${a} vs ${b} · ${crewDraft.stocksEach} stock${crewDraft.stocksEach === 1 ? "" : "s"} each`);
   }
 
   function draftCard(team, i) {
@@ -3525,7 +3475,17 @@
     del.title = "Delete this saved crew";
     const save = key("Save", "mini");
     save.title = "Save this crew under its name — replaces a saved crew of the same name";
-    const picker = { sel, refresh: () => { load.disabled = !sel.value; del.disabled = !sel.value; } };
+    const search = h("input");
+    search.type = "search";
+    search.placeholder = "Find a saved crew…";
+    search.spellcheck = false;
+    const findBox = h("div", "find gone");
+    findBox.append(search);
+    const picker = {
+      sel,
+      find: finder(search, { noun: "crew", draw: () => fillSavedSelect(picker) }),
+      refresh: () => { load.disabled = !sel.value; del.disabled = !sel.value; },
+    };
     sel.addEventListener("change", picker.refresh);
     savedSelects.push(picker);
     fillSavedSelect(picker);
@@ -3563,7 +3523,7 @@
     const row = h("div", "crew-saved-row");
     row.append(sel, load, del, save);
     const wrap = h("div", "crew-saved");
-    wrap.append(row, confirmSlot);
+    wrap.append(findBox, row, confirmSlot);
     return wrap;
   }
 
@@ -3589,7 +3549,7 @@
     });
   });
 
-  // ── Crew tab: the battle ──
+  // ── Crew battle: the battle ──
 
   const rosterUi = [null, null]; // per side: { key, card, nameIn, left, rows, add }
 
@@ -3613,7 +3573,7 @@
 
   function renderRosters() {
     const crew = sb.crew;
-    setSum("sum-crew-live", crew.teams.map((t) => `${t.name} ${t.total}`).join(" – "));
+    setSum("sum-crew", crew.teams.map((t) => `${t.name} ${t.total}`).join(" – "));
     crew.teams.forEach((team, i) => {
       const k = team.members.map((m) => m.id).join(",");
       if (!rosterUi[i] || rosterUi[i].key !== k) buildRoster(i, team, k);
@@ -3753,9 +3713,9 @@
     });
   });
 
-  $("btn-crew").addEventListener("click", () => showTab("crew"));
+  $("btn-crew").addEventListener("click", () => pages.openBlock("crew"));
 
-  // ── Players tab ─────────────────────────────────────────────────────────────
+  // ── Player list ─────────────────────────────────────────────────────────────
 
   let players = [];          // the last /api/players answer
   let playersMeta = null;    // { total, file }
@@ -3764,11 +3724,17 @@
   let playersReq = 0;
   let editingRef = null;     // the player whose editor is open
 
-  /** The search's matches, or with no search the players on the scoreboard. */
+  // The app searches: the list is every player it has ever met. Typing waits a moment.
+  const playerFind = finder($("player-search"), { noun: "player", draw: () => {
+    clearTimeout(fetchPlayers.timer);
+    fetchPlayers.timer = setTimeout(fetchPlayers, 150);
+  } });
+
+  /** The search's matches; with no search the players on the scoreboard, or after Show all everyone. */
   async function fetchPlayers() {
     const req = ++playersReq;
-    const q = $("player-search").value.trim();
-    const r = await api("/api/players" + (q ? "?q=" + encodeURIComponent(q) : ""));
+    const q = playerFind.text();
+    const r = await api("/api/players" + (q ? "?q=" + encodeURIComponent(q) : playerFind.all ? "?all=1" : ""));
     if (req !== playersReq) return;
     playersFetched = true;
     playersError = r.ok ? null : (r.error || "no answer from the app");
@@ -3781,17 +3747,15 @@
 
   const renderPlayers = guard("players", () => {
     const list = $("players-list");
-    const q = $("player-search").value.trim();
-    $("players-stamp").textContent = playersMeta ? `${playersMeta.total} in the list` : "";
+    const total = playersMeta ? playersMeta.total : 0;
+    playerFind.bar(total);
+    $("players-stamp").textContent = playersMeta ? `${total} in the list` : "";
     if (playersError) return list.replaceChildren(h("div", "empty-note", `Couldn't read the player list: ${playersError}`));
-    if (!players.length) {
-      return list.replaceChildren(h("div", "empty-note", q
-        ? `Nobody in the list matches “${q}”.`
-        : "Search by tag. Everyone in a set loaded from start.gg is added automatically."));
-    }
-    const rows = players.map(playerRow);
-    if (!q) rows.unshift(h("div", "list-cap", "On the scoreboard"));
-    list.replaceChildren(...rows);
+    const q = playerFind.text();
+    const { rows, foot } = playerFind.cut(players, { keep: (p) => p.ref === editingRef, total: q ? players.length : total });
+    const cap = q ? [] : !total ? [h("div", "empty-note", "Everyone in a set loaded from start.gg is added here by itself.")]
+      : playerFind.all ? [] : [h("div", "list-cap", players.length ? "On the scoreboard" : "Nobody in the list is on the scoreboard")];
+    list.replaceChildren(...cap, ...rows.map(playerRow), ...foot);
   });
 
   function playerRow(p) {
@@ -3899,7 +3863,7 @@
     return r;
   }
 
-  // ── Players tab: the event roster ──
+  // ── Event roster ──
 
   let roster = [];           // the last /api/players/event answer's players
   let rosterEvent = null;    // its event's name, or null with none loaded
@@ -3907,9 +3871,7 @@
   let rosterFetched = false;
   let rosterReq = 0;
 
-  const rosterOpen = () => !$("roster").classList.contains("folded");
-
-  /** Read when looked at: the tab shown or the card opened, and a new event. */
+  /** Read each time the block comes into view, and on a new event: a main set elsewhere or a bracket refresh may have changed it. */
   async function fetchRoster() {
     const req = ++rosterReq;
     const r = await api("/api/players/event");
@@ -3938,9 +3900,9 @@
     renderRoster();
   }
 
+  const rosterFind = finder($("roster-search"), { noun: "player", draw: () => renderRoster() });
   const renderRoster = guard("roster", () => {
     const list = $("roster-list");
-    const q = $("roster-search").value.trim().toLowerCase();
     const missingOnly = $("roster-missing").checked;
     const done = roster.filter((p) => p.main).length;
     $("roster-stamp").textContent = roster.length ? `${done}/${roster.length} with a main` : "";
@@ -3948,16 +3910,12 @@
     if (!roster.length) {
       return list.replaceChildren(h("div", "empty-note", rosterEvent
         ? `No players read from ${rosterEvent} yet.`
-        : "No event loaded — pick this week's on the Set tab and its players are listed here."));
+        : "No event loaded. Load this week's in Tonight's event, and its players are listed here."));
     }
-    const shown = roster.filter((p) => (!missingOnly || !p.main)
-      && (!q || p.tag.toLowerCase().includes(q) || playerName(p).toLowerCase().includes(q)));
-    if (!shown.length) {
-      return list.replaceChildren(h("div", "empty-note", missingOnly && !q
-        ? "Everyone in the event has a main."
-        : `Nobody in the event matches “${q}”.`));
-    }
-    list.replaceChildren(...shown.map(rosterRow));
+    const shown = missingOnly ? roster.filter((p) => !p.main) : roster;
+    const { rows, foot } = rosterFind.sift(shown, playerName);
+    if (!shown.length && !foot.length) return list.replaceChildren(h("div", "empty-note", "Everyone in the event has a main."));
+    list.replaceChildren(...rows.map(rosterRow), ...foot);
   });
 
   function rosterRow(p) {
@@ -3981,15 +3939,9 @@
     return row;
   }
 
-  $("roster-search").addEventListener("input", renderRoster);
   $("roster-missing").addEventListener("change", renderRoster);
 
-  $("player-search").addEventListener("input", () => {
-    clearTimeout(fetchPlayers.timer);
-    fetchPlayers.timer = setTimeout(fetchPlayers, 150);
-  });
-
-  // ── Clips tab ───────────────────────────────────────────────────────────────
+  // ── Clips ───────────────────────────────────────────────────────────────────
 
   // The form is built from this list, so its ids can't drift from the code
   // that reads them. Keys match clipper-settings.js, which validates and
@@ -4070,6 +4022,7 @@
     return "OBS connected, the clip feed recording." + (c.clipsThisGame ? ` ${c.clipsThisGame} clip(s) this game.` : "");
   }
 
+  const clipFind = finder($("clip-find"), { noun: "clip", draw: () => renderClipper(status && status.clipper) });
   const renderClipper = guard("clipper", (c) => {
     if (!c) return;
     const s = c.settings || {};
@@ -4093,14 +4046,16 @@
       : `${clips.length} · last ${last.ok ? last.playerName || "clip" : "failed"} at ${new Date(last.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
     // Every status (every 2s with OBS on) carries the list: rebuilt only when it changed.
     const list = $("clip-list");
-    const key = JSON.stringify(clips.slice(0, 8));
+    const clipWords = (c) => [c.playerName, c.grade, c.file, c.error].filter(Boolean).join(" ");
+    const { rows, foot } = isBrief("clips") ? { rows: clips.slice(0, LIST_BRIEF), foot: [] } : clipFind.sift(clips, clipWords);
+    const key = JSON.stringify([rows, foot.map((n) => n.textContent)]);
     if (list._key === key) return;
     list._key = key;
     if (!clips.length) {
       list.replaceChildren(h("div", "empty-note", "No clips yet tonight."));
       return;
     }
-    list.replaceChildren(...clips.slice(0, 8).map((clip) => {
+    list.replaceChildren(...rows.map((clip) => {
       const when = new Date(clip.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       const what = clip.ok
         ? (clip.playerName || "Clip") + (clip.grade ? ` · ${clip.grade} ${clip.score}` : "") + (clip.moveCount ? ` · ${clip.moveCount} moves, ${clip.damage}%` : "") + (clip.file ? ` · ${clip.file}` : "")
@@ -4108,7 +4063,7 @@
       const row = h("div", "clip-row" + (clip.ok ? "" : " failed"));
       row.append(h("span", "what fit", what), h("span", "when", when));
       return row;
-    }));
+    }), ...foot);
   });
 
   /** One card's fields, as the settings route takes them (a partial save). */
@@ -4147,7 +4102,7 @@
     toast(r.ok ? "Clip saved" : `Clip not saved: ${r.error}`, r.ok);
   });
 
-  // ── Clips tab: the queue ────────────────────────────────────────────────────
+  // ── Clip playback ───────────────────────────────────────────────────────────
   // What the clips' media source plays (the clip_tv snapshot): the queue (the
   // clips since the last showing) on the break scene or ZAINITH, the last 20
   // off air (while that's switched on). ◀ ▶ step through the list playing; the speed is the clip's own.
@@ -4231,7 +4186,7 @@
     renderClipQueue();
   });
 
-  // ── Clips tab: OBS ──────────────────────────────────────────────────────────
+  // ── OBS ──────────────────────────────────────────────────────────────────────
   // The connection (shared with the clipper) and its health: what OBS is doing,
   // every check that's failing, and a level bar per audio input.
 
@@ -4360,7 +4315,7 @@
     toast(r.ok ? "OBS connection saved" : (r.error || "Save failed"), r.ok);
   });
 
-  // ── Replays tab ─────────────────────────────────────────────────────────────
+  // ── Stream sets ─────────────────────────────────────────────────────────────
   // Every stream set the app kept (lib/replays/), its games and their files,
   // and its LuckyStats upload. Fed by the `replays` event, which the app sends
   // on every change; nothing here is typed into, so a push can redraw it all.
@@ -4579,6 +4534,7 @@
     return card;
   }
 
+  const replaysFind = finder($("replays-find"), { noun: "set", draw: () => renderReplays() });
   const renderReplays = guard("replays", () => {
     const r = replays;
     if (!r) return;
@@ -4627,7 +4583,9 @@
         : "No stream sets for this tournament yet. A start.gg set lands here when it's reported, or when the next set is loaded."));
       return;
     }
-    list.replaceChildren(...r.sets.map((set) => replayCard(set, up)));
+    const { rows, foot } = replaysFind.sift(r.sets, (s) => [s.sides[0].name, s.sides[1].name, s.round, s.tournament].filter(Boolean).join(" "),
+      { keep: (s) => !!attachFor && attachFor.setId === s.setId });
+    list.replaceChildren(...rows.map((set) => replayCard(set, up)), ...foot);
   });
 
   $("btn-replays-check").addEventListener("click", () => act("/api/replays/connection", {}, "LuckyStats accepted the key", "Key check failed"));
@@ -4645,7 +4603,7 @@
     });
   });
 
-  // ── Setup tab ───────────────────────────────────────────────────────────────
+  // ── Settings ───────────────────────────────────────────────────────────────
 
   let setup = null; // /api/setup
   let chords = {};  // action → chord, while the hotkeys are global
@@ -4704,7 +4662,7 @@
   const HOTKEY_HINTS = {
     global: "Work from any window — and still reach it, so Dolphin and OBS see the keys too. A held key fires once. Change them with HOTKEYS in config.local.js.",
     terminal: "The global listener (uiohook-napi) didn't load: these keys only work typed into the app's own console window.",
-    none: "The global listener (uiohook-napi) didn't load and the app has no console: use the strip's keys.",
+    none: "The global listener (uiohook-napi) didn't load and the app has no console: use the scoreboard's keys.",
   };
 
   /** "hundred-acres" → "Hundred Acres": a pack is named by its folder. */
@@ -4871,7 +4829,7 @@
     );
   });
 
-  // ── Wii network (Setup) ─────────────────────────────────────────────────────
+  // ── Wii network ─────────────────────────────────────────────────────
   //
   // Which setup the Wii is on today and the address to give its slot there
   // (lib/console/wii-network.js). The app only listens for the Wii, so this
@@ -4966,7 +4924,7 @@
   });
   $("btn-wii-another").addEventListener("click", () => wiiAct("/api/wii-network/another", {}));
 
-  // ── Wiis (Setup) ────────────────────────────────────────────────────────────
+  // ── Wiis ────────────────────────────────────────────────────────────
   //
   // The app's own link to the Wiis (lib/console/wii-link.js): off, or each
   // Wii's connection and the one on air.
@@ -5082,7 +5040,7 @@
     el.title = lines.join("\n");
   });
 
-  // ── Accounts & folders (Setup) ──────────────────────────────────────────────
+  // ── Accounts and folders ──────────────────────────────────────────────
   //
   // The keys and folders saved from here (lib/settings.js). A key goes one
   // way: typed, saved, and from then on only "set, ends in …". A row's input
@@ -5095,9 +5053,9 @@
     { key: "REPLAY_ARCHIVE_FOLDER", name: "Replay archive", kind: "folder",
       note: "Each stream set's replays and context.json are copied here, one folder per set. Clear it for no copy." },
     { key: "BAIR_VIDEO_FOLDER", name: "Bair video folder", kind: "folder",
-      note: "The break videos the Soon tab lists for Bair's Starting Soon TV. They stay where they are." },
+      note: "The break videos listed for Bair's Starting Soon TV. They stay where they are." },
     { key: "STARTGG_TOKEN", name: "start.gg token", kind: "secret",
-      note: "start.gg → Developer settings → Personal access tokens. Start, Report, the bracket's keys and the stats need one. Without it, a LuckyStats login lists your tournaments on the Bracket tab." },
+      note: "start.gg → Developer settings → Personal access tokens. Start, Report, the bracket's keys and the stats need one. Without it, a LuckyStats login lists your tournaments." },
     { key: "LUCKYSTATS_KEY", name: "LuckyStats ratings key", kind: "secret",
       note: "The side panel's Lucky Rank, Elo and win chance (luckystats.gg → Account → API)." },
     { key: "LUCKYSTATS_UPLOAD_KEY", name: "LuckyStats upload key", kind: "secret", pattern: /^l7u_[0-9a-f]{64}$/,
@@ -5269,11 +5227,11 @@
       note = login.message;
     } else if (a.loggedIn) {
       note = !sg ? "Checking whether start.gg is linked…"
-        : sg.connected ? `start.gg linked${sg.handle ? ` as ${sg.handle}` : ""}. Stream sets upload with this login, and the Bracket tab lists your tournaments when there's no start.gg token.`
+        : sg.connected ? `start.gg linked${sg.handle ? ` as ${sg.handle}` : ""}. Stream sets upload with this login, and your tournaments are listed when there's no start.gg token.`
         : sg.error ? `Couldn't ask LuckyStats about start.gg: ${sg.error}`
         : "start.gg isn't linked to this LuckyStats account: link it there, then Check start.gg link.";
     } else {
-      note = "Log in with your browser, like Lucky Stats Live. It uploads stream sets without an upload key, and lists your start.gg tournaments on the Bracket tab when there's no start.gg token.";
+      note = "Log in with your browser, like Lucky Stats Live. It uploads stream sets without an upload key, and lists your start.gg tournaments when there's no start.gg token.";
     }
     $("account-note").textContent = note;
     $("account-note").classList.toggle("warn", login.state === "failed" || (a.loggedIn && !!sg && !sg.connected));
@@ -5305,7 +5263,7 @@
     if (r.ok && settingsState && settingsState.account) { settingsState.account.startgg = r.startgg; renderAccount(); }
   });
 
-  /** The bound chords, on the keys they press (titles only — the strip stays clean). */
+  /** The bound chords, on the keys they press (titles only — the keys stay clean). */
   function applyKeyHints() {
     const hint = (base, action) => base + (chords[action] ? ` (${chords[action]})` : "");
     for (const [id, action] of [["btn-ports", "swapPorts"], ["btn-sides", "switchSides"], ["btn-clear-score", "clearScore"],
@@ -5325,7 +5283,7 @@
 
   /**
    * Who the picker is choosing for, and which character's costumes it shows:
-   * a player on the strip ({ side, index }), or a player-list or roster entry
+   * a player on the scoreboard ({ side, index }), or a player-list or roster entry
    * whose main is being set ({ main: entry }).
    */
   let picking = null; // { side, index, main, costumesFor: codename|null }
@@ -5471,7 +5429,7 @@
   });
 
   // ── Stats popup ─────────────────────────────────────────────────────────────
-  // The set stats popup (/o/set-stats): Show / Hide (also the strip's Stats
+  // The set stats popup (/o/set-stats): Show / Hide (also the scoreboard's Stats
   // key and the global hotkey), the layout (or Auto: one from the Layouts
   // table's ticks for where the set is, a different one at each show), the look — each layout's best fit, or a style and portraits picked
   // by hand, which ★ Save makes the drawn layout's best fit — which reading it
@@ -5493,7 +5451,7 @@
   const statsPackName = (id) => (id === "random" ? "Random poses" : nameIn(statsCatalog && statsCatalog.packs, id));
 
   /**
-   * The portrait choices: only what's downloaded (Setup → Art packs), and
+   * The portrait choices: only what's downloaded (Art packs), and
    * Random poses only with a full-body pack among them (it never draws a bust).
    */
   function statsPackItems() {
@@ -5769,7 +5727,7 @@
     $("sum-stats").textContent = shot.shown ? `On · ${sum}` : sum;
     const sets = (statsCatalog && statsCatalog.stagePacks) || [];
     $("stats-source").textContent = series === "bair" ? "OBS: the player TV's stats channel (/o/bair/player-tv)"
-      : statsCatalog && !packs.length && !sets.length ? "No art yet: Setup → Art packs" : "OBS: in the Players bar, or /o/set-stats above it";
+      : statsCatalog && !packs.length && !sets.length ? "No art yet: download it in Art packs" : "OBS: in the Players bar, or /o/set-stats above it";
   });
 
   $("btn-stats-show").addEventListener("click", () => statsShow("show"));
@@ -5791,10 +5749,10 @@
   fetchStatsCatalog();
 
   // ── Best-of rule ────────────────────────────────────────────────────────────
-  // The Set tab's Best-of card: per kind (singles, doubles), the format before
+  // The Best-of rules block: per kind (singles, doubles), the format before
   // the switch, where the switch is, and the format after (state.setRules,
   // POST /api/set-rules), plus Auto-report. The strip's Auto follows the kind
-  // on the scoreboard; an override picked on the strip still wins.
+  // on the scoreboard; an override picked on the scoreboard still wins.
 
   let setRules = null;
   const ruleSelects = () => [...document.querySelectorAll(".format-rule select")];
@@ -5817,7 +5775,7 @@
       const kind = sb.isDoubles ? "doubles" : "singles";
       const edited = sb.overrides && sb.overrides.bestOf;
       now = edited
-        ? `This set: ${sb.bestOfLabel || "no best-of"} — picked on the strip, so the ${kind} rule doesn't apply`
+        ? `This set: ${sb.bestOfLabel || "no best-of"} — picked on the scoreboard, so the ${kind} rule doesn't apply`
         : `This set (${kind}): ${sb.bestOfLabel || "—"}`;
     }
     $("rule-now").textContent = now;
@@ -5834,7 +5792,7 @@
       .then((r) => { if (!r.ok) renderRules(); });
   });
 
-  // The auto-report's countdown (lib/server/auto-report.js): under the strip,
+  // The auto-report's countdown (lib/server/auto-report.js): under the header,
   // with Report now and Cancel. Its outcome is toasted when it lands.
   let autoReportEndsAt = 0;
   let autoReportLastAt = null;   // null until the first snapshot: an old outcome isn't news
@@ -5846,6 +5804,7 @@
     autoReportLastAt = (a && a.last && a.last.at) || 0;
     const p = a && a.pending;
     if (!p) return slot.replaceChildren();
+    if (!slot.firstChild) pages.closeSheet(); // five seconds to stop it: nothing may be over it
     autoReportEndsAt = Date.now() + p.ms;
     const secs = h("b", "", "");
     const tick = () => { secs.textContent = `${Math.max(0, Math.ceil((autoReportEndsAt - Date.now()) / 1000))}s`; };
@@ -5868,6 +5827,31 @@
     slot.replaceChildren(box);
   });
 
+  // ── The pages ───────────────────────────────────────────────────────────────
+
+  // Read when looked at: none of these is pushed, or not all of it.
+  const onShown = {
+    upnext: () => renderSets(),
+    clips: () => renderClipper(status && status.clipper),
+    tournaments: () => { if (!tours) fetchTournaments(); },
+    sets: () => { if (!browse) fetchBrowse(); },
+    ops: () => { if (ops) renderOps(); },
+    roster: () => fetchRoster(),
+    players: () => { if (!playersFetched) fetchPlayers(); },
+    crew: () => { if (!savedCrews) fetchSavedCrews(); },
+    soonvideo: () => fetchSoonVideos(),
+    art: () => fetchArt(),
+    wiinet: () => fetchWiiNet(),
+    wiis: () => fetchWiiLink(),
+    theme: () => fetchSetup(),
+    sources: () => fetchSetup(),
+    hotkeys: () => fetchSetup(),
+    phone: () => fetchSetup(),
+    machine: () => fetchSetup(),
+  };
+  const pages = window.DockPages({ guard, store, button, finder, setFold, fitNames, onShown,
+    isFolded: (card) => !!folds[card.dataset.foldKey] });
+
   // ── Wiring ──────────────────────────────────────────────────────────────────
 
   const ov = window.Overlay.connect({ tag: "dock", namespace: "/dock" });
@@ -5881,12 +5865,12 @@
     renderRules();
     renderPicker();
     renderCrewTab();
-    // The Players tab with no search lists who's on the scoreboard; it follows
+    // The Player list with no search lists who's on the scoreboard; it follows
     // a new set, unless a player is open in the editor.
     const who = sb ? sb.sides.map((s) => s.players.map((p) => `${p.playerId}:${p.tag}`).join(",")).join("|") : "";
     if (who !== onAirKey) {
       onAirKey = who;
-      if (playersFetched && editingRef == null && !$("player-search").value.trim()) fetchPlayers();
+      if (playersFetched && editingRef == null && !playerFind.text() && !playerFind.all) fetchPlayers();
     }
   });
 
@@ -5952,6 +5936,7 @@
     if (setup) renderThemes();
     renderStats();
   });
+  ov.on("dock-layout", ({ layouts }) => pages.setLayouts(layouts));
   ov.on("bair-tv", (t) => { bairTv = t; renderBairTvGuarded(); });
   ov.on("bair-casters", (t) => { bairCasters = t; renderBairTvGuarded(); });
   ov.on("bair-soon", (x) => { soon = x; renderSoon(); renderBairTvGuarded(); });
@@ -5984,20 +5969,21 @@
     if (statusAt && Date.now() - statusAt > STALE_MS) document.body.classList.add("stale");
   }, 3000);
 
-  // The roster is read when it's opened on its tab, as when the tab is shown.
-  const FOLD_HOOKS = {
-    "players.roster": (open) => { if (open && $("panel-players").classList.contains("on")) fetchRoster(); },
-  };
-  document.querySelectorAll("[data-fold]").forEach((card) => foldable(card, card.dataset.fold, FOLD_HOOKS[card.dataset.fold]));
+  document.querySelectorAll("[data-block]").forEach((card) => {
+    const id = card.dataset.block;
+    foldable(card, id, (open) => {
+      if (id === "score") pages.renderScoreLine();
+      if (open) onShown[id]?.();
+    });
+  });
   wireProxies();
   tooltips();
 
   renderCasters();
   renderCrewDraft();
   renderCrewTab();
-  showTab(store(TAB_KEY));
-  // The strip's keys carry the bound chords in their titles.
-  if (!$("panel-setup").classList.contains("on")) fetchSetup();
+  pages.start();
+  fetchSetup(); // the bound chords, for the keys' titles
   fetchSets();
   setInterval(() => { if (document.visibilityState === "visible") fetchSets(); }, SETS_POLL_MS);
 
@@ -6015,6 +6001,7 @@
     get setup() { return setup; },
     get replays() { return replays; },
     get stats() { return { config: statsCfg, shot: statsShot, data: statsData }; },
-    openPicker, openMainPicker, closePicker, pick, fetchSets, fetchPlayers, fetchSetup, showTab, CLIP_FIELDS,
+    openPicker, openMainPicker, closePicker, pick, fetchSets, fetchPlayers, fetchSetup, CLIP_FIELDS,
+    openBlock: pages.openBlock, closeSheet: pages.closeSheet, goTo: pages.goTo, isShown: pages.isShown,
   };
 })();

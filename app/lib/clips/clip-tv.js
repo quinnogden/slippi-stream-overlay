@@ -403,7 +403,7 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
     const L = lists();
     if (mode === "bank" && !L.bank.length) mode = "recent";
     const list = L[mode];
-    if (resting()) return { ok: false, error: "The last 20 don't play off air (the Clips tab's switch)" };
+    if (resting()) return { ok: false, error: "The last 20 don't play off air (the switch in Clip playback settings)" };
     if (!list.length) return { ok: false, error: "No clips yet" };
     const at = playing?.list === mode ? list.findIndex((c) => c.id === playing.clip.id) : -1;
     const base = at >= 0 ? at : list.findIndex((c) => c.id === after[mode]);

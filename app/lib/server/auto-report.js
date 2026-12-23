@@ -75,7 +75,7 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
     clearTimeout(pending?.timer);
     const timer = setTimeout(() => fire().catch(failed("report")), countdownMs);
     pending = { key, setId: sb.setId, winner, score, at: Date.now() + countdownMs, timer };
-    console.log(`[auto-report] ${winner} wins ${score} (${sb.bestOfLabel}) — reporting to start.gg in ${countdownMs / 1000}s (Cancel on the strip)`);
+    console.log(`[auto-report] ${winner} wins ${score} (${sb.bestOfLabel}) — reporting to start.gg in ${countdownMs / 1000}s (Cancel in the dock)`);
     publish();
   }
 
@@ -109,7 +109,7 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
       reported.add(String(p.setId));
       outcome(true, `Reported: ${r.winnerName} ${r.score}`);
     } else {
-      outcome(false, `Auto-report failed: ${r.error} — press Report on the strip`);
+      outcome(false, `Auto-report failed: ${r.error} — press Report on the scoreboard`);
     }
     publish();
     return r;

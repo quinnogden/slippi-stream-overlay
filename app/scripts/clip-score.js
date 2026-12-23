@@ -272,7 +272,7 @@ function main() {
   const perGame = (n) => (n / games).toFixed(2);
   const what = opts.all ? "punishes" : "kills";
   console.log(`\n${games} games (${skipped} files skipped), ${rows.length} ${what}, ${seconds} s`);
-  console.log(`The Clips tab's ${settings.clipRule === "limits" ? "old limits" : `grade (${settings.clipGrade})`}: ${perGame(rows.filter((r) => r.clipped).length)} clips a game\n`);
+  console.log(`What gets clipped: ${settings.clipRule === "limits" ? "old limits" : `grade (${settings.clipGrade})`}: ${perGame(rows.filter((r) => r.clipped).length)} clips a game\n`);
 
   console.log("Clips a game by grade:");
   for (const g of GRADES) {

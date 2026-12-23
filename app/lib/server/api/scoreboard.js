@@ -26,7 +26,7 @@ const isIndex = (v) => Number.isInteger(v) && v >= 0 && v < 4;
 const sameName = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
 
 /** The refusal for a name or singles/doubles change during a crew battle: the sides are the crews'. */
-const CREW_SIDES = "Crew battle — edit the roster in the Crew tab";
+const CREW_SIDES = "Crew battle on — edit the roster in the Crew battle block";
 
 /**
  * The picker's characters in Melee's character-select order, each with how
@@ -179,7 +179,7 @@ function register(app, deps) {
 
   // Back to 0–0 on the set that's loaded (Ctrl+Shift+0 does the same).
   app.post("/api/clear-score", (req, res) => {
-    if (store.isCrew()) return bad(res, "A crew battle's stocks are fixed one at a time in the Crew tab", 409);
+    if (store.isCrew()) return bad(res, "A crew battle's stocks are fixed one at a time in the Crew battle block", 409);
     store.clearScore();
     refreshControlStatus();
     res.json({ ok: true });
