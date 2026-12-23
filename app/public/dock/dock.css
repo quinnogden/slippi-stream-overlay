@@ -3,10 +3,14 @@
 
    Near-black rack panels, hardware keys, condensed signage, a
    tabular mono for every number. The one colour it borrows from
-   the broadcast is the active theme pack's --text-color, for the
-   accent bar and whatever is lit; everything else is the dock's
+   the broadcast is the series': the active theme pack's --text-color
+   for Hundred Acres, a teal for Bair. Everything else is the dock's
    own --d-* tokens, so a pack can never restyle the operator's
    tools.
+
+   Three meanings, three looks: the accent is on or selected, bright
+   green is the key to press next, red is a problem or can't be
+   taken back lightly.
 
    Fonts are self-hosted (fonts/, OFL): venue wifi must not be able
    to change what the console looks like mid-set.
@@ -84,6 +88,8 @@
   color-scheme: dark;
 }
 
+body.series-bair { --d-accent: rgb(96, 205, 196); --d-accent-rgb: 96, 205, 196; }
+
 * { box-sizing: border-box; }
 
 [hidden], .gone { display: none !important; }
@@ -133,7 +139,7 @@ body {
   color: var(--d-ink);
   font: 400 14px/1.4 var(--d-text);
   background:
-    radial-gradient(120% 50% at 50% -8%, rgba(var(--d-accent-rgb), .07), transparent 60%),
+    linear-gradient(180deg, rgba(var(--d-accent-rgb), .13), transparent 150px),
     repeating-linear-gradient(0deg, rgba(255, 255, 255, .014) 0 1px, transparent 1px 3px),
     var(--d-bg);
 }
@@ -195,7 +201,7 @@ body.offline .offline-bar { display: block; }
   border-radius: 4px;
   cursor: pointer;
 }
-.series-key { padding: 4px 0; font: 700 15px/1 var(--d-sign); letter-spacing: .03em; color: var(--d-accent); }
+.series-key { padding: 4px 0; text-align: left; font: 700 15px/1 var(--d-sign); letter-spacing: .03em; color: var(--d-accent); }
 .series-key:hover { text-decoration: underline; text-underline-offset: 4px; }
 .event-name { flex: 1 1 60px; min-width: 0; font-size: 13px; color: var(--d-ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lights { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 0; }
@@ -343,6 +349,13 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .settings-head > h1 { margin: 0; font: 600 20px/1.2 var(--d-sign); }
 .settings-head > .seg { flex: 1 1 320px; }
 
+/* ── What's this? (catchPresses() in dock.js) ───────────────────────────────── */
+
+.explain-line { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border: 1px solid rgba(var(--d-accent-rgb), .6); border-radius: 6px; background: rgba(var(--d-accent-rgb), .14); font-size: 13px; }
+.explain-line > span { flex: 1 1 auto; }
+.explain-line > .key { flex: none; }
+.explaining .dock, .explaining .dock * { cursor: help; }
+
 /* ── Editing pages ──────────────────────────────────────────────────────────── */
 
 .edit-line {
@@ -392,22 +405,13 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .edit-keys > .key { min-height: 34px; }
 .edit-picked { padding: 4px; border-radius: 6px; background: var(--d-well); }
 
-/* A key that's a drawn icon alone, named by its label. */
-.key.ico { position: relative; flex: none; width: 34px; padding: 0; }
-.ico::before { content: ""; position: absolute; inset: 0; width: 16px; height: 16px; margin: auto; background: currentColor; -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat; }
-.ico-up      { --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 13V3M3.5 7.5 8 3l4.5 4.5'/%3E%3C/svg%3E"); }
-.ico-down    { --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3v10M3.5 8.5 8 13l4.5-4.5'/%3E%3C/svg%3E"); }
-.ico-left    { --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 8H3M7.5 3.5 3 8l4.5 4.5'/%3E%3C/svg%3E"); }
-.ico-right   { --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h10M8.5 3.5 13 8l-4.5 4.5'/%3E%3C/svg%3E"); }
-.ico-off     { --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 4 8 8M12 4l-8 8'/%3E%3C/svg%3E"); }
-.ico-copy    { --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6h7.5v7.5H6zM3.5 10h-1V2.5H10v1'/%3E%3C/svg%3E"); }
-.ico-options { --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5h6M12 5h2M2 11h2M8 11h6M10 3v4M6 9v4'/%3E%3C/svg%3E"); }
-
 .page-rows { display: grid; gap: 4px; margin-bottom: 6px; }
 .page-row { display: flex; align-items: center; gap: 2px; min-height: 40px; }
 .page-row > input { flex: 1 1 auto; min-width: 0; min-height: 36px; margin-right: 4px; padding: 0 9px; color: var(--d-ink); background: var(--d-well); border: 1px solid var(--d-line-2); border-radius: 6px; }
 .page-row > input:focus { border-color: var(--d-accent); }
-.page-was { flex: 1 1 auto; min-width: 0; display: grid; padding: 4px 8px 4px 0; }
+.page-words { flex: 1 1 auto; min-width: 0; display: grid; padding: 4px 8px 4px 0; }
+.page-follow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 0 10px; }
+.page-follow > .field { margin-top: 4px; }
 #page-list > .block-group { margin: 18px 0 8px; }
 
 /* ── All blocks ─────────────────────────────────────────────────────────────── */
@@ -435,6 +439,62 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .b-name { font-weight: 600; }
 .b-what { grid-column: 1 / -1; grid-row: 2; font-size: 13px; color: var(--d-ink-dim); }
 .b-on { font-size: 12px; color: var(--d-ink-dim); }
+
+/* ── Icons ──────────────────────────────────────────────────────────────────────
+   One drawn set, on a 16px grid in one stroke, in the colour of the text beside
+   it. .ico puts one before a key's words (.after: behind them); .alone is a key
+   that's nothing else, named by its aria-label. */
+:root {
+  --i-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 13V3M3.5 7.5 8 3l4.5 4.5'/%3E%3C/svg%3E");
+  --i-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3v10M3.5 8.5 8 13l4.5-4.5'/%3E%3C/svg%3E");
+  --i-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 8H3M7.5 3.5 3 8l4.5 4.5'/%3E%3C/svg%3E");
+  --i-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h10M8.5 3.5 13 8l-4.5 4.5'/%3E%3C/svg%3E");
+  --i-prev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 3 5 8l5 5'/%3E%3C/svg%3E");
+  --i-next: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 3 5 5-5 5'/%3E%3C/svg%3E");
+  --i-fold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 6 5 5 5-5'/%3E%3C/svg%3E");
+  --i-sides: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 5.5h11L11 3M13.5 10.5h-11L5 13'/%3E%3C/svg%3E");
+  --i-ports: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 13.5v-11L3 5M10.5 2.5v11L13 11'/%3E%3C/svg%3E");
+  --i-again: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 8a5 5 0 1 1-1.5-3.6L13 6M13 2.8V6H9.8'/%3E%3C/svg%3E");
+  --i-undo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8a5 5 0 1 0 1.5-3.6L3 6M3 2.8V6h3.2'/%3E%3C/svg%3E");
+  --i-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3v10M3 8h10'/%3E%3C/svg%3E");
+  --i-minus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h10'/%3E%3C/svg%3E");
+  --i-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 4 8 8M12 4l-8 8'/%3E%3C/svg%3E");
+  --i-copy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6h7.5v7.5H6zM3.5 10h-1V2.5H10v1'/%3E%3C/svg%3E");
+  --i-options: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5h6M12 5h2M2 11h2M8 11h6M10 3v4M6 9v4'/%3E%3C/svg%3E");
+  --i-find: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='7' cy='7' r='4.6'/%3E%3Cpath d='M10.5 10.5 14 14'/%3E%3C/svg%3E");
+  --i-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 7.5h9v6h-9zM5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5'/%3E%3C/svg%3E");
+  --i-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 2.2 1.8 3.6 4 .6-2.9 2.8.7 4L8 11.3l-3.6 1.9.7-4-2.9-2.8 4-.6z'/%3E%3C/svg%3E");
+  --i-target: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='5.4'/%3E%3Cpath d='M8 8h.01'/%3E%3C/svg%3E");
+}
+.ico-up { --glyph: var(--i-up); }
+.ico-down { --glyph: var(--i-down); }
+.ico-left { --glyph: var(--i-left); }
+.ico-right { --glyph: var(--i-right); }
+.ico-prev { --glyph: var(--i-prev); }
+.ico-next { --glyph: var(--i-next); }
+.ico-sides { --glyph: var(--i-sides); }
+.ico-ports { --glyph: var(--i-ports); }
+.ico-again { --glyph: var(--i-again); }
+.ico-undo { --glyph: var(--i-undo); }
+.ico-plus { --glyph: var(--i-plus); }
+.ico-minus { --glyph: var(--i-minus); }
+.ico-off { --glyph: var(--i-off); }
+.ico-copy { --glyph: var(--i-copy); }
+.ico-options { --glyph: var(--i-options); }
+.ico-lock { --glyph: var(--i-lock); }
+.ico-star { --glyph: var(--i-star); }
+.ico-target { --glyph: var(--i-target); }
+.ico::before, .fold-chev::before, .browse-group:not(:disabled) .tour-name::before, .find::before, .find-clear::before {
+  content: "";
+  flex: none;
+  width: 15px;
+  height: 15px;
+  background: currentColor;
+  -webkit-mask: var(--glyph) center / contain no-repeat;
+  mask: var(--glyph) center / contain no-repeat;
+}
+.ico { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.ico.after { flex-direction: row-reverse; }
 
 /* ── Keys ───────────────────────────────────────────────────────────────────── */
 
@@ -472,6 +532,10 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .key.arm { background: linear-gradient(180deg, #4d1714, #38100e); border-color: #7f2620; }
 .key.arm:hover:not(:disabled) { border-color: var(--d-red); }
 
+/* An icon alone is as wide as a finger needs, and no wider. */
+.key.alone { flex: none; min-width: 34px; padding: 0; }
+.key.mini.alone { min-width: 30px; }
+
 /* Lit: the selected one of a set (a page, a bracket view). */
 .key.lit, .page-key.on {
   color: var(--d-on-accent);
@@ -479,6 +543,9 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
   border-color: rgba(var(--d-accent-rgb), 1);
   box-shadow: 0 0 14px rgba(var(--d-accent-rgb), .35), inset 0 1px 0 rgba(255, 255, 255, .4);
 }
+
+/* Next: what to press now, and nothing else on the dock is this green. */
+.key.next, .key.next:hover:not(:disabled) { color: #04140a; background: linear-gradient(180deg, #4bea8c, #2bcb6c); border-color: #7af3ac; }
 
 .key-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .key-row > .key { flex: 1 1 120px; }
@@ -545,15 +612,8 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .strip { container: strip / inline-size; }
 .strip-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 
-.fold-chev::before {
-  content: "\25BE";
-  display: inline-block;
-  width: 12px;
-  font-size: 13px;
-  line-height: 1;
-  color: var(--d-ink-dim);
-  transition: transform .15s ease;
-}
+.fold-chev { flex: none; height: 13px; }
+.fold-chev::before { --glyph: var(--i-fold); display: block; width: 13px; height: 13px; background: var(--d-ink-dim); transition: transform .15s ease; }
 .card.folded .fold-chev::before { transform: rotate(-90deg); }
 
 /* The score line's names and score. */
@@ -783,7 +843,7 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
   align-items: center;
   gap: 4px;
 }
-.score-box .key { min-height: 40px; padding: 0; font: 700 20px/1 var(--d-mono); }
+.score-box .key { min-width: 0; min-height: 40px; padding: 0; font: 700 20px/1 var(--d-mono); }
 .score {
   display: block;
   height: 44px;
@@ -855,6 +915,11 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .bair-keys .kc { position: absolute; top: -6px; right: -3px; min-width: 15px; padding: 0 3px; border-radius: 8px; font-size: 11px; line-height: 15px; text-align: center; background: var(--d-accent); color: var(--d-bg); font-family: var(--d-mono); }
 @keyframes bair-heading { to { border-color: var(--d-amber); color: var(--d-amber); } }
 
+/* As tall as its key, so the scoreboard doesn't move when one comes or goes. */
+.next-step { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.next-step > span { flex: 1 1 auto; min-width: 0; }
+.next-step > .key { flex: none; }
+
 .strip-hint { font-size: 12px; color: var(--d-ink-dim); min-height: 1em; }
 .strip-hint:empty { display: none; }
 #btn-add-token { justify-self: start; }
@@ -910,7 +975,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 }
 .fold-btn .label { flex: none; }
 .fold-btn:hover .label { color: var(--d-ink); }
-.fold-btn:hover .fold-chev::before { color: var(--d-ink); }
+.fold-btn:hover .fold-chev::before { background: var(--d-ink); }
 /* No label (a live crew's name is a field): the chevron alone until folded. */
 .fold-btn.bare { flex: none; }
 .card.folded .fold-btn.bare { flex: 1 1 150px; }
@@ -1034,12 +1099,12 @@ body:not(.series-bair) .bair-only { display: none !important; }
 
 /* A long list's search (finder() in dock.js). */
 .find { position: relative; margin-bottom: 8px; }
-.find::before, .find-clear::before { content: ""; position: absolute; width: 16px; height: 16px; background: var(--d-ink-dim); -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat; }
-.find::before { left: 10px; top: calc(50% - 8px); pointer-events: none; --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.6'/%3E%3Cpath d='M10.5 10.5 14 14'/%3E%3C/svg%3E"); }
+.find::before, .find-clear::before { position: absolute; top: calc(50% - 8px); width: 16px; height: 16px; background: var(--d-ink-dim); }
+.find::before { --glyph: var(--i-find); left: 10px; pointer-events: none; }
 .find input { padding-left: 34px; padding-right: 40px; }
 .find input::-webkit-search-cancel-button { display: none; }
 .find-clear { position: absolute; right: 0; top: 0; bottom: 0; width: 40px; padding: 0; background: none; border: 0; border-radius: 6px; cursor: pointer; }
-.find-clear::before { left: 12px; top: calc(50% - 8px); --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='m4 4 8 8M12 4l-8 8'/%3E%3C/svg%3E"); }
+.find-clear::before { --glyph: var(--i-off); left: 12px; }
 .find-clear:hover::before { background: var(--d-ink); }
 .list-more { display: block; width: 100%; padding: 8px 0; font-size: 13px; }
 
@@ -1137,8 +1202,8 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .tour-events .empty-note { padding-top: 0; }
 .browse-group { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; background: transparent; }
 .browse-group .tour-when { margin-top: 0; flex: 0 0 auto; }
-.browse-group:not(:disabled) .tour-name::before { content: "▸ "; color: var(--d-ink-dim); }
-.browse-group.open:not(:disabled) .tour-name::before { content: "▾ "; }
+.browse-group:not(:disabled) .tour-name::before { --glyph: var(--i-next); display: inline-block; width: 12px; height: 12px; margin-right: 6px; background: var(--d-ink-dim); }
+.browse-group.open:not(:disabled) .tour-name::before { --glyph: var(--i-fold); }
 a.key { display: inline-flex; align-items: center; text-decoration: none; }
 #account-confirm:empty { display: none; }
 #account-confirm { margin-top: 8px; }
@@ -1333,7 +1398,7 @@ a.key { display: inline-flex; align-items: center; text-decoration: none; }
 .cm-tag, .cm-add { min-height: 30px; padding: 4px 7px; font: 600 15px/1.2 var(--d-text); }
 .cm-add { font-weight: 400; border-style: dashed; }
 
-/* During a battle: In, the tag, − stocks +, then ↑ ✕. */
+/* During a battle: In, the tag, its stocks between − and +, then up and off. */
 .cm-row.live {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   padding: 3px;
@@ -1637,6 +1702,8 @@ kbd {
   pointer-events: none;
 }
 .tip.on { display: block; }
+.explaining .tip { padding: 8px 11px 9px; font-size: 14px; border-color: rgba(var(--d-accent-rgb), .8); }
+.tip > b { display: block; font-weight: 600; color: var(--d-accent); }
 
 /* ── Toast ── */
 
@@ -1676,8 +1743,9 @@ kbd {
 .stats-table .lname { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12.5px; color: var(--d-ink); }
 .stats-table .lname > b { font-weight: 500; line-height: 1.15; min-width: 0; overflow-wrap: anywhere; }
 .stats-table .lname.on > b { color: rgb(var(--d-accent-rgb)); }
-.stats-table .lname .star { flex: 0 0 auto; color: var(--d-amber); font-size: 12px; }
-.stats-table .lname .linkish { flex: 0 0 auto; padding: 0 2px; text-decoration: none; font-size: 13px; }
+.stats-table .lname .star { flex: 0 0 auto; color: var(--d-amber); }
+.stats-table .lname .ico::before { width: 12px; height: 12px; }
+.stats-table .lname .linkish { flex: 0 0 auto; padding: 4px 2px; }
 .stats-table select {
   width: 100%; min-width: 0; min-height: 30px; padding: 3px 4px; font-size: 12px;
   color: var(--d-ink); background: var(--d-well); border: 1px solid var(--d-line); border-radius: 6px; outline: none;
@@ -1754,30 +1822,48 @@ kbd {
 .obs-game-field { flex: 1 1 220px; }
 .obs-settings .field.check { flex: 0 1 auto; }
 
-/* ── Touch (a phone, a tablet): keys a fingertip wide ─────────────────────────
-   By pointer, not width: the OBS dock is as narrow as a phone but has a mouse,
-   and keeps its density. Fields at 16px, or a phone zooms in on each one. */
-@media (pointer: coarse) {
-  :root { --nav-h: 60px; }
-  .key, .key.mini, .score-keys .key, .series-key, .lights, .strip-summary { min-height: 44px; }
-  .fold-btn { min-height: 44px; }
-  .linkish { padding: 12px 0; }
-  .swatch { width: 26px; height: 26px; }
-  .field input[type="checkbox"], .switch input, .stats-table input[type="checkbox"] { width: 24px; height: 24px; }
-  .field input[type="text"], .field input[type="password"], .field input[type="number"], .field select, .find input,
-  .c-fields input, .cm-tag, .cm-add, .soon-every input { min-height: 42px; font-size: 16px; }
-  .soon-grip { width: 40px; }
+/* ── Roomy ────────────────────────────────────────────────────────────────────
+   Keys a fingertip wide, and bigger words: This device's Size, on by itself on
+   a touch screen. By choice and pointer, never width: the OBS dock is as narrow
+   as a phone but has a mouse, and starts compact. :where() adds no weight, so a
+   box's own rules for when it's narrow still win. */
+body.roomy { --nav-h: 60px; font-size: 16px; }
+:where(.roomy) .key, :where(.roomy) .key.mini, :where(.roomy) .score-keys .key,
+:where(.roomy) .series-key, :where(.roomy) .lights, :where(.roomy) .fold-btn { min-height: 44px; }
+:where(.roomy) .strip-summary { padding: 13px 0; }
+:where(.roomy) .key { font-size: 15px; }
+:where(.roomy) .key.mini { font-size: 14px; }
+:where(.roomy) .series-key, :where(.roomy) .key.mini, :where(.roomy) .key.alone, :where(.roomy) .key.mini.alone { min-width: 44px; }
+:where(.roomy) .linkish { padding: 12px 0; font-size: 14px; }
+:where(.roomy) .hint, :where(.roomy) .strip-hint, :where(.roomy) .u-note, :where(.roomy) .b-on { font-size: 14px; }
+:where(.roomy) .b-what, :where(.roomy) .alert, :where(.roomy) .obs-check, :where(.roomy) .empty-note { font-size: 15px; }
+:where(.roomy) .set-players { font-size: 16px; }
+:where(.roomy) .swatch { width: 26px; height: 26px; }
+:where(.roomy) .field input[type="checkbox"], :where(.roomy) .switch input, :where(.roomy) .stats-table input[type="checkbox"] { width: 24px; height: 24px; }
+:where(.roomy) .field.check > span { font-size: 15px; }
+:where(.roomy) .field input[type="text"], :where(.roomy) .field input[type="password"], :where(.roomy) .field input[type="number"], :where(.roomy) .field select, :where(.roomy) .find input,
+:where(.roomy) .c-fields input, :where(.roomy) .cm-tag, :where(.roomy) .cm-add, :where(.roomy) .soon-every input { min-height: 42px; }
+:where(.roomy) .soon-grip { width: 40px; }
 
-  /* The score's keys and the character: what's pressed most mid-set. */
-  .score-box { grid-template-columns: 44px 46px 44px; }
-  .score-box .key { min-height: 44px; }
-  /* The keys, rows and boxes whose own rules set a shorter floor than the keys above. */
-  .seg > .key, .caster-list + .key.ghost, .pl-name, .ac-item, .crew-name-in, .u-url,
-  .stats-table select, .round, .best-of, .edit-keys > .key { min-height: 44px; }
-  .key.ico { width: 44px; }
-  .page-row > input { min-height: 44px; font-size: 16px; }
-  .side:not(.doubles) .player { grid-template-columns: 44px minmax(0, 1fr); }
-  .char { width: 44px; height: 44px; }
+/* The score's keys and the character: what's pressed most mid-set. */
+:where(.roomy) .score-box { grid-template-columns: 44px 46px 44px; }
+:where(.roomy) .score-box .key { min-width: 0; min-height: 44px; }
+@container strip (width < 320px) {
+  .roomy .strip .score-box { grid-template-columns: 40px 40px 40px; }
+}
+/* The keys, rows and boxes whose own rules set a shorter floor than the keys above. */
+:where(.roomy) .seg > .key, :where(.roomy) .caster-list + .key.ghost, :where(.roomy) .pl-name, :where(.roomy) .ac-item, :where(.roomy) .crew-name-in, :where(.roomy) .u-url,
+:where(.roomy) .browse-group, :where(.roomy) .stats-table select, :where(.roomy) .round, :where(.roomy) .best-of, :where(.roomy) .edit-keys > .key { min-height: 44px; }
+:where(.roomy) .cam-pages > .seg > .key { min-height: 44px; }
+:where(.roomy) .page-row > input { min-height: 44px; font-size: 16px; }
+:where(.roomy) .side:not(.doubles) .player { grid-template-columns: 44px minmax(0, 1fr); }
+:where(.roomy) .char { width: 44px; height: 44px; }
+
+/* ── Touch, at either size ────────────────────────────────────────────────────── */
+@media (pointer: coarse) {
+  /* A phone zooms in on a field any smaller. */
+  .field input[type="text"], .field input[type="password"], .field input[type="number"], .field select, .find input,
+  .c-fields input, .cm-tag, .cm-add, .soon-every input { font-size: 16px; }
   /* [L] keeps its size beside the name and takes a fingertip's reach around
      it: the 8px gap to the character is enough for both. */
   .l-chip { position: relative; }

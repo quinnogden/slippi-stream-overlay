@@ -77,7 +77,7 @@
    * The scoreboard's keys that belong to another block, and the score line's
    * Report, are proxies: data-proxy names the real key, which a press clicks,
    * so there is one handler and one set of rules. Each proxy shows what its key
-   * does now — disabled, gone, lit, its title. Run after every guarded render:
+   * does now — disabled, gone, lit, next, its title. Run after every guarded render:
    * those are what change them.
    */
   function syncProxies() {
@@ -86,7 +86,7 @@
         const o = document.getElementById(p.dataset.proxy);
         if (!o) { p.disabled = true; return; } // Bair's channel keys, before the app has said what they are
         if (p.disabled !== o.disabled) p.disabled = o.disabled;
-        for (const c of ["gone", "lit"]) p.classList.toggle(c, o.classList.contains(c));
+        for (const c of ["gone", "lit", "next"]) p.classList.toggle(c, o.classList.contains(c));
         const title = o.title || o.dataset.tip || "";
         if (p === tip.el) p.dataset.tip = title; // hovered: its title is the tooltip's
         else if (p.title !== title) p.title = title;
@@ -200,6 +200,14 @@
   /** A hardware key, built rather than written as markup. */
   const key = (label, cls) => button("key" + (cls ? " " + cls : ""), label);
 
+  /** A key that's a drawn icon alone (dock.css .ico-*); `what` is its name and its tooltip. */
+  function iconKey(icon, what, cls = "mini") {
+    const b = key("", `ico alone ico-${icon} ${cls}`);
+    b.setAttribute("aria-label", what);
+    b.title = what;
+    return b;
+  }
+
   /** A key to the block that settles what's beside it (data-open, for one written in the page). */
   function openKey(label, block) {
     const b = key(label, "mini");
@@ -288,6 +296,16 @@
     box.style.top = Math.round(top) + "px";
   }
 
+  /** @param {...(string|Node)} parts — said beside tip.el */
+  function tipShow(...parts) {
+    const box = $("tip");
+    box.replaceChildren(...parts);
+    box.style.left = "0px";
+    box.style.top = "0px";
+    box.classList.add("on");
+    tipPlace();
+  }
+
   function tipHide() {
     clearTimeout(tip.timer);
     const el = tip.el;
@@ -310,17 +328,10 @@
       tip.el = el;
       el.dataset.tip = text;
       el.removeAttribute("title");
-      tip.timer = setTimeout(() => {
-        if (tip.el !== el) return;
-        const box = $("tip");
-        box.textContent = el.dataset.tip || "";
-        box.style.left = "0px";
-        box.style.top = "0px";
-        box.classList.add("on");
-        tipPlace();
-      }, TIP_DELAY_MS);
+      tip.timer = setTimeout(() => { if (tip.el === el) tipShow(el.dataset.tip || ""); }, TIP_DELAY_MS);
     });
     document.addEventListener("pointerout", (e) => {
+      if (e.pointerType && e.pointerType !== "mouse") return; // a finger lifting: What's this? has just put one up
       if (tip.el && !(e.relatedTarget && tip.el.contains(e.relatedTarget))) tipHide();
     });
     document.addEventListener("pointerdown", tipHide, true);
@@ -330,6 +341,68 @@
       window.addEventListener("blur", tipHide);
     }
   }
+
+  // ── What's this? ────────────────────────────────────────────────────────────
+  //
+  // While it's on, a press says what it would have pressed: the title the
+  // pointer would have shown, or what the block is for. Presses are caught on
+  // their way down, before any key hears one (a hold on a character included),
+  // and read as the finger lifts, so the page still scrolls. What isn't caught:
+  // the page keys, to look round with, and the lines under the header, where a
+  // report can be counting down.
+
+  const STILL_WORKS = ".lines, #page-keys, #settings-groups";
+  let explaining = false;
+
+  function setExplaining(on) {
+    explaining = on;
+    tipHide();
+    document.body.classList.toggle("explaining", on);
+    $("explain-line").hidden = !on;
+    $(on ? "btn-explain-done" : "btn-explain").focus();
+  }
+
+  const blockOf = (id) => Blocks.BLOCKS.find((b) => b.id === id);
+
+  /** A control's own words; "" when it's a box of several things, which its title describes. */
+  function nameOf(el) {
+    const label = el.closest("label");
+    const said = el.getAttribute("aria-label") || (label ? label.querySelector("span")?.textContent
+      : el.children.length ? "" : el.textContent || el.placeholder);
+    return (said || "").trim();
+  }
+
+  function explain(target) {
+    tipHide();
+    let control = null; // pressed, but with no title of its own
+    for (let el = target; el && el !== document.body; el = el.parentElement) {
+      const block = blockOf(el.dataset.block);
+      const title = el.title || el.dataset.tip;
+      if (!title && !block) {
+        if (!control && /^(BUTTON|INPUT|SELECT|LABEL)$/.test(el.tagName)) control = el;
+        continue;
+      }
+      tip.el = control || (block ? el.querySelector(".card-head") : el);
+      const name = nameOf(control || el) || (block && !control ? block.name : "");
+      const text = title || (control ? `Part of ${block.name}: ${block.what}` : block.what);
+      return tipShow(...(name && !text.startsWith(name) ? [h("b", "", name)] : []), text);
+    }
+  }
+
+  function catchPresses() {
+    for (const type of ["pointerdown", "pointerup", "mousedown", "click", "contextmenu"]) {
+      document.addEventListener(type, (e) => {
+        if (!explaining || e.target.closest(STILL_WORKS)) return;
+        e.stopPropagation();
+        if (!type.startsWith("pointer")) e.preventDefault(); // a field's focus, a list opening
+        if (type === "pointerup" || (type === "click" && !e.detail)) explain(e.target); // no detail: a key pressed from the keyboard
+      }, true);
+    }
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && explaining) setExplaining(false); });
+  }
+
+  $("btn-explain").addEventListener("click", () => setExplaining(true));
+  $("btn-explain-done").addEventListener("click", () => setExplaining(false));
 
   // ── Text that fits its box ──────────────────────────────────────────────────
   //
@@ -918,11 +991,9 @@
     }
 
     const box = h("div", "score-box");
-    const dec = button("key", "−");
-    dec.title = "Take a game away";
+    const dec = iconKey("minus", "Take a game away", "");
     const score = h("output", "score", "0");
-    const inc = button("key", "+");
-    inc.title = "Give this side a game";
+    const inc = iconKey("plus", "Give this side a game", "");
     dec.addEventListener("click", () => bump(i, -1));
     inc.addEventListener("click", () => bump(i, 1));
     box.append(dec, score, inc);
@@ -979,9 +1050,11 @@
     who.append(row);
 
     const box = h("div", "score-box");
-    const dec = button("key", "−");
+    const decTitle = "Take a stock from the player in";
+    const incTitle = "Give the player in a stock back";
+    const dec = iconKey("minus", decTitle, "");
     const score = h("output", "score", "0");
-    const inc = button("key", "+");
+    const inc = iconKey("plus", incTitle, "");
     dec.addEventListener("click", () => bump(i, -1));
     inc.addEventListener("click", () => bump(i, 1));
     box.append(dec, score, inc);
@@ -989,7 +1062,7 @@
     sides[i] = {
       crew: true, count: 1, doubles: false, crewName, inName, score, dec, inc,
       players: [{ charBtn, img, port, prefix: null, tag: null }],
-      decTitle: "Take a stock from the player in", incTitle: "Give the player in a stock back",
+      decTitle, incTitle,
     };
     applyKeyHints();
   }
@@ -1248,6 +1321,66 @@
     if (rc.firstChild && (!fromStartgg || !cs.canReport || rc._key !== reportKey())) rc.replaceChildren();
     $("strip-hint").textContent = why;
     $("btn-add-token").classList.toggle("gone", !fromStartgg || !settingsState || settingsState.fields.STARTGG_TOKEN.set);
+    renderNext();
+  });
+
+  // What to do now, in a line under the keys, with the key it means in bright
+  // green (nextStep() in blocks.js). The line carries that key itself while it's
+  // under More keys, or a key to the block it names while that isn't on the page.
+
+  const STEP_KEYS = { start: "btn-start", report: "btn-report", ports: "btn-ports" };
+  let reportedId = null;   // the last set the app said it reported
+  let counting = false;    // Auto-report's countdown is up
+
+  function stepState() {
+    const cs = (status && status.currentSet) || {};
+    const pm = (status && status.portMapping) || {};
+    const row = opsRowNow();
+    const [a, b] = sb.sides.map((s) => s.score);
+    const { teams } = sb.crew || {};
+    const beaten = teams ? teams.findIndex((t) => !t.total) : -1;
+    return {
+      crew: teams && {
+        winner: beaten < 0 ? null : teams[1 - beaten].name,
+        empty: teams.filter((t) => !t.members.some((m) => m.status === "active")).map((t) => t.name),
+      },
+      event: !!eventTitle,
+      named: !!sb.setId || sb.sides.some((s) => s.players.some((p) => p.tag)),
+      fromStartgg: !!sb.setId,
+      canStart: !!cs.canStart,
+      canReport: !!cs.canReport,
+      auto: !!(setRules && setRules.autoReport),
+      counting,
+      // start.gg's word over ours: a TO may have reported it, or taken ours back.
+      reported: row ? row.status === "done" : !!sb.setId && String(sb.setId) === reportedId,
+      won: sb.isWon,
+      unruled: !sb.bestOfLabel && a !== b,
+      live: gameLive,
+      guessed: pm.method === "positional" && !!(pm.ports && pm.ports.length),
+    };
+  }
+
+  const renderNext = guard("next step", () => {
+    if (!sb) return;
+    const line = $("next-step");
+    const step = device.steps ? Blocks.nextStep(stepState()) : { text: "" };
+    for (const [name, id] of Object.entries(STEP_KEYS)) $(id).classList.toggle("next", step.press === name);
+    const press = step.press && $(STEP_KEYS[step.press]);
+    const away = press && $("score-more").contains(press);
+    const open = step.open && !pages.isShown(step.open) ? step.open : "";
+    // Rebuilt only when it reads differently, so its key isn't swapped out from under a press.
+    const says = [step.text, away ? step.press : "", open].join("|");
+    if (line.dataset.says === says) return;
+    line.dataset.says = says;
+    line.hidden = !step.text;
+    line.replaceChildren(h("span", "", step.text));
+    if (away) {
+      const b = key(press.textContent, "mini next");
+      b.title = press.title;
+      b.addEventListener("click", () => press.click());
+      line.append(b);
+    }
+    if (open) line.append(openKey(blockOf(open).name, open));
   });
 
   /** What a Report confirm asks about: the set, who's on each side and the score. */
@@ -1986,6 +2119,7 @@
 
   const renderLamp = guard("lamp", () => {
     $("lamp").classList.toggle("on", gameLive);
+    renderNext();
   });
 
   const renderHealth = guard("health", () => {
@@ -2015,8 +2149,8 @@
   });
 
   // ── OBS's problems ──────────────────────────────────────────────────────────
-  // Under the header on every page: each error and warning with its fix. ✕ hides
-  // one until it clears; if it comes back, so does its line.
+  // Under the header on every page: each error and warning with its fix. One can
+  // be hidden until it clears; if it comes back, so does its line.
 
   const hiddenAlerts = new Set();
   let alertsKey = "";
@@ -2034,7 +2168,7 @@
     if (OBS_FIXES[fix.action]) await OBS_FIXES[fix.action](fix);
   }
 
-  /** One problem's line: its text, its fix, and (in the bar) ✕. */
+  /** One problem's line: its text, its fix, and (in the bar) a key that hides it. */
   function issueRow(i, cls, hide) {
     const row = h("div", `${cls} ${i.level}`);
     row.append(h("span", "issue-text", i.text));
@@ -2045,9 +2179,7 @@
       row.append(b);
     }
     if (hide) {
-      const x = h("button", "key mini ghost", "✕");
-      x.type = "button";
-      x.title = "Hide this until it clears";
+      const x = iconKey("off", "Hide this until it clears", "mini ghost");
       x.addEventListener("click", hide);
       row.append(x);
     }
@@ -2080,6 +2212,7 @@
     $("event-name").textContent = eventTitle || "No event loaded";
     setSum("sum-event", eventTitle || "No event loaded");
     renderBracketHint();
+    renderNext();
   }
 
   /**
@@ -2217,7 +2350,7 @@
   let hideWaiting = store(WAITING_KEY) === "1"; // client-side only: the list is fetched whole either way
   let setsReq = 0;
 
-  /** @param {boolean} [fromStartgg] — re-read start.gg first (the ↻ key) */
+  /** @param {boolean} [fromStartgg] — re-read start.gg first (the refresh key) */
   async function fetchSets(fromStartgg) {
     const req = ++setsReq;
     if (!sets.length && !setsError) $("sets-list").replaceChildren(h("div", "empty-note", "Loading…"));
@@ -2430,7 +2563,7 @@
   // GET /api/tournaments: the start.gg token's account, else the LuckyStats
   // login's. Picking one makes Singles / Doubles look in it (state.tournament
   // .picked) until Back to the short link. Read when the block is first
-  // shown, on ↻, and when the login changes.
+  // shown, on its refresh key, and when the login changes.
 
   let tours = null;           // the last GET /api/tournaments reply
   let toursReq = 0;
@@ -3000,8 +3133,8 @@
     const scores = opsDraft.scores;
     r.slots.forEach((s) => {
       const line = h("div", "ops-score");
-      const minus = key("−", "mini");
-      const plus = key("+", "mini");
+      const minus = iconKey("minus", `Take a game from ${opsName(s)}`);
+      const plus = iconKey("plus", `Give ${opsName(s)} a game`);
       const n = h("span", "n", String(scores[s.entrantId] || 0));
       const dq = key("DQ", "mini ghost");
       minus.disabled = busy || !(scores[s.entrantId] > 0);
@@ -3085,12 +3218,15 @@
     renderStreamMark();
   });
 
+  /** The set on the scoreboard as start.gg's bracket has it. */
+  const opsRowNow = () => (sb && sb.setId && ops ? ops.sets.concat(ops.recent).find((r) => r.setId === String(sb.setId)) : null);
+
   /** The scoreboard's chip: whether start.gg has the set on air on our stream. A tap puts it there. */
   const renderStreamMark = guard("stream-mark", () => {
     const el = $("stream-mark");
     const id = sb && sb.setId != null ? String(sb.setId) : null;
     const o = ops;
-    const row = id && o ? o.sets.concat(o.recent).find((r) => r.setId === id) : null;
+    const row = opsRowNow();
     const mark = o && o.lastMark && o.lastMark.setId === id ? o.lastMark : null;
     let cls = "";
     let text = "";
@@ -3166,6 +3302,7 @@
     const dirty = !!casterDraft && !sameCasters(casterDraft, casters);
     $("casters-card").classList.toggle("dirty", dirty);
     $("btn-casters-save").disabled = !dirty;
+    $("btn-casters-save").classList.toggle("next", dirty);
     $("btn-casters-revert").disabled = !dirty;
     const live = casters.filter((c) => c.tag).length;
     $("casters-stamp").textContent = dirty ? "Not on stream yet" : live ? `${live} on stream` : "";
@@ -3200,16 +3337,14 @@
       fields.append(input);
     }
     const ops = h("div", "c-ops");
-    const up = key("↑", "mini");
-    up.title = "Up a seat — caster 1 is ?i=0";
+    const up = iconKey("up", "Up a seat — caster 1 is ?i=0");
     up.disabled = i === 0;
     up.addEventListener("click", () => {
       const d = draft();
       [d[i - 1], d[i]] = [d[i], d[i - 1]];
       renderCasters();
     });
-    const del = key("✕", "mini");
-    del.title = "Take this caster off";
+    const del = iconKey("off", "Take this caster off");
     del.addEventListener("click", () => {
       draft().splice(i, 1);
       renderCasters();
@@ -3468,16 +3603,14 @@
       Object.assign(m, { tag: tag.value, prefix: "", pronoun: "", ref: null });
       saveCrewDraft();
     });
-    const up = key("↑", "mini");
-    up.title = "Up one — the side panel lists them in this order";
+    const up = iconKey("up", "Up one — the side panel lists them in this order");
     up.disabled = n === 0;
     up.addEventListener("click", () => {
       [team.members[n - 1], team.members[n]] = [team.members[n], team.members[n - 1]];
       saveCrewDraft();
       renderCrewDraft();
     });
-    const del = key("✕", "mini");
-    del.title = "Take off the crew";
+    const del = iconKey("off", "Take off the crew");
     del.addEventListener("click", () => {
       team.members.splice(n, 1);
       if (!team.members.length) team.members.push(blankMember());
@@ -3496,8 +3629,7 @@
     sel.title = "A saved crew";
     const load = key("Load", "mini");
     load.title = "Put this saved crew in the draft, in place of what's here";
-    const del = key("✕", "mini");
-    del.title = "Delete this saved crew";
+    const del = iconKey("off", "Delete this saved crew");
     const save = key("Save", "mini");
     save.title = "Save this crew under its name — replaces a saved crew of the same name";
     const search = h("input");
@@ -3699,11 +3831,9 @@
       return setMember(same ? { tag: v } : { tag: v, prefix: "", pronoun: "" });
     });
 
-    const dec = key("−", "mini");
-    dec.title = "Take a stock away";
+    const dec = iconKey("minus", "Take a stock away");
     const stocks = h("output", "cm-stocks", "");
-    const inc = key("+", "mini");
-    inc.title = "Give a stock back";
+    const inc = iconKey("plus", "Give a stock back");
     const stock = (delta) => {
       const m = cur();
       if (m) act("/api/crew/stock", { side: i, id: m.id, delta }, null, "Stock change failed");
@@ -3713,14 +3843,13 @@
     const box = h("div", "cm-stock-box");
     box.append(dec, stocks, inc);
 
-    const up = key("↑", "mini");
-    up.title = "Up one — the side panel lists them in this order";
+    const up = iconKey("up", "Up one — the side panel lists them in this order");
     up.disabled = n === 0;
     up.addEventListener("click", () => rosterChange(i, (ms) => {
       [ms[n - 1], ms[n]] = [ms[n], ms[n - 1]];
       return ms;
     }, "Couldn't move them"));
-    const del = key("✕", "mini");
+    const del = iconKey("off", "Take off the crew");
     del.addEventListener("click", () => rosterChange(i, (ms) => ms.filter((_, j) => j !== n), "Couldn't take them off"));
     const ops = h("div", "c-ops");
     ops.append(up, del);
@@ -4130,7 +4259,7 @@
   // ── Clip playback ───────────────────────────────────────────────────────────
   // What the clips' media source plays (the clip_tv snapshot): the queue (the
   // clips since the last showing) on the break scene or ZAINITH, the last 20
-  // off air (while that's switched on). ◀ ▶ step through the list playing; the speed is the clip's own.
+  // off air (while that's switched on). Back and Next step through the list playing; the speed is the clip's own.
 
   let clipTv = null;
   const renderClipQueue = guard("clip-queue", () => {
@@ -4462,18 +4591,18 @@
   /** One game's correction keys — only for a set that's off the scoreboard. */
   function gameTools(set, g, i) {
     const tools = h("span", "tools");
-    const flip = key("⇄ W", "ghost mini");
+    const flip = key("Winner", "ghost mini ico ico-sides");
     flip.title = "The other side won this game";
     flip.addEventListener("click", () => replayGame(set.setId, i, { op: "winner" }, "Winner changed"));
     tools.append(flip);
     if ((g.characters || []).some((list) => (list || []).some(Boolean))) {
-      const ports = key("⇄ Ports", "ghost mini");
-      ports.title = "The characters are on the wrong names — swap which player played which (the winner stays; ⇄ W if the point went the wrong way too)";
+      const ports = key("Ports", "ghost mini ico ico-ports");
+      ports.title = "The characters are on the wrong names — swap which player played which (the winner stays: press Winner if the point went the wrong way too)";
       ports.addEventListener("click", () => replayGame(set.setId, i, { op: "ports" }, "Ports swapped"));
       tools.append(ports);
     }
     zeldaSheik(g).forEach(({ side, slot }) => {
-      const zs = key("Zelda ⇄ Sheik", "ghost mini");
+      const zs = key("Zelda/Sheik", "ghost mini ico ico-sides");
       zs.title = "Slippi records the character a game started on — swap it";
       zs.addEventListener("click", () => replayGame(set.setId, i, { op: "zelda-sheik", side, slot }, "Character swapped"));
       tools.append(zs);
@@ -4484,8 +4613,7 @@
       at.addEventListener("click", () => openAttach(set.setId, i));
       tools.append(at);
     }
-    const rm = key("✕", "ghost mini");
-    rm.title = "Take this game out of the set (a handwarmer that counted)";
+    const rm = iconKey("off", "Take this game out of the set (a handwarmer that counted)", "ghost mini");
     rm.addEventListener("click", () => replayGame(set.setId, i, { op: "remove" }, "Game removed"));
     tools.append(rm);
     return tools;
@@ -4537,8 +4665,7 @@
       keys.append(cancel);
     }
     if (u && u.state === "staged") {
-      const ref = key("↻", "ghost mini");
-      ref.title = "Ask LuckyStats how this set's import is going";
+      const ref = iconKey("again", "Ask LuckyStats how this set's import is going", "ghost mini");
       ref.addEventListener("click", () => act("/api/replays/refresh", { setId: set.setId }, null, "Couldn't read it"));
       keys.append(ref);
     }
@@ -5459,7 +5586,7 @@
   // The set stats popup (/o/set-stats): Show / Hide (also the scoreboard's Stats
   // key and the global hotkey), the layout (or Auto: one from the Layouts
   // table's ticks for where the set is, a different one at each show), the look — each layout's best fit, or a style and portraits picked
-  // by hand, which ★ Save makes the drawn layout's best fit — which reading it
+  // by hand, which Save makes the drawn layout's best fit — which reading it
   // shows, and the automatic show after each game. All of it switches live.
   // Fed by three state sections: statsConfig, statsShot and setStats.
 
@@ -5548,9 +5675,9 @@
     }
     const L = fit.own, fav = fit.fav;
     const best = fav ? `${packName(fav.pack)} · ${styleName(fav.style)}` : `${packName(fit.recPack) || "—"} · ${styleName(L.style)}`;
-    $("stats-combo").textContent = `${L.name || layout}: ${best}${fav ? " ★" : ""}`;
+    $("stats-combo").textContent = `${L.name || layout}: ${best}${fav ? " (saved)" : ""}`;
     $("stats-combo").title = fav ? "Saved as this layout's best fit" : "This layout's recommended look";
-    // ★ Save: what's picked by hand becomes this layout's best fit (not when it already is).
+    // Save: what's picked by hand becomes this layout's best fit (not when it already is).
     const same = fav ? fav.style === fit.style && fav.pack === fit.pack : fit.style === L.style && fit.pack === fit.recPack;
     save.classList.toggle("gone", !statsManual(cfg));
     save.disabled = !fit.pack || same;
@@ -5585,8 +5712,8 @@
   });
 
   // ── The Layouts table ──
-  // A row per layout: its look — the combo saved for it (★; the card's ★ Save
-  // writes the same one) or its recommended one — with a Style and a
+  // A row per layout: its look — the combo saved for it (starred; Stats look's
+  // Save writes the same one) or its recommended one — with a Style and a
   // Portraits pick that save its combo (the recommended look again drops it),
   // and the phases Auto draws it in: Mid-set (the set still on) and Over (the
   // set won), each a random pick among the ticked, never one twice running.
@@ -5604,8 +5731,9 @@
     statsRows.clear();
     for (const L of (statsCatalog && statsCatalog.layouts) || []) {
       const name = h("span", "lname");
-      const star = h("span", "star gone", "★");
-      const reset = button("linkish gone", "↺");
+      const star = h("span", "star ico ico-star gone");
+      const reset = button("linkish ico alone ico-undo gone");
+      reset.setAttribute("aria-label", `Back to ${L.name}'s recommended look`);
       name.append(h("b", "fit", L.name), star, reset);
       const style = h("select");
       style.setAttribute("aria-label", `${L.name} style`);
@@ -5676,7 +5804,7 @@
       r.star.classList.toggle("gone", !fit.fav);
       r.reset.classList.toggle("gone", !fit.fav);
       r.reset.title = `Back to ${r.L.name}'s recommended look: ${rec}`;
-      r.name.title = `${r.L.note}. ${fit.fav ? "Saved look ★" : "Its recommended look"}: ${fit.fav ? `${styleName(fit.style)} · ${statsPackName(fit.pack)}` : rec}`;
+      r.name.title = `${r.L.note}. ${fit.fav ? "Saved look" : "Its recommended look"}: ${fit.fav ? `${styleName(fit.style)} · ${statsPackName(fit.pack)}` : rec}`;
       r.name.classList.toggle("on", !!shot.shown && shot.layout === id);
       r.mid.checked = (pools.mid || ids).includes(id);
       r.over.checked = (pools.over || ids).includes(id);
@@ -5690,7 +5818,7 @@
     $("btn-stats-use-auto").classList.toggle("gone", auto);
     const n = (phase) => (pools[phase] || ids).length;
     const saved = Object.keys(cfg.combos || {}).length;
-    setSum("sum-stats-table", [auto ? "Auto" : "Auto off", `mid-set ${n("mid")}`, `over ${n("over")}`, saved ? `${saved} ★` : ""].filter(Boolean).join(" · "));
+    setSum("sum-stats-table", [auto ? "Auto" : "Auto off", `mid-set ${n("mid")}`, `over ${n("over")}`, saved ? `${saved} saved` : ""].filter(Boolean).join(" · "));
   }
   $("btn-stats-use-auto").addEventListener("click", () => statsSet({ layout: "auto" }));
 
@@ -5744,7 +5872,8 @@
     const strip = $("btn-stats");
     strip.disabled = !available && !shot.shown;
     strip.classList.toggle("lit", !!shot.shown);
-    strip.textContent = shot.shown ? "Stats ▾" : pending != null ? `Stats ${pending}s` : "Stats";
+    strip.setAttribute("aria-pressed", String(!!shot.shown));
+    strip.textContent = pending != null ? `Stats ${pending}s` : "Stats";
     strip.title = shot.shown ? "Take the stats popup down" : available ? "Put the stats popup on stream" : (d && d.reason) || "No stats yet";
 
     const packs = (statsCatalog && statsCatalog.packs) || [];
@@ -5832,6 +5961,8 @@
     if (a && a.last && autoReportLastAt !== null && a.last.at !== autoReportLastAt) toast(a.last.text, a.last.ok);
     autoReportLastAt = (a && a.last && a.last.at) || 0;
     const p = a && a.pending;
+    counting = !!p;
+    renderNext();
     if (!p) return slot.replaceChildren();
     if (!slot.firstChild) pages.closeSheet(); // five seconds to stop it: nothing may be over it
     autoReportEndsAt = Date.now() + p.ms;
@@ -5856,6 +5987,40 @@
     slot.replaceChildren(box);
   });
 
+  // ── This device ─────────────────────────────────────────────────────────────
+  // How the dock is on this screen: kept in this browser, never in the layout.
+
+  const DEVICE_KEY = "dock.device";
+  const device = { roomy: !!window.matchMedia?.("(pointer: coarse)").matches, steps: true, follow: false, locked: false };
+  try { Object.assign(device, JSON.parse(store(DEVICE_KEY))); } catch (_) { /* unreadable: as it starts */ }
+
+  function setDevice(change) {
+    Object.assign(device, change);
+    store(DEVICE_KEY, JSON.stringify(device));
+    renderDevice();
+    renderNext();
+    queueFit();
+  }
+
+  function renderDevice() {
+    document.body.classList.toggle("roomy", device.roomy);
+    for (const b of $("device-size").children) {
+      const on = (b.dataset.value === "roomy") === device.roomy;
+      b.classList.toggle("lit", on);
+      b.setAttribute("aria-pressed", String(on));
+    }
+    for (const name of ["steps", "follow", "locked"]) $(`device-${name}`).checked = device[name];
+    for (const c of ["ico", "ico-lock"]) $("btn-edit").classList.toggle(c, device.locked);
+  }
+
+  $("device-size").addEventListener("click", (e) => {
+    const b = e.target.closest(".key");
+    if (b) setDevice({ roomy: b.dataset.value === "roomy" });
+  });
+  for (const name of ["steps", "follow", "locked"]) {
+    $(`device-${name}`).addEventListener("change", (e) => setDevice({ [name]: e.target.checked }));
+  }
+
   // ── The pages ───────────────────────────────────────────────────────────────
 
   // Read when looked at: none of these is pushed, or not all of it.
@@ -5878,7 +6043,8 @@
     phone: () => fetchSetup(),
     machine: () => fetchSetup(),
   };
-  const pages = window.DockPages({ guard, api, act, toast, confirmIn, store, button, finder, setFold, fitNames, onShown,
+  const pages = window.DockPages({ guard, api, act, toast, confirmIn, store, button, finder, setFold, fitNames, onShown, device,
+    onPlaced: () => renderNext(), // which keys and blocks are in sight
     isFolded: (card) => !!folds[card.dataset.foldKey] });
 
   // ── Wiring ──────────────────────────────────────────────────────────────────
@@ -5924,7 +6090,7 @@
   ov.select("statsConfig", (c) => { statsCfg = c; renderStats(); });
   ov.select("statsShot", (s) => { statsShot = s; renderStats(); });
   ov.select("setStats", (d) => { statsData = d; renderStats(); });
-  ov.select("setRules", (r) => { setRules = r; renderRules(); });
+  ov.select("setRules", (r) => { setRules = r; renderRules(); renderNext(); });
 
   ov.on("status", (s) => {
     status = s;
@@ -5938,8 +6104,21 @@
     renderAlerts();
   });
 
-  ov.on("game:start", () => { gameLive = true; renderLamp(); });
-  ov.on("game:end", () => { gameLive = false; renderLamp(); });
+  // The app sends the running game again when the ports are swapped, and to a
+  // dock whose connection came back: neither is a game starting.
+  let followed = false;
+  ov.on("game:start", () => {
+    gameLive = true;
+    renderLamp();
+    if (!followed) pages.follow("game");
+    followed = true;
+  });
+  ov.on("game:end", () => { gameLive = followed = false; renderLamp(); });
+  ov.on("set-reported", ({ setId }) => {
+    reportedId = String(setId);
+    renderNext();
+    pages.follow("report");
+  });
   ov.on("clip:saved", (c) => toast(`Clip saved${c && c.playerName ? ` — ${c.playerName}` : ""}`, true));
   // Another dock (a phone) switched the theme.
   ov.on("theme", (t) => {
@@ -5954,7 +6133,7 @@
   ov.on("wii-network", (v) => { wiiNet = v; renderWiiNet(); });
   ov.on("wii-link", (v) => { wiiLink = v; renderWiiLink(); renderWiiLed(); });
   ov.on("replays", (r) => { replays = r; renderReplays(); });
-  ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); });
+  ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); renderNext(); });
   ov.on("auto-report", renderAutoReport);
   ov.on("bair-channel", (b) => { bair = b; renderBair(); renderSoon(); });
   ov.on("bair-auto", (a) => { bairAuto = a; renderBair(); });
@@ -6007,7 +6186,9 @@
   });
   wireProxies();
   tooltips();
+  catchPresses();
 
+  renderDevice();
   renderCasters();
   renderCrewDraft();
   renderCrewTab();

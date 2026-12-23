@@ -44,7 +44,7 @@
  */
 
 const { SafeEmitter } = require("../safe-emitter");
-const { bestOfLabel, losersMarks, normalizeSetRules, mergeSetRules } = require("./set-text");
+const { bestOfLabel, losersMarks, setIsWon, normalizeSetRules, mergeSetRules } = require("./set-text");
 const Crew = require("../crew/crew-model");
 const { defaultStatsConfig, normalizeStatsConfig } = require("../set-stats/catalog");
 
@@ -147,12 +147,14 @@ class ScoreboardStore extends SafeEmitter {
       ? crew.teams.map(Crew.teamTotal)
       : [0, 1].map((i) => s.games.filter((g) => g.winnerSide === i).length);
     const losers = crew ? [false, false] : losersMarks(s, s.overrides.losers);
+    const label = crew ? "" : bestOfLabel(s, { ...this._setRules[s.doubles ? "doubles" : "singles"], override: s.overrides.bestOf });
     return {
       setId: s.setId,
       phaseGroupId: s.phaseGroupId,
       round: s.overrides.round ?? (crew ? Crew.CREW_ROUND : s.roundName),
       identifier: s.identifier,
-      bestOfLabel: crew ? "" : bestOfLabel(s, { ...this._setRules[s.doubles ? "doubles" : "singles"], override: s.overrides.bestOf }),
+      bestOfLabel: label,
+      isWon: setIsWon(label, scores),
       isGrandFinal: s.isGrandFinal,
       isReset: s.isReset,
       isPreview: s.isPreview,

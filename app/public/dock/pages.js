@@ -18,6 +18,9 @@
  *
  * Settings takes the page's place, in the same columns: the blocks of one of the
  * catalogue's `settings` groups. It isn't in the layout, so it can't be edited.
+ *
+ * A page can open by itself when a game starts or a set is reported (its
+ * `follow`), on a device that has asked for it and has nobody busy at it.
  */
 (function () {
   "use strict";
@@ -30,10 +33,12 @@
 
   /**
    * @param {object} dock  dock.js's helpers: guard, api, act, toast, confirmIn, store, button, finder, setFold, isFolded, fitNames
+   * @param {{ follow: boolean, locked: boolean }} dock.device  this screen's own settings
+   * @param {() => void} dock.onPlaced  runs when what's on the page may have changed
    * @param {Object<string, () => void>} dock.onShown  by block id: runs when the
    *   block comes into view, and when it changes between Everything and Main keys
    */
-  window.DockPages = function DockPages({ guard, api, act, toast, confirmIn, store, button, finder, setFold, isFolded, fitNames, onShown }) {
+  window.DockPages = function DockPages({ guard, api, act, toast, confirmIn, store, button, finder, setFold, isFolded, fitNames, onShown, device, onPlaced }) {
     const room = $("page");
     const cols = $("cols");
     const shelf = $("shelf");
@@ -129,6 +134,7 @@
       placeKeys();
       renderScoreLine();
       news.forEach((id) => onShown[id]?.());
+      onPlaced();
       fitNames();
     });
 
@@ -231,6 +237,19 @@
       pageId = id;
       store(pageKey(series), id);
       showPage(scrolls[id] || 0);
+    }
+
+    const FOLLOWED = { game: "A game started", report: "The set was reported" };
+    /** Something on the page is half done: a question, a drag, a form, names not sent. */
+    const HALF_DONE = [".sheet.open", ".lines .confirm", ...[".confirm", ".dragging", ".dirty", ".soon-form", ".pl-edit", ".ops-actions"].map((s) => `#cols ${s}`)].join(", ");
+
+    /** @param {"game"|"report"} what — has just happened: its page opens, unless that would pull this one from under someone */
+    function follow(what) {
+      const page = layout().pages.find((p) => p.follow === what);
+      if (!device.follow || !page || page === pageNow()) return;
+      if (draft() || group || typing() || document.body.classList.contains("explaining") || document.querySelector(HALF_DONE)) return;
+      goTo(page.id);
+      toast(`${FOLLOWED[what]}: now on ${page.name}`, true);
     }
 
     /** What was being typed is sent as if the field were left, so the page is free to change. */
@@ -396,6 +415,7 @@
     const changed = (d) => JSON.stringify(copyOf(d)) !== JSON.stringify(d.was);
 
     function startEdit() {
+      if (device.locked) return toast("This device can't edit pages. To change that: Settings, This device", false);
       leaveField();
       drafts[series] = { rev: saved().rev, added: saved().added, ...copyOf(saved()), was: copyOf(saved()), undo: [] };
       redraw();
@@ -513,7 +533,7 @@
       return b;
     }
     function iconKey(icon, at, what, run, disabled) {
-      const b = editKey(`quiet ico ico-${icon}`, at, "", run);
+      const b = editKey(`quiet ico alone ico-${icon}`, at, "", run);
       b.title = what;
       b.setAttribute("aria-label", what);
       b.disabled = !!disabled;
@@ -750,6 +770,7 @@
           if (!to) { name.value = p.name; return; }
           draft().undo.push({ pageId, ...copyOf(draft()) });
           p.name = to;
+          for (const o of $("page-follow").querySelectorAll("option")) if (o.value === p.id) o.textContent = to;
           renderBar();
           renderEditLine();
         });
@@ -772,7 +793,39 @@
       }));
       $("btn-page-new").disabled = full;
       $("btn-page-new").textContent = full ? `New page (${Blocks.MAX_PAGES} is the most)` : "New page";
+
+      $("page-helpers").replaceChildren(...Blocks.HELPERS.map(({ name, what, blocks }, i) => {
+        const add = editKey("mini", `helper:${i}`, "Add", () => change(() =>
+          addPage({ id: newPageId(), name, follow: null, blocks: blocks.map((b) => ({ ...b })) })));
+        add.setAttribute("aria-label", `Add ${name}`);
+        add.disabled = full;
+        return wordRow(name, what, add);
+      }));
+
+      $("page-follow").replaceChildren(...[["game", "When a game starts"], ["report", "When a set is reported"]].map(([what, label]) => {
+        const field = h("label", "field");
+        const pick = h("select");
+        pick.dataset.edit = `follow:${what}`;
+        const option = (value, text) => Object.assign(h("option", "", text), { value });
+        pick.append(option("", "Stay on the page"), ...pages.map((p) =>
+          Object.assign(option(p.id, p.name), { disabled: !!p.follow && p.follow !== what }))); // a page opens for one of them
+        pick.value = pages.find((p) => p.follow === what)?.id || "";
+        pick.addEventListener("change", () => change(() => {
+          for (const p of pages) if (p.follow === what || p.id === pick.value) p.follow = p.id === pick.value ? what : null;
+        }));
+        field.append(h("span", "", label), pick);
+        return field;
+      }));
     });
+
+    /** A row of the Pages sheet that's only read, and its key. */
+    function wordRow(name, what, end) {
+      const row = h("div", "page-row");
+      const text = h("div", "page-words");
+      text.append(h("span", "b-name", name), h("span", "b-what", what));
+      row.append(text, end);
+      return row;
+    }
 
     $("btn-pages").addEventListener("click", openPages);
     $("btn-page-new").addEventListener("click", () => {
@@ -800,14 +853,10 @@
       const list = r.history[name];
       if (!list.length) return box.replaceChildren(h("div", "empty-note", "None yet."));
       box.replaceChildren(...list.map((was) => {
-        const row = h("div", "page-row");
-        const text = h("div", "page-was");
-        text.append(h("span", "b-name", new Date(was.at).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })),
-          h("span", "b-what", was.pages.map((p) => p.name).join(", ")));
         const back = button("key mini", "Bring back");
         back.addEventListener("click", () => bringBack(was));
-        row.append(text, back);
-        return row;
+        return wordRow(new Date(was.at).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
+          was.pages.map((p) => p.name).join(", "), back);
       }));
     }
 
@@ -839,6 +888,6 @@
       place();
     }
 
-    return { openBlock, closeSheet, isShown, goTo, setSeries, setLayouts, renderScoreLine, start() { renderBar(); place(); } };
+    return { openBlock, closeSheet, isShown, goTo, follow, setSeries, setLayouts, renderScoreLine, start() { renderBar(); place(); } };
   };
 })();

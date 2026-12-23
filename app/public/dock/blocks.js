@@ -1,7 +1,7 @@
 /**
  * blocks.js — what the dock is made of: every block, the keys the scoreboard's
- * row can hold, the pages each series ships with, and the rules a saved layout
- * has to meet.
+ * row can hold, the pages each series ships with, the ready-made ones for a
+ * helper, the rules a saved layout has to meet, and what to do next in a set.
  *
  * Pure, no DOM: the dock page, the app (lib/dock-layout.js) and the tests load
  * this one file, so they can't disagree about what a block is called.
@@ -132,6 +132,14 @@
   /** The layout a series starts with, a fresh copy each time. */
   const shipped = (series) => SHIPPED[series]();
 
+  /** Pages to add for someone with one job. */
+  const HELPERS = [
+    { name: "Clips desk",   what: "Save, play back and tune clips",             blocks: [block("clips", 1), block("queue", 2), block("cliprule", 3)] },
+    { name: "Casters desk", what: "Who's on the mic, what's next, the bracket", blocks: [block("casters", 1), block("upnext", 2), block("camera", 3)] },
+    { name: "Bracket desk", what: "Call and report sets beside the TOs",        blocks: [block("ops", 1), block("sets", 2), block("roster", 3)] },
+    { name: "Crew battle",  what: "The scoreboard and both crews",              blocks: [block("score", 1, PIN), block("crew", 2), block("players", 3)] },
+  ];
+
   const MAX_PAGES = 12;
   const MAX_COLUMNS = 4;
   const COLUMN_MIN = 350;
@@ -196,9 +204,50 @@
     return plain(query).split(/\s+/).every((word) => hay.includes(word));
   }
 
+  /**
+   * What to do now, in one line.
+   * @param {object} s
+   * @param {{ winner: string|null, empty: string[] }|null} s.crew — empty: the crews with nobody in
+   * @param {boolean} s.event       an event is loaded
+   * @param {boolean} s.named       someone is on the scoreboard
+   * @param {boolean} s.fromStartgg the set came from start.gg
+   * @param {boolean} s.canStart    start.gg has it waiting
+   * @param {boolean} s.canReport
+   * @param {boolean} s.auto        Auto-report is on: it starts and reports sets
+   * @param {boolean} s.counting    its countdown is running
+   * @param {boolean} s.reported    start.gg has the result
+   * @param {boolean} s.won         by its best-of
+   * @param {boolean} s.unruled     no best-of to say when it's won, and one side is ahead
+   * @param {boolean} s.live        a game is running
+   * @param {boolean} s.guessed     its ports were matched by position alone
+   * @returns {{ text: string, press?: string, open?: string }} press: the scoreboard key to
+   *   press; open: the block it's done in
+   */
+  function nextStep(s) {
+    if (s.crew) {
+      if (s.crew.winner) return { text: `${s.crew.winner} wins the crew battle.`, open: "crew" };
+      if (s.crew.empty.length) return { text: `Send in a player for ${s.crew.empty.join(" and ")}.`, open: "crew" };
+      return { text: s.live ? "Game on. The stocks come off by themselves when it ends." : "Waiting for the next game. − and + fix the stocks." };
+    }
+    if (!s.named) {
+      return s.event ? { text: "Pick the next set from Up next.", open: "upnext" }
+        : { text: "Load tonight's event to see its sets.", open: "event" };
+    }
+    if (s.counting) return { text: "Reporting by itself. Cancel is at the top." };
+    if (s.reported) return { text: "Reported. Pick the next set from Up next.", open: "upnext" };
+    if (s.won && !s.fromStartgg) return { text: "The set is over. Nothing to report: it was typed in.", open: "upnext" };
+    if (s.won && !s.canReport) return { text: "The set is over, but it can't be reported yet." };
+    if (s.won) return { text: "The set is over. Send it to start.gg.", press: "report" };
+    if (s.live && s.guessed) return { text: "Game on, but the ports are a guess. Wrong? Press Ports.", press: "ports" };
+    if (s.canStart && !s.auto) return { text: "Press Start when the players sit down.", press: "start" };
+    if (s.live) return { text: "Game on. The score changes by itself when it ends." };
+    if (s.unruled && s.canReport) return { text: "Press Report once the set is over.", press: "report" };
+    return { text: "Waiting for the next game. − and + fix a wrong score." };
+  }
+
   const Blocks = {
-    BLOCKS, KEYS, SERIES: Object.keys(SHIPPED), MAX_PAGES, MAX_COLUMNS, PAGE_NAME_MAX,
-    block, shipped, layoutError, cleanLayout, columnsFor, matches,
+    BLOCKS, KEYS, HELPERS, SERIES: Object.keys(SHIPPED), MAX_PAGES, MAX_COLUMNS, PAGE_NAME_MAX,
+    block, shipped, layoutError, cleanLayout, columnsFor, matches, nextStep,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = Blocks;

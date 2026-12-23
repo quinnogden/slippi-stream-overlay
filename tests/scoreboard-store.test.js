@@ -83,8 +83,10 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-store-"));
     assert.deepStrictEqual(store.scoreboard().games.map((g) => g.winnerSide), [0, 1], "removes that side's latest");
     store.bump(1, -1); store.bump(1, -1);
     assert.deepStrictEqual(store.scoreboard().sides.map((s) => s.score), [1, 0], "never below zero");
+    assert.strictEqual(store.scoreboard().isWon, false);
     store.setScore(1, 3);
     assert.deepStrictEqual(store.scoreboard().sides.map((s) => s.score), [1, 3]);
+    assert.strictEqual(store.scoreboard().isWon, true, "by its best-of");
   });
 
   await test("reportable refuses a tie, a preview set, and no set", async () => {

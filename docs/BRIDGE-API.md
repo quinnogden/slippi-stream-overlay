@@ -53,6 +53,7 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
   phaseGroupId, identifier: "C",
   round: "Winners Semi-Final",     // the override if set, else start.gg's round name
   bestOfLabel: "Flex",             // derived from lPlacement (set-text.js) unless overridden; "" = override "None"
+  isWon: false,                    // by that best-of (set-text.js setIsWon); always false with no rule to go by, or in a crew battle
   isGrandFinal, isReset, isPreview,
   isDoubles,                       // the set's shape on load; the dock's toggle; a doubles game with no set
   sides: [                         // [left, right] — switchSides() reverses the array

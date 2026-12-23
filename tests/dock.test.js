@@ -36,6 +36,11 @@
  *     meanwhile is a question, never overwritten; the score and Report stay up;
  *   - Settings holds every settings block of its series, with the score and
  *     Report still up, and a problem's key goes to the block that settles it;
+ *   - the next-step line names the key to press and carries it when it isn't
+ *     in the row;
+ *   - Follow changes the page only for a game starting or a set reported, and
+ *     never under someone busy; a locked device can't edit the pages;
+ *   - What's this? catches every press but the page keys and the questions;
  *   - a long list has a search, a short one doesn't, and one being searched
  *     keeps it however short it gets;
  *   - Bair's blocks and pages are there only with Bair on, and a push never
@@ -264,7 +269,7 @@ async function rig() {
   const tagInput = (i) => side(i).querySelector(".tag");
   const scoreText = (i) => side(i).querySelector(".score").textContent;
   const keys = (i) => side(i).querySelectorAll(".score-box .key"); // [−, +]
-  const button = (root, label) => root.querySelectorAll("button").find((b) => b.textContent === label);
+  const button = (root, label) => root.querySelectorAll("button").find((b) => b.textContent === label || b.getAttribute("aria-label") === label);
   const status = (s) => channel.emit("control_status", s);
 
   return { store, db, base, channel, nsps, page, Dock, calls, event, side, tagInput, scoreText, keys, button, status, replays, series, bairSoon, layoutFile, close: () => server.close() };
@@ -1097,8 +1102,8 @@ async function rig() {
       fire(r.keys(0)[0], "click");
       await until(() => r.scoreText(0) === "7", "a stock off the left");
       assert.strictEqual(row(0, 0).querySelector(".cm-stocks").textContent, "3");
-      assert.ok(r.button(row(0, 0), "✕").disabled, "someone who has played can't be taken off");
-      assert.ok(!r.button(row(0, 1), "✕").disabled);
+      assert.ok(r.button(row(0, 0), "Take off the crew").disabled, "someone who has played can't be taken off");
+      assert.ok(!r.button(row(0, 1), "Take off the crew").disabled);
 
       // A crew game the app couldn't apply is said in the dock.
       r.channel.emit("crew_notice", { ok: false, text: "Game started — nobody sent in for SALTY. Pick them before it ends" });
@@ -1263,6 +1268,13 @@ async function rig() {
       assert.strictEqual(columns()[0], "ports score stats casters", "Escape puts it back");
 
       fire(r.page.$("#btn-pages"), "click");
+      press("helper:0");
+      assert.deepStrictEqual(r.page.$$("#cols [data-box]").map((n) => n.dataset.box), ["clips", "queue", "cliprule"], "a ready-made page, up at once");
+      fire(r.page.$("#block-sheet-undo"), "click");
+      const opens = at("follow:report");
+      assert.strictEqual(opens.value, "break");
+      opens.value = "wrap";
+      fire(opens, "change");
       press("pcopy:p-live");
       press("poff:p-break");
       const name = at("name:p-p1");
@@ -1305,7 +1317,7 @@ async function rig() {
       await until(() => r.page.$("#edit-line").hidden, "saved");
       const mine = await inApp();
       assert.deepStrictEqual([mine.rev, mine.pages.map((p) => p.name)], [2, ["Desk", "Live", "Bracket", "Prep", "Wrap up"]]);
-      assert.strictEqual(mine.pages[0].follow, null, "a copy never opens by itself as well as its original");
+      assert.deepStrictEqual(mine.pages.map((p) => p.follow), [null, "game", null, null, "report"], "a copy never opens by itself as well as its original");
       assert.deepStrictEqual(mine.pages[1].blocks.find((b) => b.id === "upnext"), { id: "upnext", col: 3, short: true, wide: false, pin: false });
 
       // Theirs, from Earlier saves: into a draft, like any other change.
@@ -1377,12 +1389,12 @@ async function rig() {
       r.status({ currentSet: { canReport: true } });
       await until(() => r.tagInput(0).value === "Player2", "the set");
       fire(settingsKey, "click");
-      assert.deepStrictEqual(shown(), ["bestof", "autorep", "ourstream", "theme"], "The show first");
+      assert.deepStrictEqual(shown(), ["device"], "This device first");
       assert.strictEqual(r.page.$("#score-line").hidden, false);
       assert.ok(!r.page.$("#page-keys .page-key.on"), "no page is up");
 
       const inSettings = () => r.page.$$("#settings-groups button").flatMap((b) => { fire(b, "click"); return shown(); }).sort();
-      const wanted = (series) => Blocks.BLOCKS.filter((b) => b.settings && b.id !== "device" && (!b.series || b.series === series)).map((b) => b.id).sort();
+      const wanted = (series) => Blocks.BLOCKS.filter((b) => b.settings && (!b.series || b.series === series)).map((b) => b.id).sort();
       assert.deepStrictEqual(inSettings(), wanted("hundred-acres"));
 
       // The series is changed from in here: Settings stays up, with that series' blocks.
@@ -1420,6 +1432,138 @@ async function rig() {
       assert.deepStrictEqual(shown(), ["obsconn"], "the group it was on");
       fire(r.page.$("#btn-edit"), "click");
       assert.ok(r.page.$("#settings-head").hidden && r.page.$('[data-box="score"]'), "Edit pages edits the page, not Settings");
+    } finally { r.close(); }
+  });
+
+  await test("what to do next: the Scoreboard's line names the key, which is lit; the line carries it when it isn't in the row", async () => {
+    const r = await rig();
+    const line = r.page.$("#next-step");
+    const lit = () => r.page.$$("#score-keys .next").map((b) => b.dataset.scoreKey);
+    try {
+      await until(() => /Load tonight's event/.test(line.textContent), "nothing loaded");
+      fire(r.button(line, "Tonight's event"), "click");
+      assert.ok(r.page.$('#block-slot [data-block="event"]'), "a key to a block that isn't on the page");
+      r.Dock.closeSheet();
+
+      r.store.loadSet(fresh(LOSERS_FINAL));
+      r.status({ currentSet: { canStart: true, canReport: true } });
+      await until(() => /Press Start/.test(line.textContent), "Start");
+      assert.deepStrictEqual(lit(), ["start"]);
+      r.store.setScore(0, 3);
+      await until(() => /The set is over/.test(line.textContent), "won by its best-of");
+      assert.deepStrictEqual(lit(), ["report"]);
+      assert.ok(!line.querySelector("button"), "Report is in the row");
+      const onLine = r.page.$("#score-line [data-proxy]");
+      await until(() => onLine.classList.contains("next"), "and lit wherever it is");
+
+      const url = `${r.base}/api/dock-layout`;
+      const ha = (await (await fetch(url)).json()).layouts["hundred-acres"];
+      await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ series: "hundred-acres", ...ha, keys: ["sides"] }) });
+      await until(() => r.button(line, "Report"), "Report on the line, now it's under More keys");
+      fire(r.button(line, "Report"), "click");
+      assert.match(r.page.$("#report-confirm").textContent, /Player2 wins 3–0/);
+
+      const { setId } = r.store.scoreboard();
+      r.channel.emit("set_reported", { setId });
+      assert.match(line.textContent, /^Reported\./);
+      // Taken back on start.gg: it's to be reported again.
+      const ops = (status) => r.channel.emit("bracket_ops", { enabled: true, event: { name: "Melee Singles" }, stream: null, streams: [], settings: {}, lastMark: null, queue: [], recent: [],
+        sets: [{ setId: String(setId), status, slots: [{ name: "Player2" }, { name: "Player3" }] }] });
+      ops("live");
+      assert.match(line.textContent, /Send it to start\.gg/);
+
+      const steps = r.page.$("#device-steps");
+      assert.strictEqual(steps.checked, true);
+      steps.checked = false;
+      fire(steps, "change");
+      assert.strictEqual(line.hidden, true, "off on this device");
+      await until(() => !r.page.$$(".next").length, "and no key lit");
+      assert.strictEqual(JSON.parse(r.page.window.localStorage.getItem("dock.device")).steps, false);
+    } finally { r.close(); }
+  });
+
+  await test("Follow opens a page for a game starting or a set reported, never under someone busy; a locked device can't edit pages", async () => {
+    const r = await rig();
+    const up = () => r.page.$("#page-keys .page-key.on")?.textContent;
+    const set = (name, on) => { const box = r.page.$(`#device-${name}`); box.checked = on; fire(box, "change"); };
+    const start = () => r.channel.emit("slippi_game_start", { players: {}, isDoubles: false });
+    const end = () => r.channel.emit("slippi_game_end", { winner: 1 });
+    const report = () => r.channel.emit("set_reported", { setId: 1 });
+    try {
+      r.store.loadSet(fresh(LOSERS_FINAL));
+      r.store.bump(0, 1);
+      r.status({ currentSet: { canReport: true } });
+      await until(() => r.scoreText(0) === "1", "the set");
+      report();
+      assert.strictEqual(up(), "Live", "off until it's asked for");
+
+      set("follow", true);
+      report();
+      assert.strictEqual(up(), "Break");
+      start();
+      assert.strictEqual(up(), "Live");
+      r.Dock.goTo("break");
+      start(); // the ports swapped mid-game
+      r.page.socket.receive("disconnect");
+      start(); // and the connection back
+      assert.strictEqual(up(), "Break", "the same game isn't a new one");
+      end();
+
+      const stays = (why) => { start(); end(); assert.strictEqual(up(), "Break", why); };
+      fire(r.page.$("#score-line [data-proxy]"), "click");
+      assert.ok(r.page.$("#report-confirm .confirm"));
+      stays("a question is waiting");
+      fire(r.button(r.page.$("#report-confirm"), "Cancel"), "click");
+      const tag = r.page.$("#btn-caster-add");
+      fire(tag, "click");
+      stays("a caster is being typed in");
+      r.page.document.activeElement.blur();
+      stays("and isn't on stream yet");
+      fire(r.page.$("#btn-casters-revert"), "click");
+      r.Dock.openBlock("obs");
+      stays("a block is open");
+      r.Dock.closeSheet();
+      fire(r.page.$("#btn-edit"), "click");
+      stays("the pages are being edited");
+      fire(r.page.$("#btn-edit-cancel"), "click");
+      start();
+      assert.strictEqual(up(), "Live", "nobody's busy");
+
+      set("locked", true);
+      fire(r.page.$("#btn-edit"), "click");
+      assert.strictEqual(r.page.$("#edit-line").hidden, true);
+      assert.match(r.page.$("#toast").textContent, /This device can't edit pages/);
+    } finally { r.close(); }
+  });
+
+  await test("What's this? reads a key out in place of pressing it; the page keys and the questions still work", async () => {
+    const r = await rig();
+    const tip = r.page.$("#tip");
+    // The document hears a press before the key does: caught there, the key never does.
+    const caught = (target, type = "pointerup") => {
+      let stopped = false;
+      fire(r.page.document, type, { target, pointerType: "touch", detail: 1, stopPropagation() { stopped = true; } });
+      return stopped;
+    };
+    try {
+      r.store.loadSet(fresh(LOSERS_FINAL));
+      await until(() => r.tagInput(0).value === "Player2", "the set");
+      const ports = r.page.$("#btn-ports");
+      assert.ok(!caught(ports, "click"), "off, nothing is caught");
+      fire(r.page.$("#btn-explain"), "click");
+      assert.strictEqual(r.page.$("#explain-line").hidden, false);
+      assert.ok(["pointerdown", "mousedown", "click", "contextmenu"].every((type) => caught(ports, type)));
+      assert.ok(caught(ports));
+      assert.match(tip.textContent, /^Swap ports.*wrong player/);
+      assert.ok(tip.classList.contains("on"));
+      caught(r.page.$("#set-filter"));
+      assert.strictEqual(tip.textContent, "Find a player or round…Part of Up next: Sets that can be played now. Tap one to load it");
+      caught(r.page.$("#sets-list"));
+      assert.strictEqual(tip.textContent, "Up nextSets that can be played now. Tap one to load it");
+      assert.ok(!caught(r.page.$("#page-keys .page-key"), "click") && !caught(r.page.$("#report-confirm"), "click"));
+
+      fire(r.page.document, "keydown", { key: "Escape", target: r.page.document.body });
+      assert.ok(r.page.$("#explain-line").hidden && !tip.classList.contains("on") && !caught(ports, "click"), "Escape ends it");
     } finally { r.close(); }
   });
 
@@ -1497,7 +1641,7 @@ async function rig() {
       assert.match(card.querySelector(".replay-state").textContent, /Game 2 has no replay file/);
       assert.ok(!r.button(card, "Upload"), "an incomplete set can't be uploaded");
       // Take the hand-scored game out: the set is complete, and Upload appears.
-      const remove = card.querySelectorAll(".replay-game")[1].querySelectorAll("button").find((b) => b.textContent === "✕");
+      const remove = card.querySelectorAll(".replay-game")[1].querySelector(".ico-off");
       fire(remove, "click");
       await until(() => r.page.$("#replays-list").querySelectorAll(".replay-game").length === 1, "the game removed");
       const after = r.page.$("#replays-list").querySelector(".replay-set");

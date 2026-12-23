@@ -13,7 +13,10 @@
  *   - every block in the catalogue is in the page once, under its own name,
  *     and nothing in the page is missing from the catalogue (it could never be
  *     put up); the clipper form covers every setting;
- *   - the pages each series ships with are usable, and name only its blocks;
+ *   - the pages each series ships with, and the ready-made ones, are usable and
+ *     name only its blocks;
+ *   - every icon a key names is drawn (one that isn't is a blank key);
+ *   - the next-step line says the right thing for each state of a set;
  *   - every key that opens a block names a real one (it would do nothing).
  *
  * Usage: node tests/dock-static.test.js
@@ -61,12 +64,9 @@ test("every id the script looks up exists in the page", () => {
   assert.deepStrictEqual(missing, [], `read but never declared: ${missing.join(", ")}`);
 });
 
-/** Listed in the catalogue before its card is built. */
-const NOT_BUILT = ["device"];
-
 test("every block and scoreboard key in the catalogue is in the page once, and the page has no others", () => {
   const inPage = (attr) => [...html.matchAll(new RegExp(`\\b${attr}="([^"]+)"`, "g"))].map((m) => m[1]).sort();
-  const ids = (list) => list.map((x) => x.id).filter((id) => !NOT_BUILT.includes(id)).sort();
+  const ids = (list) => list.map((x) => x.id).sort();
   assert.deepStrictEqual(inPage("data-block"), ids(Blocks.BLOCKS));
   assert.deepStrictEqual(inPage("data-score-key"), ids(Blocks.KEYS));
 });
@@ -75,7 +75,7 @@ test("a block's header is its name in All blocks, and is what it folds by", () =
   const text = (s) => s.replace(/&amp;/g, "&").replace(/<[^>]+>/g, "").trim();
   const heads = new Map([...html.matchAll(/data-block="([^"]+)"[^>]*>\s*<div class="card-head">\s*<span class="label">([\s\S]*?)<\/span>/g)]
     .map((m) => [m[1], text(m[2])]));
-  const wrong = Blocks.BLOCKS.filter((b) => !NOT_BUILT.includes(b.id) && heads.get(b.id) !== b.name)
+  const wrong = Blocks.BLOCKS.filter((b) => heads.get(b.id) !== b.name)
     .map((b) => `${b.id}: "${heads.get(b.id)}", not "${b.name}"`);
   assert.deepStrictEqual(wrong, []);
 });
@@ -146,7 +146,7 @@ test("every key and fix that opens a block names a real one", () => {
   const named = [html.matchAll(/data-open="([^"]+)"/g), js.matchAll(/openBlock\("([^"]+)"\)/g), js.matchAll(/openKey\("[^"]+", "([^"]+)"\)/g), health.matchAll(/toBlock\("([^"]+)"/g)]
     .map((found) => [...found].map((m) => m[1]));
   assert.ok(named.every((ids) => ids.length), "a pattern stopped matching");
-  const real = Blocks.BLOCKS.map((b) => b.id).filter((id) => !NOT_BUILT.includes(id));
+  const real = Blocks.BLOCKS.map((b) => b.id);
   assert.deepStrictEqual(named.flat().filter((id) => !real.includes(id)), []);
 });
 
@@ -156,10 +156,43 @@ test("the pages each series ships with are usable, and name only blocks and keys
     const has = (list) => new Set(list.filter((x) => !x.series || x.series === series).map((x) => x.id));
     const layout = Blocks.shipped(series);
     assert.strictEqual(Blocks.layoutError(layout), null, series);
-    const onPages = layout.pages.flatMap((p) => p.blocks.map((b) => b.id));
+    const helpers = Blocks.HELPERS.map((p, i) => ({ id: `p${i}`, name: p.name, follow: null, blocks: p.blocks }));
+    assert.strictEqual(Blocks.layoutError({ keys: [], pages: helpers }), null, "ready-made pages");
+    const onPages = [...layout.pages, ...helpers].flatMap((p) => p.blocks.map((b) => b.id));
     assert.deepStrictEqual(onPages.filter((id) => !has(Blocks.BLOCKS).has(id)), [], `${series}: blocks it doesn't have`);
     assert.deepStrictEqual(layout.keys.filter((id) => !has(Blocks.KEYS).has(id)), [], `${series}: keys it doesn't have`);
   }
+});
+
+test("every icon a key names is drawn", () => {
+  const named = [...(html + js).matchAll(/\bico-([a-z]+)/g), ...js.matchAll(/iconKey\("([a-z]+)"/g)].map((m) => m[1]);
+  assert.ok(named.length > 40, `only ${named.length} icons found — did the pattern stop matching?`);
+  const drawn = [...css.matchAll(/^\.ico-([a-z]+) \{ --glyph: var\(--i-\1\); \}/gm)].map((m) => m[1]).filter((n) => css.includes(`  --i-${n}: url(`));
+  assert.deepStrictEqual([...new Set(named)].filter((n) => !drawn.includes(n)), []);
+});
+
+test("the next step, for each state of a set", () => {
+  const set = { event: true, named: true, fromStartgg: true, canReport: true };
+  const says = (s) => { const { text, press, open } = Blocks.nextStep(s); return [text, press || open].filter(Boolean).join(" > "); };
+  const table = [
+    [{}, "Load tonight's event to see its sets. > event"],
+    [{ event: true }, "Pick the next set from Up next. > upnext"],
+    [{ ...set, canStart: true }, "Press Start when the players sit down. > start"],
+    [{ ...set, canStart: true, auto: true }, "Waiting for the next game. − and + fix a wrong score."],
+    [{ ...set, live: true }, "Game on. The score changes by itself when it ends."],
+    // A point on the wrong player is worse than a set not marked started.
+    [{ ...set, live: true, guessed: true, canStart: true }, "Game on, but the ports are a guess. Wrong? Press Ports. > ports"],
+    [{ ...set, won: true }, "The set is over. Send it to start.gg. > report"],
+    [{ ...set, won: true, live: true }, "The set is over. Send it to start.gg. > report"], // a friendly before the next set
+    [{ ...set, won: true, counting: true }, "Reporting by itself. Cancel is at the top."],
+    [{ ...set, won: true, canReport: false }, "The set is over, but it can't be reported yet."],
+    [{ ...set, won: true, reported: true }, "Reported. Pick the next set from Up next. > upnext"],
+    [{ ...set, unruled: true }, "Press Report once the set is over. > report"],
+    [{ named: true, won: true }, "The set is over. Nothing to report: it was typed in. > upnext"],
+    [{ crew: { winner: null, empty: ["SALTY"] } }, "Send in a player for SALTY. > crew"],
+    [{ crew: { winner: "SALTY", empty: ["Acres"] } }, "SALTY wins the crew battle. > crew"],
+  ];
+  assert.deepStrictEqual(table.map(([s]) => says(s)), table.map(([, want]) => want));
 });
 
 test("no innerHTML anywhere in the script", () => {
