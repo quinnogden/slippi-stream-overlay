@@ -21,6 +21,7 @@ export const TONES = {
   stats: "#c084fc",    // what shows over the game: the stats popup, Player info
   clips: "#f05252",    // save a clip, the clips playing
   bracket: "#facc15",  // the bracket's camera and views
+  wiis: "#38bdf8",     // which Wii is on stream, and which the dock is changing
   glass: "#2dd4bf",    // what a Bair TV's glass shows
   soon: "#f472b6",     // what Starting Soon says
   nav: "#94a3b8",      // folders and the way back

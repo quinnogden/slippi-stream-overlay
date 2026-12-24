@@ -88,7 +88,8 @@ Main and up to three more, each running its own sets ([the design](superpowers/s
 - **Names are kept per scene collection** in `app/data/side-setup-obs.json`; in a collection the script never ran on, only Main can be on stream.
 - **Stats and clips are for the Wii on stream.** No clip is saved for 15s after a change: the buffer still holds the other game.
 - **Turning on Bair Necessities puts Main on first**, and is refused if OBS won't.
-
+- **From the Stream Deck:** On stream, no camera, big, small and Dock tab keys for each Wii ([STREAM-DECK.md](STREAM-DECK.md#more-than-one-wii)).
+- **Before an event**, `node app/scripts/preflight.js` checks each Wii's folder and nickname, and that OBS still has everything the script made (`scripts/side-setup-check.js`).
 - **Not confirmed:** the Launcher holding four real Wiis. Its source shows no limit; two were tried here.
 
 ## Not confirmed yet

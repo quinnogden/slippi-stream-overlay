@@ -82,7 +82,7 @@ scripts/                   preflight.js  capture-startgg.js  spoof-stats.js  scr
                            headless.js (closes bair-bake's and screenshots' headless browser, deletes its profile)
                            fake-wii.js (a Wii stand-in)  clip-score.js (ranks a replay folder by the combo score)
                            clip-rate.js + clip-rate.html (rate clips good/bad, each played in Dolphin)
-                           clip-feed-obs.js (the clip feed's OBS scene)  side-setup-obs.js (the other Wiis in OBS)  obs-saved.js (the OBS scripts' input names, per scene collection)
+                           clip-feed-obs.js (the clip feed's OBS scene)  side-setup-obs.js (the other Wiis in OBS)  side-setup-check.js (preflight's look at them)  obs-saved.js (the OBS scripts' input names, per scene collection)
                            bair-bake.js (the Bair plates)  bair-obs.js (the Bair OBS scenes)
                            bair-showcase/ (every Bair page played by hand, offline)
 lib/

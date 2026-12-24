@@ -20,6 +20,12 @@ What to check before doors, and what to press when something breaks. Written for
 7. **Press Save clip** and see it listed under the key.
 8. **Clear the dock's problem lines.** "Not streaming" is the only one that should be left.
 
+**With more than one Wii** (Hundred Acres):
+
+1. In the Slippi Launcher's Console Mirror, press **Connect** on every Wii, and **Mirror** on the ones you'll show.
+2. Play a game on each: its tab at the top of the dock shows the game live, then the score.
+3. Put each one you'll show on stream once, listen to it, and put Main back.
+
 ## If it breaks
 
 ### The picture
@@ -79,6 +85,7 @@ What to check before doors, and what to press when something breaks. Written for
 | **"… isn't ready to go on stream"** | That Wii's picture is black or frozen while it's playing: close its mirror and open it again before you put it on. |
 | **The player camera is gone**, and the side panel is tall | That Wii is on with **No cam**. Press its own On stream key. |
 | **"OBS has no picture of it"**, **"no scene for several yet"**, **"isn't set up to go without the camera yet"**, **"isn't set up for it"** | Between sets: `node app/scripts/side-setup-obs.js` with the Hundred Acres collection open. |
+| **A Stream Deck key says "No mirror. Sure?"** | That Wii's mirror is closed, so its game would be black. Open the mirror first, or press again within 3 seconds to put it on anyway. |
 | **"The dock is on … now, so nothing was changed"** | Somebody changed the tab as you pressed. Check which tab is open and press again. |
 | **A question with another Wii's name on it** | Answer it there: it goes to that Wii, and your tab stays. |
 | **Friendlies are about to be played on a tracked Wii** | Its tab → untick **Tracking**. Tick it again before its next set. |

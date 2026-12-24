@@ -482,6 +482,32 @@ function checkWiiLink(config) {
   }
 }
 
+/** The Wiis beside Main (data/setups.json), as saved: { was, bair }. */
+function sideSetups() {
+  const { Setups } = require("../lib/setups/setups");
+  const { createSeries } = require("../lib/series");
+  const file = path.join(APP_DIR, "data", "setups.json");
+  return {
+    was: new Setups({ file, log: () => {} }).read(),
+    broken: exists(file) && !parseJson(fs.readFileSync(file, "utf8")),
+    bair: createSeries({ file: path.join(APP_DIR, "data", "series.json") }).isBair(),
+  };
+}
+const addRows = (rows) => { for (const r of rows) add(r.status, r.label, r.detail, r.fix); };
+
+/** Each Wii's folder and nickname (side-setup-check.js). */
+function checkSideSetups(config) {
+  at("side setups");
+  try {
+    const { was, broken, bair } = sideSetups();
+    if (broken) return warn("setups.json", "not valid JSON: the app starts with Main alone", "Delete app/data/setups.json and add the Wiis again in Settings, Wii, Side setups");
+    const link = !!parseJson(exists(path.join(APP_DIR, "data", "consoles.json")) ? fs.readFileSync(path.join(APP_DIR, "data", "consoles.json"), "utf8") : "")?.enabled;
+    addRows(require("./side-setup-check").checkWiis({ was, mainFolder: config.SLP_FOLDER, exists, bair, link }));
+  } catch (e) {
+    fail("Wiis", `could not check: ${errText(e)}`);
+  }
+}
+
 /**
  * Whether Windows lets node.exe hear the Wiis. Nintendont's SLIP_READY is an
  * inbound broadcast (UDP 20582), and the first-run firewall prompt allows only
@@ -731,6 +757,14 @@ async function probeObs(settings) {
     if (settings.breakScene && !sceneNames.includes(settings.breakScene)) {
       warn("Break scene", `OBS has no scene "${settings.breakScene}"`, "The dock's Clip playback settings → Break scene");
     }
+    const { was, bair } = sideSetups();
+    if (!bair) {
+      const { currentSceneCollectionName: collection } = await obs.call("GetSceneCollectionList");
+      const { readSaved } = require(path.join(__dirname, "obs-saved.js"));
+      addRows(await require("./side-setup-check").checkWiisInObs({
+        was, collection, feed: NAMES.feed, names: readSaved(path.join(APP_DIR, "data", "side-setup-obs.json"), collection), call: (request, data) => obs.call(request, data),
+      }));
+    }
     await probeBair(obs, sceneNames, currentProgramSceneName);
   } finally {
     await obs.disconnect().catch(() => {});
@@ -833,6 +867,7 @@ function report() {
   checkArtPacks();
   const clipper = config ? checkClipper(config) : null;
   if (config) checkWiiLink(config);
+  if (config) checkSideSetups(config);
   checkLeftovers();
 
   if (OFFLINE) {

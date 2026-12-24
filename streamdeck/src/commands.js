@@ -4,7 +4,8 @@
  *
  * A command: { id, group, label, send(s) → { path, body }, and optionally
  *   series: "bair"   only with Bair on; otherwise it reads "Bair off" and sends nothing
- *   confirm: true    a second press within 3s sends it (the first reads "Sure?")
+ *   confirm          a second press within 3s sends it (the first reads "Sure?"): true, or
+ *                    confirm(s) when only sometimes: what the first press reads then, or null
  *   lit(s)           drawn lit (the dock's lit key)
  *   title(s)         the key's live title (the operator's own title wins)
  *   enabled(s)       false: drawn dim, a press shows the alert and sends nothing
@@ -13,10 +14,13 @@
  *
  * `s` is the plugin's mirror of the dock's state (app-link.js):
  *   { series, scoreboard, view, bracketShot, statsShot, statsConfig, status,
- *     bair, bairTv, bairCasters, bairReplay, soon, clipTv, scene }
+ *     bair, bairTv, bairCasters, bairReplay, soon, clipTv, scene, setups }
+ *
+ * With more than one Wii (docs/WII.md), the score, the set, the ports and the stats
+ * popup are the open tab's, as in the dock.
  */
 
-export const GROUPS = ["Score", "Set", "Stats", "Clips", "Bracket", "Bair channel", "Bair glass"];
+export const GROUPS = ["Score", "Set", "Stats", "Clips", "Bracket", "Wiis", "Bair channel", "Bair glass"];
 
 const side = (s, i) => (s && s.scoreboard && s.scoreboard.sides && s.scoreboard.sides[i]) || null;
 const tag = (s, i) => {
@@ -45,6 +49,43 @@ const bracketMode = (s) => {
   const v = s && s.view && s.view.bracketView;
   const shot = s && s.bracketShot;
   return (shot && shot.view === v && shot.mode) || "tour";
+};
+
+// ── The Wiis (app/lib/setups/), by their id: a key goes on working when one is renamed ──
+const WIIS = [["Main", "main", "Main"], ["Side", "side", "Side"], ["Side2", "side2", "Side 2"], ["Side3", "side3", "Side 3"]];
+const wiiOf = (s, id) => ((s && s.setups && s.setups.setups) || []).find((w) => w.id === id) || null;
+/** Every Wii viewers see, the big one first. */
+const onStream = (s) => (s && s.setups ? [s.setups.onAir, ...(s.setups.beside || [])] : []);
+const alone = (s, id) => onStream(s).length === 1 && onStream(s)[0] === id;
+const wiiScore = (w) => (w.set && w.set.names.some(Boolean) ? w.set.score.join("–") : "no set");
+
+/** `ids` on stream, the big one first; `sure` once the operator has been told its mirror is closed. */
+const show = (s, ids, more = {}) => ({ path: "/api/setups/on-air", body: { id: ids[0], beside: ids.slice(1), ...more, ...(shut(s, ids) ? { sure: true } : {}) } });
+/** By itself with its mirror closed, a Wii would be a black picture. Among several it has a score card. */
+const shut = (s, ids) => ids.length === 1 && !alone(s, ids[0]) && (wiiOf(s, ids[0]) || {}).mirror === false;
+const asks = (s, ids) => (ids.length && shut(s, ids) ? "No mirror\nSure?" : null);
+
+/** What a press of a Wii's small key leaves on stream: it added, or taken off; nothing for the big one. */
+const withSmall = (s, id) => {
+  const now = onStream(s);
+  return now[0] === id ? [] : now.includes(id) ? now.filter((x) => x !== id) : [...now, id];
+};
+
+const wiiKeys = ([key, id, label]) => {
+  const cmd = (what, c) => ({ id: `${what}${key}`, group: "Wiis", ...c, title: (s) => (wiiOf(s, id) ? c.title(s, wiiOf(s, id)) : `${label}\nnot set up`), lit: (s) => !!wiiOf(s, id) && c.lit(s), enabled: (s) => !!wiiOf(s, id) && (!c.enabled || c.enabled(s)) });
+  return [
+    cmd("air", { label: `On stream: ${label}`, send: (s) => show(s, [id]), confirm: (s) => asks(s, [id]),
+      title: (s, w) => `${w.name}\n${wiiScore(w)}`, lit: (s) => alone(s, id) && s.setups.camera !== false }),
+    // Main always has the camera.
+    ...(id === "main" ? [] : [cmd("bare", { label: `On stream, no player camera: ${label}`, send: (s) => show(s, [id], { camera: false }), confirm: (s) => asks(s, [id]),
+      title: (s, w) => `${w.name}\nno cam`, lit: (s) => alone(s, id) && s.setups.camera === false })]),
+    cmd("big", { label: `Several, big: ${label}`, send: (s) => show(s, [id, ...onStream(s).filter((x) => x !== id)]),
+      title: (s, w) => `${w.name}\nbig`, lit: (s) => onStream(s).length > 1 && onStream(s)[0] === id, enabled: (s) => !alone(s, id) }),
+    cmd("small", { label: `Several, small: ${label} (on / off)`, send: (s) => show(s, withSmall(s, id), { camera: s.setups.camera !== false }), confirm: (s) => asks(s, withSmall(s, id)),
+      title: (s, w) => `${w.name}\nsmall`, lit: (s) => onStream(s).slice(1).includes(id), enabled: (s) => onStream(s)[0] !== id }),
+    cmd("tab", { label: `Dock tab: ${label}`, send: () => ({ path: "/api/setups/open", body: { id } }),
+      title: (s, w) => `${w.name}\ntab`, lit: (s) => s.setups.open === id }),
+  ];
 };
 
 export const COMMANDS = [
@@ -97,6 +138,9 @@ export const COMMANDS = [
     title: () => label.replace(" ", "\n"), lit: (s) => !!(s && s.view && s.view.bracketView === view),
   })),
 
+  // Wiis
+  ...WIIS.flatMap(wiiKeys),
+
   // Bair channel
   ...CHANNELS.map(([id, channel, label = id]) => ({
     id: `bair${id}`, group: "Bair channel", series: "bair", label: `Channel: ${label}`,
@@ -130,11 +174,14 @@ export const COMMANDS = [
   })),
 ];
 
-const GROUP_TONE = { Score: "score", Set: "set", Stats: "stats", Clips: "clips", Bracket: "bracket", "Bair channel": "scene", "Bair glass": "glass" };
+const GROUP_TONE = { Score: "score", Set: "set", Stats: "stats", Clips: "clips", Bracket: "bracket", Wiis: "wiis", "Bair channel": "scene", "Bair glass": "glass" };
 for (const c of COMMANDS) if (!c.tone) c.tone = GROUP_TONE[c.group];
 
 const BY_ID = new Map(COMMANDS.map((c) => [c.id, c]));
 export const byId = (id) => BY_ID.get(id) || null;
+
+/** What a first press reads when this one needs a second, or null when it's sent there and then. */
+export const question = (cmd, s) => (typeof cmd.confirm === "function" ? cmd.confirm(s) : cmd.confirm ? "Sure?" : null);
 
 /**
  * How a key with this command draws now: { title, lit, enabled, off } — `off`

@@ -12,16 +12,16 @@ OBS ──→ app (obs-client.js) ──→ lib/obs-scene.js ── obs_scene �
                                                                            └──→ Dock keys: POST /api/…  (and their look, from the same state)
 ```
 
-- **The plugin is a dock client.** It connects to `http://127.0.0.1:<port>/dock` (Socket.io, reconnecting forever), mirrors `state:full` / `state:patch` the way the dock does, and listens to `status`, `series`, `obs-scene`, `bair-channel`, `bair-tv`, `bair-casters`, `bair-replay`, `bair-soon` and `clip-tv` ([BRIDGE-API.md](BRIDGE-API.md)). **It never talks to OBS**: the app holds that connection, so the deck follows only while **Watch OBS** or the clipper is on.
+- **The plugin is a dock client.** It connects to `http://127.0.0.1:<port>/dock` (Socket.io, reconnecting forever), mirrors `state:full` / `state:patch` the way the dock does, and listens to `status`, `series`, `obs-scene`, `bair-channel`, `bair-tv`, `bair-casters`, `bair-replay`, `bair-soon`, `clip-tv`, `tab` and `setups` ([BRIDGE-API.md](BRIDGE-API.md)). **It never talks to OBS**: the app holds that connection, so the deck follows only while **Watch OBS** or the clipper is on.
 - **Which page** (`streamdeck/src/pages.js`, pure, tested):
-  - **Hundred Acres**, by the program scene: **Game** ← Game, Player, PlayerRoom · **Replay** ← the dock's Break scene (`ReplayScene` when none is picked) · **Bracket** ← Bracket · **Talk** ← Commentators, Starting Soon Stages, Sponsor. Anything else (DesktopView, a nested scene) leaves the deck where it is.
+  - **Hundred Acres**, by the program scene: **Game** ← Game, Player, PlayerRoom, Multi · **Replay** ← the dock's Break scene (`ReplayScene` when none is picked) · **Bracket** ← Bracket · **Talk** ← Commentators, Starting Soon Stages, Sponsor. Anything else (DesktopView, a nested scene) leaves the deck where it is.
   - **Bair**, by channel: where the camera is **going** while it moves, so the keys are there when it arrives; else the one on air. A page each: Gameplay, Player TV, Bracket, Casters, Replay, Starting Soon, Den.
 - **It pulls at every change of what's on air** (the program scene, or Bair's channel), even to a scene on the page it's already on: Room pressed from the More▸ folder brings the deck out to the Game page. Nothing else pulls, so a deck moved by hand stays until the scene next changes. A reconnect to the app, a deck plugged in or a change in the Dock key's settings pulls once. A Bair move and its arrival are one pull. Nothing pulls while the app is unreachable.
 - **Studio mode:** it's the program that counts, so the deck flips when a scene is taken to air, not when it's picked into preview. Hundred Acres' scene keys (Elgato's OBS plugin, copied from MeleeTournament) send to **preview**, as before.
 
 ## The Dock key
 
-One action, **Dock key**, with a command picked in its settings (`streamdeck/src/commands.js`): the score (± each side, Clear score, Swap sides, Swap ports, Re-detect), Start and Report, the stats popup, the clips (Save, the queue's Back/Next/speed, Clear queue), the bracket camera and views, and on Bair the channels, the player TV's and casters' glass, and Starting Soon's glass and mode.
+One action, **Dock key**, with a command picked in its settings (`streamdeck/src/commands.js`): the score (± each side, Clear score, Swap sides, Swap ports, Re-detect), Start and Report, the stats popup, the clips (Save, the queue's Back/Next/speed, Clear queue), the bracket camera and views, [the Wiis](#more-than-one-wii), and on Bair the channels, the player TV's and casters' glass, and Starting Soon's glass and mode.
 
 - **It looks like the dock**: lit when it's what's on (the channel on air, the glass showing, the camera's mode, the popup up), live titles (the tags and score on ±, the banked clips), dimmed when the app says no (Start/Report with no start.gg set) or when it's the other series' key. To keep a title of your own on a key, turn its **Live title** off (offline, "Bair off" and "Sure?" still show).
 - **How every key is drawn** (`src/key-art.js`, the plugin's keys and the profiles' own keys alike): dark, mostly text, the text drawn into the key's picture (as big as its line count allows; a long tag wraps, a long word squeezes a little before it shrinks), and the border the colour of what kind of key it is, filled when lit:
@@ -34,14 +34,29 @@ One action, **Dock key**, with a command picked in its settings (`streamdeck/src
   | violet | the stats popup, Player info (shows and hides the Player scene's PlayerTSH) |
   | red | Save clip and the clips playing |
   | yellow | the bracket's camera and views |
+  | sky blue | which Wii is on stream, and which the dock is changing |
   | teal | a Bair TV's glass (cams, room, Soon's cards/video/room) |
   | pink | what Starting Soon says |
   | grey | folders, Back |
 
   **Scene keys** (Hundred Acres' OBS scene keys, Bair's channels, names only) sit on the scene picture from MeleeTournament's scene keys (`imgs/scene-idle.png`, navy; `scene-live.png`, light blue on air). Change those two files to change every scene key; the profiles' copies are made by `profiles.cjs`.
-- **Report, Clear score and Clear queue take two presses**: the first shows "Sure?" for 3 s.
+- **Report, Clear score and Clear queue take two presses**: the first shows "Sure?" for 3 s. So does putting a Wii on stream by itself while its mirror is closed ("No mirror. Sure?").
 - **No app**: every key dims, and a press shows the alert. A press the app refuses shows the alert too.
 - **Its settings also hold the plugin's own**, shared by every key: the app's port (5001) and **the page table** (each page's number in its profile, from 1). The plugin can't read a page's name, so **if you reorder a profile's pages, fix the table here**, or the deck flips to the wrong page.
+
+### More than one Wii
+
+Five keys for each Wii ([WII.md](WII.md), "More than one Wii"), under **Wiis** in the key's settings. None is on the starting layouts: put the ones you'll use where you want them. They're for Main, Side, Side 2 and Side 3, whatever you've named them; the key shows the name, and "not set up" when there's no such Wii.
+
+| Key | What it does | Lit when |
+|---|---|---|
+| **On stream** | Puts that Wii on stream by itself, as the dock's On stream keys do. Shows its score | it's on stream alone |
+| **On stream, no player camera** | The same with the tall side panel (not Main) | it's on stream that way |
+| **Several, big** | Makes it the big game, with everything on stream now beside it. Pressed with one Wii on, that one goes small | it's the big one |
+| **Several, small** | Adds it beside the big one, or takes it off. Taking the last one off leaves the big one alone | it's a small one |
+| **Dock tab** | Opens its tab | its tab is open |
+
+**The other keys work on the open tab**, like the dock: ±, Start, Report, the ports and the stats popup change that Wii, on stream or not. Putting a Wii on stream opens its tab, so usually the two are the same.
 
 ## Installing
 

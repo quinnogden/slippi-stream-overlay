@@ -45,7 +45,7 @@ One line per file. **The file's own header comment says exactly what it pins and
 | `dock.test.js` | The dock, run against a real app: the pages, editing them and the clash of two saves, the Scoreboard, What's this?, Follow, search bars, folding, input that survives pushes, autocomplete, Up next following the app's reads, a crew battle, Stream sets, and hands-off's questions over the real engine. |
 | `dock-static.test.js` | The dock's wiring: every id, route and file it uses exists. |
 | `hotkey.test.js` | Global hotkeys match exactly, fire once, and never crash the app. |
-| `stream-deck.test.js` | The Stream Deck follows the scene: the app sends the program scene (and the Break scene) to the dock once per change, each scene or Bair channel picks the right profile and page, and every Dock key and laid-out key names a real command with the right confirm, gating and offline look. |
+| `stream-deck.test.js` | The Stream Deck follows the scene: the app sends the program scene (and the Break scene) to the dock once per change, each scene or Bair channel picks the right profile and page, and every Dock key and laid-out key names a real command with the right confirm, gating and offline look; the Wiis' keys send the right one, and ask before a closed mirror goes on stream. |
 
 ### 🏁 Scoring, ports and players
 
@@ -79,7 +79,7 @@ One line per file. **The file's own header comment says exactly what it pins and
 |---|---|
 | `combo-detector.test.js` | The live clipper on games built frame by frame: a varied kill clips at its grade and not above it, a punish with a long free gap is judged on its last string, a kill under 20% never clips, a conversion is judged once. slp_combo_finder's Solid limits and grab chains. The score fails a throw-and-pummel chain, zeroes a punish under three real hits and a three-hit edgeguard, counts a chain grab's regrabs, a jab string and back-to-back shines once, splits at a 1.5 s pause, and judges damage against the victim. The old limits judge after the same clauses, and the toggle swaps the rule set. |
 | `control-status-shape.test.js` | The dock's status has the same shape from the first tick, and never rejects; OBS's health: the stream's bitrate and drops, not streaming with a set loaded or a game on, the game's sound silent or muted, an overlay that didn't load. |
-| `preflight.test.js` | The pre-event check runs to the end offline, and the repo's own files (theme pack, icons, overlay pages) pass it. |
+| `preflight.test.js` | The pre-event check runs to the end offline, and the repo's own files (theme pack, icons, overlay pages) pass it; a side Wii with no folder, or with another's nickname, is reported. |
 | `wii-link.test.js` | Against `app/scripts/fake-wii.js` playing `fixtures/slp/short-game.slp`: a heard Wii is connected, its game written to its own folder byte for byte and scored with the right winner; a drop mid-game resumes from the cursor and the replay is still whole; a busy Wii and a refused one are told apart; Disconnect sticks, and the link off goes back to the Slippi folder. |
 | `wii-network.test.js` | The Wii's suggested address is free and stays the same on a network visited again, but moves (and says so) when another device takes it. The direct cable's address never changes. No address is picked before that network's own scan finishes. A Wii this PC can't reach, and a Launcher pointed at an old address, are flagged. |
 | `replays.test.js` | A stream set's context.json is Replay Reporter's, its history survives captures, and its upload resumes rather than doubles. |

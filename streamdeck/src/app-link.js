@@ -7,7 +7,7 @@
  * bracketShot, statsShot, statsConfig…): a patch from past our rev means one
  * was missed, so ask for state:full again. `tab` is the Wii all of that is about:
  * a press names it, and the app refuses one made for a tab that has changed since. The sticky events (status, series,
- * obs-scene, the Bair TVs, clip-tv) replace their part of the state whole.
+ * obs-scene, the Wiis, the Bair TVs, clip-tv) replace their part of the state whole.
  * Reconnects forever: the app may be started after the Stream Deck.
  */
 import { io } from "socket.io-client";
@@ -23,6 +23,7 @@ const EVENTS = {
   "bair-soon": "soon",
   "clip-tv": "clipTv",
   tab: "tab",
+  setups: "setups",
 };
 const SECTIONS = ["scoreboard", "view", "bracketShot", "statsShot", "statsConfig"];
 

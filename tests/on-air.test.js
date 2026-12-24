@@ -27,12 +27,15 @@ const { createOnAir, windowOf } = require("../app/lib/setups/on-air");
 const { plan, build } = require("../app/scripts/side-setup-obs");
 const { createMulti } = require("../app/lib/setups/multi");
 const { layout } = require("../overlays/multi/geometry");
+const { createManage } = require("../app/lib/setups/manage");
+const { checkWiisInObs } = require("../app/scripts/side-setup-check");
+const { byId, look } = require("../streamdeck/src/commands.js");
 const { createClipRecorder } = require("../app/lib/clip-recorder");
 const { createClipLibrary } = require("../app/lib/clips/library");
 const { createSeries } = require("../app/lib/series");
 const { hundredAcres, connected, mirrorWindow } = require("./helpers/fake-obs");
 const sandbox = require("./helpers/overlay-sandbox");
-const { rig, routes, dock, until, load, play, tick, wait, cleanUp } = require("./helpers/setups-rig");
+const { rig, routes, dock, until, load, play, tick, wait, wire, cleanUp } = require("./helpers/setups-rig");
 
 let failed = 0;
 const say = console.log;
@@ -522,6 +525,34 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     s.done();
   });
 
+  await test("the Stream Deck's keys do what the dock's do, from the state the dock is sent", async () => {
+    const shut = new Set();
+    const s = await stage({ sides: FOUR.slice(0, 2), isOpen: (nick) => !shut.has(nick) });
+    const manage = createManage(s.shared, { log: () => {}, mirrors: { isOpen: (nick) => !shut.has(nick.replace("slp-", "")) }, onAir: s.air });
+    const web = await routes(s, { manage, onAir: s.air });
+    const press = async (id) => {
+      const state = { setups: wire(manage.view()) };
+      const l = look(byId(id), state);
+      assert.ok(l.enabled, `${id}: ${l.title}`);
+      const { path: url, body } = byId(id).send(state);
+      const r = await web.press(url, body, { tab: s.setups.open.id });
+      return [r.status, s.setups.onStream.map((x) => x.id).join(), s.setups.camera, s.setups.open.id];
+    };
+    assert.deepStrictEqual(await press("tabSide2"), [200, "main", true, "side2"]);
+    assert.deepStrictEqual(await press("airSide"), [200, "side", true, "side"]);
+    assert.deepStrictEqual(await press("bareSide"), [200, "side", false, "side"]);
+    assert.deepStrictEqual(await press("smallMain"), [200, "side,main", false, "side"]);
+    assert.deepStrictEqual(await press("bigSide2"), [200, "side2,side,main", false, "side2"]);
+    wholeSeveral(s, ["side2", "side", "main"]);
+    assert.deepStrictEqual(await press("smallMain"), [200, "side2,side", false, "side2"]);
+    assert.deepStrictEqual(await press("smallSide"), [200, "side2", false, "side2"], "back to one, with no camera as it was");
+    shut.add("side");
+    assert.deepStrictEqual(await press("airSide"), [200, "side", true, "side"], "the plugin asked already");
+    assert.deepStrictEqual(await press("airMain"), [200, "main", true, "main"]);
+    web.close();
+    s.done();
+  });
+
   // The camera's items, as they are in OBS: [in Game, in Player, the players bar, the popup's own source, the clip feed's cameras].
   const cam = (w) => [w.item("Game", "PlayerCamScene"), w.item("Player", "PlayerCamScene"), w.item("Player", "PlayerTSH"), w.item("Player", "Stats · No camera"),
     w.item("Clip Feed", "Clip Feed · Cam left"), w.item("Clip Feed", "Clip Feed · Cam right")].map((i) => (i.enabled ? 1 : 0)).join("");
@@ -616,6 +647,40 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
       assert.ok(!p.names.noCam && p.names.wiis.side && /without the camera/.test(p.warnings.join()));
       obs.close();
     }
+  });
+
+  await test("preflight finds what OBS has lost of it", async () => {
+    const s = await stage();
+    const was = { sides: [{ id: "side", name: "Side", folder: "/slp/side" }] };
+    const sock = s.w.newSocket();
+    const look = async (names = s.names[HA], w = was) => {
+      const rows = await checkWiisInObs({ was: w, names, collection: HA, feed: "Clip Feed", call: (q, d) => sock.call(q, d) });
+      return rows.map((r) => `${r.status} ${r.label}: ${r.detail}`);
+    };
+    assert.deepStrictEqual((await look()).map((x) => x.slice(0, 17)), ["PASS Wiis in OBS:"], "as the script leaves it");
+    assert.deepStrictEqual(await look({}, { sides: [] }), [], "Main alone has nothing to look for");
+    assert.match((await look({}))[0], /^WARN .*only Main can go on stream/);
+    assert.match((await look(undefined, { sides: [...was.sides, { id: "side2", name: "Back", folder: "/slp/side2" }] }))[0], /^WARN .*Back added since/);
+    const only = async (re, what) => { const r = await look(); assert.ok(r.length === 1 && re.test(r[0]), `${what}: ${r.join(" | ")}`); };
+    const without = async (scene, source, re) => {
+      const kept = s.w.scenes[scene];
+      s.w.scenes[scene] = kept.filter((i) => i.source !== source);
+      const r = await look();
+      assert.ok(r.some((x) => x.startsWith("WARN") && re.test(x)), `${source} gone from ${scene}: ${r.join(" | ")}`);
+      s.w.scenes[scene] = kept;
+    };
+    await without("GameScene", "Slippi side", /"GameScene" has lost "Slippi side"/);
+    await without("Multi", "Slippi side · Sound", /"Multi" has lost "Slippi side · Sound"/);
+    await without("Player", "Stats · No camera", /"Player" has lost/);
+    await without("Clip Feed", "Slippi side", /clips can't show/);
+    s.w.inputs.Slippi.settings.capture_audio = true;
+    assert.ok((await look()).some((x) => /heard twice/.test(x)), "Main's picture brings its sound again");
+    s.w.inputs.Slippi.settings.capture_audio = false;
+    await only(/^PASS/, "all of it back");
+    const { Multi, ...rest } = s.w.scenes;
+    s.w.scenes = rest;
+    assert.ok((await look()).some((x) => /no scene "Multi"/.test(x)));
+    s.done();
   });
 
   await test("the script says what it will do, does only that, and turns nothing on or up", async () => {

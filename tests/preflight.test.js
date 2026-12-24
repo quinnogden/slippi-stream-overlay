@@ -55,6 +55,26 @@ test("the repo's own files pass: theme pack, its logos, icons, overlay pages, ho
   for (const r of find("Hotkeys")) assert.ok(["PASS", "SKIP"].includes(r.status), `Hotkeys: ${r.status} ${r.detail}`);
 });
 
+// ── The Wiis beside Main (app/scripts/side-setup-check.js) ──
+// What it's for: a Wii whose games nobody is following, or two the app can't tell apart, found before doors.
+
+const { checkWiis } = require("../app/scripts/side-setup-check");
+const side = (id, folder, more = {}) => ({ id, name: id, folder, station: null, tracking: true, ...more });
+const wiis = (sides, o = {}) => checkWiis({ was: { sides }, mainFolder: path.resolve("/slp/main"), exists: () => true, ...o }).map((r) => `${r.status} ${r.label}`);
+
+test("the side setups are looked at, and Main alone is nothing to warn about", () => {
+  assert.ok((report?.results ?? []).some((r) => r.section === "side setups"));
+  assert.deepStrictEqual(wiis([]), ["INFO Wiis"]);
+});
+
+test("a Wii with no folder warns; two with one nickname fail, Main's too, whatever its case", () => {
+  assert.deepStrictEqual(wiis([side("side", path.resolve("/slp/side"))]), ["PASS side"]);
+  assert.deepStrictEqual(wiis([side("side", path.resolve("/slp/side"))], { exists: () => false }), ["WARN side"]);
+  assert.deepStrictEqual(wiis([side("side", path.resolve("/other/MAIN"))]), ["FAIL side"]);
+  assert.deepStrictEqual(wiis([side("side", path.resolve("/a/side")), side("side2", path.resolve("/b/side"))]), ["FAIL side", "FAIL side2"]);
+  assert.deepStrictEqual(wiis([side("side", path.resolve("/slp/side"))], { link: true }), ["PASS side", "WARN Wiis"]);
+});
+
 test("--offline touches nothing live", () => {
   const live = (report?.results ?? []).filter((r) => /\(live\)$/.test(r.section));
   assert.deepStrictEqual(live, []);
