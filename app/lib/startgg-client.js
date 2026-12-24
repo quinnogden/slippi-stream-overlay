@@ -12,6 +12,7 @@
  *   - getSetState()      — whether the Start Set button applies; cached per set
  *                          by start-set.js.
  *   - startSet()         — markSetInProgress.
+ *   - sendScore()        — the games so far, while a set is played (lib/server/live-score.js).
  *   - callSet(), assignStream(), resetSet() — the dock's Run the bracket
  *                          (lib/event/bracket-ops.js).
  *   - myTournaments()    — the dock's Your tournaments list: the token's
@@ -90,6 +91,14 @@ const RATE_LIMIT_COOLDOWN_MS = 30000;
 const REPORT_MUTATION = `
 mutation reportSet($setId: ID!, $winnerId: ID!, $gameData: [BracketSetGameDataInput], $isDQ: Boolean) {
   reportBracketSet(setId: $setId, winnerId: $winnerId, gameData: $gameData, isDQ: $isDQ) { ${SET_FIELDS} }
+}`.trim();
+
+// The games so far, while a set is played (lib/server/live-score.js): the same
+// mutation with no winner, which leaves the set in progress. The list replaces
+// whatever start.gg has; an empty one is ignored, so only a reset takes a score off.
+const SCORE_MUTATION = `
+mutation sendScore($setId: ID!, $gameData: [BracketSetGameDataInput]) {
+  reportBracketSet(setId: $setId, gameData: $gameData) { id state }
 }`.trim();
 
 // Run the bracket's other presses (lib/event/bracket-ops.js): call a set to
@@ -244,6 +253,17 @@ class StartggClient {
     const state = own?.state == null ? undefined : Number(own.state);
     console.log(`[bridge] Reported set ${setId} to start.gg (state ${state ?? "?"}; ${sets.length} set${sets.length === 1 ? "" : "s"} back)`);
     return { ok: true, state, sets };
+  }
+
+  /**
+   * The games so far of a set that's being played. It stays in progress, and a set nobody started is started.
+   * @param {string|number} setId
+   * @param {Array<{ gameNum: number, winnerId: string }>} gameData — every game, at least one
+   * @returns {Promise<{ ok: boolean, state?: number, noAnswer?: boolean, error?: string }>}
+   */
+  async sendScore(setId, gameData) {
+    if (!gameData?.length) return { ok: false, error: "No games to send" };
+    return this._mutateSet(SCORE_MUTATION, { setId: String(setId), gameData }, "reportBracketSet", "start.gg wouldn't take the score");
   }
 
   /**
@@ -473,7 +493,7 @@ class StartggClient {
     if (variables.setId == null || variables.setId === "undefined") return { ok: false, error: "No set id" };
     const res = await this._gql(mutation, variables, errorPrefix);
     if (!res.ok) return res;
-    const result = res.data?.[field];
+    const result = [res.data?.[field]].flat()[0]; // reportBracketSet answers with a list
     if (!result) return { ok: false, error: "start.gg returned no set (unexpected response shape)" };
     console.log(`[bridge] start.gg ${field} on set ${variables.setId}${result.state != null ? ` (state ${result.state})` : ""}`);
     return { ok: true, state: result.state == null ? undefined : Number(result.state) };
@@ -734,13 +754,13 @@ class StartggClient {
    * — the replays' completion watch asks every few minutes, never the operator.
    * @param {string|number} setId
    * @returns {Promise<{ ok: true, state: number, winnerId: string|null, scores: Object<string, number|null> }
-   *                  | { ok: false, error: string }>}
+   *                  | { ok: false, gone?: true, error: string }>} gone: start.gg has no such set any more
    */
   async getSetResult(setId) {
     const res = await this.backgroundQuery(SET_RESULT_QUERY, { id: String(setId) }, { fallback: true });
     if (!res.ok) return res;
     const set = res.data?.set;
-    if (set?.state == null) return { ok: false, error: `start.gg doesn't recognise set ${setId}` };
+    if (set?.state == null) return { ok: false, gone: true, error: `start.gg doesn't recognise set ${setId}` };
     const scores = {};
     for (const slot of set.slots ?? []) {
       if (slot?.entrant?.id == null) continue;

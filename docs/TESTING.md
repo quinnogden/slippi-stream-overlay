@@ -193,22 +193,32 @@ The app serves every page, so there is nothing to stub: open `http://localhost:5
 - **Two docks at once:** edit pages in both and save both (the second is asked whose to keep); type a name in one while the other saves; delete a page the other is on (it goes to the first page).
 - **A broken layout file:** put rubbish in `app/data/dock-layout.json` in a test copy and start it. The dock opens on the shipped pages and the file is now `.bad`.
 
+### Past nights
+
+`app/scripts/match-check.js` takes every replay on this PC, matches the ones it can to a start.gg set by finish time and score alone, and works on those:
+
+- `--measure` names each past set through the app's own matching code, with what it knew before that set, and prints named, reported and wrong, next to the rule before 2026-12-24. **Run it before and after any change to `lib/hands-off/evidence.js` or `match.js`.** It starts from a copy of the player list with everything learned taken off, so the answers aren't in it.
+- `--learn` lists the characters, costumes and tags each player would gain from those sets. `--learn --write` backs up the player list beside itself and saves them. The app has to be closed, and a second run adds nothing. Sets the clues say were somebody else's are left out and listed.
+- `--replays <folder>` is where to look (every folder in it), `--tournament <slug>` adds one it didn't find, `--refresh` reads start.gg and LuckyStats again.
+
+It only reads start.gg. The first run takes minutes; after that everything is in `app/data/match-check/` (gitignored) and a run takes seconds.
+
 ### Hands-off sets
 
-`data/hands-off-trial.jsonl` gets two lines per game, singles or doubles (what the app would have named it at the start, what was on the scoreboard at the end), and `node app/scripts/hands-off-report.js` sums up the last event: `--all` for every one, or a path to another log. **It judges against what the operator loaded**, so an event run without loading sets says nothing.
+`data/hands-off-trial.jsonl` gets two lines per game, singles or doubles (what the app would have named it at the start, what was on the scoreboard at the end), and `node app/scripts/hands-off-report.js` sums up the last event, beside the rule before 2026-12-24: `--all` for every one, or a path to another log. **It judges against what the operator loaded**, so an event run without loading sets says nothing.
 
-**With hands-off on**, `tests/hands-off.test.js` runs the real engine, event service, modes and store over a captured bracket wound back to its middle, with a stand-in start.gg. What only a playback shows: a whole event with nobody answering. Each set reported must be one really played, once, with the right winner for every game; the rest must be in Waiting for a name. Hundred Acres #60 (13 sets): 7 reported with the player list as it is, 4 with characters from LuckyStats only, none wrong, none twice, in both runs, one of them with the app killed in the middle of a set. Four doubles nights (Hundred Acres #40, #53 and #58, and the MDVA Arcadian; 22 sets on up to four Wiis at once): 11 reported, none wrong, none twice, the rest waiting. **Give a doubles night the best-of it was played with** (`POST /api/set-rules`), or a Bo5 is reported as the Bo3 the rule says. **Never on the live app**: a copy with its own data, port and replay folder, and start.gg's mutations stubbed.
+**With hands-off on**, `tests/hands-off.test.js` runs the real engine, event service, modes and store over a captured bracket wound back to its middle, with a stand-in start.gg. What only a playback shows: a whole event with nobody answering. Each set reported must be one really played, once, with the right winner for every game; the rest must be in Waiting for a name. Hundred Acres #60 (13 sets, 2026-12-24): 8 reported on one Wii, 6 on four at once, 9 with the app killed three times. Four doubles nights (Hundred Acres #40, #53 and #58, and the MDVA Arcadian; 22 sets on up to four Wiis at once): 17 reported. None wrong, none twice, the rest waiting. Those that wait are mostly early rounds, where two open sets fit the same characters, a set with a game missing, and doubles finals won as a Bo3. **Give a doubles night the best-of it was played with** (`POST /api/set-rules`), or a Bo5 is reported as the Bo3 the rule says. **Never on the live app**: a copy with its own data, port and replay folder, and start.gg's mutations stubbed.
 
 **Rehearsed on the real start.gg** (2026-12-23, a private 8-player test tournament, saved replays fed in as live games): the whole bracket, 15 sets, every winner and game as played. It covered the bracket starting during game 1, two sets that fit, the same character twice, a name tapped the wrong way round and taken back, a TO reporting first, start.gg out of reach as the grand final ended, the reset, and six restarts, one of them mid-set. To do it again: a tournament whose page is **Admins Only** (the token reads it, the keyless fallback can't), a copy of the app with no LuckyStats keys, and `_gql` wrapped so a mutation goes out only for a set whose `phaseGroup` is the test bracket's.
 
-A past event can be played back, but start.gg's finished bracket gives the answer away twice, so take both out first: wind the sets back to each game's start (`tests/helpers/fake-startgg.js` `rewind`, by `completedAt`), and drop each set's `stream`, which the loads that night put there. The player list has learned from that night too, so also try it with those players' characters cleared and filled in from LuckyStats.
+A past event can be played back, but start.gg's finished bracket gives the answer away twice, so take both out first: wind the sets back to each game's start (`tests/helpers/fake-startgg.js` `rewind`, by `completedAt`), and drop each set's `stream`, which the loads that night put there. The player list has learned from that night too: give the playback one with only LuckyStats' word and the sets of the nights before it, taught the way `match-check.js --measure` does.
 
 ### More than one Wii
 
 `tests/setups.test.js` runs the real setups on a captured bracket (`tests/helpers/setups-rig.js`), and `tests/on-air.test.js` puts them on stream against a stand-in OBS (`tests/helpers/fake-obs.js`) that can refuse a request, be slow or go away. Those two cover the logic. What needs more:
 
 - **OBS itself:** `node app/scripts/side-setup-obs.js --dry-run`, then each Wii on stream once, listening. Put a Wii on in the middle of its game too.
-- **A whole night with things going wrong:** saved replays played into several folders at once in a test copy of the app, with its own data, port and folders, and start.gg's mutations stubbed. Break something at random as it runs: a Wii's cable, start.gg, OBS, the app itself. At the end, every reported set must have the right winner and count, once, and everything else must be waiting. Four such nights (2026-12-24, 13 sets each) reported 17 of 52 sets by themselves, none wrong and none twice.
+- **A whole night with things going wrong:** saved replays played into several folders at once in a test copy of the app, with its own data, port and folders, and start.gg's mutations stubbed. Break something at random as it runs: a Wii's cable, start.gg, OBS, the app itself. At the end, every reported set must have the right winner and count, once, and everything else must be waiting. Four such nights (2026-12-24) reported 11 of 49 sets by themselves, none wrong and none twice: most sets had been damaged, and those are held. **Count the games nobody scored too**: a Wii that goes quiet for the rest of the night reports nothing wrong either, which is how a file cut mid-record was missed the first time.
 - **The scene switcher:** Auto overlay and the player camera between games go by OBS's pictures and the clock, so the tests move both. On the real OBS, watch one set through, with a pause mid-game.
 - **The PC's load** with every mirror open, while streaming privately.
 
@@ -241,7 +251,7 @@ Run these after touching `game-source.js`, `lib/modes/`, `lib/ports/port-map.js`
 - [ ] Switch Sides mid-set → names, scores and characters cross together; **Report** afterwards names the right winner (`tests/scoreboard-store.test.js` pins this; check the dock's confirm text too)
 - [ ] Load a set while game 1 is running → the ports re-detect on their own (toast) against the new players' mains
 - [ ] Kill the app mid-set and restart → the scoreboard, score and game list come back (`data/live-state.json`)
-- [ ] Report a set → the two players' learned mains appear in the Player list; their next set opens on them
+- [ ] Report a set → each player's character goes up by one set in the Player list; their next set opens on their most played (or the pinned one)
 - [ ] Doubles game → no false handwarmer (null dead-player entries must count as 0 stocks, or every doubles game reads as "everyone still has multiple stocks")
 
 ---

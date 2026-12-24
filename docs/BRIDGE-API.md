@@ -298,6 +298,7 @@ Dock only, sticky; sent when it reads differently (`lib/setups/manage.js` `view(
   onAir: "main", open: "side",      // what the overlays show; what the dock, the hotkeys and the deck change
   beside: ["side2"],                // on stream with it, small (several at once): only /o/multi shows them
   camera: true,                     // false: the one on air is shown with no player camera
+  tournament: { loaded, started, running }, // an event is loaded; Start tournament has been pressed for it; start.gg shows a set live or done
   room: 2,                          // how many more can be added
   blocked: null | "…",              // why no other Wii can run now (Bair, the app's own Wii link)
   aside: ["side"],                  // set aside while Bair is on
@@ -369,13 +370,14 @@ Dock only (`hands-off`), sticky; sent when it reads differently (`lib/hands-off/
   on: false,
   blocked: null,        // why it can't be turned on (no start.gg token, not a singles or doubles event), else null
   down: null,           // on, but standing down: a crew battle, the scoreboard on doubles in a singles event
-  state: "off",         // off | down | idle | naming | unsure | named | yours | asking | done | friendly
+  state: "off",         // off | down | before (Start tournament) | idle | naming | unsure | named | yours | asking | done | friendly
   question: null        // unsure:  { kind: "which", why, early, score: [l, r], over, chars: [l, r], options: [{ setId, round, names, done }] }
                         // asking:  { kind: "still", names, score }
   named: false,         // the set on the scoreboard was named by the app or a tap, and isn't reported: Wrong set works
+  because: null,        // why the app gave it that name, in words
   hold: null,           // why a won set waits for Report
   retrying: null,       // { error, tries }: start.gg didn't take the report; goes again every minute
-  skipped: 0,           // friendlies not scored so far
+  skipped: 0,           // the operator's friendlies not scored so far
   noUpload: false,      // no LuckyStats key: sets are reported, not uploaded
   waiting: [{ id, at, setId, names, score, chars, ready, error, elsewhere, options }],  // ready: named, only its report is left; elsewhere: another event's
   undo: ["92837465"],   // sets it reported that Wrong set can still take back
@@ -759,11 +761,12 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/auto-report/cancel` | Call the auto-report's countdown off. `{ ok: false }` when nothing is counting down |
 | `POST` | `/api/auto-report/now` | Report now, without waiting out the countdown. The `/api/report` answer |
 | `POST` | `/api/hands-off` | `{ on }`: hands-off sets on or off. Refused with the reason when `hands_off.blocked` |
+| `POST` | `/api/hands-off/tournament` | `{ started }`: Start tournament, for every Wii at once, or taking it back. Until it's started hands-off scores and names nothing but a set loaded by hand. Kept with the tournament's slug in `data/setups.json`, so another tournament hasn't been started. `{ ok: false }` with no event loaded |
 | `POST` | `/api/hands-off/name` | `{ setId, id?, left? }`: which set the scoreboard's nameless games are, or a waiting one's (`id`). `{ ok: false, need: "left", ask: { port, character, players } }` when the characters don't say who was who (`character` is `"Fox + Marth"` for a team, `port` its lower one): send it again with `left`, the entrant on the left |
-| `POST` | `/api/hands-off/friendlies` | `{ id? }`: not a set. The scoreboard's nameless games, or a waiting one's, are dropped |
-| `POST` | `/api/hands-off/its-a-set` | What it took for friendlies is a set: the games it skipped are scored |
+| `POST` | `/api/hands-off/friendlies` | `{ id? }`: not a set. The scoreboard's nameless games, or a waiting one's, are dropped, and so are the next ones from the same two |
+| `POST` | `/api/hands-off/its-a-set` | Those friendlies are a set after all: the games it skipped are scored |
 | `POST` | `/api/hands-off/still` | `{ yes }`: two others started before the set was won. Yes keeps the games since; no sends the set to the waiting list, unreported |
-| `POST` | `/api/hands-off/wrong-set` | `{ setId }`: before it's reported, the name comes off and the games stay. After, the set is reset on start.gg, its upload canceled and what was learned put back; refused once a later set was played on that result |
+| `POST` | `/api/hands-off/wrong-set` | `{ setId }`: before it's reported, the name comes off and the games stay. A score already sent to start.gg comes off by itself (`lib/server/live-score.js`). After, the set is reset on start.gg, its upload canceled and what was learned put back; refused once a later set was played on that result |
 | `POST` | `/api/start-set` | Mark the loaded set in progress on start.gg (`markSetInProgress`). No body |
 | `POST` | `/api/report` | `{ setId? }`: refused when that isn't the set on this scoreboard any more. Report the loaded set to start.gg: winner plus every game's winner. By hand (Auto-report sends the same report through `/api/auto-report/now` or its countdown; a press here calls that countdown off). A success also learns the players' mains, keeps the set in the stream-set history and queues its LuckyStats upload, and reloads the stats and the bracket |
 | `GET` | `/api/replays` | The `replays_state` picture above |
@@ -798,11 +801,11 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/crews/save` | `{ name, members }` — replaces a saved crew of the same name, in any case. Only the typed fields are kept; mains are looked up at start. `{ ok, replaced, crews }` |
 | `POST` | `/api/crews/delete` | `{ name }` → `{ ok, removed, crews }` |
 | `GET` / `POST` | `/api/casters` | `{ casters: [{ tag, prefix, pronoun, twitter }] }`, up to 4. An empty tag hides that caster's card |
-| `GET` | `/api/players[?q=]` | The player DB: tags starting with `q`, then containing it; no `q` = the scoreboard's players. Each `{ ref, tag, prefix, pronoun, twitter, startggPlayerId, main, learnedMains, onAir }`; `main` is what their sets open on (set by hand since the last set learned, else learned, else stored), mains as `{ codename, name, skin }` |
+| `GET` | `/api/players[?q=]` | The player DB: tags starting with `q`, then containing it; no `q` = the scoreboard's players. Each `{ ref, tag, prefix, pronoun, twitter, startggPlayerId, main, characters, onAir }`; `main` is what their sets open on (pinned, else most played, else the first listed) as `{ codename, name, skin }`, and `characters` every one they're known on, `main` first, each with `sets` (0 = only listed) and `pinned` |
 | `POST` | `/api/players/update` | `{ ref, tag, prefix?, pronoun?, twitter? }`. **`tag` must match the record at `ref`** (409 otherwise — a stale search can't edit someone else). A player on the scoreboard shows a prefix/pronoun change at once |
 | `POST` | `/api/players/fill` | Fill in characters (`lib/players/fill-mains.js`): LuckyStats' main for everyone on the list with none, and the loaded event's entrants added first. Answers at once; `players-fill` says how it goes. 409 while it runs, or with no `LUCKYSTATS_KEY` |
-| `POST` | `/api/players/main` | `{ ref, tag, codename, skin }` makes that character the first of the player's stored mains (TSH's `mains.ssbm`) — what their sets open on **until the next set Slippi learns from, which then wins**. `{ playerId, codename, skin }` for an entrant of the loaded event (the roster) instead of `ref, tag` — upserted into the DB if new, 404 if not an entrant. Doesn't change the set on air |
-| `GET` | `/api/players/event` | The Event roster: every entrant of the loaded event, by seed. `{ event, players }` — `event` is the event's name (`null` with none loaded), each player as `/api/players/suggest`'s plus `learnedMains`; `ref` is `null` for an entrant not in the DB. An entrant with no start.gg id is matched by tag and carries the record's tag, so `{ ref, tag }` finds it |
+| `POST` | `/api/players/character` | `{ ref, tag, op, codename, skin }`: `pin` (their sets open on it whatever they play; TSH's `mains.ssbm`, first entry), `unpin`, `add` (they play it too) or `remove` (its count goes as well). `{ playerId, … }` for an entrant of the loaded event (the roster) instead of `ref, tag` — upserted into the DB if new, 404 if not an entrant. Doesn't change the set on air |
+| `GET` | `/api/players/event` | The Event roster: every entrant of the loaded event, by seed. `{ event, players }` — `event` is the event's name (`null` with none loaded), each player as `/api/players/suggest`'s plus `characters`; `ref` is `null` for an entrant not in the DB. An entrant with no start.gg id is matched by tag and carries the record's tag, so `{ ref, tag }` finds it |
 | `GET` | `/api/players/suggest[?q=][&scope=list]` | The name fields' autocomplete. **While an event is loaded, only its entrants** (from the bracket graphs — everyone in a set read so far), filled in from the DB; with none, or `scope=list` (the casters), the DB (`playerDb.search`). `{ scope: "event"\|"list", total, players }`, each as `/api/players` plus `team` (doubles) and `seed`; `ref` is `null` for an entrant not in the DB. No `q` (the field was just clicked): every entrant by seed, or the DB A–Z capped at 150 — `total` is the uncapped count |
 | `POST` | `/api/players/assign` | Puts a suggested player in one slot, like a set load: tag, prefix, pronoun, `playerId` and the preferred main. `{ side, index, playerId }` for an entrant of the loaded event (upserted into the DB), `{ side, index, ref, tag }` for a DB record (409 rules as `update`). `playerId` is overwritten — `null` for a record with no start.gg id — so the side panel can't show the previous player's stats under the new name. A different player in the slot unlinks the start.gg set, as `/api/player` does; `{ ok, tag, detached }`. The main also becomes the shown character **unless a game is running**; a player with no main leaves the character alone |
 | `GET` | `/api/players/values` | `{ prefixes, pronouns }`: each distinct value in the DB, most used first — the prefix and pronoun suggestions |
@@ -881,7 +884,7 @@ For a set loaded after its game 1 had started, or ports the operator suspects. L
 { ok: false, error: "No game in progress — the next game start will re-derive on its own" }
 ```
 
-- It matches each port's character against the players' mains (set by hand since the last set learned, then learned, then stored, then what the set opened on), so it is only as good as the player DB.
+- It matches each port's character against the players' mains (the pin, then the most played, then listed, then what the set opened on), so it is only as good as the player DB.
 - `method: "positional"` means no character matched — a coin flip, and the dock says so.
 - `port` is 0-based; `summary` prints it 1-based, the way the players and Slippi count.
 

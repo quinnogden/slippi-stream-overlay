@@ -852,7 +852,7 @@ async function rig({ hands: withHands = false } = {}) {
       const row = () => rows()[0];
       assert.match(texts(row().querySelector(".pl-name")).join(" "), /Player2.*On air/);
       assert.strictEqual(row().querySelector(".char img").src, "/assets/icons/chara_2_fox_02.png", "the learned main");
-      assert.strictEqual(row().querySelectorAll(".pl-learned img").length, 2);
+      assert.deepStrictEqual(row().querySelectorAll(".pl-chars img").map((i) => i.alt), ["Falco"], "and the other one they play");
 
       fire(row().querySelector(".pl-name"), "click");
       const inputs = row().querySelectorAll(".pl-edit input"); // team, pronouns, twitter
@@ -863,14 +863,38 @@ async function rig({ hands: withHands = false } = {}) {
       await until(() => !row().querySelector(".pl-edit"), "the editor closes");
 
       fire(row().querySelector(".char"), "click");
-      assert.strictEqual(r.page.$("#picker-title").textContent, "Main");
+      assert.strictEqual(r.page.$("#picker-title").textContent, "Characters");
+      const known = () => r.page.$$("#picker-known .known-row");
+      const names = () => known().map((x) => texts(x).slice(0, 2).join(": "));
+      assert.deepStrictEqual(names(), ["Fox: not seen yet", "Falco: not seen yet"]);
+      // Off, a tap only adds, and it stays open for the next one.
+      r.page.$("#picker-pin").checked = false;
+      fire(r.page.$$("#picker-grid .tile").find((t) => t.dataset.codename === "pikachu"), "click");
+      await until(() => known().length === 3, "added");
+      assert.strictEqual(r.db.preferredMain(r.db.find({ tag: "Player2" })).name, "Fox", "and their sets open on what they did");
+      fire(r.button(known()[1], "Pin"), "click");
+      await until(() => /^Falco/.test(names()[0]), "a pinned one goes first");
+      fire(r.button(known()[0], "Unpin"), "click");
+      await until(() => /^Fox/.test(names()[0]), "and back");
+      fire(known()[2].querySelector(".ico-off"), "click");
+      await until(() => known().length === 2, "taken off, with nothing counted to ask about");
+      // One with sets counted on it asks first.
+      r.db.learnSet(r.db.find({ tag: "Player2" }), { chars: [{ name: "Falco", skin: 0 }] });
+      fire(r.button(known()[1], "Pin"), "click");
+      await until(() => /^Falco: 1 set/.test(names()[0]), "with its count");
+      fire(known()[0].querySelector(".ico-off"), "click");
+      assert.match(r.page.$("#picker-ask").textContent, /Take Falco off Player2\? The 1 set counted on it goes too/);
+      fire(r.button(r.page.$("#picker-ask"), "Take it off"), "click");
+      await until(() => known().length === 1, "taken off");
+
+      r.page.$("#picker-pin").checked = true;
       const marth = r.page.$$("#picker-grid .tile").find((t) => t.dataset.codename === "marth");
       fire(marth, "click");
       await until(() => r.db.find({ tag: "Player2" }).mains.ssbm.length, "saved in the DB");
       assert.deepStrictEqual(r.db.find({ tag: "Player2" }).mains.ssbm[0], ["Marth", 0, ""]);
       await until(() => !r.page.$("#picker").classList.contains("open"), "the picker closes");
       assert.strictEqual(row().querySelector(".char img").src, "/assets/icons/chara_2_marth_00.png",
-        "over what Slippi learned, until their next set");
+        "over what Slippi learned: it's pinned");
       assert.match(row().querySelector(".char").title, /^Marth/, "and the button names it");
       assert.deepStrictEqual(r.store.scoreboard().sides[0].players[0].character, null,
         "a main is for the next set — the one on stream keeps its character");
@@ -914,7 +938,7 @@ async function rig({ hands: withHands = false } = {}) {
       assert.ok(pick, "an entrant who isn't in the player list");
       const rowOf = () => rows().find((x) => x.querySelector(".pl-tag").textContent === pick.tag);
       fire(rowOf().querySelector(".pl-name"), "click");
-      assert.strictEqual(r.page.$("#picker-title").textContent, "Main");
+      assert.strictEqual(r.page.$("#picker-title").textContent, "Characters");
       const before = rows().filter((x) => !x.querySelector(".char.empty")).length;
       fire(r.page.$$("#picker-grid .tile").find((t) => t.dataset.codename === "sheik"), "click");
       await until(() => r.db.find({ playerId: pick.playerId }), "added to the list by start.gg id");
@@ -941,9 +965,9 @@ async function rig({ hands: withHands = false } = {}) {
       assert.strictEqual(rows().length, 8);
       assert.ok(box.classList.contains("gone"));
 
-      const outsider = await fetch(`${r.base}/api/players/main`, {
+      const outsider = await fetch(`${r.base}/api/players/character`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ playerId: "999999999", codename: "fox" }),
+        body: JSON.stringify({ playerId: "999999999", op: "pin", codename: "fox" }),
       });
       assert.strictEqual(outsider.status, 404, "a main by start.gg id is for the loaded event's players only");
     } finally { r.close(); }
@@ -1810,6 +1834,17 @@ async function rig({ hands: withHands = false } = {}) {
       fire(two[1], "click");
       await until(() => store.scoreboard().setId === c.setId, "named");
       assert.strictEqual(store.scoreboard().sides[0].players[0].tag, second, "port 1 is on the left");
+      assert.ok(!line.querySelector(".hands-why"), "a tap needs no reason");
+
+      // One the app names itself says why.
+      const own = await rig({ hands: true });
+      try {
+        const [d] = own.hands.open();
+        own.hands.main(d, ["Yoshi", "Pikachu"]);
+        assert.ok(own.hands.handsOff.setOn(true).ok);
+        await own.hands.start(["Yoshi", "Pikachu"]);
+        await until(() => /plays Yoshi/.test(own.page.$("#hands-line .hands-why")?.textContent), "why it's this set");
+      } finally { own.close(); }
     } finally { r.close(); }
   });
 

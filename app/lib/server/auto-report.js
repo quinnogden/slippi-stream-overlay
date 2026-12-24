@@ -179,6 +179,13 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
   });
 
   return {
+    /** Whether sets are started, scored and reported by themselves here: the switch, or hands-off sets. */
+    isOn: on,
+    /** Something the operator has to put right on start.gg, said where Auto-report's outcomes are. */
+    note(text) {
+      outcome(false, text);
+      publish();
+    },
     /** Called off by the operator (the dock's Cancel): this result isn't reported by itself any more. */
     cancel(why) {
       const key = pending?.key;

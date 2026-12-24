@@ -1,65 +1,53 @@
 /**
- * match.js — which bracket set is being played, from the characters. Pure.
+ * match.js — which bracket set is being played, and who is on which port. Pure.
  *
- * A player FITS a character when it's the one their sets open on (the player
- * list's main). One with no character on the list could be anyone, so they fit
- * every character — and so can never make a set certain by themselves.
+ * evidence.js gives every open set a chance, from the characters, costumes and
+ * name tags in every game so far and what start.gg says; this makes an answer
+ * of it:
  *
- *   named    one open set fits, and both its players are known to play what's
- *            on their port; or several fit (or one, with a player nobody
- *            knows), and just one of them is at this Wii's start.gg station, or
- *            on our start.gg stream because somebody put it there. `sure`: a
- *            TO's word settled it, not only the characters
- *   unsure   more than one fits, or it can't be told who is on which port (the
- *            same character twice, in costumes that don't settle it)
+ *   named    one set, one way round, is NAME likely (95%). Or a set that fits
+ *            is the only one at this Wii's start.gg station, or on our start.gg
+ *            stream because somebody put it there. `sure`: a TO's word settled
+ *            it, not only the evidence
+ *   unsure   some set could be it, but none is likely enough, or it can't be
+ *            told who is on which port
  *   none     nothing fits
+ *
+ * A set FITS when each player is known to play what's on their port, on any of
+ * their characters; one with no character on the player list could be anyone.
+ * In doubles one of the four may be off.
  *
  * A Wii with a station number asks, too, when the TO has a set at that station
  * and it isn't these characters: somebody sat down at the wrong one, or is on
  * another character, and only a person can tell which.
  *
- * Exactly one or ask: a likelihood score would name more sets, but a wrong
- * name reaches the live bracket, and nobody could say why it picked one.
- * Measured on five brackets (docs/superpowers/specs/2026-12-23-hands-off-sets-design.md).
- *
- * Zelda and Sheik are one character: a player picks either and changes mid-game.
- *
- * Doubles is the same with each team's PAIR of characters: what they played in
- * a set earlier tonight, else their two mains. People change character more in
- * doubles, so one of the four may be off (fitTeams); what makes up for it is
- * that no other open set may be within one of fitting either, that the teams
- * fit the right way round by two characters more than swapped (the right set
- * with its teams swapped is reported for the wrong winner), and that three of
- * the four are known. On 85 sets from this stream's doubles nights that named
- * half, none wrong.
- *
  * "Ports" throughout are a game's two sides as Slippi has them, the one with
- * the lowest port first: { port, name, skin }, and for a team also `ports`
- * (its two) and `chars` ({ name, skin } of each), `port` being the lower one
- * and `name` both characters'.
+ * the lowest port first: { port, name, skin, tag? }, and for a team also
+ * `ports` (its two) and `chars` ({ name, skin, tag? } of each), `port` being the
+ * lower one and `name` both characters'.
  */
 
-const { matchSingles } = require("../ports/port-map");
-
-const who = (name) => (name === "Zelda" ? "Sheik" : name ?? null);
+const { NAME, MAYBE, who, withTonight, flipOf, weigh, reasons } = require("./evidence");
 
 /**
  * The players of a game as its two sides, or null when it's neither one
  * against one nor two teams of two.
- * @param {Array<{ port: number, name: string|null, skin: number, teamId?: number|null }>} players
+ * @param {Array<{ port: number, name: string|null, skin: number, tag?: string, teamId?: number|null }>} players
  */
 function sidesOf(players) {
   if (players.some((p) => !p.name)) return null;
-  if (players.length === 2) return players.map(({ port, name, skin }) => ({ port, name, skin })).sort((a, b) => a.port - b.port);
+  if (players.length === 2) return players.map((p) => ({ port: p.port, ...played(p) })).sort((a, b) => a.port - b.port);
   if (players.length !== 4 || players.some((p) => p.teamId == null)) return null;
   const teams = [...new Set(players.map((p) => p.teamId))].map((id) => players.filter((p) => p.teamId === id));
   return teams.length === 2 && teams[0].length === 2 ? teams.map(teamOf).sort((a, b) => a.port - b.port) : null;
 }
 
+const played = ({ name, skin, tag }) => ({ name, skin, ...(tag && { tag }) });
+
 /** Two partners as one side of a game. */
 function teamOf(players) {
   const two = [...players].sort((a, b) => a.port - b.port);
-  return { port: two[0].port, ports: two.map((p) => p.port), name: two.map((p) => p.name).join(" + "), skin: 0, chars: two.map(({ name, skin }) => ({ name, skin })) };
+  return { port: two[0].port, ports: two.map((p) => p.port), name: two.map((p) => p.name).join(" + "), skin: 0, chars: two.map(played) };
 }
 
 const isTeams = (ports) => !!ports?.[0]?.chars;
@@ -79,18 +67,22 @@ function off(known, pair) {
  * sides known, no result. Not a preview set (the bracket hasn't started): nothing
  * could be reported to it.
  * @param {Array<{ id: string, graph: object|null }>} groups — event-service groups()
- * @param {{ mainOf: (player: object) => { name: string, skin: number }|null, marked?: (set: object) => boolean }} o —
- *   marked: whether somebody put the set on our stream; done: the finished ones too; preview: only the preview ones;
- *   pairOf: the two characters a team (its entrant id) last played tonight, or null
+ * @param {{ knownOf: (player: object) => object|null, marked?: (set: object) => boolean }} o —
+ *   knownOf: PlayerDb.knownOf() for a start.gg player; marked: whether somebody put the set on our stream;
+ *   done: the finished ones too; preview: only the preview ones; pairOf: the two characters a team (its entrant id) last played tonight, or null
  * @returns {Array<{ setId, phaseGroupId, roundName, identifier, lPlacement, isGrandFinal, isReset, state, marked, station,
- *                   entrantIds: [string, string], players: [{ playerId, tag, main }, …] }>}
- *   A team's `players` entry is { tag: "A / B", chars: [the characters they're known on] }.
+ *                   startedAt: number|null, freeAt: number|null, entrantIds: [string, string], players: [{ tag, tags, known, playerId? }, …] }>}
+ *   freeAt: when the last of its players' sets before it was over (ms). A side's `known` and `tags` are per player: one, or two partners.
  */
-function openSets(groups, { mainOf, marked = () => false, done = false, preview = false, pairOf = () => null }) {
+function openSets(groups, { knownOf, marked = () => false, done = false, preview = false, pairOf = () => null }) {
   const sideOf = ({ id, players }) => {
-    if (players.length === 1) return { playerId: players[0].playerId, tag: players[0].tag, main: mainOf(players[0]) ?? null };
-    return { tag: players.map((p) => p.tag).join(" / "), chars: pairOf(id) ?? players.map((p) => mainOf(p)?.name).filter(Boolean) };
+    const known = players.map((p) => knownOf(p) ?? { characters: [], tags: {} });
+    const tags = players.map((p) => p.tag);
+    if (players.length === 1) return { playerId: players[0].playerId, tag: tags[0], tags, known };
+    const tonight = pairOf(id);
+    return { tag: tags.join(" / "), tags, known: tonight ? withTonight(known, tonight) : known };
   };
+  const ms = (s) => (s == null ? null : s * 1000);
   const out = [];
   for (const g of groups) {
     for (const set of Object.values(g.graph?.sets ?? {})) {
@@ -98,10 +90,12 @@ function openSets(groups, { mainOf, marked = () => false, done = false, preview 
       const ents = set.slots.map((s) => (s.entrantId ? g.graph.entrants[s.entrantId] : null));
       const size = ents[0]?.players?.length;
       if (!(size === 1 || size === 2) || ents[1]?.players?.length !== size) continue; // waiting on a player, or a crew
+      const before = set.slots.map((s) => (s.from?.kind === "set" ? g.graph.sets[s.from.setId]?.completedAt : null)).filter((t) => t != null);
       out.push({
         setId: set.id, phaseGroupId: g.id, roundName: set.name, identifier: set.identifier, lPlacement: set.lPlacement,
         isGrandFinal: set.side === "GF", isReset: set.side === "GFR", state: set.state, marked: !!marked(set),
-        station: set.station ?? null,
+        station: set.station ?? null, startedAt: set.state === "pending" ? null : ms(set.startedAt), // a reset leaves the old one
+        freeAt: before.length ? ms(Math.max(...before)) : null,
         entrantIds: ents.map((e) => e.id),
         players: ents.map(sideOf),
       });
@@ -110,84 +104,77 @@ function openSets(groups, { mainOf, marked = () => false, done = false, preview 
   return out;
 }
 
+const plays = (known, name) => known.characters.some((c) => who(c.name) === who(name));
+
+/** How many of a side's players aren't known on what's on its ports, with partners whichever way round is better. One nobody knows isn't counted. */
+function strangers(known, side) {
+  const off = (k, name) => (k.characters.length && !plays(k, name) ? 1 : 0);
+  if (known.length === 1) return off(known[0], side.name);
+  const [a, b] = side.chars.map((c) => c.name);
+  return Math.min(off(known[0], a) + off(known[1], b), off(known[0], b) + off(known[1], a));
+}
+
 /**
  * One set against the two ports.
- * @returns {null | { flip: boolean|null, known: boolean }} null: it can't be this set.
- *   flip: its first player is on the second port; null = can't be told.
- *   known: enough of its players are known to play what's on their port (both, or three of four)
+ * @param {{ games?: Array, seen?: Function }} [o] — as nameSet()'s
+ * @returns {null | { flip: boolean|null }} null: it isn't their characters.
+ *   flip: its first player is on the second port; null = can't be told
  */
-function fit(ports, set) {
-  if (isTeams(ports) !== !!set.players[0].chars) return null;
-  return isTeams(ports) ? fitTeams(ports, set) : fitPlayers(ports, set);
-}
-
-function fitTeams(ports, set) {
-  const [a, b] = ports.map((p) => p.chars.map((c) => c.name));
-  const [x, y] = set.players.map((p) => p.chars);
-  const straight = off(x, a) + off(y, b);
-  const flipped = off(x, b) + off(y, a);
-  if (Math.min(straight, flipped) > 1) return null;
-  return { flip: Math.abs(straight - flipped) < 2 ? null : flipped < straight, known: x.length + y.length >= 3 };
-}
-
-function fitPlayers(ports, set) {
-  const [a, b] = ports.map((p) => who(p.name));
-  const [x, y] = set.players.map((p) => who(p.main?.name));
-  const ok = (main, ch) => main == null || main === ch;
-  const straight = ok(x, a) && ok(y, b);
-  const flipped = ok(x, b) && ok(y, a);
-  if (!straight && !flipped) return null;
-  let flip = null;
-  if (straight !== flipped) flip = flipped;
-  else {
-    const refs = set.players.map((p) => (p.main ? { ...p.main, name: who(p.main.name) } : null));
-    const sides = matchSingles(...ports.map((p) => ({ ...p, name: who(p.name) })), refs);
-    if (sides) flip = sides[ports[0].port] === 1;
-  }
-  return { flip, known: x != null && y != null };
+function fit(ports, set, { games = [ports], seen = () => 0 } = {}) {
+  const [x, y] = set.players.map((p) => p.known);
+  if (isTeams(ports) !== (x.length === 2)) return null;
+  const allowed = isTeams(ports) ? 1 : 0;
+  const straight = strangers(x, ports[0]) + strangers(y, ports[1]);
+  const flipped = strangers(x, ports[1]) + strangers(y, ports[0]);
+  return Math.min(straight, flipped) > allowed ? null : { flip: flipOf(games, set, seen) };
 }
 
 /**
- * @param {Array<{ port: number, name: string, skin: number }>} ports — the two in play, lower first
+ * @param {Array} ports — the two sides in play, the lower port first
  * @param {ReturnType<typeof openSets>} sets
- * @param {{ station?: number|null }} [o] — the start.gg station this Wii is
+ * @param {{ station?: number|null, games?: Array, since?: number|null, until?: number|null, seen?: (tag: string) => number }} [o] —
+ *   station: the start.gg station this Wii is; games: the sides of every game so far, on these ports; the rest are weigh()'s
  * @returns {{ verdict: "named"|"unsure"|"none", set: object|null, flip: boolean|null, sure?: boolean,
- *             options: Array<object & { flip: boolean|null, known: boolean }>, why: string }}
+ *             options: Array<object & { flip: boolean|null, fits: boolean, p: number }>, why: string }} options: the likeliest first
  */
-function nameSet(ports, sets, { station = null } = {}) {
-  const options = sets.map((s) => ({ s, f: fit(ports, s) })).filter((o) => o.f).map(({ s, f }) => ({ ...s, ...f }));
+function nameSet(ports, sets, { station = null, games = [ports], since = null, until = null, seen = () => 0 } = {}) {
+  const kind = sets.filter((s) => (s.players[0].known.length === 2) === isTeams(ports));
+  const options = weigh(games, kind, { since, until, seen })
+    .map(({ set, p, way, flip, started }) => ({ ...set, p, way, flip, started, fits: !!fit(ports, set, { games, seen }) }))
+    .filter((o) => o.fits || o.p > MAYBE);
   const say = (verdict, why, set = null, sure = false) => ({ verdict, set, flip: set ? set.flip : null, options, why, sure });
+  const because = (o) => reasons(games, o, o.flip, { seen, started: o.started });
   const here = station == null ? [] : sets.filter((s) => s.station === station);
   if (here.length) {
-    const fits = options.filter((o) => o.station === station);
+    const fits = options.filter((o) => o.station === station && o.fits);
     if (fits.length === 1 && fits[0].flip !== null) return say("named", `the one start.gg has at station ${station}`, fits[0], true);
     // The TO's own set first in the question, whether or not it fits.
+    for (const s of here) if (!options.some((o) => o.setId === s.setId)) options.push({ ...s, flip: null, fits: false, p: 0 });
     options.sort((a, b) => (b.station === station) - (a.station === station));
-    if (!fits.length) {
-      options.unshift(...here.map((s) => ({ ...s, flip: null, known: false })));
-      return say("unsure", `start.gg has ${here.map((s) => s.players.map((p) => p.tag).join(" vs ")).join(" and ")} at station ${station}, and these aren't their characters`);
-    }
+    if (!fits.length) return say("unsure", `start.gg has ${here.map(vs).join(" and ")} at station ${station}, and these aren't their characters`);
     return say("unsure", fits.length > 1 ? `${fits.length} sets at station ${station} fit` : "one set fits, but not who is on which port");
   }
   if (!options.length) return say("none", "no open set fits these characters");
-  const only = options.length === 1 ? options[0] : null;
-  if (only?.known && only.flip !== null) return say("named", "the only open set that fits", only);
-  const marked = options.filter((o) => o.marked);
+  const [top] = options;
+  if (top.way >= NAME && top.flip !== null) return say("named", because(top), top);
+  const marked = options.filter((o) => o.marked && o.fits);
   if (marked.length === 1 && marked[0].flip !== null) return say("named", "the one that fits on our start.gg stream", marked[0], true);
-  if (!only) return say("unsure", `${options.length} open sets fit`);
-  if (only.flip === null) return say("unsure", "one set fits, but not who is on which port");
-  return say("unsure", isTeams(ports) ? "one set fits, but too few of its players have a character on the player list"
-    : "one set fits, but one of its players has no character on the player list");
+  if (top.p >= NAME) return say("unsure", "one set fits, but not who is on which port");
+  const could = options.filter((o) => o.p > MAYBE).length;
+  if (could > 1) return say("unsure", `${could} open sets could be it`);
+  return say("unsure", could ? `${vs(top)} is the likeliest, but it isn't sure enough` : "the set that fits isn't likely");
 }
+const vs = (s) => s.players.map((p) => p.tag).join(" vs ");
 
 /**
  * Who goes with the lower port in a set, for games whose set is known but not
  * who is who: the entrant id, or null when the characters don't say.
  * @param {Array<{ port, name, skin }>} ports
  * @param {ReturnType<typeof openSets>[number]} set
+ * @param {{ games?: Array, seen?: Function }} [o] — as nameSet()'s
  */
-function lowerPortOf(ports, set) {
-  const f = fit(ports, set);
+function lowerPortOf(ports, set, o) {
+  const f = fit(ports, set, o);
   return f && f.flip !== null ? set.entrantIds[f.flip ? 1 : 0] : null;
 }
 
@@ -195,7 +182,7 @@ function lowerPortOf(ports, set) {
 function portsOfGame(g) {
   const sides = [0, 1].map((side) => (g?.replay?.players?.[side] ?? []).map((p, i) => {
     const c = g.characters?.[side]?.[i];
-    return p && c ? { port: p.port, name: c.name, skin: c.skin ?? 0 } : null;
+    return p && c ? { port: p.port, ...played({ name: c.name, skin: c.skin ?? 0, tag: p.tag }) } : null;
   }));
   const size = sides[0].length;
   if (!(size === 1 || size === 2) || sides[1].length !== size || sides.flat().some((p) => !p)) return null;

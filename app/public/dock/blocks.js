@@ -86,7 +86,7 @@
       find: "roomy compact text size touch lock follow tips next step" },
     { id: "bestof",      group: "Settings",    name: "Best-of rules",          what: "Bo3, Bo5 or Flex by round", settings: "The show",
       find: "format" },
-    { id: "autorep",     group: "Settings",    name: "Auto-report",            what: "Start and report sets by itself", settings: "The show",
+    { id: "autorep",     group: "Settings",    name: "Auto-report",            what: "Start, score and report sets by itself", settings: "The show",
       find: "automatic countdown hands-off hands off by itself away name sets" },
     { id: "ourstream",   group: "Settings",    name: "Our stream on start.gg", what: "Marks loaded sets as on stream", settings: "The show",
       find: "twitch mark" },
@@ -264,6 +264,7 @@
     naming: "Working out which set this is.",
     unsure: "Which set is this? Tap it at the top.",
     friendly: "Friendlies, so they aren't scored.",
+    before: "Games aren't scored until you press Start tournament, at the top. A set you load is.",
   };
 
   /**

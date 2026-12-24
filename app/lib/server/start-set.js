@@ -124,7 +124,9 @@ function createStartSet(ctx, refreshControlStatus) {
     const { canStart, reason } = evaluateStartability(ctx, setId);
     if (!canStart) return { ok: false, error: reason };
 
-    const result = await startgg.startSet(setId);
+    let result = await startgg.startSet(setId);
+    // Its score got there first (live-score.js), or a TO did: it's in progress, which is all Start is for.
+    if (!result.ok && /already started/i.test(result.error)) result = { ok: true, state: 2 };
     if (!result.ok) {
       // Whatever we believed about this set was wrong, or start.gg is unhappy.
       // Drop the cached state so the next tick re-reads it rather than leaving

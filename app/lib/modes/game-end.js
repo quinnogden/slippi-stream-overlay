@@ -23,6 +23,8 @@
  * operator then fixes the stocks by hand.
  */
 
+const { tagOf } = require("../replays/slp-file");
+
 function createGameEnd(ctx) {
   const { store, portMap, io, state } = ctx;
 
@@ -39,7 +41,8 @@ function createGameEnd(ctx) {
 
   /**
    * The game's replay, in the store's terms: the file, and each side's ports
-   * by slot with what each port played (Slippi's character id and costume).
+   * by slot with what each port played (Slippi's character id and costume) and
+   * the name tag it played under. The tag only says who it is: nothing draws it.
    * @param {{ file?: string, startMs?: number, lastFrame?: number|null, stageId?: number|null }|undefined} src
    * @returns {object|null}
    */
@@ -51,7 +54,7 @@ function createGameEnd(ctx) {
     for (const { port, side, slot } of portMap.info().ports) {
       if (side !== 0 && side !== 1) continue;
       const p = raw.get(port);
-      players[side][slot] = { port, characterId: p?.characterId ?? null, costume: p?.characterColor ?? 0 };
+      players[side][slot] = { port, characterId: p?.characterId ?? null, costume: p?.characterColor ?? 0, ...tagOf(p) };
       if (p?.teamId != null) teamIds[side] = p.teamId;
     }
     return {

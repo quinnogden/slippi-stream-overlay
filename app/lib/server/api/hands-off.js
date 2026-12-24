@@ -19,6 +19,14 @@ function register(app, { setups = null } = {}) {
     res.json(req.setup.handsOff.setOn(on));
   });
 
+  // Start tournament, for every Wii at once: from here on each game is a match. False takes a press by mistake back.
+  app.post("/api/hands-off/tournament", (req, res) => {
+    const { started } = req.body ?? {};
+    if (typeof started !== "boolean") return bad(res, "started must be true or false");
+    if (!setups) return res.status(503).json({ ok: false, error: "There are no Wiis to start it for" });
+    res.json(setups.setBegun(started));
+  });
+
   // Which set the games are: the scoreboard's, or a waiting one's (`id`).
   // { ok: false, need: "left", ask } when the characters don't say who was who:
   // asked again with `left`, the entrant on the left side.

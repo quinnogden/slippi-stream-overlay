@@ -48,8 +48,8 @@ const idOf = (display) => Number(Object.keys(CHAR_MAP).find((k) => CHAR_MAP[k].d
 const raw = (port, display) => ({ playerIndex: port, characterId: idOf(display), characterColor: 0 });
 const PORTS = [raw(0, "Fox"), raw(1, "Marth")];
 
-/** The app as index.js builds it, with Main alone; `side(id)` adds a Wii. */
-async function rig({ dataDir = path.join(root, `data-${++n}`), capture = rewind(loadCapture("hundred-acres-50"), 0.4)} = {}) {
+/** The app as index.js builds it, with Main alone and the tournament started; `side(id)` adds a Wii. */
+async function rig({ dataDir = path.join(root, `data-${++n}`), capture = rewind(loadCapture("hundred-acres-50"), 0.4), begun = true } = {}) {
   const main_ = path.join(dataDir, "slp-main");
   fs.mkdirSync(main_, { recursive: true });
   for (const ev of capture.tournament.events) for (const ph of ev.phases) for (const pg of ph.phaseGroups.nodes) pg.state = 2;
@@ -76,6 +76,7 @@ async function rig({ dataDir = path.join(root, `data-${++n}`), capture = rewind(
   shared.bracketOps = createBracketOps(setups.main.ctx, { file: null, log: () => {} });
   const r = await shared.event.switchEvent("singles");
   assert.ok(r.ok, r.error);
+  if (begun) setups.setBegun(true);
   feed.start();
   shared.bracketOps.start();
   setups.main.start();
@@ -160,14 +161,14 @@ async function until(cond, what, ms = 2000) {
   assert.fail(`timed out waiting for: ${what}`);
 }
 
-/** What everybody in the open sets plays: only `pairs` (set → two characters) are on Fox, Marth and the like. */
+/** What everybody in the open sets plays, eight sets of it each: only `pairs` (set → two characters) are on Fox, Marth and the like. */
 function plays(r, pairs) {
   const others = ["Peach", "Samus", "Yoshi", "Luigi", "Ness", "Bowser", "Pichu", "Kirby", "Roy", "Zelda", "Link", "Mewtwo"];
   let k = 0;
-  for (const s of openSets(r.event.groups(), { mainOf: () => null, marked: () => false })) {
+  for (const s of openSets(r.event.groups(), { knownOf: () => null, marked: () => false })) {
     s.players.forEach((p, i) => {
-      r.playerDb.upsert(p);
-      r.playerDb.setMain(r.playerDb.find(p), { name: pairs[s.setId]?.[i] ?? others[k++ % others.length], skin: 0 });
+      const name = pairs[s.setId]?.[i] ?? others[k++ % others.length];
+      r.playerDb.upsert(p).played = { chars: { [name]: { sets: 8, skins: { 0: 8 } } }, tags: {}, ids: [] };
     });
   }
 }

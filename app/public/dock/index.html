@@ -49,6 +49,8 @@
       <div class="alerts" id="alerts" aria-live="polite"></div>
       <div id="report-confirm"></div>
       <div id="auto-report"></div>
+      <!-- Hands-off is on and the tournament hasn't been started: nothing is a match yet. -->
+      <div id="begin-ask" aria-live="polite"></div>
       <!-- Hands-off sets: which set is this, is it still that one, who was who. -->
       <div id="hands-off-ask" aria-live="polite"></div>
       <!-- The same from the Wiis whose tabs aren't open, one line each. -->
@@ -426,7 +428,7 @@
           <label class="field check" title="List only the players with no character set"><input type="checkbox" id="roster-missing" /> <span>No main only</span></label>
         </div>
         <div class="player-list" id="roster-list"></div>
-        <div class="hint" data-more>Everyone in the loaded event, by seed. Tap a player to set the character their sets open on — hold a character for costumes. What you set here counts until their next set, when Slippi learns what they played.</div>
+        <div class="hint" data-more>Everyone in the loaded event, by seed. The first character is the one their sets open on: pinned, or the one they've played most. Tap a player to add, pin or remove one.</div>
       </div>
     </section>
 
@@ -441,7 +443,7 @@
         <button class="key" id="btn-players-fill" type="button">Fill in characters</button>
       </div>
       <div class="hint" id="players-fill" role="status"></div>
-      <div class="hint" data-more>The icon is the main a player's sets open on: what Slippi has <b>learned</b> (updated when each set is reported or replaced), or what you set by hand since (tap the icon to set one).</div>
+      <div class="hint" data-more>The first icon is the character a player's sets open on: <b>pinned</b>, or the one they've played most. Slippi counts each set they play; the number is how many. Tap the icon to add, pin or remove one.</div>
     </section>
 
     <!-- The two crews as a draft kept in this browser; during a battle, each crew's
@@ -717,15 +719,18 @@
     <section class="card" data-block="autorep">
       <div class="card-head">
         <span class="label">Auto-report</span>
-        <label class="switch" title="Start the set on start.gg after its first Slippi game, and report it 5 seconds after the Slippi game that wins it by its best-of (Cancel at the top of the dock)">
+        <label class="switch" title="Start the set on start.gg after its first Slippi game, send the score there after each game, and report it 5 seconds after the Slippi game that wins it by its best-of (Cancel at the top of the dock)">
           <input type="checkbox" id="rule-auto-report" /> <span>On</span>
         </label>
       </div>
-      <div class="hint">Starts a start.gg set after its first Slippi game, and reports it 5 seconds after the Slippi game that wins it by its best-of, with Cancel at the top of the dock until then. After a ± press Report yourself.</div>
+      <div class="hint">Starts a start.gg set after its first Slippi game, sends the score there after each game, and reports it 5 seconds after the Slippi game that wins it by its best-of, with Cancel at the top of the dock until then. After a ± press Report yourself.</div>
       <label class="field check" id="hands-off-field">
         <input type="checkbox" id="rule-hands-off" /> <span>Hands-off: name the sets too, for when nobody is here</span>
       </label>
-      <div class="hint">Works out which open set is being played from the two characters, puts it on the scoreboard, reports it, clears it and waits for the next. Unsure, it scores without names and asks at the top of the dock. A set you load yourself is never replaced.</div>
+      <div class="hint">Once you press Start tournament, works out which open set is being played from the two characters, puts it on the scoreboard, reports it, clears it and waits for the next. Unsure, it scores without names and asks at the top of the dock. A set you load yourself is never replaced.</div>
+      <label class="field check" id="begun-field" title="Every game on a Wii with hands-off on is a match from here on. One for every Wii; another tournament starts with it off">
+        <input type="checkbox" id="rule-begun" /> <span>Tournament started: every game is a match</span>
+      </label>
       <div class="hint warn" id="hands-off-note"></div>
     </section>
 
@@ -1056,6 +1061,9 @@
         </div>
         <button class="key mini" id="picker-close" type="button">Close</button>
       </div>
+      <!-- A player's characters, when it's the player list's or the roster's. -->
+      <div class="known" id="picker-known"></div>
+      <div id="picker-ask"></div>
       <div class="costumes" id="picker-costumes"></div>
       <!-- "None" takes the grid's last slot, after the 26 characters. -->
       <div class="char-grid" id="picker-grid">
@@ -1063,6 +1071,7 @@
       </div>
       <div class="sheet-foot">
         <span class="hint">Hold or right-click a character for its costumes</span>
+        <label class="switch" id="picker-pin-row" title="On: the character you tap is pinned, and their sets always open on it. Off: it's added to the ones they play"><input type="checkbox" id="picker-pin" checked /> <span>Pin it</span></label>
       </div>
     </div>
   </div>

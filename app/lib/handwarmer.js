@@ -7,10 +7,10 @@
  * Weighted score ≥ 2 → handwarmer; suppress score increment.
  *
  * Scoring:
- *   With pause disabled (gameBitfield3 < 142, the competitive setting):
+ *   With pause on (gameBitfield3 134; 142 is off):
  *     LRAS end (method 7)                → +1, else −1
  *     Every player > 1 stock at the end  → +2
- *   With pause enabled:
+ *   With pause off:
  *     Each player's kill count ≤ 1       → +1  (if startStocks > 2, singles only)
  *   Always:
  *     Each player's totalDamage < 150     → +1, else −1
@@ -66,9 +66,9 @@ function wasHandwarmer(game) {
 
   // ── Pause-detection branch ────────────────────────────────────────────────
   const gameBitfield3 = settings?.gameInfoBlock?.gameBitfield3 ?? 0;
-  const pauseDisabled = gameBitfield3 < 142;
+  const pauseOn = gameBitfield3 < 142;
 
-  if (pauseDisabled) {
+  if (pauseOn) {
     if (gameEnd.gameEndMethod === LRAS_METHOD) {
       score += 1;
       logLines.push(`LRAS: +1 (method ${gameEnd.gameEndMethod})`);

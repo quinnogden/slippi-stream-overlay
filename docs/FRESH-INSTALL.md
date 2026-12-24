@@ -100,6 +100,7 @@ You don't need any old data. You need **one** file: `config.local.js`, for `SLP_
 | `app/data/dock-layout.json` | the dock's Edit pages, on Save | none | Leave it absent: each series opens on its own pages. Copy it from another machine to bring your pages along. |
 | `app/data/settings.json` | the dock's Settings → Accounts | none | Leave it absent. Holds the keys and folders set there, and wins over `config.local.js`. **Secret**: don't copy it around. |
 | `app/data/setups.json`, `live-state-<id>.json` | the dock's Side setups | none | Leave them absent. The other Wiis, and each one's scoreboard. |
+| `app/data/live-scores.json` | the score sent during a set | none | Leave it absent. It lists the scores the app has up on start.gg, so a restart can still take a wrong one off |
 | `app/data/hands-off.json`, `hands-off-<id>.json` | hands-off sets | none | Leave them absent. Whether it's on, and the sets waiting for a name: don't delete them mid-event. |
 | `app/data/scene-switcher.json` | the dock's Scene switcher | none | Leave it absent. |
 | `app/data/clip-feed-obs.json`, `side-setup-obs.json`, `bair-obs.json` | the OBS scripts | none | Leave them absent: each script writes its own, with this PC's OBS names. |
@@ -124,8 +125,8 @@ Then replace the three sample players with your own. **Don't leave them in**: a 
 |---|---|
 | `gamerTag`, `prefix` | Players are matched by tag (with or without prefix). `prefix` may be `""`. |
 | `pronoun`, `twitter` | Shown on the overlays. `""` for none. |
-| `mains.ssbm` | `[[character, costume, ""], …]`, first entry = main (the Player list sets it), used until Slippi has learned what they play (one set in the Player list after that wins until their next set). `character` must be the display name exactly as in [char_map.js](../app/lib/char_map.js) (`"Fox"`, `"Captain Falcon"`, `"Mr. Game & Watch"`, `"Dr. Mario"` …). `costume` is the in-game colour index from 0. The third slot is TSH's and is always `""`. |
-| `learnedMains`, `mainSetByHand` | Written by the app (`learnedMains` most recent first). Don't hand-write them. |
+| `mains.ssbm` | `[[character, costume, ""], …]`, the characters they play, main first. It's what their sets open on until Slippi has counted one. `character` must be the display name exactly as in [char_map.js](../app/lib/char_map.js) (`"Fox"`, `"Captain Falcon"`, `"Mr. Game & Watch"`, `"Dr. Mario"` …). `costume` is the in-game colour index from 0. The third slot is TSH's and is always `""`. |
+| `learnedMains`, `played`, `mainSetByHand` | Written by the app: characters most recent first, sets counted per character, costume and name tag, and whether the first of `mains.ssbm` is pinned. Don't hand-write them. |
 | `startggPlayerId` | Written by the app on a set load. Don't hand-write it: it's matched before the tag, so a wrong id shows someone else's pronouns and mains. |
 | `name`, `custom_textbox`, `country_code`, `state_code` | TSH's fields. The app ignores them but keeps them, so the file can go back to TSH. |
 

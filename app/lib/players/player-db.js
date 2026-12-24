@@ -10,10 +10,13 @@
  * Rules that keep it handable-back:
  *   - **Unknown fields round-trip.** A record is kept as the object it was read
  *     as and only the fields this app owns are written into it.
- *   - The app's own additions go in keys TSH ignores: `startggPlayerId` and
- *     `learnedMains` (most recent first, `[displayName, skin]`). A main set in
- *     the dock is TSH's own `mains.ssbm`, first entry, plus `mainSetByHand`
- *     when it has to beat a learned one (gone at the next set learned).
+ *   - The app's own additions go in keys TSH ignores: `startggPlayerId`,
+ *     `learnedMains` (most recent first, `[displayName, skin]`) and `played`,
+ *     which counts the sets a player has been seen in: { chars: { Marth:
+ *     { sets, skins: { "0": sets } } }, tags: { BS: sets }, ids: [start.gg set
+ *     ids already counted] }, and `lucky`, the characters LuckyStats has them
+ *     on, main first, which only the matching reads. A character pinned in the dock is TSH's own `mains.ssbm`, first entry, plus
+ *     `mainSetByHand`: it stays first until it's unpinned.
  *   - A fresh TSH ships the file as `{}` rather than `[]`; both read as empty.
  *   - TSH has written `mains` as the string "{}" and `prefix`/`name` as null;
  *     readers tolerate all of it rather than "fixing" records they don't touch.
@@ -32,12 +35,23 @@ const { matches } = require("../../public/dock/blocks");
 
 const GAME = "ssbm";
 const LEARNED_KEEP = 5;
-const MAIN_KEYS = ["mains", "learnedMains", "mainSetByHand"];
+const MAIN_KEYS = ["mains", "learnedMains", "played", "mainSetByHand"];
+
+// What a listed character is worth in sets, for knownOf(): the first of a list
+// when nobody has been counted yet, any other, and the pin on top.
+const LISTED_FIRST = 3;
+const LISTED = 1;
+const PINNED = 2;
+const LUCKY = [2, .7]; // LuckyStats' main, and its second
+
 const SAVE_DEBOUNCE_MS = 500;
 
 const keyOf = (prefix, tag) => `${(prefix ?? "").trim()} ${(tag ?? "").trim()}`.trim().toLowerCase();
 /** A stored `[displayName, skin]` entry as { name, skin }, or null. */
 const pickMain = (e) => (Array.isArray(e) && e[0] ? { name: String(e[0]), skin: Number(e[1]) || 0 } : null);
+const isObject = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+/** The key with the highest count. */
+const topOf = (counts) => Object.entries(counts ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0];
 
 class PlayerDb {
   /**
@@ -183,20 +197,73 @@ class PlayerDb {
       twitter: rec.twitter ?? "",
       startggPlayerId: rec.startggPlayerId ?? null,
       main: this.preferredMain(rec),
-      learnedMains: (Array.isArray(rec.learnedMains) ? rec.learnedMains : []).map(pickMain).filter(Boolean),
+      characters: this.charactersOf(rec),
     };
   }
 
   /**
-   * The character to prefill for a player on set load: what Slippi learned
-   * beats TSH's mains list (where the dock's Set main goes), unless the main
-   * was set by hand since the last set learned.
+   * Every character a player is known on, the one their sets open on first:
+   * the pin, then the most sets, then the latest played, then TSH's list.
+   * `sets` is 0 for one that's only listed.
+   * @returns {Array<{ name: string, skin: number, sets: number, pinned: boolean }>}
+   */
+  charactersOf(rec) {
+    const listed = this._tshMains(rec).map(pickMain).filter(Boolean);
+    const learned = (Array.isArray(rec?.learnedMains) ? rec.learnedMains : []).map(pickMain).filter(Boolean);
+    const pin = rec?.mainSetByHand ? listed[0] : null;
+    const all = new Map();
+    for (const c of [pin, ...learned, ...listed]) if (c && !all.has(c.name)) all.set(c.name, { ...c, sets: 0, pinned: c === pin });
+    for (const [name, e] of Object.entries(this._played(rec).chars)) {
+      const c = all.get(name) ?? { name, skin: Number(topOf(e?.skins)) || 0, pinned: false };
+      all.set(name, { ...c, sets: Number(e?.sets) || 0 });
+    }
+    return [...all.values()].sort((a, b) => b.pinned - a.pinned || b.sets - a.sets);
+  }
+
+  /**
+   * The character to prefill for a player on set load: the pin, else the one
+   * they've played the most sets on, else the first listed.
    * @returns {{ name: string, skin: number } | null}
    */
   preferredMain(rec) {
-    const stored = pickMain(this._tshMains(rec)[0]);
-    if (rec?.mainSetByHand && stored) return stored;
-    return pickMain(rec?.learnedMains?.[0]) ?? stored;
+    const c = this.charactersOf(rec)[0];
+    return c ? { name: c.name, skin: c.skin } : null;
+  }
+
+  /**
+   * What lib/hands-off/evidence.js weighs: each character in sets (a listed
+   * one counts as a few, and so does what LuckyStats says), the sets per
+   * costume of it, and the sets per name tag.
+   * @returns {{ characters: Array<{ name: string, weight: number, sets: number, skins: object }>, tags: object }}
+   */
+  knownOf(rec) {
+    const played = this._played(rec);
+    const list = this.charactersOf(rec);
+    const counted = list.some((c) => c.sets);
+    const characters = list.map((c, i) => ({
+      name: c.name,
+      weight: (c.sets || (i === 0 && !counted ? LISTED_FIRST : LISTED)) + (c.pinned ? PINNED : 0),
+      sets: c.sets,
+      // The first costume is what a list says when nobody picked one.
+      skins: played.chars[c.name]?.skins ?? (c.skin ? { [c.skin]: 1 } : {}),
+    }));
+    (Array.isArray(rec?.lucky) ? rec.lucky : []).slice(0, LUCKY.length).forEach((name, i) => {
+      const c = characters.find((x) => x.name === name);
+      if (c) c.weight += LUCKY[i];
+      else if (name) characters.push({ name, weight: LUCKY[i], sets: 0, skins: {} });
+    });
+    return { characters, tags: played.tags };
+  }
+
+  /** How many sets anybody has played under a name tag. */
+  tagSets(tag) {
+    return tag ? this._records.reduce((n, r) => n + (Number(this._played(r).tags[tag]) || 0), 0) : 0;
+  }
+
+  /** A record's counts, readable whatever is in the file. */
+  _played(rec) {
+    const p = rec?.played;
+    return { chars: isObject(p?.chars) ? p.chars : {}, tags: isObject(p?.tags) ? p.tags : {}, ids: Array.isArray(p?.ids) ? p.ids : [] };
   }
 
   _tshMains(rec) {
@@ -245,15 +312,47 @@ class PlayerDb {
   }
 
   /**
-   * Make `main` the first of TSH's mains list — what a player's sets open on
-   * until the next set Slippi learns from, which then wins. `learnedMains` is
-   * left alone: it only says what they were seen playing.
+   * Pin a character: a player's sets open on it, whatever they play, until
+   * it's unpinned. It's the first of TSH's mains list; the counts are left alone.
    * @param {{ name: string, skin: number }} main
    */
   setMain(rec, main) {
     if (!rec || !main?.name) return;
     this._putMain(rec, main);
-    if (pickMain(rec.learnedMains?.[0])) rec.mainSetByHand = true;
+    rec.mainSetByHand = true;
+    this._scheduleSave();
+  }
+
+  /** Back to the character they've played the most. */
+  unpin(rec) {
+    if (!rec?.mainSetByHand) return;
+    delete rec.mainSetByHand;
+    this._scheduleSave();
+  }
+
+  /** A character they play too, at the end of TSH's mains list. One they're already known on is left as it is. */
+  addCharacter(rec, main) {
+    if (!rec || !main?.name || this.charactersOf(rec).some((c) => c.name === main.name)) return;
+    this._putMain(rec, main, { last: true });
+    this._scheduleSave();
+  }
+
+  /** What LuckyStats has them on, main first. @param {string[]} names — display names */
+  setLucky(rec, names) {
+    if (!rec || JSON.stringify(rec.lucky ?? []) === JSON.stringify(names)) return;
+    if (names.length) rec.lucky = names;
+    else delete rec.lucky;
+    this._scheduleSave();
+  }
+
+  /** Take a character off a player: the lists, the counts and the pin on it. Playing it again brings it back. */
+  removeCharacter(rec, name) {
+    if (!rec) return;
+    const others = (e) => e?.[0] !== name;
+    if (pickMain(this._tshMains(rec)[0])?.name === name) delete rec.mainSetByHand;
+    if (this._tshMains(rec).length) rec.mains[GAME] = rec.mains[GAME].filter(others);
+    if (Array.isArray(rec.learnedMains)) rec.learnedMains = rec.learnedMains.filter(others);
+    delete this._played(rec).chars[name];
     this._scheduleSave();
   }
 
@@ -274,26 +373,42 @@ class PlayerDb {
   }
 
   /** TSH's entry is [name, skin, variant]; one per character, the new skin wins. A malformed `mains` is replaced. */
-  _putMain(rec, main) {
-    const mains = rec.mains && typeof rec.mains === "object" && !Array.isArray(rec.mains) ? rec.mains : (rec.mains = {});
-    const list = Array.isArray(mains[GAME]) ? mains[GAME] : [];
-    mains[GAME] = [[main.name, Number(main.skin) || 0, ""], ...list.filter((e) => !Array.isArray(e) || e[0] !== main.name)];
+  _putMain(rec, main, { last = false } = {}) {
+    const mains = isObject(rec.mains) ? rec.mains : (rec.mains = {});
+    const entry = [main.name, Number(main.skin) || 0, ""];
+    const rest = (Array.isArray(mains[GAME]) ? mains[GAME] : []).filter((e) => !Array.isArray(e) || e[0] !== main.name);
+    mains[GAME] = last ? [...rest, entry] : [entry, ...rest];
   }
 
   /**
-   * Record that a player used a character, most recent first, de-duplicated by
-   * character (the latest skin wins). Called once per set with the set's final
-   * port mapping, by lib/players/mains-learning.js. Ends a main set by hand.
+   * One set a player played, counted: each character once, with the costume
+   * they ended on, and their name tag. Called once per set with the set's
+   * final port mapping, by lib/players/mains-learning.js. A pin stands. A
+   * start.gg set is only ever counted once, whatever is restarted or loaded again.
    * @param {object} rec
-   * @param {{ name: string, skin: number }} main
+   * @param {{ chars: Array<{ name: string, skin: number }>, tag?: string|null, setId?: string|null }} set — chars least played first
+   * @returns {boolean} whether it was counted
    */
-  learnMain(rec, main) {
-    if (!rec || !main?.name) return;
-    const list = Array.isArray(rec.learnedMains) ? rec.learnedMains : [];
-    const next = [[main.name, Number(main.skin) || 0], ...list.filter((e) => e?.[0] !== main.name)];
-    rec.learnedMains = next.slice(0, LEARNED_KEEP);
-    delete rec.mainSetByHand;
+  learnSet(rec, { chars, tag = null, setId = null }) {
+    const seen = (chars ?? []).filter((c) => c?.name);
+    if (!rec || !seen.length) return false;
+    const played = this._played(rec);
+    if (setId && played.ids.includes(String(setId))) return false;
+    if (setId) played.ids.push(String(setId));
+    rec.played = played;
+    const add = (counts, key) => { counts[key] = (Number(counts[key]) || 0) + 1; };
+    for (const c of seen) {
+      const skin = Number(c.skin) || 0;
+      const was = played.chars[c.name];
+      const e = (played.chars[c.name] = { sets: Number(was?.sets) || 0, skins: isObject(was?.skins) ? was.skins : {} });
+      e.sets++;
+      add(e.skins, skin);
+      const list = Array.isArray(rec.learnedMains) ? rec.learnedMains : [];
+      rec.learnedMains = [[c.name, skin], ...list.filter((x) => x?.[0] !== c.name)].slice(0, LEARNED_KEEP);
+    }
+    if (tag) add(played.tags, tag);
     this._scheduleSave();
+    return true;
   }
 
   _scheduleSave() {

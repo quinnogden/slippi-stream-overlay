@@ -28,7 +28,7 @@ What to check before doors, and what to press when something breaks. For either 
 3. Put each one you'll show on stream once, listen to it, and put Main back.
 4. Decide whether **Auto** picks what's on stream ([what it does](SEVERAL-WIIS.md#auto-overlay)). It's off until you press it.
 
-**To leave it running by itself** ([HANDS-OFF.md](HANDS-OFF.md)): press **Fill in characters** on the Player list, check you're logged in to LuckyStats, then turn **Hands-off** on for each Wii. Tell people which setups are for sets: friendlies played on one can look like a set.
+**To leave it running by itself** ([HANDS-OFF.md](HANDS-OFF.md)): check you're logged in to LuckyStats, then turn **Hands-off** on for each Wii. **When matches are called, press Start tournament** at the top of the dock: until then no game is scored, and after it every game counts as a match. Make a Wii that's done with matches a **Friendlies** setup.
 
 ## If it breaks
 
@@ -74,8 +74,10 @@ What to check before doors, and what to press when something breaks. For either 
 | **"Which set is this?"** | Tap the set. Not there: **Another set…**. Not a set at all: **Friendlies**. It keeps scoring either way. |
 | **"Who played Fox + Marth on port 1?"** | Doubles: tap the team that was on that port. |
 | **"Is it still …?"** | **Yes, same set** if they just changed characters or ports, **No, a new one** if others sat down. |
+| **"Couldn't take the score off …"** | The app put a score on a set that turned out to be the wrong one, and start.gg wouldn't let it take it back. Reset that set on start.gg. |
 | **It named or reported the wrong set** | **Wrong set**, on the Scoreboard or in Stream sets, before the next round is played on that result. Then tap the right one. |
-| **It says friendlies, but it's a set** | **It's a set**. The games it skipped are scored too. Too late for that: look under Waiting for a name. |
+| **Hands-off is on and nothing is scored** | Press **Start tournament**, at the top. The game being played counts. |
+| **It says friendlies, but it's a set** | **It's a set**. The games it skipped are scored too. |
 | **Sets under Waiting for a name** | Tap the set each one was. It's reported then, not before. |
 | **"Not reported by itself"** | The line says why. Check the score and press **Report**. |
 | **"A long break between two games, so one may be missing"**, **"Nothing was connected to this Wii for a while"** | Ask the players the score. Add a missing game with **+**, then **Report**. |

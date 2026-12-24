@@ -1,6 +1,8 @@
 /**
- * fill-mains.js — the Player list's Fill in characters: a character for
- * everyone who has none, from LuckyStats.
+ * fill-mains.js — what LuckyStats knows its players play: a character for
+ * everyone who has none (the Player list's Fill in characters), and each
+ * entrant's main and second one, looked up by itself when an event loads
+ * (lookUp), which hands-off weighs beside what they've played here.
  *
  * A player's sets open on their main, and game 1's ports are matched against
  * it, so a name with no character is a guess at every set. LuckyStats knows
@@ -15,29 +17,31 @@
  *      owner's last PAST tournaments. A tag two people share is never used —
  *      the wrong Sam's character is worse than none — and neither is one whose
  *      player is already on the list under another name;
- *   3. LuckyStats' main for each, ASK at a time, every answer placed by the
- *      user id it came back with, never by its position;
- *   4. saved as the first of the stored mains (PlayerDb.setMain), so the next
- *      set Slippi learns from replaces it.
+ *   3. LuckyStats' main for each (lucky-mains.js);
+ *   4. saved as LuckyStats' word on them (PlayerDb.setLucky), and the main as a
+ *      listed character (addCharacter), not a pin, so the first set Slippi
+ *      learns from comes before it.
  *
- * Nobody who has a character is touched: checked when they're picked and again
- * as it's saved, since a set can be learned while this runs.
+ * Nobody who has a character is given another: checked as it's saved, since a
+ * set can be learned while this runs.
+ *
+ * lookUp asks about the loaded event's entrants only, by their start.gg ids, each
+ * once while the app runs. It says nothing without a LuckyStats key, or when it
+ * fails: the next event, or the next change to this one, tries again.
  *
  * start.gg is only read, through the stats' budget, so a report is never held
  * up. The dock follows it on `players_fill`; pressing it again is safe.
  */
 
-const { characterByName } = require("../char_map");
-const { PAST_TOURNAMENTS_QUERY, TOURNAMENT_OWNER_QUERY, ENTRANTS_QUERY, playerUsersQuery } = require("../event/queries");
+const { PAST_TOURNAMENTS_QUERY, TOURNAMENT_OWNER_QUERY, ENTRANTS_QUERY } = require("../event/queries");
+const { usersOf, charactersOf } = require("./lucky-mains");
 
 const PAST = 20;            // how many of the owner's past tournaments are searched for tags
+const RETRY_MS = 5 * 60000; // lookUp, after one that failed
 const ENTRANTS_PAGE = 60;   // per event; a singles entrant is 4 objects, a doubles one 7
-const USERS_PAGE = 100;     // players per start.gg read: 2 objects each
-const ASK = 10;             // players per LuckyStats request
 
 const fold = (tag) => String(tag ?? "").trim().toLowerCase();
 const bareSlug = (slug) => String(slug ?? "").replace(/^tournament\//, "");
-const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 
 /**
  * @param {{ playerDb: import("./player-db").PlayerDb,
@@ -57,6 +61,9 @@ function createFillMains({ playerDb, event, store, startgg, lucky, emit, log = (
   }
 
   const bare = (rec) => !playerDb.preferredMain(rec);
+  const looked = new Set(); // the start.gg players lookUp has had an answer about
+  let looking = false;
+  let failedAt = 0;
 
   /** Read start.gg, or throw: finish() says why, with whatever was already saved kept. */
   async function read(query, variables) {
@@ -144,15 +151,9 @@ function createFillMains({ playerDb, event, store, startgg, lucky, emit, log = (
       }
 
       // The ones found by a saved id alone haven't been read yet.
-      const unread = found.filter((f) => !people.has(f.playerId) && /^[1-9]\d*$/.test(f.playerId));
-      for (const part of chunks(unread, USERS_PAGE)) {
-        publish({ step: "Finding start.gg accounts" });
-        const data = await read(playerUsersQuery(part.map((f) => f.playerId)), {});
-        part.forEach((f, i) => {
-          const user = data?.[`p${i}`]?.user?.id;
-          people.set(f.playerId, { userId: user != null ? String(user) : null, tags: new Set() });
-        });
-      }
+      const unread = found.map((f) => f.playerId).filter((id) => !people.has(id));
+      if (unread.length) publish({ step: "Finding start.gg accounts" });
+      for (const [id, userId] of await usersOf(read, unread)) people.set(id, { userId, tags: new Set() });
 
       const withUser = [];
       for (const f of found) {
@@ -161,15 +162,16 @@ function createFillMains({ playerDb, event, store, startgg, lucky, emit, log = (
         else result.noMain.push(f.rec.gamerTag); // no start.gg account, so nothing on LuckyStats
       }
 
-      let asked = 0;
-      for (const part of chunks(withUser, ASK)) {
-        publish({ step: `Asking LuckyStats (${asked + part.length} of ${withUser.length})` });
-        const res = await lucky.players(part.map((f) => f.userId));
-        if (!res.ok) throw new Error(`LuckyStats: ${res.error}`);
-        const mains = new Map(res.data.players.map((p) => [String(p?.startggUserId), p?.characterName]));
-        for (const f of part) fill(f, mains.get(f.userId), result);
-        asked += part.length;
+      const step = (asked, of) => publish({ step: `Asking LuckyStats (${asked} of ${of})` });
+      const left = new Map(withUser.map((f) => [f.userId, f]));
+      for await (const mains of charactersOf(lucky, [...left.keys()], { step })) {
+        for (const [userId, played] of mains) {
+          if (!left.has(userId)) continue;
+          fill(left.get(userId), played, result);
+          left.delete(userId);
+        }
       }
+      for (const f of left.values()) result.noMain.push(f.rec.gamerTag);
     } catch (err) {
       result.ok = false;
       result.error = err?.message ?? String(err);
@@ -178,16 +180,17 @@ function createFillMains({ playerDb, event, store, startgg, lucky, emit, log = (
   }
 
   /** One player's answer, saved unless they've got a character since. */
-  function fill({ rec, playerId }, name, result) {
-    if (!name) return result.noMain.push(rec.gamerTag);
-    const ch = characterByName(name);
+  function fill({ rec, playerId }, { names, chars }, result) {
+    const [ch] = chars;
+    if (!names.length) return result.noMain.push(rec.gamerTag);
     if (!ch) {
-      log(`Fill in characters: LuckyStats has ${rec.gamerTag} on "${name}", which isn't a character here`);
+      log(`Fill in characters: LuckyStats has ${rec.gamerTag} on "${names[0]}", which isn't a character here`);
       return result.unknown.push(rec.gamerTag);
     }
     if (!bare(rec)) return undefined;
     playerDb.upsert({ playerId, tag: rec.gamerTag, prefix: rec.prefix });
-    playerDb.setMain(rec, { name: ch.name, skin: 0 });
+    playerDb.setLucky(rec, chars.map((c) => c.name));
+    playerDb.addCharacter(rec, { name: ch.name, skin: 0 });
     return result.filled.push({ tag: rec.gamerTag, codename: ch.codename, name: ch.name });
   }
 
@@ -198,7 +201,47 @@ function createFillMains({ playerDb, event, store, startgg, lucky, emit, log = (
     publish({ running: false, step: "", result, at: Date.now() });
   }
 
+  /** The loaded event's entrants nobody has asked LuckyStats about yet. */
+  async function lookUp() {
+    if (looking || state.running || !lucky.enabled || Date.now() - failedAt < RETRY_MS) return;
+    const todo = event.players().filter((p) => p.playerId && !looked.has(String(p.playerId)));
+    if (!todo.length) return;
+    looking = true;
+    try {
+      const users = await usersOf(read, todo.map((p) => p.playerId));
+      const byUser = new Map();
+      for (const p of todo) {
+        const user = users.get(String(p.playerId));
+        if (user) byUser.set(user, p);
+        else looked.add(String(p.playerId)); // no account, so nothing on LuckyStats
+      }
+      const given = [];
+      for await (const mains of charactersOf(lucky, [...byUser.keys()])) {
+        for (const [user, { chars }] of mains) {
+          const p = byUser.get(user);
+          if (!p || !chars.length) continue;
+          const had = playerDb.find(p);
+          if (had?.startggPlayerId && String(had.startggPlayerId) !== String(p.playerId)) continue; // somebody else's tag too
+          const rec = had ?? playerDb.upsert({ playerId: p.playerId, tag: p.tag, prefix: p.prefix });
+          const none = bare(rec);
+          playerDb.setLucky(rec, chars.map((c) => c.name));
+          if (!none) continue;
+          playerDb.addCharacter(rec, { name: chars[0].name, skin: 0 });
+          given.push(`${p.tag} → ${chars[0].name}`);
+        }
+      }
+      for (const p of todo) looked.add(String(p.playerId));
+      log(`LuckyStats asked about ${byUser.size} of this event's players${given.length ? `, new here: ${given.join("; ")}` : ""}`);
+    } catch (err) {
+      failedAt = Date.now();
+      log(`Couldn't look this event's players up on LuckyStats: ${err?.message ?? err}`);
+    } finally {
+      looking = false;
+    }
+  }
+
   return {
+    lookUp,
     /** @returns {{ ok: boolean, error?: string }} at once; `players_fill` says how it goes */
     start() {
       if (state.running) return { ok: false, error: "It's already running" };
