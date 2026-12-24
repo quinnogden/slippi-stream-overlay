@@ -33,7 +33,7 @@ function readGame(file) {
   const info = readReplay(file);
   if (!info.ok) return info;
   const characterOf = (p) => resolveCharacter(p.characterId, p.costume);
-  const ports = sidesOf(info.players.map((p) => ({ port: p.port, name: characterOf(p)?.display ?? null, skin: p.costume, teamId: p.teamId })));
+  const ports = sidesOf(info.players.map((p) => ({ port: p.port, name: characterOf(p)?.display ?? null, skin: p.costume, teamId: p.teamId, tag: p.tag })));
   if (!ports) return { ok: false, error: "it isn't a singles or doubles game" };
   try {
     const { SlippiGame } = require("../slippi").slippi();
@@ -54,7 +54,7 @@ function readGame(file) {
           const c = characterOf(p);
           const { side, slot } = seatOf(p.port);
           characters[side][slot] = { codename: c.codename, name: c.display, skin: p.costume };
-          players[side][slot] = { port: p.port, characterId: p.characterId, costume: p.costume };
+          players[side][slot] = { port: p.port, characterId: p.characterId, costume: p.costume, ...(p.tag && { tag: p.tag }) };
           teamIds[side] = p.teamId;
         }
         return { winnerSide: seatOf(winnerPort).side, characters,

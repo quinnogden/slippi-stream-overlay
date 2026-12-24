@@ -1008,6 +1008,7 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .hands-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--d-ink-dim); }
 .hands-line[hidden] { display: none; }
 .hands-line > span { flex: 1 1 140px; min-width: 0; }
+.hands-why { display: block; margin-top: 2px; font-size: 12px; overflow-wrap: anywhere; }
 .hands-ask.quiet { background: var(--d-panel); border-color: var(--d-line-2); }
 .hands-chars { flex: none; display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
 .hands-chars img { width: 22px; height: 22px; }

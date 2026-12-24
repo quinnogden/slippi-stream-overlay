@@ -373,6 +373,7 @@ Dock only (`hands-off`), sticky; sent when it reads differently (`lib/hands-off/
   question: null        // unsure:  { kind: "which", why, early, score: [l, r], over, chars: [l, r], options: [{ setId, round, names, done }] }
                         // asking:  { kind: "still", names, score }
   named: false,         // the set on the scoreboard was named by the app or a tap, and isn't reported: Wrong set works
+  because: null,        // why the app gave it that name, in words
   hold: null,           // why a won set waits for Report
   retrying: null,       // { error, tries }: start.gg didn't take the report; goes again every minute
   skipped: 0,           // friendlies not scored so far

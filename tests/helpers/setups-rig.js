@@ -160,14 +160,14 @@ async function until(cond, what, ms = 2000) {
   assert.fail(`timed out waiting for: ${what}`);
 }
 
-/** What everybody in the open sets plays: only `pairs` (set → two characters) are on Fox, Marth and the like. */
+/** What everybody in the open sets plays, eight sets of it each: only `pairs` (set → two characters) are on Fox, Marth and the like. */
 function plays(r, pairs) {
   const others = ["Peach", "Samus", "Yoshi", "Luigi", "Ness", "Bowser", "Pichu", "Kirby", "Roy", "Zelda", "Link", "Mewtwo"];
   let k = 0;
-  for (const s of openSets(r.event.groups(), { mainOf: () => null, marked: () => false })) {
+  for (const s of openSets(r.event.groups(), { knownOf: () => null, marked: () => false })) {
     s.players.forEach((p, i) => {
-      r.playerDb.upsert(p);
-      r.playerDb.setMain(r.playerDb.find(p), { name: pairs[s.setId]?.[i] ?? others[k++ % others.length], skin: 0 });
+      const name = pairs[s.setId]?.[i] ?? others[k++ % others.length];
+      r.playerDb.upsert(p).played = { chars: { [name]: { sets: 8, skins: { 0: 8 } } }, tags: {}, ids: [] };
     });
   }
 }

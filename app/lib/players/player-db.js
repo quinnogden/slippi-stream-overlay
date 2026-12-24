@@ -14,7 +14,8 @@
  *     `learnedMains` (most recent first, `[displayName, skin]`) and `played`,
  *     which counts the sets a player has been seen in: { chars: { Marth:
  *     { sets, skins: { "0": sets } } }, tags: { BS: sets }, ids: [start.gg set
- *     ids already counted] }. A character pinned in the dock is TSH's own `mains.ssbm`, first entry, plus
+ *     ids already counted] }, and `lucky`, the characters LuckyStats has them
+ *     on, main first, which only the matching reads. A character pinned in the dock is TSH's own `mains.ssbm`, first entry, plus
  *     `mainSetByHand`: it stays first until it's unpinned.
  *   - A fresh TSH ships the file as `{}` rather than `[]`; both read as empty.
  *   - TSH has written `mains` as the string "{}" and `prefix`/`name` as null;
@@ -41,6 +42,7 @@ const MAIN_KEYS = ["mains", "learnedMains", "played", "mainSetByHand"];
 const LISTED_FIRST = 3;
 const LISTED = 1;
 const PINNED = 2;
+const LUCKY = [2, .7]; // LuckyStats' main, and its second
 
 const SAVE_DEBOUNCE_MS = 500;
 
@@ -230,22 +232,27 @@ class PlayerDb {
 
   /**
    * What lib/hands-off/evidence.js weighs: each character in sets (a listed
-   * one counts as a few), the sets per costume of it, and the sets per name tag.
+   * one counts as a few, and so does what LuckyStats says), the sets per
+   * costume of it, and the sets per name tag.
    * @returns {{ characters: Array<{ name: string, weight: number, sets: number, skins: object }>, tags: object }}
    */
   knownOf(rec) {
     const played = this._played(rec);
     const list = this.charactersOf(rec);
     const counted = list.some((c) => c.sets);
-    return {
-      characters: list.map((c, i) => ({
-        name: c.name,
-        weight: (c.sets || (i === 0 && !counted ? LISTED_FIRST : LISTED)) + (c.pinned ? PINNED : 0),
-        sets: c.sets,
-        skins: played.chars[c.name]?.skins ?? {},
-      })),
-      tags: played.tags,
-    };
+    const characters = list.map((c, i) => ({
+      name: c.name,
+      weight: (c.sets || (i === 0 && !counted ? LISTED_FIRST : LISTED)) + (c.pinned ? PINNED : 0),
+      sets: c.sets,
+      // The first costume is what a list says when nobody picked one.
+      skins: played.chars[c.name]?.skins ?? (c.skin ? { [c.skin]: 1 } : {}),
+    }));
+    (Array.isArray(rec?.lucky) ? rec.lucky : []).slice(0, LUCKY.length).forEach((name, i) => {
+      const c = characters.find((x) => x.name === name);
+      if (c) c.weight += LUCKY[i];
+      else if (name) characters.push({ name, weight: LUCKY[i], sets: 0, skins: {} });
+    });
+    return { characters, tags: played.tags };
   }
 
   /** How many sets anybody has played under a name tag. */
@@ -327,6 +334,14 @@ class PlayerDb {
   addCharacter(rec, main) {
     if (!rec || !main?.name || this.charactersOf(rec).some((c) => c.name === main.name)) return;
     this._putMain(rec, main, { last: true });
+    this._scheduleSave();
+  }
+
+  /** What LuckyStats has them on, main first. @param {string[]} names — display names */
+  setLucky(rec, names) {
+    if (!rec || JSON.stringify(rec.lucky ?? []) === JSON.stringify(names)) return;
+    if (names.length) rec.lucky = names;
+    else delete rec.lucky;
     this._scheduleSave();
   }
 

@@ -1,8 +1,8 @@
 # Hands-off sets
 
-With **Hands-off** on, sets run with nobody at the desk. The app works out which bracket set is being played from the characters, puts it on the scoreboard, starts it on start.gg, keeps score, reports it, uploads its replays to LuckyStats, clears the scoreboard and waits for the next one.
+With **Hands-off** on, sets run with nobody at the desk. The app works out which bracket set is being played from the characters, costumes and name tags, puts it on the scoreboard, starts it on start.gg, keeps score, reports it, uploads its replays to LuckyStats, clears the scoreboard and waits for the next one.
 
-**When it isn't sure, it asks, and it never reports on a guess.** Expect to name around half the sets with a tap, more in pools and fewer in top 8. Whatever nobody answers waits with its games kept.
+**When it isn't sure, it asks, and it never reports on a guess.** Expect to name about one set in seven with a tap, up to half in the first rounds, when a dozen sets are open at once. Whatever nobody answers waits with its games kept.
 
 What to press for each thing it says is in [TOURNAMENT-DAY.md](TOURNAMENT-DAY.md#hands-off). This guide is how it decides.
 
@@ -22,24 +22,22 @@ Each Wii has its own switch ([SEVERAL-WIIS.md](SEVERAL-WIIS.md)).
 
 At each game's start, the app looks through the open sets: both players known, no result yet, and not on another Wii.
 
-1. **Characters.** A player fits the character their sets open on. A set is named only when it's the one open set that fits, and both of its players have a character the app knows. Someone with no character could be anyone, so they never make a set certain.
-2. **Something a person said settles a tie:** the TO put the set at this Wii's start.gg station, or somebody put it on your start.gg stream by hand.
-3. **Otherwise it asks**, and keeps scoring without names. If the other sets it could be get results while this one is played, the list gets shorter, and it names the last one left if both its players' characters are known.
+1. **It weighs every clue**, for each set and both ways round:
+   - **The characters**, against how common each is here. A Pikachu says far more than a Fox. Every character a player has been seen on counts, by how many sets, so somebody who plays two is known on both.
+   - **The costume**, against the ones they usually wear.
+   - **The name tag**, once somebody has been seen under it.
+   - **start.gg:** a set marked started just before the first game is likelier, and one whose players were still in another set then is ruled out.
+2. **95% sure, it puts the names up.** The reason is on the Scoreboard, like "Fox in 26 of 35 sets, usual costume, tag ZODD".
+3. **Something a person said settles a tie:** the TO put the set at this Wii's start.gg station, or somebody put it on your start.gg stream by hand.
+4. **Otherwise it asks**, the likeliest set first, and keeps scoring without names. It looks again after every game, with all of them.
 
-Both players on the same character, a set that fits the games on two Wiis, and a player already in a set on another Wii are never settled by guessing.
+"None of these" is always weighed too, so the only set left isn't named just for being the only one. Two players on the same character are told apart by costume or tag, or it asks who is who. A set that could be the games on two Wiis is named on neither, and nobody is put in two sets at once.
 
 Until a game has counted, the name is judged again at each game's start, so a warm-up on other characters doesn't fix it.
 
 ### Doubles
 
-Doubles goes by each **team's pair** of characters: what they last played tonight, else the player list. All of these must hold:
-
-- three of the four players have a known character;
-- at most one of the four is on something else;
-- no other open set comes within one character of fitting;
-- the teams fit the right way round by two characters more than swapped.
-
-On 85 past sets that named half, and none wrong. **Don't loosen one without measuring again** ([the numbers](superpowers/specs/2026-12-23-hands-off-sets-design.md#doubles-checked-on-2026-12-24)).
+The same, by **team**. Partners count whichever way round they sit, what a team played earlier tonight counts most, and costumes don't count, because they're the team colours. Three known players out of four can be enough; two aren't.
 
 ## What it asks
 
@@ -61,6 +59,7 @@ It holds the report, says why, and waits for **Report** when:
 
 - a game may be missing: over 2½ minutes between two games of the set, a game with no end, or the Wii disconnected for a while;
 - a game was scored by hand;
+- it isn't 97% sure of the set with every game in. A set you named, or the TO's station or stream did, isn't held for this;
 - it's a winners or losers final in doubles won as a Bo3, since about half of those are played as Bo5. Picking the best-of by hand settles it;
 - a question about the set is still open.
 
@@ -98,11 +97,13 @@ Do that once for singles and once for doubles before leaving it alone. It says n
 
 | | Reported by itself | Wrong |
 |---|---|---|
+| 182 past singles sets, by the clues | 150 (82%) | 1, most likely a mistake in the answers |
+| 72 past doubles sets, by the clues | 61 (85%) | 0 |
 | A private test bracket on start.gg, with its questions answered | 15 of 15 | 0 |
 | A real singles night played back with nobody there | 7 of 13 | 0 |
 | Four doubles nights played back with nobody there | 11 of 22 | 0 |
 
-The played-back nights were measured before the app held sets that may be missing a game, so a few more may wait now. The rest were waiting for a name or for **Report**, with their games kept.
+The last three rows are from before the clues were weighed and before the app held sets that may be missing a game. The past sets are the ones that could be matched to start.gg for certain by time and score, which leaves out about one in three and leans toward later rounds. The rest were waiting for a name or for **Report**, with their games kept.
 
 **Not tried yet:** a live event, and a real LuckyStats upload started by hands-off. Watch the first one.
 
@@ -113,8 +114,11 @@ The rules are in [CLAUDE.md](../CLAUDE.md) ("Hands-off sets") and the reasons in
 | File (`app/lib/hands-off/`) | What |
 |---|---|
 | `index.js` | The states: whose the scoreboard is, the questions, what holds a report, clearing |
-| `match.js` | Which set it is. Pure |
+| `evidence.js` | What each clue is worth, and the 95% and 97%. Pure |
+| `match.js` | Which set it is, from those. Pure |
 | `files.js` | The time between games, and games played while the app was off |
 | `trial.js` | The log of what it would have named |
+
+**Change no weight without measuring it on the past nights** ([TESTING.md](TESTING.md#past-nights)).
 
 It keeps `app/data/hands-off.json` (another Wii's: `hands-off-<id>.json`) and `hands-off-trial.jsonl`. `tests/hands-off.test.js` covers it. **Every entry point catches its own errors: it can't stop a game being scored.**

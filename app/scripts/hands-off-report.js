@@ -36,29 +36,34 @@ function mark(g) {
   if (!real) return g.verdict === "named" ? "friendly-fooled" : g.verdict === "friendly" || g.verdict === "none" ? "friendly-caught" : "friendly-asked";
   if (g.verdict !== "named") return g.options.some((o) => o.setId === g.truth.setId) ? "unsure" : "missed";
   if (g.setId !== g.truth.setId) return "wrong";
-  const first = g.options.find((o) => o.setId === g.setId).entrantIds[g.flip ? 1 : 0];
+  const first = g.options.find((o) => o.setId === g.setId)?.entrantIds[g.flip ? 1 : 0];
   return g.truth.byPort[g.ports[0].port] === first ? "right" : "sides";
 }
 
-/** A set's first counted game is the one that names it; every friendly counts by itself. */
+/** The same game by the rule before the clues were weighed (trial.js oldRule). */
+const byOldRule = (g) => ({ ...g, verdict: g.old ? "named" : "unsure", setId: g.old?.setId ?? null, flip: g.old?.flip ?? null });
+
+/** A set goes by the first game that named it, or its first when none did; every friendly counts by itself. */
 function summarise(games) {
-  const seen = new Set();
+  const seen = new Map(); // set → its row
   const rows = [];
   for (const g of games) {
-    const m = mark(g);
-    if (!m.startsWith("friendly")) {
+    const row = { g, mark: mark(g) };
+    if (!row.mark.startsWith("friendly")) {
       const key = `${g.event}|${g.truth.setId}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      const first = seen.get(key);
+      if (first && first.g.verdict !== "named" && g.verdict === "named") Object.assign(first, row);
+      if (first) continue;
+      seen.set(key, row);
     }
-    rows.push({ g, mark: m });
+    rows.push(row);
   }
   const count = (...marks) => rows.filter((r) => marks.includes(r.mark)).length;
   return { rows, sets: seen.size, right: count("right"), wrong: count("wrong", "sides"), asked: count("unsure"), missed: count("missed"),
     others: rows.length - seen.size, fooled: count("friendly-fooled"), othersAsked: count("friendly-asked") };
 }
 
-function print(event, s) {
+function print(event, s, old) {
   const pct = (n, of) => (of ? ` (${Math.round((100 * n) / of)}%)` : "");
   console.log(`\n${event || "no event"}`);
   console.log(`  Sets on the scoreboard        ${s.sets}`);
@@ -66,6 +71,7 @@ function print(event, s) {
   console.log(`    named, and WRONG            ${s.wrong}${pct(s.wrong, s.sets)}`);
   console.log(`    would have asked            ${s.asked}${pct(s.asked, s.sets)}`);
   console.log(`    not even on its list        ${s.missed}${pct(s.missed, s.sets)}`);
+  if (old) console.log(`  By the rule before this one     ${old.right} right, ${old.wrong} wrong`);
   console.log(`  Games with no set to play for ${s.others}  (friendlies, or a set nobody loaded)`);
   console.log(`    taken for a bracket set     ${s.fooled}${pct(s.fooled, s.others)}`);
   console.log(`    would have asked            ${s.othersAsked}${pct(s.othersAsked, s.others)}`);
@@ -91,7 +97,10 @@ if (require.main === module) {
   const games = gamesOf(lines);
   const events = [...new Set(games.map((g) => g.event))];
   if (!events.length) console.log("No finished games in the log yet");
-  for (const e of args.includes("--all") ? events : events.slice(-1)) print(e, summarise(games.filter((g) => g.event === e)));
+  for (const e of args.includes("--all") ? events : events.slice(-1)) {
+    const those = games.filter((g) => g.event === e);
+    print(e, summarise(those), those.some((g) => "old" in g) ? summarise(those.map(byOldRule)) : null);
+  }
 }
 
-module.exports = { gamesOf, mark, summarise };
+module.exports = { gamesOf, mark, summarise, byOldRule };

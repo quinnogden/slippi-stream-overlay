@@ -6534,8 +6534,10 @@
       : isFriendlies() ? ""
       : back ? "Reported by hands-off" : named ? (sb && sb.byApp ? "Named by the app" : "Named by hand") : hands.on ? "Hands-off is on" : "";
     line.hidden = !says && !away;
-    drawWhen(line, [says, named, back, away && n, sb && sb.setId], () => {
+    const why = named && !back ? hands.because : null;
+    drawWhen(line, [says, why, named, back, away && n, sb && sb.setId], () => {
       const out = [h("span", "", says)];
+      if (why) out[0].append(h("small", "hands-why", why));
       if (back) {
         const b = wrongKey(() => takeBack(sb.setId, vs(sb.sides.map(sideName)), $("clear-confirm")));
         b.title = "The app reported the wrong set: take the result back (asks first)";

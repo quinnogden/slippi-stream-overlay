@@ -44,6 +44,8 @@ Past games on this PC were matched to start.gg by finish time and score, never b
 
 **Doubles: 85 sets.** Weighing every clue names 72 (85%), none wrong or swapped. Today's rule names 43 (51%).
 
+**As built** (`match-check.js --measure`, through the app's own code, 32 tournaments): singles 156 of 182 named (86%) and 150 reported (82%), doubles 64 of 72 (89%) and 61 (85%). One wrong report, the one marked * above. The old rule on the same sets: 113 (62%) with 8 wrong, and 51 (71%).
+
 **Friendlies:** none of the 170 singles sets had a friendly between the same two players in the 10 minutes before or after it.
 
 **BS and Big Matt:** 23 of their 26 sets named right, against 11.

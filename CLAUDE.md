@@ -80,6 +80,7 @@ stats-cache/               gitignored, one start.gg set history per player
 public/dock/               the operator dock (index.html, blocks.js, pages.js, dock.js, dock.css, fonts/)
 scripts/                   preflight.js  capture-startgg.js  spoof-stats.js  screenshots/ (the README images)
                            hands-off-report.js (how well hands-off sets named an event's sets)
+                           match-check.js + match-check/ (past nights through the matching code: measure it, or learn from them)
                            headless.js (closes bair-bake's and screenshots' headless browser, deletes its profile)
                            fake-wii.js (a Wii stand-in)  clip-score.js (ranks a replay folder by the combo score)
                            clip-rate.js + clip-rate.html (rate clips good/bad, each played in Dolphin)
@@ -90,7 +91,7 @@ lib/
   setups/                  setups.js  create-setup.js  side-store.js  manage.js  on-air.js  multi.js  scene-switcher.js
   scoreboard/              store.js  persist.js  set-text.js
   ports/                   port-map.js
-  players/                 player-db.js  mains-learning.js  fill-mains.js
+  players/                 player-db.js  mains-learning.js  fill-mains.js  lucky-mains.js
   hands-off/               index.js  match.js  evidence.js  files.js  trial.js
   crew/                    crew-model.js  saved-crews.js
   event/                   event-service.js  event-target.js  bracket-model.js  bracket-feed.js
@@ -185,13 +186,13 @@ Two crews of 1–10 play 1v1 games; each player starts on `stocksEach` (default 
 
 ### Hands-off sets — `lib/hands-off/`
 
-Sets run with nobody at the desk ([the guide](docs/HANDS-OFF.md), [the design](docs/superpowers/specs/2026-12-23-hands-off-sets-design.md)): `index.js` works out which set is being played from the characters (singles or doubles, whichever event is loaded), puts it on the scoreboard on the right ports, lets `auto-report.js` report it, clears, and does it again. **Off by default (the dock's Hands-off), and off, it changes nothing**: only `trial.js` runs, on or off, logging what it would have named beside what the operator loaded (`data/hands-off-trial.jsonl`; `node app/scripts/hands-off-report.js` sums up an event). `index.js`'s header has the states; the dock's side is in DOCK.md.
+Sets run with nobody at the desk ([the guide](docs/HANDS-OFF.md), [the design](docs/superpowers/specs/2026-12-23-hands-off-sets-design.md)): `index.js` works out which set is being played from the characters, costumes and name tags (singles or doubles, whichever event is loaded), puts it on the scoreboard on the right ports, lets `auto-report.js` report it, clears, and does it again. **Off by default (the dock's Hands-off), and off, it changes nothing**: only `trial.js` runs, on or off, logging what it would have named beside what the operator loaded (`data/hands-off-trial.jsonl`; `node app/scripts/hands-off-report.js` sums up an event). `index.js`'s header has the states; the dock's side is in DOCK.md.
 
 - **A set loaded or typed by hand is the operator's**: never renamed, questioned or cleared until it's reported. `store` marks a set the app named `byApp`; one named by a tap is `saved.named`, and two others starting on it is asked about too.
 - **Never reported on a guess**: with no name the games are scored without one, and a run that ends waits (`data/hands-off.json`). A ± game, a game missed while the app was off, changed ports or an open question holds the report (`holds()`), and start.gg is re-read first: a result already there is never reported over.
 - **`modes` asks it before a game is recorded** (`beforeGame`, `takeGame`), so friendlies and games played while a question is open never reach the scoreboard. Each entry point catches its own errors: it can't stop a game being scored.
-- **`match.js`** is pure: exactly one open set fits, both its players known, or it asks. **A player with no character fits anything**, so they never make a set certain; a likelihood score is out on purpose (a wrong name reaches the live bracket).
-- **Doubles goes by each team's pair of characters** (what they last played tonight, else their mains): one of the four may be off, three must be known, no other open set may be within one, and the teams must fit the right way round by two more than swapped. All four conditions were measured on 85 past sets (the design's "Doubles"): loosen none without measuring again. A side in `match.js` is then a team (`ports`, `chars`), and `port` its lower one. A winners or losers final won as a Bo3 waits for Report (`maybeLonger()`): half of them were Bo5.
+- **`evidence.js`** (pure) gives every open set a chance, both ways round: each player's characters (every one they've been seen on, against how common it is here), costume, name tag, and start.gg's start time, beside "none of these". `match.js` (pure) makes an answer of it: 95% names (`NAME`), 97% with every game in reports by itself (`REPORT`, `unproven()`). It's judged again after every game. **Every number in it was measured on past nights: change none without `node app/scripts/match-check.js --measure` before and after** ([docs/TESTING.md](docs/TESTING.md#past-nights)).
+- **A start.gg start after the first game is over is no clue**: it's the app's own. Doubles averages both ways the partners can sit, and leaves costumes out (team colours). A winners or losers final won as a Bo3 waits for Report (`maybeLonger()`): half of them were Bo5.
 - **A game the event can't have** (four people on a singles night) is `taking: "other"`: not scored on anything the app runs.
 - **A set on our start.gg stream settles two that fit only when somebody put it there** (`bracketOps.markedByHand`): loading a set marks it too, and that would be the app reading its own answer.
 - **The same two characters on the same ports after a report are friendlies**, unless the bracket has those two meeting again (a grand final reset). Another pair can look just the same, so ones that would have won an open set wait for a name (`endFriendlies()`).

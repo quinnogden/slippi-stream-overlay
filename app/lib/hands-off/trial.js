@@ -7,6 +7,32 @@
  */
 
 const fs = require("fs");
+const { who } = require("./evidence");
+
+/**
+ * The rule before the clues were weighed (2026-12-24), logged beside the new
+ * one until a real night has shown which is better: exactly one open set whose
+ * players' first characters are the ones on the ports. In doubles one of the
+ * four may be off, three must be known, and the teams must fit the right way
+ * round by two.
+ * @returns {{ setId: string, flip: boolean }|null}
+ */
+function oldRule(ports, sets) {
+  const teams = !!ports[0].chars;
+  const on = ports.map((p) => (teams ? p.chars : [p]).map((c) => who(c.name)));
+  const off = (mains, chars) => {
+    const left = [...chars];
+    return mains.filter((m) => !(left.includes(m) && left.splice(left.indexOf(m), 1))).length;
+  };
+  const fits = sets.filter((s) => (s.players[0].known.length === 2) === teams).flatMap((s) => {
+    const [x, y] = s.players.map((p) => p.known.map((k) => who(k.characters.toSorted((a, b) => b.weight - a.weight)[0]?.name)).filter(Boolean));
+    const [straight, flipped] = [off(x, on[0]) + off(y, on[1]), off(x, on[1]) + off(y, on[0])];
+    if (Math.min(straight, flipped) > (teams ? 1 : 0)) return [];
+    const clear = Math.abs(straight - flipped) >= (teams ? 2 : 1);
+    return [{ setId: s.setId, flip: flipped < straight, sure: clear && x.length + y.length >= (teams ? 3 : 2) }];
+  });
+  return fits.length === 1 && fits[0].sure ? { setId: fits[0].setId, flip: fits[0].flip } : null;
+}
 
 /** @param {{ store, portMap, file: string|null, log: Function, now: () => number }} deps */
 function createTrial({ store, portMap, file, log, now }) {
@@ -30,8 +56,8 @@ function createTrial({ store, portMap, file, log, now }) {
 
   return {
     board,
-    /** @param {Array} ports @param {ReturnType<import("./match").nameSet>} guess @param {boolean} on */
-    started(ports, guess, on) {
+    /** @param {Array} ports @param {ReturnType<import("./match").nameSet>} guess @param {boolean} on @param {ReturnType<typeof oldRule>} [old] */
+    started(ports, guess, on, old = null) {
       game = { ports, on, reportedBefore: !!store.scoreboard().reported };
       const chars = ports.map((p) => `${p.name} (${(p.ports ?? [p.port]).map((x) => `P${x + 1}`).join(", ")})`).join(" vs ");
       const said = guess.verdict === "friendly" ? "a friendly" : guess.set ? describe(guess.set) : "no name";
@@ -39,7 +65,8 @@ function createTrial({ store, portMap, file, log, now }) {
       write({
         t: "start", on, ports, verdict: guess.verdict, why: guess.why,
         setId: guess.set?.setId ?? null, flip: guess.flip,
-        options: guess.options.map((o) => ({ setId: o.setId, names: o.players.map((p) => p.tag), entrantIds: o.entrantIds, state: o.state, marked: o.marked, flip: o.flip, known: o.known })),
+        options: guess.options.map((o) => ({ setId: o.setId, names: o.players.map((p) => p.tag), entrantIds: o.entrantIds, state: o.state, marked: o.marked, flip: o.flip, p: Math.round(o.p * 1000) / 1000 })),
+        old,
         board: board(),
       });
     },
@@ -54,4 +81,4 @@ function createTrial({ store, portMap, file, log, now }) {
   };
 }
 
-module.exports = { createTrial };
+module.exports = { createTrial, oldRule };

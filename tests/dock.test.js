@@ -1834,6 +1834,17 @@ async function rig({ hands: withHands = false } = {}) {
       fire(two[1], "click");
       await until(() => store.scoreboard().setId === c.setId, "named");
       assert.strictEqual(store.scoreboard().sides[0].players[0].tag, second, "port 1 is on the left");
+      assert.ok(!line.querySelector(".hands-why"), "a tap needs no reason");
+
+      // One the app names itself says why.
+      const own = await rig({ hands: true });
+      try {
+        const [d] = own.hands.open();
+        own.hands.main(d, ["Yoshi", "Pikachu"]);
+        assert.ok(own.hands.handsOff.setOn(true).ok);
+        await own.hands.start(["Yoshi", "Pikachu"]);
+        await until(() => /plays Yoshi/.test(own.page.$("#hands-line .hands-why")?.textContent), "why it's this set");
+      } finally { own.close(); }
     } finally { r.close(); }
   });
 

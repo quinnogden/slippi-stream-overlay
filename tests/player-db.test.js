@@ -175,6 +175,24 @@ test("a set counts once for each character in it, with its costume and the name 
   assert.strictEqual(db.tagSets("NEW"), 0);
 });
 
+test("what the matching weighs: sets played, a list's say-so, LuckyStats and the pin", () => {
+  const { db } = dbWith(RECORDS);
+  const c = db.find({ tag: "Charlie" });
+  const weights = (rec) => Object.fromEntries(db.knownOf(rec).characters.map((x) => [x.name, x.weight]));
+  assert.deepStrictEqual(weights(null), {}, "nobody on the list");
+  db.setLucky(c, ["Marth", "Fox", "Peach"]);
+  assert.deepStrictEqual(weights(c), { Marth: 2, Fox: .7 }, "its first two");
+  play(db, c, "Fox", 1);
+  play(db, c, "Fox", 1);
+  assert.deepStrictEqual(weights(c), { Fox: 2.7, Marth: 2 }, "on top of what they've played");
+  db.setMain(c, { name: "Fox", skin: 1 });
+  assert.strictEqual(weights(c).Fox, 4.7);
+  assert.deepStrictEqual(db.knownOf(c).characters[0].skins, { 1: 2 });
+  assert.deepStrictEqual(db.charactersOf(c).map((x) => x.name), ["Fox"], "LuckyStats' never shows as something they've played here");
+  db.setLucky(c, []);
+  assert.ok(!("lucky" in c));
+});
+
 test("characters added and taken off by hand", () => {
   const { db } = dbWith(RECORDS);
   const alpha = db.find({ tag: "Ålpha" });
