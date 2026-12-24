@@ -72,7 +72,7 @@ async function stage({ sides = SIDES, scripted = true, isOpen = () => true, look
   const said = [];
   const multi = createMulti({ setups: r.setups, shut: (s) => air.mirrorShut(s), emit: r.channel.emit });
   const air = createOnAir({
-    setups: r.setups, obs, multi, coverMs: 0, panelMs: 20, names: (c) => names[c] ?? {}, nickOf: (s) => s.id, mirrors: { isOpen, look }, darkMs: 5,
+    setups: r.setups, obs, multi, coverMs: 0, panelMs: 20, names: (c) => names[c] ?? {}, nickOf: (s) => s.id, mirrors: { isOpen, look }, darkMs: 5, feedMs: 5,
     bracketOps: () => r.bracketOps, popupMs: 0, log: (m) => said.push(m), ...(now ? { now } : {}),
   });
   air.start();
@@ -274,6 +274,31 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     really = false;
     assert.ok((await late.air.put({ id: "side" })).confirm);
     late.done();
+  });
+
+  await test("a clip feed OBS won't change is tried again, and no clip is saved from it meanwhile", async () => {
+    const t = { now: 1e9 };
+    const s = await stage({ now: () => t.now });
+    let refusing = true;
+    s.w.before = (q, d) => { if (refusing && q === "SetSceneItemTransform" && d.sceneName === "Clip Feed") throw new Error("no"); };
+    assert.ok((await s.air.put({ id: "side" })).ok, "it never holds up the change itself");
+    t.now += 60000;
+    await until(() => /another Wii's game/.test(s.air.clipHold() ?? ""), "clips to be held");
+    refusing = false;
+    await until(() => clipSound(s.w) === "Slippi side · Sound", "the feed to come right");
+    assert.deepStrictEqual(inFeed(s.w), ["Slippi side"]);
+    await until(() => /still holds the last/.test(s.air.clipHold() ?? ""), "the buffer to be waited out");
+    t.now += 16000;
+    assert.strictEqual(s.air.clipHold(), null);
+
+    // Two changes close together: the feed ends on the later one's, however slow the first was.
+    let first = true;
+    s.w.before = (q, d) => { if (first && q === "SetSceneItemTransform" && d.sceneName === "Clip Feed") { first = false; return wait(20); } };
+    await s.air.put({ id: "main" });
+    await s.air.put({ id: "side" });
+    await wait(60);
+    assert.deepStrictEqual([inFeed(s.w), clipSound(s.w)], [["Slippi side"], "Slippi side · Sound"]);
+    s.done();
   });
 
   await test("an open mirror with a game on that's still black in OBS gets a moment, then asks", async () => {
@@ -685,6 +710,23 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     s.w.item("Game", "PlayerCamScene").enabled = s.w.item("Player", "PlayerTSH").enabled = true;
     await s.air.sync();
     assert.strictEqual(cam(s.w), BARE);
+    s.done();
+  });
+
+  await test("OBS not answering while the camera is put back is said, never a Wii up without it", async () => {
+    const s = await stage();
+    assert.ok((await s.air.put({ id: "side", camera: false })).ok);
+    await until(() => cam(s.w) === BARE, "the camera gone");
+    // The one read that says whether the camera was taken off.
+    let mute = true;
+    s.w.before = (q, d) => { if (mute && q === "GetSceneItemList" && d.sceneName === "Player") throw new Error("busy"); };
+    const r = await s.air.put({ id: "side", camera: true });
+    assert.ok(!r.ok && /busy/.test(r.error), JSON.stringify(r));
+    assert.deepStrictEqual([s.setups.camera, cam(s.w)], [false, BARE]);
+    mute = false;
+    assert.ok((await s.air.put({ id: "side", camera: true })).ok);
+    assert.strictEqual(s.setups.camera, true);
+    await until(() => cam(s.w) === WITH, "all of it back");
     s.done();
   });
 
