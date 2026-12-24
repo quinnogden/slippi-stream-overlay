@@ -167,6 +167,7 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
       problem: !connected ? offline() : gapsText() || lastError?.text || (moves() ? null : NO_MOVE),
       onAir: (() => { const c = CHANNELS.find((x) => x.scene === program); return c ? c.id : null; })(),
       target: moving?.target ?? null,
+      next: moving?.next ?? null,   // pressed while it pushes in: where it goes from there
       moving: !!moving,
       // Whose labels show on the wall (the pages, live.js picked(), which counts the set stacked on
       // it too): the set the camera rests on; "den" from the press until the push in has landed (the
@@ -298,8 +299,10 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
       await land(byId[moving.target]);
     } finally {
       if (operator?.name) await obs.setTransition(operator.name, operator.durationMs);
+      const { next } = moving;
       moving = null;
       publish();
+      if (next) change(next);
     }
   }
 
@@ -326,7 +329,10 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
         publish();
         return { ok: true, retargeted: true };
       }
-      return { ok: false, error: `Already moving into ${byId[moving.target].label}` };
+      // Too late to turn: it goes on from there. Only the last press, so a burst is never a queue of moves.
+      moving.next = id === moving.target ? null : id;
+      publish();
+      return { ok: true, queued: true };
     }
     if (!steps(id).length) return { ok: true, already: true };
     moving = { from: channelOf(program), target: id, phase: "out" };

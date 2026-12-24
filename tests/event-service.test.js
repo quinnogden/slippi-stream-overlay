@@ -576,7 +576,7 @@ async function until(cond, what, ms = 1000) {
 
     await svc.loadSet(ready[0].setId);
     const onAir = await ops.act({ action: "report", setId: ready[0].setId, scores: {} });
-    assert.ok(!onAir.ok && /strip/.test(onAir.error));
+    assert.ok(!onAir.ok && /on the scoreboard/.test(onAir.error));
 
     const r = ready[1];
     const [a, b] = r.slots.map((s) => s.entrantId);

@@ -2,8 +2,8 @@
  * library.js — every clip saved from the clip feed, in one list
  * (app/data/clips.json), with what was on the scoreboard when it was saved.
  *
- * A clip is saved by the combo clipper or by hand (Ctrl+Shift+C, the Clips
- * tab's Save clip): lib/clip-recorder.js asks OBS, then adds the file here.
+ * A clip is saved by the combo clipper or by hand (Ctrl+Shift+C, the dock's
+ * Save clip): lib/clip-recorder.js asks OBS, then adds the file here.
  * Each clip keeps:
  *
  *   { id, file, savedAt, by: "clipper" | "hand", setId, round,

@@ -40,40 +40,44 @@ const RELAY = {
   // A crew game that changed no stocks, or started with a side unpicked: the
   // operator's to fix, never the broadcast's.
   crew_notice:       {                        dock: "crew:notice" },
-  // Stream-set replays and their LuckyStats uploads (lib/replays/): the
-  // Replays tab's whole picture, replayed to a dock that connects later.
+  // Stream-set replays and their LuckyStats uploads (lib/replays/): the dock's
+  // stream sets, replayed to a dock that connects later.
   replays_state:     {                        dock: "replays",    sticky: true },
-  // The Bracket tab's "Run the bracket" card (lib/event/bracket-ops.js).
+  // The dock's Run the bracket (lib/event/bracket-ops.js).
   bracket_ops:       {                        dock: "bracket-ops", sticky: true },
   // The auto-report's countdown and its last outcome (lib/server/auto-report.js).
   auto_report:       {                        dock: "auto-report", sticky: true },
-  // The Setup tab's Accounts & folders card (lib/server/api/settings.js):
+  // The dock's Accounts and folders (lib/server/api/settings.js):
   // never a secret, only whether each is set.
   settings_state:    {                        dock: "settings",   sticky: true },
   // The set picker changed (lib/server/api/event.js): Up next fetches it again.
   event_sets:        {                        dock: "sets:changed" },
-  // The Bair channel row on the strip (lib/bair/channels.js): what's on air, what's missing.
+  // The dock's Channel (lib/bair/channels.js): what's on air, what's missing.
   bair_channel:      { overlay: "bair-channel", dock: "bair-channel", sticky: true },
-  // The strip's Auto switch (lib/bair/auto-channel.js): Player TV to Gameplay and back with the game.
+  // The Channel's Auto switch (lib/bair/auto-channel.js): Player TV to Gameplay and back with the game.
   bair_auto:         {                        dock: "bair-auto",  sticky: true },
-  // The player TV's cameras (lib/bair/player-tv-cams.js): the page flips to them, the strip lights its key.
+  // The player TV's cameras (lib/bair/player-tv-cams.js): the page flips to them, the dock lights its key.
   bair_tv:           { overlay: "bair-tv",    dock: "bair-tv",    sticky: true },
-  // TOSHIBAIR's camera, the casters' or the room's (lib/bair/casters-cam.js): the page flips, the strip lights its key.
+  // TOSHIBAIR's camera, the casters' or the room's (lib/bair/casters-cam.js): the page flips, the dock lights its key.
   bair_casters:      { overlay: "bair-casters", dock: "bair-casters", sticky: true },
-  // ZAINITH's clip (lib/clips/clip-tv.js): the page draws its names and characters, the strip counts the bank.
+  // ZAINITH's clip (lib/clips/clip-tv.js): the page draws its names and characters, the dock counts the bank.
   // The scene on OBS's program (lib/obs-scene.js): the Stream Deck goes to its page (streamdeck/).
   obs_scene:         {                        dock: "obs-scene",  sticky: true },
   bair_replay:       { overlay: "bair-replay", dock: "bair-replay", sticky: true },
-  // The clips' media source (lib/clips/clip-tv.js), either series: the Clips tab's queue card.
+  // The clips' media source (lib/clips/clip-tv.js), either series: the dock's Clip playback.
   clip_tv:           {                        dock: "clip-tv",    sticky: true },
   // SHINEY, the Starting Soon TV (lib/bair/soon.js): its glass (screen, video or room), the rows of its screen, lower third and credits, and which are up.
   bair_soon:         { overlay: "bair-soon",  dock: "bair-soon",  sticky: true },
   // Hundred Acres or Bair (lib/series.js): what the dock shows and hides.
   series_changed:    {                        dock: "series",     sticky: true },
-  // The Setup tab's Wii network card (lib/console/wii-network.js): the setup, the address, the Wiis heard.
+  // The dock's Wii network (lib/console/wii-network.js): the setup, the address, the Wiis heard.
   wii_network:       {                        dock: "wii-network", sticky: true },
-  // The Setup tab's Wiis card (lib/console/wii-link.js): the link on or off, each Wii's connection, the one on air.
+  // The dock's Wiis (lib/console/wii-link.js): the link on or off, each Wii's connection, the one on air.
   wii_link:          {                        dock: "wii-link",    sticky: true },
+  // The dock's pages and blocks (lib/dock-layout.js), at boot and on every save.
+  dock_layout:       {                        dock: "dock-layout", sticky: true },
+  // The set on the scoreboard was reported, by hand or by itself.
+  set_reported:      {                        dock: "set-reported" },
 };
 
 const NAMESPACES = ["overlay", "dock"];

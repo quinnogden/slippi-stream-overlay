@@ -4,10 +4,10 @@
  * The two are separate overlay families (docs/BAIR.md): Hundred Acres is the
  * theme-pack pages (/o/scoreboard, /o/side-panel, … in whichever pack
  * overlays/theme.css names), Bair its own CRT pages (/o/bair/…). Picking a
- * series is the Setup tab's Theme dropdown: "Bair Necessities" is one more
+ * series is the dock's Series and theme: "Bair Necessities" is one more
  * entry beside the packs (POST /api/theme). With Hundred Acres on, nothing of
  * Bair's runs: the app leaves the Bair scenes in OBS alone (the cameras, the
- * channel change, the Den's replay playlist), the strip's Bair rows are gone
+ * channel change, the Den's replay playlist), the dock's Bair blocks are gone
  * and the Bair hotkeys do nothing. With Bair on, the dock hides the controls
  * only the Hundred Acres pages read (the stats popup's layouts and looks).
  * OBS isn't switched: both sets of scenes can live in one collection.

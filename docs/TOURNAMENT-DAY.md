@@ -7,17 +7,17 @@ What to check before doors, and what to press when something breaks. Written for
 ## Before doors
 
 1. **Start the app, then OBS.** `start.bat`, wait for the dock's address, then open OBS. Leave the app's window open all night.
-2. **Match OBS to the series.** OBS → Scene Collection → **BairSceneCollection**. Dock → Setup → Theme → **Bair Necessities**.
+2. **Match OBS to the series.** OBS → Scene Collection → **BairSceneCollection**. In the dock, press the series' name at the top left → On stream → **Bair Necessities**.
 3. **Plug in every camera and start the Slippi mirror**, then run the check. It names anything missing:
 
    ```powershell
    node app/scripts/preflight.js
    ```
 
-4. **On the Clips tab's OBS card:** **Watch OBS** is on, and the game's sound is **MeleeAudio**.
+4. **On Prep, OBS health:** **Watch** is on, and the game's sound is **MeleeAudio** (picked in Settings → OBS).
 5. **Press every channel once:** Ctrl+Alt+3, 4, 5, 6, 1, 2, 0.
 6. **Play one game on the stream setup.** The score goes up by itself, you can hear the game, and both cameras move.
-7. **Press Save clip** and see it listed on the Clips tab.
+7. **Press Save clip** and see it listed under the key.
 8. **Clear the dock's problem lines.** "Not streaming" is the only one that should be left.
 
 ## If it breaks
@@ -31,14 +31,14 @@ What to check before doors, and what to press when something breaks. Written for
 | **"No Video" bars where the game goes, between games** (Bair) | The capture card (`GameHDMI`) has no signal: check the console's HDMI cable into it. Games still show, off the mirror. |
 | **The game or cameras show with no TV around them** | Press **Show it**: the overlay was switched off in OBS. |
 | **An overlay is blank** | Wait a minute: the app refreshes it by itself, up to three times. Or press **Refresh** on its line. |
-| **An overlay looks wrong or stuck** | Clips tab → OBS card → **Reload every overlay**. The one on air blinks off for a moment. |
+| **An overlay looks wrong or stuck** | OBS health → **Reload every overlay**. The one on air blinks off for a moment. |
 | **Wrong cameras in the TVs** | **Reload every overlay** sets them again too. |
 
 ### The channels
 
 | What you see | Do this |
 |---|---|
-| **The Player TV jumps to Gameplay by itself** | **Auto** is on at the end of the channel row, and a game is live. Turn it off to keep the Player TV up. |
+| **The Player TV jumps to Gameplay by itself** | **Follow the game** is on at the end of the Channel block, and a game is live. Turn it off to keep the Player TV up. |
 | **One channel key is grey** | OBS doesn't have that channel's scene. The others still work. Between sets, run `node app/scripts/bair-obs.js` to make it again. |
 | **Every channel key is grey or gone** | The problem line says why: OBS isn't connected, the wrong scene collection is open, or the app is set to Hundred Acres (press **Switch to Bair**). |
 | **The channel stopped halfway** | Press **Put … on air** or **Try again** on its line. |
@@ -50,21 +50,34 @@ What to check before doors, and what to press when something breaks. Written for
 | What you see | Do this |
 |---|---|
 | **A game wasn't counted** | Press **+** on the winner's side. |
-| **The point went to the wrong player** | Fix it with **−** and **+**, then press **⇄** (swap ports) so the next game is right. |
-| **Names are on the wrong sides** | **⇆** (switch sides). The score moves with them. |
-| **No game is ever counted** | The **Slippi** light is dark during a game: the mirror isn't running, or it saves to another folder than the one in Setup → Accounts & folders. Score with **+** and **−** meanwhile. |
+| **The point went to the wrong player** | Press **Swap ports**, then **Swap them** when it asks about the games already scored. |
+| **Names are on the wrong sides** | Press **Swap sides**. The score moves with them. |
+| **You loaded or cleared the wrong set** | **Undo**, at the bottom of the dock for 8 seconds. Too late for that: load the right set and put its score back with **+**. Neither one reports by itself: if the set was won, press **Report**. |
+| **No game is ever counted** | The **Slippi** light is dark during a game: the mirror isn't running, or it saves to another folder than the one in the dock's Settings → Accounts. Score with **+** and **−** meanwhile. |
 
 ### OBS and the app
 
 | What you see | Do this |
 |---|---|
 | **"OBS isn't answering"** | Look at OBS. If it's stuck, end it in Task Manager and open it again, then **start the stream again**. The app reconnects by itself. |
-| **OBS freezes as you close it** | Close it from the dock instead: Clips tab → OBS card → **Close OBS**. If it's frozen already, end it in Task Manager (its scenes are saved) and pick **Normal Mode** next time. |
+| **OBS freezes as you close it** | Close it from the dock instead: **Close OBS** (its own block, on Wrap up). If it's frozen already, end it in Task Manager (its scenes are saved) and pick **Normal Mode** next time. |
 | **OBS crashed** | Open it again and start the stream. |
 | **The app crashed** | Nothing: it starts again by itself in a few seconds, with the score kept. |
 | **The app's window was closed** | Run `start.bat`. The score is kept and the overlays reconnect. |
 | **The app says it stopped** | Its window says why. Fix that and run `start.bat`. |
 | **The PC restarted** | App first, then OBS, then start the stream. |
+
+### The dock
+
+| What you see | Do this |
+|---|---|
+| **You don't know what a key does** | **What's this?**, then tap it. It explains instead of pressing, until **Done**. |
+| **Something isn't on the page** | **All blocks** has every block and opens it over the page. |
+| **The pages are a mess** | **Edit pages → Pages → Earlier saves** brings back an older set, and **Go back to the original pages** the ones it came with. |
+| **"Another device saved these pages"** | Someone else changed them while you were editing. **Take theirs** if you're not sure. |
+| **It changes page by itself** | Follow is on for this device: turn it off in **Settings → This device**. |
+| **Keys are too small, or too big** | **Settings → This device → Size**. |
+| **Striped red bar, or the lights are dim** | The dock has lost the app. Look at the app's window; it reconnects by itself. |
 
 ### Sound and internet
 
@@ -72,14 +85,14 @@ What to check before doors, and what to press when something breaks. Written for
 |---|---|
 | **The game is silent or muted** | The line names the input. Unmute it in OBS's mixer, or check the capture card's cable. |
 | **Dropping frames** | Lower the bitrate in OBS → Settings → Output. OBS may need the stream stopped to change it, so do it between sets. |
-| **The internet is out** | The score, overlays and recording keep working. Type names in on the strip. Report the sets once it's back. |
+| **The internet is out** | The score, overlays and recording keep working. Type the names in on the Scoreboard. Report the sets once it's back. |
 | **start.gg is down, or Report fails** | Report the set on start.gg from a phone. Nothing on stream depends on it. |
 
 ### Clips
 
 | What you see | Do this |
 |---|---|
-| **No clips are saving** | The Clips tab says why. The usual cause is the clip feed's buffer being off. |
+| **No clips are saving** | What gets clipped says why. The usual cause is the clip feed's buffer being off. |
 | **A clip is stuck** | Wait about 10 seconds: the app skips a clip that won't play. Or press next (Ctrl+Shift+.). |
 
 ## If Bair itself is the problem
@@ -87,10 +100,10 @@ What to check before doors, and what to press when something breaks. Written for
 Go back to the Hundred Acres scenes. It takes the stream off Bair for the night, but everything else carries on:
 
 1. OBS → Scene Collection → **MeleeTournament(HundredAcres)**. Do this off air if you can: the picture cuts while it loads.
-2. Dock → Setup → Theme → **Hundred Acres**.
+2. In the dock, press the series' name at the top left → On stream → **Hundred Acres**.
 
 ## Afterwards
 
-Close OBS with **Close OBS** (Clips tab → OBS card), before the app's window: OBS's own X can freeze it.
+Close OBS with **Close OBS** (on Wrap up), before the app's window: OBS's own X can freeze it.
 
 Everything the app printed is in `app/data/logs/`, one file a day, the last 14 days. A line marked `!!` is an error. That's the first place to look for why a game wasn't counted or the app went down.

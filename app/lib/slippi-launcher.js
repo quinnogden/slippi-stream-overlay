@@ -1,6 +1,6 @@
 /**
  * slippi-launcher.js — where Slippi Launcher writes replays on this PC, read
- * from its own settings file, for the Setup tab's SLP_FOLDER and preflight.
+ * from its own settings file, for the dock's SLP_FOLDER and preflight.
  *
  * Only the folder fields are read; the file also holds the Launcher's account,
  * which never leaves this function.
@@ -11,8 +11,8 @@
  * newest replay first. Netplay's own folder (rootSlpPath, by default
  * Documents\Slippi) comes last.
  *
- * The console addresses it mirrors are read too, for the Setup tab's Wii
- * network card: a Launcher still pointed at a Wii's old address is the usual
+ * The console addresses it mirrors are read too, for the dock's
+ * Wii network: a Launcher still pointed at a Wii's old address is the usual
  * "it won't connect".
  */
 

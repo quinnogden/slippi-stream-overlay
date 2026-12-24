@@ -64,7 +64,7 @@ function createPlayerStats(ctx, opts = {}) {
     : opts.cacheDir;
   const store = new SetHistoryStore(startgg, cacheDir, { log });
   const client = opts.lucky === undefined ? new LuckyStatsClient({ apiKey: ctx.config?.LUCKYSTATS_KEY }) : opts.lucky;
-  // Read per pair: a key saved on the Setup tab applies from the next one.
+  // Read per pair: a key saved in the dock's Settings applies from the next one.
   const luckyNow = () => (client?.enabled ? client : null);
 
   let snap = {
@@ -420,7 +420,7 @@ function createPlayerStats(ctx, opts = {}) {
     },
 
     /**
-     * A start.gg token or LuckyStats key saved on the Setup tab (or a login):
+     * A start.gg token or LuckyStats key saved in the dock's Settings (or a login):
      * the pair on the scoreboard is read again with it.
      * @param {{ luckyKey?: string }} [change] — the ratings key, when it changed
      */

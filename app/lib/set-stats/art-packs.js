@@ -1,6 +1,6 @@
 /**
  * art-packs.js — the stats popup's art, downloaded on demand (the dock's
- * Setup → Art packs, one click), so the repo carries none of it.
+ * Art packs, one click), so the repo carries none of it.
  *
  * The art is TSH's Melee asset packs, from the GitHub releases TSH itself
  * downloads them from (joaorb64/StreamHelperAssets): each pack is a .7z —
@@ -32,7 +32,7 @@ const REPO_URL = "https://github.com/joaorb64/StreamHelperAssets";
 const MANIFEST_URL = "https://raw.githubusercontent.com/joaorb64/StreamHelperAssets/main/assets.json";
 const fileUrl = (name) => `${REPO_URL}/releases/latest/download/${encodeURIComponent(name)}`;
 const MANIFEST_TTL_MS = 10 * 60 * 1000;
-/** After GitHub couldn't be reached, the Setup tab answers from what it has for this long rather than wait 8s again each time. */
+/** After GitHub couldn't be reached, the dock is answered from what it has for this long rather than wait 8s again each time. */
 const MANIFEST_RETRY_MS = 60 * 1000;
 /** A download that receives nothing for this long is given up (venue Wi-Fi drops; a stalled socket never errors by itself). */
 const STALL_MS = 60 * 1000;

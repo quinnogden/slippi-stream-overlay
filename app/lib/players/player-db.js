@@ -28,6 +28,7 @@
 const fs   = require("fs");
 const os   = require("os");
 const { writeFileAtomic } = require("../atomic-file");
+const { matches } = require("../../public/dock/blocks");
 
 const GAME = "ssbm";
 const LEARNED_KEEP = 5;
@@ -110,18 +111,16 @@ class PlayerDb {
   }
 
   /**
-   * Records whose tag (or "prefix tag") matches `text`, case-insensitively:
-   * tags starting with it first, then ones containing it — the dock's search.
+   * Records whose prefix and tag match `text` as every search in the dock does
+   * (each word, any order, accents aside), tags starting with it first.
    * @returns {object[]} live records — read only
    */
-  search(text, limit = 25) {
+  search(text) {
     const q = String(text ?? "").trim().toLowerCase();
     if (!q) return [];
-    const tag = (r) => String(r.gamerTag ?? "").toLowerCase();
-    const starts = this._records.filter((r) => tag(r).startsWith(q));
-    const contains = this._records.filter((r) => !tag(r).startsWith(q)
-      && (tag(r).includes(q) || keyOf(r.prefix, r.gamerTag).includes(q)));
-    return [...starts, ...contains].slice(0, limit);
+    const starts = (r) => String(r.gamerTag ?? "").toLowerCase().startsWith(q);
+    const found = this._records.filter((r) => matches(`${r.prefix ?? ""} | ${r.gamerTag ?? ""}`, q));
+    return [...found.filter(starts), ...found.filter((r) => !starts(r))];
   }
 
   /**

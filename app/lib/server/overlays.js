@@ -15,8 +15,8 @@
  * `/assets/luckystats/` is luckystats.gg's class badges and Region artwork, saved
  * by the app into stats-cache/ (lib/stats/luckystats.js) so no source loads
  * from the web. `/assets/packs/` (under the `/assets/` mount) is the stats
- * popup's character art and stage pictures, downloaded from the dock's Setup
- * tab into overlays/assets/packs/ (lib/set-stats/art-packs.js).
+ * popup's character art and stage pictures, downloaded from the dock's
+ * Settings into overlays/assets/packs/ (lib/set-stats/art-packs.js).
  * `/assets/bair-slides/` is the pictures the Starting Soon TV cycles, uploaded
  * from the dock into app/data/bair-slides/ (lib/bair/soon.js).
  *

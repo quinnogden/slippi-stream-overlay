@@ -1,5 +1,5 @@
 /**
- * auto-channel.js — the strip's Auto switch: Player TV to Gameplay when a game
+ * auto-channel.js — the Channel's Auto switch: Player TV to Gameplay when a game
  * starts, and back when it's over.
  *
  * It only ever leaves those two. With any other channel on air, the Den

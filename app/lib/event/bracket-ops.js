@@ -1,6 +1,6 @@
 /**
- * bracket-ops.js — running start.gg's bracket from the dock: the Bracket tab's
- * "Run the bracket" card, and the stream mark on each set loaded.
+ * bracket-ops.js — running start.gg's bracket from the dock (its Run the
+ * bracket), and the stream mark on each set loaded.
  *
  * The operator isn't the TO, but works the bracket all night beside one or
  * two: calling a set, starting one, putting one on stream, reporting a set
@@ -8,9 +8,9 @@
  * straight to start.gg on the operator's (unbudgeted) path, then shows at
  * once over start.gg's lagging lists (event-service afterAction).
  *
- *   - **The set on the scoreboard is reported from the strip**, never here: the
- *     strip sends each game in order and queues the replays. This card refuses
- *     it and says so.
+ *   - **The set on the scoreboard is reported from the Scoreboard**, never here:
+ *     that sends each game in order and queues the replays. This refuses it and
+ *     says so.
  *   - **A set loaded onto the scoreboard is put on our start.gg stream**
  *     (`markOnStream`, on by default), so start.gg's bracket and the TO's stream
  *     queue show what's on stream. Which stream: the one picked by name (kept
@@ -143,7 +143,7 @@ function createBracketOps(ctx, opts = {}) {
     };
   }
 
-  // Every bracket read publishes; the dock redraws the card only when it changed.
+  // Every bracket read publishes; the dock redraws it only when it changed.
   let publishing = false;
   let sent = null;
   function publish() {
@@ -208,7 +208,7 @@ function createBracketOps(ctx, opts = {}) {
       }
       case "report": {
         if (String(store.scoreboard().setId ?? "") === setId) {
-          return { ok: false, error: "That set is on the scoreboard — report it from the strip, which sends each game and queues its replays" };
+          return { ok: false, error: "That set is on the scoreboard. Report it there: that sends each game and queues its replays" };
         }
         const plan = reportPlan(set, body);
         if (!plan.ok) return plan;
@@ -273,7 +273,7 @@ function createBracketOps(ctx, opts = {}) {
 
   /**
    * A set was loaded onto the scoreboard: put it on our start.gg stream. Not
-   * awaited by the load — the scoreboard is already up; the strip's chip says
+   * awaited by the load — the scoreboard is already up; the Scoreboard's chip says
    * how it went.
    */
   async function markLoaded(setId) {

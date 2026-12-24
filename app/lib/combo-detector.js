@@ -8,7 +8,7 @@
  * against a saved .slp.
  *
  * What's worth clipping is one of two rule sets (lib/combo-score.js), the
- * Clips tab's `clipRule`: the combo score, one number per finished kill judged
+ * dock's `clipRule`: the combo score, one number per finished kill judged
  * against the bar of the operator's grade (Solid … Hype), or the old limits
  * (min moves, min damage, kill, window, max length). Both judge the combo after
  * the same clauses (chain grabs, jab strings, multishines, pauses, edgeguards).

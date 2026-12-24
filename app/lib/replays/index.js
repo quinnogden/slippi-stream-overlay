@@ -9,12 +9,12 @@
  *             round, stream), read once by set id (context.js metaFromStartgg)
  *   archive   REPLAY_ARCHIVE_FOLDER set: the bundle copied there, re-copied
  *             when a correction changes it (archive.js)
- *   upload    logged in to LuckyStats (Setup tab), or LUCKYSTATS_UPLOAD_KEY
+ *   upload    logged in to LuckyStats (the dock's Accounts and folders), or LUCKYSTATS_UPLOAD_KEY
  *             set: a set reported here is queued at once;
  *             one reported on start.gg instead (a TO's own report) is queued
  *             once start.gg shows it completed with the same score as its
- *             replays (checkCompletion); any other from the Replays tab.
- *             Paused on the Replays tab, sets still queue and wait.
+ *             replays (checkCompletion); any other from the dock's Stream sets.
+ *             Paused in the dock, sets still queue and wait.
  *
  * A set's files are finished by Slippi a moment after GAME!, and start.gg's
  * details arrive in the background, so archiving waits and tries again
@@ -56,7 +56,7 @@ const MOVING = ["queued", "uploading", "retry"];
 function createReplays(ctx, opts = {}) {
   const { config, store, startgg, io } = ctx;
   const sets = new StreamSets(opts.file ?? path.join(__dirname, "..", "..", "data", "stream-sets.json"));
-  // Read when used: both can change on the Setup tab while the app runs.
+  // Read when used: both can change in the dock's Settings while the app runs.
   const archiveRoot = () => config.REPLAY_ARCHIVE_FOLDER || null;
   const slpFolder = () => config.SLP_FOLDER;
 
@@ -102,7 +102,7 @@ function createReplays(ctx, opts = {}) {
   }
 
   // The login's key when logged in, else the configured upload key — read on
-  // every request, so a login or a key saved on the Setup tab applies at once.
+  // every request, so a login or a key saved in the dock's Settings applies at once.
   function credentials() {
     const account = ctx.settings?.account?.();
     if (account?.key) return { key: account.key, appId: LOGIN_APP_ID };
@@ -146,7 +146,7 @@ function createReplays(ctx, opts = {}) {
       if (bundle.waiting && tries < SETTLE_TRIES) retry();
       return;
     }
-    // Already copied, unless the folder has moved since (the Setup tab).
+    // Already copied, unless the folder has moved since (the dock's Settings).
     if (rec.archive?.digest === bundle.digest && inFolder(rec.archive.dir, archiveRoot())) return;
     const res = archiveBundle(bundle, archiveRoot(), rec.meta?.tournament?.slug || rec.tournament.slug);
     sets.update(setId, { archive: res.ok
@@ -178,7 +178,7 @@ function createReplays(ctx, opts = {}) {
   // reported here is watched: once start.gg shows it completed with the same
   // games the replays have, it uploads by itself, as if Report had been
   // pressed. A different score (a game the app didn't see, a game it counted
-  // that start.gg didn't) or a DQ never uploads by itself — the Replays tab
+  // that start.gg didn't) or a DQ never uploads by itself — the dock's Stream sets
   // shows why, and Upload is still there.
 
   /** start.gg's result against the set's games: "match" | "mismatch" | "dq" | "waiting". */
@@ -258,14 +258,14 @@ function createReplays(ctx, opts = {}) {
     uploads.enqueue(res.record.setId);
   }
 
-  // ── The Replays tab ─────────────────────────────────────────────────────────
+  // ── The dock's Stream sets ─────────────────────────────────────────────────────────
 
   const onScoreboard = (setId) => String(store.scoreboard().setId ?? "") === String(setId);
 
-  /** A game of a closed set, corrected. The set on the scoreboard is the strip's. */
+  /** A game of a closed set, corrected. The set on the scoreboard is corrected there. */
   function editGame(setId, index, edit) {
     if (onScoreboard(setId)) {
-      return { ok: false, error: "This set is still on the scoreboard — fix it on the strip, then it's kept when the set closes" };
+      return { ok: false, error: "This set is still on the scoreboard — fix it there, then it's kept when the set closes" };
     }
     const res = sets.editGame(setId, index, edit);
     if (res.ok) {
@@ -347,7 +347,7 @@ function createReplays(ctx, opts = {}) {
     const res = await uploads.collectionAction(action, id ?? undefined);
     if (res.ok && action === "complete") {
       const n = sets.clearWhere((r) => !moving(r) && (ofLoaded(r) || String(r.upload?.tournamentUploadId ?? "") === String(id)));
-      if (n) console.log(`[replays] Tournament finished — ${n} set${n === 1 ? "" : "s"} cleared from the Replays tab`);
+      if (n) console.log(`[replays] Tournament finished — ${n} set${n === 1 ? "" : "s"} cleared from Stream sets`);
     }
     return res;
   }
@@ -441,7 +441,7 @@ function createReplays(ctx, opts = {}) {
     sets, uploads, snapshot, start, onSetReported, editGame, attachFile, files, forget, collection,
     watchCompletion,
     upload: (setId) => uploads.enqueue(setId),
-    /** The archive folder changed on the Setup tab: copy every set not yet in it. */
+    /** The archive folder changed in the dock's Settings: copy every set not yet in it. */
     archiveChanged() {
       if (!archiveRoot()) return;
       for (const r of sets.list()) if ((!r.cleared || moving(r)) && (!r.archive?.digest || !inFolder(r.archive.dir, archiveRoot()))) settle(r.setId);

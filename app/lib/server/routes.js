@@ -9,15 +9,16 @@
 const path    = require("path");
 const express = require("express");
 
-const API = ["status", "scoreboard", "crew", "event", "players", "casters", "clipper", "replays", "set-stats", "setup", "bair-soon", "settings", "wii-network", "wii-link"].map((name) => require(`./api/${name}`));
+const API = ["status", "scoreboard", "crew", "event", "players", "casters", "clipper", "replays", "set-stats", "setup", "bair-soon", "settings", "wii-network", "wii-link", "dock-layout"].map((name) => require(`./api/${name}`));
 
 /**
  * @param {import("express").Express} app
  * @param {object} deps — {
  *   publicDir, iconsDir, store, event, playerDb, savedCrews, clipperSettings, obs,
  *   refreshControlStatus, clipperSnapshot, reportCurrentSet, startCurrentSet, replays, setStats,
- *   swapPorts, switchSides, reresolvePorts, gameLive, saveClip, clipTv, obsScene, playerStatsSnapshot,
- *   setupInfo, overlaysDir, emit, settings, settingsView, wiiNetwork, wiiLink
+ *   swapPorts, switchSides, reresolvePorts, settleEarlier, gameLive, saveClip, clipTv, obsScene, playerStatsSnapshot,
+ *   setupInfo, overlaysDir, emit, settings, settingsView, wiiNetwork, wiiLink,
+ *   dockLayout
  * }
  */
 function registerRoutes(app, deps) {

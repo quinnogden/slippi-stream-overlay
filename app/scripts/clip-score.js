@@ -14,8 +14,8 @@
  *
  * Read-only: it opens replays and writes only the --csv file. The score is
  * lib/combo-score.js, the function the live detector calls, so what this
- * ranks is what would be clipped. "clipped" is the live clipper as the Clips
- * tab has it saved (clipper-settings.json): its grade, or the old limits when
+ * ranks is what would be clipped. "clipped" is the live clipper as the
+ * dock has it saved (clipper-settings.json): its grade, or the old limits when
  * that toggle is on. "oldLimits" is the old limits at their saved values either way.
  *
  * Only two-human games of a minute or longer are read (CPU and handwarmer games
@@ -272,7 +272,7 @@ function main() {
   const perGame = (n) => (n / games).toFixed(2);
   const what = opts.all ? "punishes" : "kills";
   console.log(`\n${games} games (${skipped} files skipped), ${rows.length} ${what}, ${seconds} s`);
-  console.log(`The Clips tab's ${settings.clipRule === "limits" ? "old limits" : `grade (${settings.clipGrade})`}: ${perGame(rows.filter((r) => r.clipped).length)} clips a game\n`);
+  console.log(`What gets clipped: ${settings.clipRule === "limits" ? "old limits" : `grade (${settings.clipGrade})`}: ${perGame(rows.filter((r) => r.clipped).length)} clips a game\n`);
 
   console.log("Clips a game by grade:");
   for (const g of GRADES) {

@@ -1,11 +1,11 @@
 /**
- * settings.js — the keys and folders the dock's Setup tab saves, in the
+ * settings.js — the keys and folders the dock's Settings saves, in the
  * gitignored data/settings.json, over config.js and config.local.js.
  *
  *   applySaved(config, file)  config.js calls it once, so everything that
  *                             requires config (the app, preflight) sees the
  *                             dock's values
- *   Settings                  the Setup tab's card: what each value is and
+ *   Settings                  the dock's Accounts and folders: what each value is and
  *                             where it came from, saving one, and the
  *                             LuckyStats login and the upload switch kept beside
  *
@@ -139,7 +139,7 @@ class Settings {
     return written;
   }
 
-  /** The Replays tab's switch: sets are still kept while paused, just not sent. */
+  /** Uploads paused (POST /api/replays/pause): sets are still kept, just not sent. */
   setUploadsPaused(paused) {
     const written = this._write({ ...this._data, uploadsPaused: !!paused });
     if (written.ok) this._notify(["uploadsPaused"]);

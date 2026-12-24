@@ -42,7 +42,7 @@ One line per file. **The file's own header comment says exactly what it pins and
 
 | File | Guards |
 |---|---|
-| `dock.test.js` | The dock, run against a real app: the strip, the tabs, folding, input that survives pushes, autocomplete, Up next following the app's reads, a crew battle, the Replays tab. |
+| `dock.test.js` | The dock, run against a real app: the pages, editing them and the clash of two saves, the Scoreboard, What's this?, Follow, search bars, folding, input that survives pushes, autocomplete, Up next following the app's reads, a crew battle, Stream sets. |
 | `dock-static.test.js` | The dock's wiring: every id, route and file it uses exists. |
 | `hotkey.test.js` | Global hotkeys match exactly, fire once, and never crash the app. |
 | `stream-deck.test.js` | The Stream Deck follows the scene: the app sends the program scene (and the Break scene) to the dock once per change, each scene or Bair channel picks the right profile and page, and every Dock key and laid-out key names a real command with the right confirm, gating and offline look. |
@@ -53,7 +53,7 @@ One line per file. **The file's own header comment says exactly what it pins and
 |---|---|
 | `port-map.test.js` | The point goes to the right side, however the ports were matched or corrected; a game and its .slp go on the set up when it ends, even one whose load from start.gg was still in flight. |
 | `game-winner.test.js` | The right port wins each game, including rage quits in doubles; a game file deleted mid-game doesn't stop the next one being scored. |
-| `scoreboard-store.test.js` | Reports name the real winner after any Switch Sides; the scoreboard survives a restart; a listener that throws can't stop a game being recorded or heard; auto-report reports a set once, only when a Slippi game wins it by its best-of (Flex at 2–1 goes on, a ± never does), after a countdown that a changed result or Cancel calls off, and game 1 starts it. |
+| `scoreboard-store.test.js` | Reports name the real winner after any Switch Sides; the scoreboard survives a restart; a listener that throws can't stop a game being recorded or heard; auto-report reports a set once, only when a Slippi game wins it by its best-of (Flex at 2–1 goes on, a ± never does), after a countdown that a changed result or Cancel calls off, never from an Undo, and game 1 starts it. |
 | `crew.test.js` | A crew battle's stocks move right at game end, and it stays out of the normal flow. |
 | `set-text.test.js` | Flex / Bo5 and the dock's rules for it (singles and doubles each their own, an old flat save as singles), when a set is won by its format (Flex at 2–0 or 3), [L] marks and the set picker's order. |
 | `mains-learning.test.js` | What players played is learned into the DB, and only when it should be. |

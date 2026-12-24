@@ -7,7 +7,7 @@
  *   Base   https://luckystats.gg/api/integrations/v1
  *   Auth   Authorization: Bearer <an l7u_… key>, and the app id it was issued for:
  *          the LuckyStats login's key   X-App-Id: lucky-stats-companion
- *          (Setup → LuckyStats, agreed with LuckyStats' developer), else
+ *          (the dock's Accounts and folders, agreed with LuckyStats' developer), else
  *          LUCKYSTATS_UPLOAD_KEY        X-App-Id: replay-reporter (Replay
  *          Reporter for Slippi's, since the bundles are in its format).
  *          Read on every request (credentials()); the dock refuses a switch
@@ -34,7 +34,7 @@
  * set with LuckyStats' message for the dock (a code it names in plain words,
  * MESSAGES). Nothing here is ever awaited by Report or Start.
  *
- * Paused (the Replays tab's switch), sets are still kept and queued, just not
+ * Paused (POST /api/replays/pause; no key for it in the dock yet), sets are still kept and queued, just not
  * sent. Lessons taken from LuckyStats' own desktop app:
  *   - a set refused because the collection was finished goes again by itself
  *     once it's reopened (tournamentStatus)
@@ -64,8 +64,8 @@ const ACTION_RETRY_MS = 30000;    // a Finish or Reopen whose answer was lost
 
 /** LuckyStats' error codes, in the words its own app uses. */
 const MESSAGES = {
-  account_connection_required: "Reconnect your LuckyStats account (Setup → LuckyStats).",
-  invalid_credentials: "The LuckyStats key expired or was revoked — log in again on the Setup tab.",
+  account_connection_required: "Reconnect your LuckyStats account (Accounts and folders).",
+  invalid_credentials: "The LuckyStats key expired or was revoked — log in again in Accounts and folders.",
   startgg_connection_required: "Connect (or reconnect) start.gg in your LuckyStats account settings, then try again.",
   startgg_unavailable: "LuckyStats couldn't reach your start.gg connection. Try again.",
   startgg_rate_limited: "start.gg is busy. Wait a minute and try again.",
@@ -109,7 +109,7 @@ class LuckyStatsUploads {
    * @param {{
    *   credentials?: () => { key: string, appId: string },  — read on every request
    *   key?: string,                            — tests: a fixed upload key (replay-reporter)
-   *   paused?: () => boolean,                  — the Replays tab's switch
+   *   paused?: () => boolean,                  — POST /api/replays/pause
    *   sets: import("./stream-sets").StreamSets,
    *   bundleFor: (record: object) => object,   — bundle.js buildBundle, with the meta loaded
    *   onChange?: () => void, baseUrl?: string, fetch?: Function, put?: Function, now?: () => number,
@@ -153,7 +153,7 @@ class LuckyStatsUploads {
   /** Retry what's due and poll the tournament status, until stop(). */
   start() {
     if (this._timer) return;
-    // Runs with no key too: a login or a key saved on the Setup tab starts it.
+    // Runs with no key too: a login or a key saved in the dock's Settings starts it.
     this._timer = setInterval(() => { this.kick(); this._poll(); }, 5000);
     this._timer.unref?.();
     if (this.enabled) this.checkConnection();
@@ -564,7 +564,7 @@ class LuckyStatsUploads {
   }
 }
 
-const NO_KEY = "No LuckyStats key — log in on the Setup tab, or save an upload key there";
+const NO_KEY = "No LuckyStats key — log in under Accounts and folders, or save an upload key there";
 
 /** A refused request as an UploadError: LuckyStats' code, in plain words where it has some. */
 function errorFrom(res, json, text, now) {

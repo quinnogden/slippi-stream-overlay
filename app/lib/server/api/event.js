@@ -32,7 +32,7 @@ function register(app, { store, event, startgg, bracketDirector, bracketOps, ref
     }
     const status = event.status();
     if (!event.snapshot().event) {
-      return res.json({ ok: false, error: status.error ?? "No event loaded — press Singles or Doubles" });
+      return res.json({ ok: false, error: status.error ?? "No event loaded: press Singles or Doubles in Tonight's event" });
     }
     res.json({ ok: true, data: event.openSets({ includeDone: req.query.finished === "1" }), status });
   });
@@ -49,12 +49,12 @@ function register(app, { store, event, startgg, bracketDirector, bracketOps, ref
     // Push the report/start state out now rather than on the next tick.
     if (result.ok) refreshControlStatus();
     // On our start.gg stream too — after the answer: the scoreboard is
-    // already up, and the strip's chip says how the mark went.
+    // already up, and the Scoreboard's chip says how the mark went.
     if (result.ok && bracketOps) bracketOps.markLoaded(result.setId).catch(() => {});
     res.json(result);
   });
 
-  // The Bracket tab's "Run the bracket" card (lib/event/bracket-ops.js). The
+  // The dock's Run the bracket (lib/event/bracket-ops.js). The
   // card draws from the `bracket-ops` dock event; this is the same snapshot.
   app.get("/api/bracket-ops", (req, res) => {
     if (!bracketOps) return res.status(503).json({ ok: false, error: "Bracket operations aren't running" });
@@ -84,7 +84,7 @@ function register(app, { store, event, startgg, bracketDirector, bracketOps, ref
     res.json(result);
   });
 
-  // Any event by a pasted start.gg URL (the Bracket tab's box). Same reply as
+  // Any event by a pasted start.gg URL (Tonight's event's box). Same reply as
   // /api/bracket.
   app.post("/api/bracket-url", async (req, res) => {
     const url = req.body?.url;
@@ -96,7 +96,7 @@ function register(app, { store, event, startgg, bracketDirector, bracketOps, ref
     res.json(result);
   });
 
-  // The Tournaments card: the operator's upcoming and last 30 days' tournaments
+  // Your tournaments: the operator's upcoming and last 30 days' tournaments
   // (the start.gg token's account, else the LuckyStats login's), and which one
   // the buttons look in.
   app.get("/api/tournaments", async (req, res) => {

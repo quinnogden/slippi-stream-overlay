@@ -32,7 +32,7 @@
  *   - the bank (the dock's "queue"): the clips saved since the last showing.
  *
  * Shown means ZAINITH's camera has come to rest on it (`bair_channel`: on air,
- * not moving), or with Hundred Acres on, the program scene is the Clips tab's
+ * not moving), or with Hundred Acres on, the program scene is the dock's
  * break scene. Shown, it plays the bank, oldest first, looping; with an empty
  * bank it goes on with the last 20, until a clip is saved, which cuts to it.
  * When it stops being shown the clip playing finishes, then the last 20 take
@@ -403,7 +403,7 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
     const L = lists();
     if (mode === "bank" && !L.bank.length) mode = "recent";
     const list = L[mode];
-    if (resting()) return { ok: false, error: "The last 20 don't play off air (the Clips tab's switch)" };
+    if (resting()) return { ok: false, error: "The last 20 don't play off air (the switch in Clip playback settings)" };
     if (!list.length) return { ok: false, error: "No clips yet" };
     const at = playing?.list === mode ? list.findIndex((c) => c.id === playing.clip.id) : -1;
     const base = at >= 0 ? at : list.findIndex((c) => c.id === after[mode]);
@@ -546,7 +546,7 @@ function createClipTv({ obs, io, library, channels = null, series = null, breakS
       setInterval(() => { watch().catch((e) => log.warn(`[clips] ${e.message}`)); }, WATCH_MS).unref?.();
     },
     watch,
-    /** A series switch, or the break scene picked on the Clips tab: judge again, and tell the page. */
+    /** A series switch, or the break scene picked in the dock: judge again, and tell the page. */
     sync: () => { sent = sentBair = null; judge(); settleLoop(); publish(); },
     snapshot,
     /** Resolves once every change asked for is done (the tests). */

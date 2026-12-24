@@ -13,7 +13,7 @@ const config = {
   // Overridable from config.local.js, each merged per key over the module's own
   // defaults (where every key is documented):
   //   HOTKEYS  — global chords per action; null turns one off   lib/hotkey.js
-  //   CLIPPER  — combo clipper starting values; the Clips tab's   lib/clipper-settings.js
+  //   CLIPPER  — combo clipper starting values; the dock's    lib/clipper-settings.js
   //              saved clipper-settings.json wins over both
   //   SET_TEXT — the best-of rules, { singles, doubles }            lib/scoreboard/set-text.js
 
@@ -38,7 +38,7 @@ const config = {
 
   // ── Player database ──────────────────────────────────────────────────────────
   // TSH-format local_players.json, read and updated in place (new start.gg
-  // players, learned mains, the dock's Players tab). null = data/local_players.json
+  // players, learned mains, the dock's Player list). null = data/local_players.json
   // beside this file (gitignored) — copy the one from your old TSH install's
   // user_data/ there. Each machine has its own file, so a different path goes
   // in config.local.js rather than here. Never point TSH and this app at the
@@ -51,12 +51,12 @@ const config = {
   // moved or deleted either way. Usually set per machine in config.local.js.
   REPLAY_ARCHIVE_FOLDER: null,
 
-  // The break videos Bair's Starting Soon TV can play (the dock's Soon tab
+  // The break videos Bair's Starting Soon TV can play (the dock's Soon blocks
   // lists them), e.g. "D:/Stream/Bair". Read only; folders inside it aren't.
-  // null = the file picked in OBS. Usually set from Setup → Accounts & folders.
+  // null = the file picked in OBS. Usually set from the dock's Accounts and folders.
   BAIR_VIDEO_FOLDER: null,
 
-  // Where the app's own Wii link (Setup → Wiis, off until turned on) writes
+  // Where the app's own Wii link (the dock's Wiis, off until turned on) writes
   // each Wii's games, one folder per Wii. null = "Slippi Wii" in your home
   // folder. Keep it out of OneDrive: a live replay synced mid-game can stall
   // the scoreboard.
@@ -78,7 +78,7 @@ try {
   if (e.code !== "MODULE_NOT_FOUND" || !e.message.includes("config.local.js")) throw e;
 }
 
-// The keys and folders saved from the dock (Setup → Accounts & folders) win
+// The keys and folders saved from the dock (Accounts and folders) win
 // over both: data/settings.json, gitignored (lib/settings.js).
 require("./lib/settings").applySaved(config, require("path").join(__dirname, "data", "settings.json"));
 

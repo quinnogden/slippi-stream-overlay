@@ -772,7 +772,7 @@
     return g;
   }
 
-  /** The stage's picture, when a stage set is installed (the dock's Setup → Art packs). */
+  /** The stage's picture, when a stage set is installed (the dock's Art packs). */
   function stagePic(game) {
     const pics = game?.stage?.pics;
     return pics ? Object.values(pics).find(Boolean) ?? null : null;

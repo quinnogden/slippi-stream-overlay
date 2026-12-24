@@ -5,7 +5,7 @@
  * Three layers, lowest priority first, each merged per key:
  *   1. DEFAULTS below          — always complete, so nothing downstream needs `??`
  *   2. config.CLIPPER          — optional, from config.local.js
- *   3. clipper-settings.json   — the dock's Clips tab (gitignored)
+ *   3. clipper-settings.json   — the dock's What gets clipped (gitignored)
  *
  * The write is atomic (temp file + rename), so a crash mid-save can't leave JSON
  * that stops the app starting; every field is validated and clamped, because
@@ -158,7 +158,7 @@ class ClipperSettings {
 
   /**
    * Validate a patch, apply it, and persist the result.
-   * @param {object} patch — partial settings from the Clips tab
+   * @param {object} patch — partial settings from the dock
    * @returns {{ ok: boolean, settings?: object, error?: string }}
    */
   save(patch) {

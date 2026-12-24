@@ -19,7 +19,7 @@
  */
 
 const assert = require("assert");
-const { bestOfLabel, losersMarks, setIsWon, normalizeSetRules, mergeSetRules, setRulesError } = require("../app/lib/scoreboard/set-text");
+const { bestOfLabel, losersMarks, firstTo, setIsWon, normalizeSetRules, mergeSetRules, setRulesError } = require("../app/lib/scoreboard/set-text");
 const { ScoreboardStore } = require("../app/lib/scoreboard/store");
 const { loadPayload, pickerList, pickStatus } = require("../app/lib/event/set-model");
 const { buildBracket } = require("../app/lib/event/bracket-model");
@@ -84,6 +84,8 @@ test("a set is won by its format: Bo3 at 2, Bo5 at 3, Flex at 2–0 or 3", () =>
   assert.ok(!won("Flex", 2, 1) && !won("Flex", 1, 2), "Flex: at 1–1 it became a Bo5, so 2–1 goes on");
   assert.ok(won("Flex", 3, 1) && won("Flex", 2, 3));
   assert.ok(!won("", 5, 0) && !won("Best of whatever", 3, 0), "no format, no rule");
+  assert.deepStrictEqual([firstTo("Flex", [1, 0]), firstTo("Flex", [1, 1]), firstTo("Bo3", [1, 1]), firstTo("", [1, 1])], [2, 3, 2, null],
+    "what the dock's Report says it's first to");
 });
 
 test("the rules are checked and normalised; a saved flat rule from before the split is the singles rule", () => {

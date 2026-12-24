@@ -1,7 +1,7 @@
 /**
- * The Setup tab's Wii network card (lib/console/wii-network.js): the setup
+ * The dock's Wii network (lib/console/wii-network.js): the setup
  * (direct cable or a switch), a scan of today's network, and another address
- * when the one suggested won't do. Every answer is the card's whole view.
+ * when the one suggested won't do. Every answer is the block's whole view.
  */
 
 function register(app, { wiiNetwork }) {

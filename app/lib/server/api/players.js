@@ -1,5 +1,5 @@
 /**
- * The player DB (local_players.json), for the dock's Players tab and the
+ * The player DB (local_players.json), for the dock's Player list and the
  * casters' autocomplete: find a player, correct their prefix / pronoun /
  * twitter, set the main their sets open on until Slippi learns one — one at a
  * time, or down the loaded event's roster before anyone is on stream.
@@ -61,11 +61,11 @@ function register(app, { store, playerDb, event = null, iconsDir, refreshControl
     return rec;
   }
 
-  // ?q= searches by tag; no q = the players on the scoreboard now.
+  // ?q= searches by tag, ?all=1 is everyone, A to Z; neither = the players on the scoreboard now.
   app.get("/api/players", (req, res) => {
     const q = String(req.query.q ?? "").trim();
     const onAir = onAirRecords();
-    const recs = q ? playerDb.search(q) : [...onAir];
+    const recs = q ? playerDb.search(q) : req.query.all ? playerDb.byTag() : [...onAir];
     res.json({ ok: true, total: playerDb.size, file: playerDb.file, players: recs.map((r) => entry(r, onAir)) });
   });
 
@@ -87,7 +87,7 @@ function register(app, { store, playerDb, event = null, iconsDir, refreshControl
   const entrant = (playerId) => (eventPlayers() ?? []).find((x) => x.playerId === String(playerId)) ?? null;
 
   // The loaded event's players by seed, each with the main their sets open
-  // on: the Players tab's roster, for pinning mains before anyone is on
+  // on: the dock's Event roster, for pinning mains before anyone is on
   // stream. An entrant the player list doesn't have yet has ref null — setting
   // a main by start.gg id adds them, as their first set load would. One with
   // no start.gg id is matched by tag, so its tag is the record's (the check).
@@ -128,7 +128,7 @@ function register(app, { store, playerDb, event = null, iconsDir, refreshControl
     if (!inEvent) {
       const onAir = onAirRecords();
       const all = q ? null : playerDb.byTag();
-      const recs = q ? playerDb.search(q, 12) : all.slice(0, LIST_ALL);
+      const recs = q ? playerDb.search(q).slice(0, 12) : all.slice(0, LIST_ALL);
       const players = recs.map((r) => ({ ...entry(r, onAir), team: "", seed: null }));
       return res.json({ ok: true, scope: "list", total: all ? all.length : players.length, players });
     }
@@ -189,11 +189,14 @@ function register(app, { store, playerDb, event = null, iconsDir, refreshControl
     const before = store.scoreboard().sides[side].players[index] ?? {};
     const other = (before.playerId ?? null) !== (fields.playerId ?? null) || !sameName(before.tag, fields.tag)
       || !sameName(before.prefix, fields.prefix);
-    const detached = other && store.detachSet();
-    store.setPlayer(side, index, fields);
-    if (main && !gameLive()) store.setCharacter(side, index, main);
+    let detached = false;
+    const undo = store.undoable(() => {
+      detached = other && store.detachSet();
+      store.setPlayer(side, index, fields);
+      if (main && !gameLive()) store.setCharacter(side, index, main);
+    });
     refreshControlStatus();
-    res.json({ ok: true, tag: fields.tag, detached });
+    res.json({ ok: true, tag: fields.tag, detached, undo: detached ? undo : null });
   });
 
   // { ref, tag, prefix?, pronoun?, twitter? }. A player on the scoreboard

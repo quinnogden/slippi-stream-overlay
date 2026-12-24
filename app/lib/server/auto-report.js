@@ -1,9 +1,9 @@
 /**
  * auto-report.js — reports the set to start.gg by itself once a Slippi game
- * wins it by its best-of (set-text.js setIsWon), with the Set tab's Best-of
- * card's Auto-report on.
+ * wins it by its best-of (set-text.js setIsWon), with the dock's
+ * Auto-report on.
  *
- * A short countdown first, on the strip with Cancel and Report now: a game
+ * A short countdown first, in the dock with Cancel and Report now: a game
  * scored to the wrong side (ports the wrong way round) would otherwise reach
  * the live bracket before anyone saw it. Only a game read from a replay starts
  * it; after a ± the operator presses Report. Anything that changes the result
@@ -12,12 +12,12 @@
  * and a set is auto-reported once: games played on it after that (a friendly
  * before the next set is loaded) report nothing, until it's loaded again.
  *
- * The report itself is index.js's reportCurrentSet, the strip's own, so mains
+ * The report itself is index.js's reportCurrentSet, the Scoreboard's own, so mains
  * are learned and the set's replays go to LuckyStats exactly as by hand.
  *
  * The same switch starts the set: the first Slippi game recorded on a set
  * start.gg still has waiting (created or called) marks it in progress, as the
- * strip's Start does. A recorded game is never a handwarmer (those record
+ * Scoreboard's Start does. A recorded game is never a handwarmer (those record
  * nothing), and by then the set has long been put on our stream (bracket-ops
  * marks each set loaded). No countdown: Start only moves a waiting set on.
  */
@@ -35,9 +35,7 @@ const COUNTDOWN_MS = 5000;
 function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, emit, countdownMs = COUNTDOWN_MS }) {
   let pending = null;            // { key, setId, winner, score, at, timer }
   let last = null;               // { ok, text, at }: the last outcome, for the dock's toast
-  const reported = new Set();    // set ids reported (by this or by hand): never auto-reported again
   const startTried = new Set();  // set ids a game has tried to start: once a set
-  let gameCount = store.scoreboard().games.length;
 
   const scoreOf = (sb) => sb.sides.map((s) => s.score);
   // The result, by who won each game: Switch Sides moves the sides, not this.
@@ -60,14 +58,14 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
   }
 
   function arm(sb) {
-    if (!store.setRules().autoReport || !wonNow(sb) || reported.has(String(sb.setId))) return;
+    if (!store.setRules().autoReport || !wonNow(sb) || sb.reported) return;
     const key = keyOf(sb);
     if (pending?.key === key) return;
     const [a, b] = scoreOf(sb);
     const w = sb.sides[a > b ? 0 : 1];
     const winner = w.teamName || w.players.map((p) => p.tag).filter(Boolean).join(" / ") || "the winner";
     const score = `${Math.max(a, b)}–${Math.min(a, b)}`;
-    const { canReport, reason } = evaluateReportability({ startgg }, sb.setId);
+    const { canReport, reason } = evaluateReportability({ startgg, store }, sb.setId);
     if (!canReport) {
       outcome(false, `${winner} won ${score} (${sb.bestOfLabel}) — not reported: ${reason}`);
       return publish();
@@ -75,7 +73,7 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
     clearTimeout(pending?.timer);
     const timer = setTimeout(() => fire().catch(failed("report")), countdownMs);
     pending = { key, setId: sb.setId, winner, score, at: Date.now() + countdownMs, timer };
-    console.log(`[auto-report] ${winner} wins ${score} (${sb.bestOfLabel}) — reporting to start.gg in ${countdownMs / 1000}s (Cancel on the strip)`);
+    console.log(`[auto-report] ${winner} wins ${score} (${sb.bestOfLabel}) — reporting to start.gg in ${countdownMs / 1000}s (Cancel in the dock)`);
     publish();
   }
 
@@ -105,12 +103,8 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
     pending = null;
     publish();
     const r = await reportCurrentSet();
-    if (r.ok) {
-      reported.add(String(p.setId));
-      outcome(true, `Reported: ${r.winnerName} ${r.score}`);
-    } else {
-      outcome(false, `Auto-report failed: ${r.error} — press Report on the strip`);
-    }
+    if (r.ok) outcome(true, `Reported: ${r.winnerName} ${r.score}`);
+    else outcome(false, `Auto-report failed: ${r.error} — press Report on the scoreboard`);
     publish();
     return r;
   }
@@ -125,20 +119,16 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
     return true;
   }
 
-  // Loading a set is a fresh go at it (a TO's reset replayed, say): it can be started and reported again.
-  store.on("set-loaded", ({ setId }) => {
-    reported.delete(String(setId));
-    startTried.delete(String(setId));
-  });
+  // Loading a set is a fresh go at it (a TO's reset replayed, say): it can be started again,
+  // and reported (the store's `reported` starts over with it).
+  store.on("set-loaded", ({ setId }) => startTried.delete(String(setId)));
 
-  store.on("change", ({ keys }) => {
+  store.on("change", ({ keys, recorded }) => {
     if (!keys.includes("scoreboard")) return; // a rules change touches the scoreboard too
     const sb = store.scoreboard();
-    const added = sb.games.length > gameCount;
-    gameCount = sb.games.length;
     if (pending && (keyOf(sb) !== pending.key || !wonNow(sb))) cancel("the result changed");
     else if (pending && !store.setRules().autoReport) cancel("Auto-report turned off");
-    if (added && sb.games[sb.games.length - 1].manual === false) {
+    if (recorded) {
       start(sb).catch(failed("start"));
       arm(sb);
     }
@@ -148,12 +138,10 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
     cancel,
     /** Report now, without waiting out the countdown. */
     now: fire,
-    /** The strip's Report, pressed by hand: it replaces any countdown, and the set is done. */
-    async byHand() {
+    /** The Scoreboard's Report, pressed by hand: it replaces any countdown, and the set is done. */
+    byHand() {
       cancel("reported by hand");
-      const r = await reportCurrentSet();
-      if (r.ok) reported.add(String(r.setId));
-      return r;
+      return reportCurrentSet();
     },
   };
 }

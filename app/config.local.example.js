@@ -37,7 +37,7 @@ module.exports = {
   // Optional: the folder of break videos Bair's Starting Soon TV can play.
   // BAIR_VIDEO_FOLDER: "D:/Stream/Bair",
 
-  // Optional: where the app's own Wii link writes each Wii's games (Setup → Wiis).
+  // Optional: where the app's own Wii link writes each Wii's games (the dock's Wiis).
   // Default: "Slippi Wii" in your home folder. Not under OneDrive.
   // WII_FOLDER: "D:/Slippi Wii",
 

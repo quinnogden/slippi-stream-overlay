@@ -69,7 +69,7 @@ class LuckyStatsClient {
     this._images  = new Map(); // badge key or artwork url → Promise<url|null>
   }
 
-  /** A key saved on the Setup tab, or the login's: used from the next request. */
+  /** A key saved in the dock's Settings, or the login's: used from the next request. */
   setKey(apiKey) {
     this.apiKey  = String(apiKey ?? "").trim();
     this.enabled = Boolean(this.apiKey);
@@ -92,7 +92,7 @@ class LuckyStatsClient {
         validateStatus: () => true,
       });
       if (res.status === 401 || res.status === 403) {
-        return { ok: false, error: `the API key was refused (HTTP ${res.status}) — check the LuckyStats key on the Setup tab` };
+        return { ok: false, error: `the API key was refused (HTTP ${res.status}) — check the LuckyStats key in Accounts and folders` };
       }
       if (res.status !== 200) return { ok: false, error: `HTTP ${res.status}` };
       if (!res.data || !Array.isArray(res.data.players)) return { ok: false, error: "unexpected response" };

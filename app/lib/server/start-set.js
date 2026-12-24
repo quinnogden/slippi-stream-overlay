@@ -3,7 +3,7 @@
  *
  * The TO calls a set, loads it onto the scoreboard, and it stays "not started"
  * on the bracket until someone opens start.gg and presses Start. This puts that
- * press in the dock, on the card that already shows which set is loaded.
+ * press in the dock, on the block that already shows which set is loaded.
  *
  * By hand, or from the set's first recorded game when the operator turns
  * Auto-report on (auto-report.js). Never from a game starting: a handwarmer,
@@ -98,7 +98,7 @@ function evaluateStartability({ startgg }, setId) {
 }
 
 /**
- * Something else changed this set on start.gg (the dock's bracket card):
+ * Something else changed this set on start.gg (the dock's Run the bracket):
  * what's cached about it is stale, so the next tick reads it again.
  */
 function forgetStartState(setId) {

@@ -1,5 +1,5 @@
 /**
- * Stream-set replays (lib/replays/): the Replays tab's list, its per-game
+ * Stream-set replays (lib/replays/): the dock's Stream sets, its per-game
  * corrections, and the LuckyStats uploads and tournament collection.
  */
 

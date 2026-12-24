@@ -1,5 +1,5 @@
 /**
- * The Setup tab's Accounts & folders card (lib/settings.js): the keys and
+ * The dock's Accounts and folders (lib/settings.js): the keys and
  * folders saved from the dock, where Slippi Launcher keeps replays, and the
  * LuckyStats login (lib/luckystats-account.js).
  *
@@ -29,7 +29,7 @@ function register(app, { settings, settingsView, replays, luckyAccount }) {
     // The upload key in use can't change under a set that's on its way:
     // LuckyStats would see the rest of it from another account.
     if ("LUCKYSTATS_UPLOAD_KEY" in values && !settings.account()?.key && replays?.uploadBusy?.()) {
-      return res.status(409).json({ ok: false, error: "A set is still uploading with the current key — wait for it (or cancel it on the Replays tab), then change the key" });
+      return res.status(409).json({ ok: false, error: "A set is still uploading with the current key — wait for it (or cancel it in LuckyStats uploads), then change the key" });
     }
     const r = settings.save(values);
     if (!r.ok) return res.status(400).json(r);
@@ -67,7 +67,7 @@ function register(app, { settings, settingsView, replays, luckyAccount }) {
     res.json(launcherFolders());
   });
 
-  // The Replays tab's switch: sets keep queuing, nothing is sent.
+  // Sets keep queuing, nothing is sent. The dock has no key for it yet.
   app.post("/api/replays/pause", (req, res) => {
     const paused = req.body?.paused;
     if (typeof paused !== "boolean") return res.status(400).json({ ok: false, error: "paused must be true or false" });

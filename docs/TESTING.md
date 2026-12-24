@@ -121,7 +121,7 @@ src.getStatus = () => ({ connected: true, detail: "mock" });
 node app/scripts/fake-wii.js "C:/path/to/Game.slp" --nick "Fake Wii" --loop
 ```
 
-With the app up, turn on **Setup → Wiis → Link**: the fake Wii is heard on this PC, Connect it, put it on air, and its games score like a real Wii's. A second at once needs its own `--port 51442 --mac 02:00:00:00:00:02`, and is added by address (`127.0.0.1:51442`): an announcement doesn't say which port, so Connect on a heard one tries 51441. `tests/wii-link.test.js` drives the link against it.
+With the app up, turn on **Settings → Wii → Wiis → Link**: the fake Wii is heard on this PC, Connect it, put it on air, and its games score like a real Wii's. A second at once needs its own `--port 51442 --mac 02:00:00:00:00:02`, and is added by address (`127.0.0.1:51442`): an announcement doesn't say which port, so Connect on a heard one tries 51441. `tests/wii-link.test.js` drives the link against it.
 
 ---
 
@@ -163,7 +163,7 @@ The app serves every page, so there is nothing to stub: open `http://localhost:5
 
 - **Screenshots:** headless Chrome with `--screenshot --window-size=1920,1080 --virtual-time-budget=4000` captures a page after load. Virtual time runs ahead of real time, so a change made *after* load won't be in it; for a live update use the DevTools protocol (`--remote-debugging-port`, Node's global `WebSocket`) and screenshot after the API call.
 - **The README's images:** `cd app && node scripts/screenshots/screenshots.js` retakes every one in `docs/images/` (name some to retake just those; `--out <dir>` to write elsewhere). It boots the app on port 5099 against the scrubbed `hundred-acres-51` capture with invented tags, so the running app and `app/data/` are untouched, and captures over the DevTools protocol in real time. Look at the results before committing them.
-- **Every theme pack.** Switch the pack from the dock's Setup → Theme (every source reloads itself), and look again — nothing should hardcode a pack colour.
+- **Every theme pack.** Switch the pack from the dock's Series and theme (every source reloads itself), and look again — nothing should hardcode a pack colour.
 
 ### Side panel
 
@@ -186,22 +186,25 @@ The app serves every page, so there is nothing to stub: open `http://localhost:5
 
 ### Dock
 
-- **Freeze test:** leave it open for a minute. Every renderer is wrapped in `guard()`, so one that throws shows an error in the dock instead of freezing it — if the health lights dim after ~12s, the status heartbeat stopped arriving.
+- **Freeze test:** leave it open for a minute. Every renderer is wrapped in `guard()`, so one that throws is logged in the console (`[dock] … failed`) instead of freezing the dock — if the health lights dim after ~12s, the status heartbeat stopped arriving.
 - **Typing test:** type into a name, a caster or a clipper threshold and wait through several pushes — it must not be overwritten mid-word.
-- Both widths: one column in a narrow OBS dock, several from ~760px.
+- **Sizes:** 420, 820, 1180 and 1760 wide, compact and roomy (Settings → This device), both series. Nothing scrolls sideways or is cut, on any page.
+- **A set never leaves Live:** load from Up next, Start, play, Ports, Stats, Report, load the next. The bright green key is always the right next press.
+- **Two docks at once:** edit pages in both and save both (the second is asked whose to keep); type a name in one while the other saves; delete a page the other is on (it goes to the first page).
+- **A broken layout file:** put rubbish in `app/data/dock-layout.json` in a test copy and start it. The dock opens on the shipped pages and the file is now `.bad`.
 
-### Stream-set replays (Replays tab)
+### Stream-set replays
 
-`tests/replays.test.js` covers the context.json and the upload journal against a stand-in LuckyStats. What it can't: LuckyStats' real importer. Without uploading anything, `buildBundle()` (`lib/replays/bundle.js`) can be pointed at a record built from two finished replays in `SLP_FOLDER` (`readReplay()` gives each file's ports and characters) to read the context.json a set would send. **An upload goes to the real tournament collection** — test it on a set from a tournament you run, and Cancel it from the Replays tab if it was only a test (before the tournament is finished). Preflight's `Upload key` line is the safe live check.
+`tests/replays.test.js` covers the context.json and the upload journal against a stand-in LuckyStats. What it can't: LuckyStats' real importer. Without uploading anything, `buildBundle()` (`lib/replays/bundle.js`) can be pointed at a record built from two finished replays in `SLP_FOLDER` (`readReplay()` gives each file's ports and characters) to read the context.json a set would send. **An upload goes to the real tournament collection** — test it on a set from a tournament you run, and Cancel it from Stream sets if it was only a test (before the tournament is finished). Preflight's `Upload key` line is the safe live check.
 
-### Stats popup (`/o/set-stats`, the Stats tab)
+### Stats popup (`/o/set-stats`)
 
 `tests/set-stats.test.js` pins the logic downstream of reading a replay (sides, timing, every layout × style, the page's state machine). Reading real `.slp` files, and how it looks, is checked here:
 
-- **The rig**: `node .scratch/set-stats-rig/rig.js` (or the `set-stats-rig` entry in `.claude/launch.json`) serves the real dock, the real overlay and the real `lib/set-stats/` on a store fed real replays — no start.gg, no OBS, nothing written to `app/data/`. `/rig` has buttons for a game ending (the next file, recorded as a Slippi game end), the next game starting, Switch Sides and a reset; `SET="a.slp,b.slp,…"` picks the games. Open `/dock` (Stats tab) and `/o/set-stats` beside it. **`/rig/stage`** is the players bar at 1920×1080 with the popup drawn inside it, as OBS has it, with show/hide, layout (Auto and Condensed included) and style keys: the place to watch the logo hand-off, the swaps and the Condensed plates round the bar. Watch it with the window in view: a hidden pane doesn't paint, so its animations sit still (which is also how to check the popup survives that).
+- **The rig**: `node .scratch/set-stats-rig/rig.js` (or the `set-stats-rig` entry in `.claude/launch.json`) serves the real dock, the real overlay and the real `lib/set-stats/` on a store fed real replays — no start.gg, no OBS, nothing written to `app/data/`. `/rig` has buttons for a game ending (the next file, recorded as a Slippi game end), the next game starting, Switch Sides and a reset; `SET="a.slp,b.slp,…"` picks the games. Open `/dock` (Stats popup, on Live) and `/o/set-stats` beside it. **`/rig/stage`** is the players bar at 1920×1080 with the popup drawn inside it, as OBS has it, with show/hide, layout (Auto and Condensed included) and style keys: the place to watch the logo hand-off, the swaps and the Condensed plates round the bar. Watch it with the window in view: a hidden pane doesn't paint, so its animations sit still (which is also how to check the popup survives that).
 - **In OBS, on the real app**: `node app/scripts/spoof-stats.js` (app closed) writes a set of the newest singles games in `SLP_FOLDER` — or `--from <folder>`, or named `.slp` files; `--games N`, `--tags A,B`, `--round`, `--bestof` — into `app/data/live-state.json`, keeping the real one as `live-state.before-spoof.json`. Start the app and press Stats. `--restore` puts the real scoreboard back; **do that before the event**. Run it on the OBS machine: the popup reads the `.slp` files themselves.
 - **Text**: the stress rig (`.scratch/set-stats-rig/stress.js` + `stress-run.js`, see [STATS-POPUP.md](STATS-POPUP.md)) runs every layout in both readings with long names, the widest numbers and the longest wordings, and lists any text cut, overflowing or under 12px. It should list nothing.
-- **Check**: every layout in both readings, each portrait style, a hot swap while it's up (into and out of the Lower third and the Condensed, which go down and come back up), Auto with a short wait (up after the wait, down when the next game starts, the wrap-up after the deciding game), layout Auto drawing from the Layouts table's Mid-set ticks and then its Over ticks once the set is won, Switch Sides (the numbers and portraits move with the players), and a game mid-set with no replay (± on the strip — the Stats tab says "from N of M games").
+- **Check**: every layout in both readings, each portrait style, a hot swap while it's up (into and out of the Lower third and the Condensed, which go down and come back up), Auto with a short wait (up after the wait, down when the next game starts, the wrap-up after the deciding game), layout Auto drawing from Stats layouts' Mid-set ticks and then its Over ticks once the set is won, Switch Sides (the numbers and portraits move with the players), and a game mid-set with no replay (± on the Scoreboard — the Stats popup block says "from N of M games").
 - **The numbers**: `node -e "console.log(require('./app/lib/set-stats/game-stats').readGameStats('<file.slp>'))"` from the repo root prints one game's per-port numbers to compare against slippi-set-stats or the replay itself.
 - **A background tab doesn't advance animations** — nor does an OBS source that isn't painting. The popup's transitions run on timers for exactly that reason; if it ever sticks up in a browser tab you've switched away from, that's the regression.
 
@@ -214,11 +217,12 @@ Run these after touching `game-source.js`, `lib/modes/`, `lib/ports/port-map.js`
 - [ ] Real singles game → the point goes to the **correct** side
 - [ ] Handwarmer (both quit out early, low damage) → characters update, score does **not**
 - [ ] Rage quit (real damage, then LRAS) → point to the *other* player
-- [ ] Ports backwards at game 1 → ⇄ Ports (or the swap-ports hotkey) during the game → the point still lands on the right side, and game 2 keeps the correction
+- [ ] Ports backwards at game 1 → Swap ports (or the hotkey) during the game → the point still lands on the right side, and game 2 keeps the correction
+- [ ] Ports backwards, noticed after game 1 → Swap ports asks about game 1 → **Swap them** moves its point
 - [ ] Switch Sides mid-set → names, scores and characters cross together; **Report** afterwards names the right winner (`tests/scoreboard-store.test.js` pins this; check the dock's confirm text too)
 - [ ] Load a set while game 1 is running → the ports re-detect on their own (toast) against the new players' mains
 - [ ] Kill the app mid-set and restart → the scoreboard, score and game list come back (`data/live-state.json`)
-- [ ] Report a set → the two players' learned mains appear in the Players tab; their next set opens on them
+- [ ] Report a set → the two players' learned mains appear in the Player list; their next set opens on them
 - [ ] Doubles game → no false handwarmer (null dead-player entries must count as 0 stocks, or every doubles game reads as "everyone still has multiple stocks")
 
 ---
@@ -228,8 +232,39 @@ Run these after touching `game-source.js`, `lib/modes/`, `lib/ports/port-map.js`
 | | |
 |---|---|
 | **Combo clips in doubles** | Structurally impossible. slippi-js computes conversions only for 2-player games, so `stats.conversions` is permanently empty in doubles. Not a bug to chase. |
-| **The OBS save chain** | Needs OBS with Source Record and the clip feed (`app/scripts/clip-feed-obs.js`). `POST /api/clipper/save` (the Clips tab's Save clip) is the smoke test; do it before a bracket, not during. `tests/bair.test.js` runs the chain against a faked socket only. |
+| **The OBS save chain** | Needs OBS with Source Record and the clip feed (`app/scripts/clip-feed-obs.js`). `POST /api/clipper/save` (the dock's Save clip) is the smoke test; do it before a bracket, not during. `tests/bair.test.js` runs the chain against a faked socket only. |
 | **Buffer length adequacy** | `preflight.js` reads the feed filter's length via obs-websocket, but whether 30s is *enough* only shows up in a real clip. |
-| **`uiohook-napi` hotkeys** | Native module; behaves differently per machine. Press them by hand; the Setup tab and the startup log say whether they bound globally or fell back to the app's own window. |
+| **`uiohook-napi` hotkeys** | Native module; behaves differently per machine. Press them by hand; the dock's Hotkeys and the startup log say whether they bound globally or fell back to the app's own window. |
 | **A real Wii's link** | A cable pulled mid-game, a busy Wii, Nintendont's buffer outrun: the fake Wii does what Nintendont's source says it does, so confirm each once on the real one. |
 | **start.gg Start / Report** | Write to a real bracket. Test on a throwaway tournament, never a live one. |
+| **The dock in OBS and on a tablet** | The list below. |
+
+### The dock in OBS and on a tablet
+
+For the stream PC, with OBS open and nothing live. If a step goes wrong, note the step, the device and what the dock said.
+
+**In OBS**, with the dock at the width you normally keep it (refresh it first: right-click it → Refresh):
+
+- [ ] Go through every page. Nothing is cut off and nothing scrolls sideways. Do it again with the dock dragged as narrow as you would ever have it, and once floating and wide: the blocks spread into columns and the page bar moves to the top.
+- [ ] Rest the mouse on a few keys: the explanation shows in full, at the edges of the dock too. Open a list (best-of, Phase group) and pick from it.
+- [ ] **Edit pages:** drag a block by its bar, move one with the arrows, **Undo**, **Cancel**. Nothing has changed.
+- [ ] Load a set over one with a score: it asks, and **Undo** at the bottom brings the first one back, score and all.
+- [ ] Close and reopen OBS: the dock comes back on the page you left.
+- [ ] Mute the game's sound in OBS with a set loaded: within a few seconds a line under the header says so, on every page. Unmute and it goes.
+
+**On the tablet**, at the first address in Settings → This PC:
+
+- [ ] The keys are big (Roomy came on by itself), upright and on its side.
+- [ ] Hold a character: its costumes open. Scroll Up next with a finger: no set loads by accident.
+- [ ] Type a caster's name: the field stays in sight above the keyboard.
+- [ ] **Edit pages:** drag a block with a finger, then **Save**. The dock in OBS changes to match. **Pages → Earlier saves** puts it back.
+- [ ] Type a caster's name in OBS while someone saves a page on the tablet: the name isn't lost.
+- [ ] Lock the tablet for a minute and unlock it: the score is right within a few seconds.
+
+**A whole set**, on a throwaway tournament picked in Your tournaments, from the dock in OBS and then again from the tablet:
+
+- [ ] Load it from Up next, **Start**, play, **Stats** up and down, **Report**, load the next one. You never leave **Live**, and the bright green key was always the right one to press.
+- [ ] start.gg shows the right winner and every game.
+- [ ] Turn on **Change pages by itself** (Settings → This device) and play another: the page changes when the game starts and when you report, and never while you're typing.
+
+**With Bair on**, if its scenes are in OBS: each **Channel** key changes the scene on air, one pressed while the camera is still pushing in is where it goes next, and the Soon page changes the Starting Soon TV.

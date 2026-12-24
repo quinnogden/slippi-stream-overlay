@@ -2,7 +2,7 @@
  * The dock's status snapshot (health, the report/start buttons, the port map,
  * the clipper, OBS's health), rebuilt on a 2s tick and on demand.
  *
- * Everything is local: the Current Set card and the tournament come from the
+ * Everything is local: the current set and the tournament come from the
  * scoreboard store, start.gg's health dot from the event service's last read.
  * Nothing here makes a network call, so a rebuild can't stall on one.
  *
@@ -18,7 +18,7 @@ const { evaluateStartability }  = require("./start-set");
 const { evaluate: judgeObs }    = require("../obs-health");
 
 /** The Current Set card before anything is known about the loaded set. */
-const emptyCurrentSet = (reason) => ({ setId: null, canReport: false, reason, canStart: false });
+const emptyCurrentSet = (reason) => ({ setId: null, canReport: false, reason, canStart: false, startReason: reason });
 
 /**
  * @param {object} ctx
@@ -44,8 +44,8 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
   let gameSince = null;
 
   /**
-   * OBS's lights and problems (lib/obs-health.js), with what the Clips tab's
-   * OBS card draws: the stream, the recording and each audio input's level.
+   * OBS's lights and problems (lib/obs-health.js), with what the dock's
+   * OBS health draws: the stream, the recording and each audio input's level.
    */
   function obsHealthBlock(now) {
     const gameLive = Boolean(state.currentGameState);
@@ -123,8 +123,8 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
     const { canReport, reason } = evaluateReportability(ctx, setId);
     // Synchronous by contract — it reads a cache and schedules its own lookup
     // in the background, so the tick never waits on start.gg.
-    const { canStart } = evaluateStartability(ctx, setId);
-    return { setId, canReport, reason, canStart };
+    const { canStart, reason: startReason } = evaluateStartability(ctx, setId);
+    return { setId, canReport, reason, canStart, startReason };
   }
 
   let sentJson = null;

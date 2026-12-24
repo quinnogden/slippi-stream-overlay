@@ -400,7 +400,7 @@ function checkArtPacks() {
   const names = missing.map((k) => k.name).join(", ");
   if (missing.some((k) => k.id === "full")) {
     warn("Stats popup art", `missing: ${names} — the VS screen pack is committed, so it's been deleted`,
-         "git checkout -- overlays/assets/packs/full, then the dock's Setup → Art packs → Download all for the rest");
+         "git checkout -- overlays/assets/packs/full, then the dock's Art packs → Download all for the rest");
     return;
   }
   const tar = process.platform === "win32" ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : null;
@@ -410,7 +410,7 @@ function checkArtPacks() {
     return;
   }
   warn("Stats popup art", `missing: ${names} — the popup draws what's installed`,
-       "The dock's Setup → Art packs → Download all (~250 MB from GitHub; do it on a good connection, not venue Wi-Fi)");
+       "The dock's Art packs → Download all (~250 MB from GitHub; do it on a good connection, not venue Wi-Fi)");
 }
 
 // ── Checks: clipper ───────────────────────────────────────────────────────────
@@ -431,14 +431,14 @@ function checkClipper(config) {
   if (exists(file)) {
     if (parseJson(fs.readFileSync(file, "utf8"))) pass("clipper-settings.json", "present and valid");
     else warn("clipper-settings.json", "not valid JSON — the app falls back to committed defaults and logs it",
-              "Delete it and re-save from the dock's Clips tab");
+              "Delete it and re-save from the dock's What gets clipped");
   } else {
-    info("clipper-settings.json", "absent (normal first run) — using the defaults; the Clips tab writes it on first save (every key: clipper-settings.example.json)");
+    info("clipper-settings.json", "absent (normal first run) — using the defaults; the dock writes it on first save (every key: clipper-settings.example.json)");
   }
 
   info("OBS health", settings.obsMonitor
     ? `watched — game audio: ${settings.obsGameAudio || "guessed by name"}${settings.obsExpectRecording ? "; a stream without a recording is flagged" : ""}`
-    : "not watched (Clips → OBS → Watch): no lights for the stream, the audio or the overlays");
+    : "not watched (the dock's OBS health → Watch): no lights for the stream, the audio or the overlays");
 
   if (!settings.enabled) {
     info("Clipper", "disabled — no combo detection");
@@ -451,27 +451,27 @@ function checkClipper(config) {
     info("OBS target", `${settings.obsUrl} (password ${settings.obsPassword ? "set" : "not set"})`);
   }
   if (settings.breakScene) info("Break scene", `${settings.breakScene} plays the clips (Hundred Acres)`);
-  else info("Break scene", "not set (Clips tab) — Hundred Acres' break plays no clips; Bair's ZAINITH doesn't need it");
+  else info("Break scene", "not set (Clip playback settings) — Hundred Acres' break plays no clips; Bair's ZAINITH doesn't need it");
 
   return settings;
 }
 
-/** The app's own link to the Wiis (Setup → Wiis, data/consoles.json): off, or which Wiis and where their games go. */
+/** The app's own link to the Wiis (the dock's Wiis, data/consoles.json): off, or which Wiis and where their games go. */
 function checkWiiLink(config) {
   at("wii link");
   const file = path.join(APP_DIR, "data", "consoles.json");
   if (!exists(file)) {
-    info("Wiis", "off (Setup → Wiis): the Slippi Launcher's console mirror feeds the scoreboard");
+    info("Wiis", "off (the dock's Wiis): the Slippi Launcher's console mirror feeds the scoreboard");
     return;
   }
   const saved = parseJson(fs.readFileSync(file, "utf8"));
   if (!saved) {
-    warn("consoles.json", "not valid JSON: the app starts with the link off and no Wiis", "Delete app/data/consoles.json and add the Wiis again on Setup → Wiis");
+    warn("consoles.json", "not valid JSON: the app starts with the link off and no Wiis", "Delete app/data/consoles.json and add them again in the dock's Wiis");
     return;
   }
   const wiis = Object.values(saved.wiis || {});
   if (!saved.enabled) {
-    info("Wiis", `off (Setup → Wiis)${wiis.length ? `; ${wiis.length} remembered for when it's on` : ""}`);
+    info("Wiis", `off (the dock's Wiis)${wiis.length ? `; ${wiis.length} remembered for when it's on` : ""}`);
     return;
   }
   const folder = config.WII_FOLDER || path.join(require("os").homedir(), "Slippi Wii");
@@ -546,8 +546,8 @@ async function probeApp(config) {
   const ev = s.startgg ?? {};
   const name = [s.tournament?.name, s.tournament?.eventName].filter(Boolean).join(" — ");
   if (ev.ok) pass("Event", name || "loaded");
-  else if (ev.error) fail("Event", ev.error, "Press Singles or Doubles in the dock's Bracket tab once start.gg is reachable");
-  else warn("Event", "none loaded yet", "Press Singles or Doubles in the dock's Bracket tab");
+  else if (ev.error) fail("Event", ev.error, "Press Singles or Doubles in the dock's Tonight's event once start.gg is reachable");
+  else warn("Event", "none loaded yet", "Press Singles or Doubles in the dock's Tonight's event");
 
   s.slippi ? pass("Slippi folder", "watched")
            : fail("Slippi folder", `not readable: ${s.slippiDetail?.detail ?? ""}`);
@@ -712,7 +712,7 @@ async function probeObs(settings) {
         const st = f.filterSettings || {};
         // Settings come back only where they differ from the plugin's defaults (5s, buffer off).
         const secs = Number(st.replay_duration ?? 5);
-        if (!f.filterEnabled) warn("Clip feed", "the filter is turned off", "Turn it on in OBS, or leave 'Start the feed's buffer' on in the Clips tab");
+        if (!f.filterEnabled) warn("Clip feed", "the filter is turned off", "Turn it on in OBS, or leave 'Start the feed's buffer' on in the dock's Clip playback settings");
         else if (st.replay_buffer !== true) warn("Clip feed", "its replay buffer is off", "Tick Replay buffer in the filter, or leave 'Start the feed's buffer' on");
         else pass("Clip feed", `recording${st.path ? ` into ${st.path}` : ""}`);
         if (secs >= MIN_SECONDS) pass("Buffer length", `${secs}s`);
@@ -729,7 +729,7 @@ async function probeObs(settings) {
     const { scenes, currentProgramSceneName } = await obs.call("GetSceneList");
     const sceneNames = scenes.map((x) => x.sceneName);
     if (settings.breakScene && !sceneNames.includes(settings.breakScene)) {
-      warn("Break scene", `OBS has no scene "${settings.breakScene}"`, "Clips tab → Break scene");
+      warn("Break scene", `OBS has no scene "${settings.breakScene}"`, "The dock's Clip playback settings → Break scene");
     }
     await probeBair(obs, sceneNames, currentProgramSceneName);
   } finally {
@@ -761,12 +761,12 @@ async function probeBair(obs, sceneNames, onAir) {
   }
 
   if (!bair) {
-    if (onAir?.startsWith("Bair")) warn("Series", `Hundred Acres, but "${onAir}" is on air`, "Setup → Theme → Bair Necessities");
-    else info("Series", `Hundred Acres${has ? " (this collection has Bair's scenes too: Setup → Theme for a Bair night)" : ""}`);
+    if (onAir?.startsWith("Bair")) warn("Series", `Hundred Acres, but "${onAir}" is on air`, "The dock's Series and theme → Bair Necessities");
+    else info("Series", `Hundred Acres${has ? " (this collection has Bair's scenes too: Series and theme for a Bair night)" : ""}`);
     return;
   }
   if (!has) {
-    fail("Series", `Bair Necessities, but the scene collection "${collection}" has no Bair scenes`, "OBS → Scene Collection → Bair's, or Setup → Theme for a Hundred Acres night");
+    fail("Series", `Bair Necessities, but the scene collection "${collection}" has no Bair scenes`, "OBS → Scene Collection → Bair's, or the dock's Series and theme for a Hundred Acres night");
     return;
   }
   info("Series", "Bair Necessities");

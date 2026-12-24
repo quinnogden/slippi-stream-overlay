@@ -4,7 +4,7 @@
  *
  * Sent as `obs_scene` { program, breakScene } (the dock's `obs-scene`,
  * sticky): `program` the program scene's name, null while OBS isn't connected;
- * `breakScene` the Clips tab's Break scene (Hundred Acres' replay page),
+ * `breakScene` the dock's break scene (Hundred Acres' replay page),
  * "ReplayScene" when none is picked. Only sent when it changes.
  *
  * Listens through obs-client.js, the only module that talks to OBS, whose
@@ -38,7 +38,7 @@ function createObsScene({ obs, io, breakScene = () => "" }) {
       });
       publish();
     },
-    /** The break scene picked on the Clips tab, or anything else that may have changed. */
+    /** The break scene picked in the dock, or anything else that may have changed. */
     publish,
     snapshot,
   };
