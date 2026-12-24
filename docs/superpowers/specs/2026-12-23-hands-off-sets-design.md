@@ -74,6 +74,7 @@ A player **fits** a character when it's the one their sets open on (the player l
 ### Friendlies
 
 - After a set is reported, more games from the same two characters on the same ports are taken as friendlies: not named, not scored. The dock says so, with an **It's a set** key.
+- *Added after the rehearsal:* the next pair on the same characters and ports looks just the same. So skipped games that would have won an open set they fit go to Waiting for a name when the next pair starts, never reported without a tap.
 - **Except when those two really do meet again next.** If the bracket now has an open set between them (a grand final reset), it's loaded at once.
 - Handwarmers count for nothing, as now.
 

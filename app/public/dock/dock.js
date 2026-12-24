@@ -6391,7 +6391,7 @@
           return [box];
         }
         msg.append("Which set is this? ", charPair(q.chars, q.score), q.over ? " The games are over." : "");
-        if (!q.options.length) msg.append(h("div", "hint", "No open set fits these characters."));
+        if (!q.options.length) msg.append(h("div", "hint", q.early ? "The bracket hasn't started on start.gg yet. The sets it could be show here once it has." : "No open set fits these characters."));
         box.append(msg, setKeys(q.options, null));
         row.append(another(null));
         add("Friendlies", "Not a set: these games are dropped, and more from the same two aren't scored", "/api/hands-off/friendlies", {}, "Couldn't drop them");

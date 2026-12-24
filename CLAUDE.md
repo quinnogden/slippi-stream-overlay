@@ -171,7 +171,7 @@ Sets run with nobody at the desk ([the design](docs/superpowers/specs/2026-12-23
 - **`modes` asks it before a game is recorded** (`beforeGame`, `takeGame`), so friendlies and games played while a question is open never reach the scoreboard. Each entry point catches its own errors: it can't stop a game being scored.
 - **`match.js`** is pure: exactly one open set fits, both its players known, or it asks. **A player with no character fits anything**, so they never make a set certain; a likelihood score is out on purpose (a wrong name reaches the live bracket).
 - **A set on our start.gg stream settles two that fit only when somebody put it there** (`bracketOps.markedByHand`): loading a set marks it too, and that would be the app reading its own answer.
-- **The same two characters on the same ports after a report are friendlies**, unless the bracket has those two meeting again (a grand final reset).
+- **The same two characters on the same ports after a report are friendlies**, unless the bracket has those two meeting again (a grand final reset). Another pair can look just the same, so ones that would have won an open set wait for a name (`endFriendlies()`).
 
 ### The event — `lib/event/`
 

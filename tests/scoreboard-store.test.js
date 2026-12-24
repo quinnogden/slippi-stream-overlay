@@ -139,7 +139,7 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-store-"));
     const { reportCurrentSet } = createReportSet({ store, startgg }, () => {});
     const res = await reportCurrentSet();
     assert.ok(res.ok, res.error);
-    assert.strictEqual(res.score, "0-2");
+    assert.strictEqual(res.score, "2-0", "the winner's first, beside their name");
     const sb = store.scoreboard();
     assert.deepStrictEqual(calls[0].slice(0, 2), [sb.setId, sb.sides[1].entrantId]);
     assert.strictEqual(calls[0][2].length, 2);

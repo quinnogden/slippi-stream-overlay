@@ -59,7 +59,7 @@ function createReportSet(ctx, refreshControlStatus) {
     // sets: start.gg's own answer — the set and the ones it changed (event-service afterAction).
     const scores = Object.fromEntries(r.sides.map((s) => [String(s.entrantId), s.score]));
     own.markReported(r.setId, scores);
-    return { ok: true, winnerName, score: `${r.sides[0].score}-${r.sides[1].score}`,
+    return { ok: true, winnerName, score: r.sides.map((s) => s.score).sort((a, b) => b - a).join("-"),
              setId: String(r.setId), winnerId: String(r.winnerEntrantId), scores, sets: result.sets ?? [] };
   }
 

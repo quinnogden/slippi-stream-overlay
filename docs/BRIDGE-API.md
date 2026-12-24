@@ -322,7 +322,7 @@ Dock only (`hands-off`), sticky; sent when it reads differently (`lib/hands-off/
   blocked: null,        // why it can't be turned on (no start.gg token, not a singles event), else null
   down: null,           // on, but standing down: a crew battle, doubles
   state: "off",         // off | down | idle | naming | unsure | named | yours | asking | done | friendly
-  question: null        // unsure:  { kind: "which", why, score: [l, r], over, chars: [l, r], options: [{ setId, round, names, done }] }
+  question: null        // unsure:  { kind: "which", why, early, score: [l, r], over, chars: [l, r], options: [{ setId, round, names, done }] }
                         // asking:  { kind: "still", names, score }
   named: false,         // the set on the scoreboard was named by the app or a tap, and isn't reported: Wrong set works
   hold: null,           // why a won set waits for Report
@@ -335,6 +335,7 @@ Dock only (`hands-off`), sticky; sent when it reads differently (`lib/hands-off/
 }
 ```
 
+- **`early`**: the games started before the bracket did on start.gg. The sets they could be are worked out again once it has.
 - **`yours` is a set loaded or typed by hand**, which it never renames, questions or clears until it's reported.
 - **`scoreboard.byApp`** is true only for a set the app named itself; `named` covers one named by a tap too.
 

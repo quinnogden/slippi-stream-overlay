@@ -57,9 +57,9 @@ const COMPLETED = 3;
 const emptySaved = () => ({
   on: false,
   waiting: [],     // { id, at, event, setId|null, left, names, games, options, ready, tries, nextAt, error }
-  run: null,       // the games on the scoreboard with no name: { options: [setId], why, hold, overAt, wrong: { ports } of the two whose name the operator took off }
+  run: null,       // the games on the scoreboard with no name: { options: [setId], why, hold, early (the bracket wasn't up when it was judged), overAt, wrong: { ports } of the two whose name the operator took off }
   named: null,     // the set the games on the scoreboard were put on, by the app or by a tap: Wrong set takes it off
-  friendly: null,  // { games } — the ones not scored
+  friendly: null,  // { games, told } — the ones not scored; `told`: the operator said they're friendlies
   asking: null,    // is it still this set? { games, options }
   last: null,      // the last set over: { setId, ports, byPort: port → entrant id }, or with no name yet { setId: null, entry: its waiting id, … }
   elsewhere: null, // the set on the scoreboard, when start.gg had its result first
@@ -88,7 +88,7 @@ function createHandsOff(ctx, opts = {}) {
   let turn = 0;          // counts game starts and clears: a name found for an earlier one is dropped
   let naming = null;     // nameBoard() at work
   let nameAgain = false;
-  let sending = false;
+  let sending = null;    // the waiting set being reported: one at a time, and never the same one twice
   let finishedAt = null; // when the set on the scoreboard was over
   let sawPopup = false;
   let failed = null;     // the scoreboard's report that didn't go: { setId, tries, nextAt }
@@ -200,7 +200,7 @@ function createHandsOff(ctx, opts = {}) {
         const { wrong } = saved.run ?? {};
         if (wrong && samePeople(wrong.ports, first)) return void unname(sb); // the operator said no: theirs to name now
         guess = judge(first);
-        saved.run = { options: guess.options.map((s) => s.setId), why: guess.why, hold: false, overAt: null };
+        saved.run = { options: guess.options.map((s) => s.setId), why: guess.why, hold: false, early: notUp(), overAt: null };
         save();
       }
       if (guess.set?.setId === sb.setId) return; // still the same, named or not
@@ -259,8 +259,11 @@ function createHandsOff(ctx, opts = {}) {
 
   /** The nameless games on the scoreboard, and which sets they could be. */
   function ensureRun(games) {
-    saved.run ??= { options: nameSet(portsOfGame(games[0]) ?? [], sets()).options.map((s) => s.setId), why: "", hold: false, overAt: null };
+    saved.run ??= { options: nameSet(portsOfGame(games[0]) ?? [], sets()).options.map((s) => s.setId), why: "", hold: false, early: notUp(), overAt: null };
   }
+
+  /** The event has no set anybody could be playing yet: a TO starts the bracket after the first game does, and start.gg takes a minute over it. */
+  const notUp = () => !event.groups().some((g) => Object.values(g.graph?.sets ?? {}).some((s) => !s.preview));
 
   /** Empty the scoreboard. `quiet`: what it says isn't to be learned from or kept. */
   function clear({ quiet = false } = {}) {
@@ -345,9 +348,29 @@ function createHandsOff(ctx, opts = {}) {
     }
 
     const friendly = judge(live).verdict === "friendly";
-    if (friendly) taking = "friendly";
-    saved.friendly = friendly ? saved.friendly ?? { games: [] } : null;
+    if (friendly) {
+      taking = "friendly";
+      saved.friendly ??= { games: [] };
+    } else endFriendlies();
     save();
+  }
+
+  /**
+   * The friendlies are over. Another pair on the same characters and ports as
+   * the set before looks just the same, so games that would have won an open
+   * set they fit wait for a name instead of being dropped.
+   */
+  function endFriendlies() {
+    const { games = [], told } = saved.friendly ?? {};
+    saved.friendly = null;
+    const first = games.length && !told ? portsOfGame(games[0]) : null;
+    const fits = first ? nameSet(first, sets()).options.map((s) => s.setId) : [];
+    // Up to the game that won it: friendlies may have followed.
+    const wonAt = (ids) => games.findIndex((_, i) => over(ids, games.slice(0, i + 1))) + 1;
+    const options = fits.length && wonAt(fits) ? fits : fits.filter((id) => wonAt([id]));
+    if (!options.length) return;
+    wait({ setId: null, left: null, names: null, games: games.slice(0, wonAt(options)), options, ready: false,
+      error: "Taken for friendlies: the same characters and ports as the set before" });
   }
 
   /** The game's ports are on their sides. */
@@ -463,8 +486,17 @@ function createHandsOff(ctx, opts = {}) {
     return own;
   }
 
-  /** Report a named one that's waiting, or only keep its games when start.gg has its result. */
+  /** …with the clock and a tap kept off each other: two at once could report a set twice. */
   async function send(entry) {
+    while (sending) await sending.done;
+    if (!saved.waiting.includes(entry)) return no("That one isn't waiting any more");
+    const done = sendNow(entry);
+    sending = { entry, done: done.catch(() => {}) };
+    try { return await done; } finally { sending = null; }
+  }
+
+  /** Report a named one that's waiting, or only keep its games when start.gg has its result. */
+  async function sendNow(entry) {
     const failedWith = (error) => {
       Object.assign(entry, { tries: entry.tries + 1, nextAt: now() + RETRY_MS, error });
       save();
@@ -516,8 +548,7 @@ function createHandsOff(ctx, opts = {}) {
     }
     const due = !sending && startgg?.enabled && saved.waiting.find((e) => e.ready && e.tries < TRIES && now() >= e.nextAt && e.event === store.tournament().eventSlug);
     if (!due) return;
-    sending = true;
-    send(due).catch(oops("Reporting a waiting set")).finally(() => { sending = false; publish(); });
+    send(due).catch(oops("Reporting a waiting set")).finally(publish);
   }
 
   // ── The operator ──────────────────────────────────────────────────────────
@@ -531,7 +562,8 @@ function createHandsOff(ctx, opts = {}) {
     if (!on && saved.asking?.games.length) {
       wait({ setId: null, left: null, names: null, games: saved.asking.games, options: saved.asking.options, ready: false, error: null });
     }
-    Object.assign(saved, { on, asking: null, friendly: null });
+    endFriendlies();
+    Object.assign(saved, { on, asking: null });
     taking = null;
     save();
     log(on ? "On" : "Off");
@@ -548,6 +580,7 @@ function createHandsOff(ctx, opts = {}) {
   async function name({ id = null, setId, left = null } = {}) {
     const entry = id == null ? null : saved.waiting.find((e) => e.id === id);
     if (id != null && !entry) return no("That one isn't waiting any more");
+    if (entry && sending?.entry === entry) return no("It's being reported right now");
     const sb = store.scoreboard();
     if (!entry && (sb.setId || typed(sb) || sb.crew)) return no("The scoreboard already has a set");
     const games = entry ? entry.games : sb.games;
@@ -555,6 +588,7 @@ function createHandsOff(ctx, opts = {}) {
     if (!first) return no("There's no game to name");
     if (entry && entry.event !== store.tournament().eventSlug) return no("Load its event first");
     const set = sets({ done: true }).find((s) => s.setId === String(setId));
+    if (!set && notUp()) return no("The bracket hasn't started on start.gg yet");
     if (!set) return no("That set isn't in the loaded event, or is waiting on a player");
 
     const lowerIsLeft = first[0].side === 0;
@@ -616,7 +650,7 @@ function createHandsOff(ctx, opts = {}) {
     const playing = !!state.currentGameState;
     clear({ quiet: true });
     saved.last = { setId: null, ports, byPort: {} };
-    saved.friendly = { games };
+    saved.friendly = { games, told: true };
     taking = playing ? "friendly" : null;
     save();
     publish();
@@ -752,7 +786,7 @@ function createHandsOff(ctx, opts = {}) {
       else if (naming && !sb.games.length) is = "naming"; // with games it's still asking, and somebody may be halfway through answering
       else if (sb.games.length || (state.currentGameState && live)) {
         is = "unsure";
-        question = { kind: "which", why: saved.run?.why ?? "", score: scoreOf(sb.games), over: !!saved.run?.overAt,
+        question = { kind: "which", why: saved.run?.why ?? "", early: !!saved.run?.early, score: scoreOf(sb.games), over: !!saved.run?.overAt,
           chars: charsOf(sb.games) ?? sb.sides.map((s) => s.players[0]?.character ?? null), options: rowsOf(saved.run?.options ?? []) };
       } else is = "idle";
     }
@@ -837,7 +871,8 @@ function createHandsOff(ctx, opts = {}) {
     const { asking } = saved;
     if (sb.setId && kept) wait(kept);
     if (asking?.games.length) wait({ setId: null, left: null, names: null, games: asking.games, options: asking.options, ready: false, error: null });
-    Object.assign(saved, { run: null, named: null, asking: null, friendly: null, elsewhere: null, doubt: null });
+    endFriendlies();
+    Object.assign(saved, { run: null, named: null, asking: null, elsewhere: null, doubt: null });
     finishedAt = null;
     failed = null;
     taking = null;
@@ -848,6 +883,14 @@ function createHandsOff(ctx, opts = {}) {
   /** The bracket moved: a set the run could have been may have its result now. */
   function onBracket() {
     const sb = store.scoreboard();
+    if (engaged() && !taking && !naming && saved.run?.early && !notUp() && !sb.setId && mine(sb)) {
+      // It was only judged against a bracket that wasn't there: again, now that it is.
+      const first = sb.games.length ? portsOfGame(sb.games[0]) : live;
+      const guess = first ? nameSet(first, sets()) : { options: [], why: "" };
+      Object.assign(saved.run, { early: false, options: guess.options.map((s) => s.setId), why: guess.why });
+      save();
+      if (!sb.games.length && state.currentGameState) nameBoard();
+    }
     if (engaged() && !taking && !naming && saved.run && !saved.run.hold && !sb.setId && sb.games.length && mine(sb)) {
       // One that ended on this very score may be this one, reported by a TO: what's left on the list proves nothing.
       const ours = scoreOf(sb.games).sort().join();

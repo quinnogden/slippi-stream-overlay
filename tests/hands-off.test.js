@@ -461,6 +461,34 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     assert.deepStrictEqual(scores(r.store), [0, 1]);
   });
 
+  await test("friendlies that would have won an open set they fit wait for a name, up to the game that won it", async () => {
+    const DK = [raw(0, "Donkey Kong"), raw(1, "Donkey Kong")];
+    const after = async ({ games, fits = true, told = false }) => {
+      const r = await rig({ on: true });
+      const [a, b, c] = r.open();
+      r.main(a, 0, "Fox"); r.main(a, 1, "Marth");
+      for (let i = 0; i < 2; i++) await r.game([FOX1, MARTH2], 0);
+      await r.settle();
+      if (told) { r.main(c, 0, "Fox"); r.main(c, 1, "Marth"); } // two fit, so it asks
+      if (fits) { r.main(b, 0, "Fox"); r.main(b, 1, "Marth"); }
+      for (const [i, w] of games.entries()) {
+        await r.game([FOX1, MARTH2], w);
+        if (told && !i) { assert.ok(r.handsOff.itsASet().ok); await r.settle(5); assert.ok(r.handsOff.friendlies().ok); }
+      }
+      await r.start(...DK);
+      await r.settle(5);
+      return { r, a, b, waiting: r.view().waiting };
+    };
+    const { r, b, waiting } = await after({ games: [0, 0, 0, 1] });
+    assert.deepStrictEqual(waiting.map((w) => [w.score, w.options.map((o) => o.setId)]), [[[2, 0], [b.setId]]]);
+    assert.strictEqual(r.reports().length, 1, "and only the first set was reported");
+    assert.ok((await r.handsOff.name({ id: waiting[0].id, setId: b.setId })).ok);
+    assert.strictEqual(r.reports()[1].winner, b.entrantIds[0]);
+    assert.deepStrictEqual((await after({ games: [0] })).waiting, [], "one game wins nothing");
+    assert.deepStrictEqual((await after({ games: [0, 0], fits: false })).waiting, [], "nobody else plays these");
+    assert.deepStrictEqual((await after({ games: [0, 0, 0], told: true })).waiting, [], "the operator said they're friendlies");
+  });
+
   await test("two others start before a named set is won: it asks, and the set is never reported on their games", async () => {
     for (const answer of ["yes", "nobody"]) {
       const r = await rig({ on: true });
@@ -599,6 +627,46 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     await r.later(61000);
     assert.deepStrictEqual(r.reports(), [{ id: a.setId, winner: a.entrantIds[0], games: Array(2).fill(a.entrantIds[0]) }]);
     assert.deepStrictEqual([r.view().waiting.length, r.store.scoreboard().setId], [0, b.setId]);
+  });
+
+  await test("a tap on a waiting set and the clock never send it twice", async () => {
+    const r = await rig({ on: true });
+    const [a] = twoAlike(r);
+    for (let i = 0; i < 2; i++) await r.game([FOX1, MARTH2], 0);
+    await r.start(raw(0, "Donkey Kong"), raw(1, "Donkey Kong"));
+    const { getSetResult } = r.startgg;
+    r.startgg.getSetResult = async (...x) => { await new Promise((ok) => setTimeout(ok, 40)); return getSetResult.apply(r.startgg, x); };
+    const [w] = r.view().waiting;
+    const tapped = r.handsOff.name({ id: w.id, setId: a.setId });
+    r.handsOff.tick();
+    const again = await r.handsOff.name({ id: w.id, setId: a.setId });
+    assert.match(again.error, /being reported/);
+    assert.ok((await tapped).ok);
+    await r.settle(120);
+    assert.strictEqual(r.reports().length, 1);
+    assert.strictEqual(r.keptSets.length, 0, "and it isn't told start.gg had a result already: its own");
+  });
+
+  await test("games that start before the bracket does get their sets once it's up", async () => {
+    for (const fits of [1, 2]) {
+      const r = await rig({ on: true });
+      const [a, b] = twoAlike(r);
+      if (fits === 1) r.main(b, 0, "Falco");
+      const { groups } = r.event;
+      r.event.groups = () => groups.call(r.event).map((g) => ({ ...g, graph: { ...g.graph, sets: Object.fromEntries(Object.entries(g.graph.sets).map(([id, s]) => [`preview_${id}`, { ...s, preview: true }])) } }));
+      await r.game([FOX1, MARTH2], 0);
+      assert.deepStrictEqual([r.view().question.early, r.view().question.options], [true, []]);
+      assert.match((await r.handsOff.name({ setId: a.setId })).error, /hasn't started/);
+      r.event.groups = groups;
+      r.event.emit("change");
+      await r.handsOff.settled();
+      if (fits === 1) {
+        assert.deepStrictEqual([r.store.scoreboard().setId, scores(r.store)], [a.setId, [1, 0]], "the only one that fits is named, its game kept");
+      } else {
+        assert.deepStrictEqual([r.view().question.early, r.view().question.options.map((o) => o.setId).sort()], [false, [a.setId, b.setId].sort()]);
+        assert.strictEqual(r.store.scoreboard().setId, null);
+      }
+    }
   });
 
   await test("Cancel holds a set back for good: not at the next game, not from the waiting list", async () => {
