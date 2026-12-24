@@ -1,5 +1,5 @@
 /**
- * The bridge's shared mutable state — the bits that aren't the scoreboard.
+ * A setup's mutable state (one Wii's, lib/setups/) — the bits that aren't the scoreboard.
  *
  * The scoreboard itself (set, names, score, per-game list) lives in
  * lib/scoreboard/store.js, behind commands. What's left here is the live game
@@ -10,7 +10,7 @@
  * across the server and the mode handlers.
  */
 
-/** @returns {object} a fresh state object; one per process. */
+/** @returns {object} a fresh state object; one per setup. The clipper's and the dock's are only used on Main's. */
 function createState() {
   return {
     // ── Live game ──────────────────────────────────────────────────────────────
@@ -45,7 +45,7 @@ function createState() {
     lastControlStatus: null,
 
     // ── Game source ────────────────────────────────────────────────────────────
-    // Assigned at the entry point once the folder watcher exists; read by the
+    // Assigned by setups/create-setup.js once the folder watcher exists; read by the
     // control-status loop for the Slippi health dot.
     source: null,
   };

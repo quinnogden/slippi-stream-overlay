@@ -788,8 +788,7 @@ class ScoreboardStore extends SafeEmitter {
    * different-version save — a stale shape is worse than an empty scoreboard.
    */
   restore(saved) {
-    if (!saved || saved.v !== STATE_VERSION || !saved.set) return false;
-    this._set = { ...emptySet(), ...clone(saved.set) };
+    if (!this._restoreSet(saved)) return false;
     this._tournament = { ...emptyTournament(), ...(saved.tournament ?? {}) };
     this._casters = Array.isArray(saved.casters) ? clone(saved.casters) : [];
     this._view = { ...this._view, ...(saved.view ?? {}) };
@@ -800,6 +799,12 @@ class ScoreboardStore extends SafeEmitter {
   }
 
   // ── Internals ───────────────────────────────────────────────────────────────
+
+  _restoreSet(saved) {
+    if (!saved || saved.v !== STATE_VERSION || !saved.set) return false;
+    this._set = { ...emptySet(), ...clone(saved.set) };
+    return true;
+  }
 
   _side(side) {
     if (side !== 0 && side !== 1) throw new Error(`side must be 0 or 1, got ${side}`);

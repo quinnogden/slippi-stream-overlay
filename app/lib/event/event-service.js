@@ -53,6 +53,7 @@ const { buildBracket } = require("./bracket-model");
 const { loadPayload, pickerList, findSameMatch, PICK_ORDER } = require("./set-model");
 const { normalizeBrackets, normalizeEventUrl, sameEvent, pickEvent, eventKinds } = require("./event-target");
 const { characterByName } = require("../char_map");
+const { setupsOf } = require("../setups/setups");
 
 // The timer: each poll asks start.gg only what changed in the phase groups
 // (one request for all of them, see _pollOnce), and reads the event itself —
@@ -89,13 +90,14 @@ const COMPLETED = 3;
 
 class EventService extends EventEmitter {
   /**
-   * @param {object} ctx — { config, startgg, store, playerDb }
+   * @param {object} ctx — { config, startgg, store, playerDb, setups? }
    * @param {{ pollMs?: number, log?: Function }} [opts] — pollMs: a fixed timer (tests)
    */
   constructor(ctx, opts = {}) {
     super();
     this._startgg  = ctx.startgg;
-    this._store    = ctx.store;
+    this._store    = ctx.store;   // Main's: the loaded event is saved with it
+    this._setups   = setupsOf(ctx);
     this._playerDb = ctx.playerDb ?? null;
     this._brackets = normalizeBrackets(ctx.config);
     this._pollMs   = opts.pollMs ?? null;
@@ -117,7 +119,7 @@ class EventService extends EventEmitter {
     this._refreshing = null;
     this._switching = false;
     this._timer = null;
-    this._loadingSets = 0;
+    this._loading = new Map(); // store → set loads in flight for it
     // setId → { patch, at }: what the dock just did to a set, until start.gg's lists show it.
     this._pending = new Map();
     this._soonTimers = [];
@@ -128,7 +130,29 @@ class EventService extends EventEmitter {
   get shortLink() { return this._brackets.shortLink; }
 
   /** A set load is between the operator's press and the scoreboard (re-reading the set from start.gg). */
-  get loadingSet() { return this._loadingSets > 0; }
+  get loadingSet() { return this._isLoading(this._store); }
+
+  _isLoading(store) { return (this._loading.get(store) ?? 0) > 0; }
+
+  /**
+   * The service as one setup's modules use it (lib/setups/create-setup.js): the
+   * same event and reads, with set loads going to that setup's scoreboard and
+   * `loadingSet` answering for it. close() lets go of what they listened to.
+   * @param {import("../scoreboard/store").ScoreboardStore} store
+   */
+  deskFor(store) {
+    const service = this;
+    const same = ["eventInfo", "status", "groups", "graph", "findSet", "payload", "openSets", "rawSets", "playablePlayerIds"];
+    const listening = [];
+    return {
+      ...Object.fromEntries(same.map((name) => [name, (...args) => service[name](...args)])),
+      on(event, fn) { listening.push([event, fn]); service.on(event, fn); },
+      off(event, fn) { service.off(event, fn); },
+      close() { for (const [event, fn] of listening.splice(0)) service.off(event, fn); },
+      get loadingSet() { return service._isLoading(store); },
+      loadSet: (setId, opts) => service.loadSet(setId, { ...opts, into: store }),
+    };
+  }
 
   /** { state: "none" | "ok" | "error", error, updatedAt, rebuilding } of the last read. */
   status() { return { ...this._status, rebuilding: this.rebuilding }; }
@@ -712,18 +736,18 @@ class EventService extends EventEmitter {
     const wasOk = this._status.state === "ok";
     this._status = { state: "ok", error: null, updatedAt: Date.now() };
     if (!changed && wasOk) return { ok: true };
-    this._followOnAir();
+    for (const { store } of this._setups.all()) this._followNewId(store);
     this.emit("change");
     return { ok: true };
   }
 
   /**
-   * The set on the scoreboard has a new id on start.gg (see the header): move
+   * The set on a scoreboard has a new id on start.gg (see the header): move
    * the link, keep everything else. Only after a whole, clean read — a group
    * still held or failed has the old ids, and the set is found as it was.
    */
-  _followOnAir() {
-    const sb = this._store.scoreboard();
+  _followNewId(store) {
+    const sb = store.scoreboard();
     if (sb.setId == null || sb.crew) return;
     const id = String(sb.setId);
     const entrantIds = sb.sides.map((s) => s.entrantId);
@@ -735,7 +759,7 @@ class EventService extends EventEmitter {
       ?? (id.startsWith("preview") ? findSameMatch(this._groups, { ...want, loose: true }) : null);
     if (!hit) return;
     const p = loadPayload(this.graph(hit.groupId), hit.set.id);
-    const moved = this._store.relinkSet({
+    const moved = store.relinkSet({
       setId: p.setId, phaseGroupId: p.phaseGroupId, identifier: p.identifier, roundName: p.roundName,
       lPlacement: p.lPlacement, isGrandFinal: p.isGrandFinal, isReset: p.isReset,
     });
@@ -896,24 +920,31 @@ class EventService extends EventEmitter {
    *   left     the entrant who goes on the left
    *   refuse   (set) => why not | null, asked at the last moment, with the set
    *            as just read: the operator may have loaded one meanwhile
+   *   into     the scoreboard it goes on; Main's unless said (deskFor)
    *
    * @param {string|number} setId
-   * @param {{ left?: string, refuse?: (set: object) => string|null, games?: Array|"keep", keepPorts?: boolean, byApp?: boolean, quiet?: boolean }} [opts]
+   * @param {{ left?: string, refuse?: (set: object) => string|null, into?: object, games?: Array|"keep", keepPorts?: boolean, byApp?: boolean, quiet?: boolean }} [opts]
    * @returns {Promise<{ ok: boolean, setId?: string, roundName?: string, names?: string[], warning?: string, error?: string }>}
    */
   async loadSet(setId, opts = {}) {
     const id = String(setId);
     const group = this._groups.find((g) => g.graph?.sets[id]);
     if (!group) return { ok: false, error: `Set ${id} isn't in the loaded event — refresh the list` };
-    this._loadingSets++;
+    const { into = this._store } = opts;
+    this._loading.set(into, (this._loading.get(into) ?? 0) + 1);
     try {
       return await this._loadSet(id, group, opts);
     } finally {
-      if (--this._loadingSets === 0) this.emit("set-load-settled");
+      const left = this._loading.get(into) - 1;
+      if (left) this._loading.set(into, left);
+      else {
+        this._loading.delete(into);
+        this.emit("set-load-settled");
+      }
     }
   }
 
-  async _loadSet(id, group, { left, refuse, ...load }) {
+  async _loadSet(id, group, { left, refuse, into = this._store, ...load }) {
     let warning;
     if (!id.startsWith("preview")) {
       const fresh = await this._startgg.getSet(id);
@@ -931,9 +962,9 @@ class EventService extends EventEmitter {
 
     // The outgoing set's mains are learned first, so a player who was just in
     // it opens this one on what they played.
-    if (!load.quiet) this._store.closeSet();
+    if (!load.quiet) into.closeSet();
     const payload = this.payload(id, left);
-    const undo = this._store.loadSet(payload, load);
+    const undo = into.loadSet(payload, load);
     this.emit("change");
     return {
       ok: true, undo, setId: id, roundName: payload.roundName,

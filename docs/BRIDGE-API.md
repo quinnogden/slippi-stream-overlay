@@ -42,6 +42,7 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `wii-link` | app → dock | The `wii_link` payload below. Sticky |
 | `theme` | app → both | `{ pack }` (from `theme_changed`), after `POST /api/theme` changed the pack. **An overlay fades out and reloads** — `connect()` and `followTheme()` both listen; the dock only updates its select. Not sticky: a page that loads later reads the new `theme.css` anyway |
 
+- **With more than one setup** (`lib/setups/`), `/overlay` carries the one on air and `/dock` the open tab's, each namespace with its own `rev`. Changing either is one patch of `scoreboard`, `setStats`, `statsShot` and whatever changed with them, then that setup's own sticky events (`game:start`, `stats`, `auto-report`, `hands-off`), or `game:end {}` when it has no game on. A page needs no code for it.
 - **`from` is what keeps a source honest.** A page applies a patch only when `from` ≤ its own rev. A larger `from` means it missed one, and it must send `state:resync` rather than apply it: every later patch carries only the sections that changed, so a source that missed one would otherwise show the old score indefinitely while looking healthy. A patch whose `rev` it already has (it connected mid-burst, and its `state:full` was newer) is ignored. `state:full` is always taken, even at a lower rev — the app may have restarted. `tests/overlay-patch.test.js` pins all three.
 - **Selectors run on change only.** `ov.select(path, fn)` compares the JSON at `path`, so a casters edit doesn't re-run, and re-animate, the scoreboard.
 - **A page says which it is.** `Overlay.connect()` and `followTheme()` connect with `auth: { page: location.pathname + location.search }`; the channel counts the `/overlay` sockets per page (`pages()`, the Referer when a page sends none), and OBS's health check flags a browser source whose page has none.
@@ -310,6 +311,7 @@ Dock only (`bracket-ops`), sticky; sent on every event change, press and set loa
 ```
 
 - **Every press shows at once.** A press is laid over start.gg's lists until they agree (or 2 min), so a reported set leaves `sets` the moment start.gg accepts it, not at the next read.
+- **`on: { id, name }`** instead, on a set that's on another setup's scoreboard (another Wii's, `lib/setups/`). It isn't reported from here either: the refusal names the Wii.
 - **`onAir`'s set is never reported from here** — the Scoreboard's Report sends its games in order and queues its replays.
 
 ### `hands_off`
@@ -848,7 +850,7 @@ For a set loaded after its game 1 had started, or ports the operator suspects. L
 `canStart` is true only while start.gg reports the loaded set as state **1** (created) or **6** (called). It is **not** part of the 2s tick's round-trips: `lib/server/start-set.js` caches the state per set id and fetches it once, in the background, the first time a set id appears. Polling it would spend 30 of start.gg's 80-requests-per-60s on a value that changes twice a set, and the first casualty would be reporting.
 
 - **`canStart: false` is the normal first tick** after a set loads ("Checking start.gg…"). The real answer lands a tick or two later.
-- A **preview set id** (`preview_3400584_1_5`) is never startable or reportable from the Scoreboard — start.gg hasn't created the set because the bracket hasn't been started. When the bracket starts, the set on the scoreboard follows its match (same letter, same two entrants) to its real id by itself, games kept (`event-service.js` `_followOnAir`, `set-relinked`); no reload.
+- A **preview set id** (`preview_3400584_1_5`) is never startable or reportable from the Scoreboard — start.gg hasn't created the set because the bracket hasn't been started. When the bracket starts, the set on the scoreboard follows its match (same letter, same two entrants) to its real id by itself, games kept (`event-service.js` `_followNewId`, on every setup's scoreboard; `set-relinked`); no reload.
 - The route re-checks server-side, so a stale dock can't start a finished set.
 
 ### `/api/sets` is cheap; `?refresh=1` is not

@@ -72,7 +72,7 @@ LuckyStats ← replays/uploader.js (each stream set's .slp + context.json, after
 index.js                   composition root
 config.js                  committed defaults     config.local.js  gitignored (token, per-machine paths)
 clipper-settings.json      gitignored, written by the dock — must stay at this path
-data/                      gitignored: live-state.json, dock-layout.json, crews.json, stream-sets.json, hands-off.json, and local_players.json by default
+data/                      gitignored: live-state.json, dock-layout.json, crews.json, stream-sets.json, hands-off.json, setups.json, and local_players.json by default
 *.example.*                tracked samples of the per-machine files (config.local, clipper-settings,
                            data/local_players) — docs/FRESH-INSTALL.md "Starting from scratch"
 stats-cache/               gitignored, one start.gg set history per player
@@ -86,6 +86,7 @@ scripts/                   preflight.js  capture-startgg.js  spoof-stats.js  scr
                            bair-bake.js (the Bair plates)  bair-obs.js (the Bair OBS scenes)
                            bair-showcase/ (every Bair page played by hand, offline)
 lib/
+  setups/                  setups.js  create-setup.js  side-store.js
   scoreboard/              store.js  persist.js  set-text.js
   ports/                   port-map.js
   players/                 player-db.js  mains-learning.js  fill-mains.js
@@ -111,7 +112,18 @@ lib/
   players.js  state.js
 ```
 
-**`index.js` is a composition root, not a god object.** It builds the services and hands a single `ctx` to each feature factory: `{ config, io, state, store, portMap, playerDb, startgg, clipperSettings, comboDetector, obs, event, series, settings }`, where `io` is the overlay channel's `emit()`. Wiring is a DAG — store (+persist) → channel → event service → bracket feed, mains learning → modes → control status → clip recorder → stats → replays → set stats → report/start → hotkeys → routes — so nothing needs a late binding. `modes` subscribes to the store's events, which is why it comes before anything that shows its port map.
+**`index.js` is a composition root, not a god object.** It builds what the stream has one of (`shared`), and `setups/create-setup.js` adds one Wii's own half and hands a single `ctx` to each feature factory: `{ config, io, state, store, portMap, playerDb, startgg, clipperSettings, comboDetector, obs, event, series, settings, setups }`, where `io` is that setup's `emit()` on the overlay channel. Main's store (+persist) → channel → event service → bracket feed → the rest of Main (mains learning, hands-off, modes, source, stats, set stats, report/start, auto-report) → control status → clip recorder → replays → bracket ops → hotkeys → routes. The three things a setup needs that are built after it (`refresh`, `replays`, `bracketOps`) are read from `shared` when used. `modes` subscribes to the store's events, which is why it comes before anything that shows its port map.
+
+### The setups — `lib/setups/`
+
+A **setup** is one Wii with its own scoreboard, ports, live game, game folder, stats and hands-off ([the design](docs/superpowers/specs/2026-12-23-side-setup-design.md)). Main always; up to three more (`side`, `side2`, `side3`) in `data/setups.json`. **Being built: nothing adds one yet**, and with Main alone the app does what it always did (compared message by message).
+
+- **On air** is what the overlays show, **the open tab** what the dock and the hotkeys change. `setups.js` owns both, and is the only thing that changes either.
+- **A module that follows the scoreboard follows every setup's**: `setupsOf(ctx)` with `onEach(event, fn)`, never `store.on`. Given a lone `store` (tests, scripts) it's Main's alone.
+- **`side-store.js`**: a side's store reads and writes Main's tournament, casters, bracket, view, rules and stats settings; its set is its own (`live-state-<id>.json`, `hands-off-<id>.json`; Main's have no suffix).
+- **Only the setup on air is looked up**: player stats, the popup's replay reading and combo detection are off for a Wii in the background (`playerStats.setShown`, `setStats.setShown`, `clipsWhile`). It has its games, score, naming, report and upload, nothing more. Anything new that costs start.gg requests or processing takes the same gate.
+- **`event.deskFor(store)`** is the event service as a side's modules see it: set loads go to its scoreboard, `loadingSet` answers for it.
+- The routes still work on Main. `stopSide()` has to undo whatever a new per-setup module starts.
 
 **`lib/state.js`** holds what isn't the scoreboard: the live game (`currentGameState`, `currentRawPlayers`), the clipper's counters, `lastControlStatus`, `source`. **The file documents which module writes which field — keep that current.**
 
@@ -219,7 +231,7 @@ one set, re-read fresh → enriched from the player DB → the store  loadSet(se
 
 ### Reporting and starting — `lib/server/`
 
-- **`report-set.js`** — `store.reportable()` → the winner's `entrantId` plus every game's winner as `gameData` (winners only — no stages or characters; start.gg has no score field without game data). Refuses with no token, no set, a preview set, or a tie. By hand the dock confirms first, and warns when the set isn't won yet; Auto-report (below) sends it after its countdown. A success (in `index.js`) learns mains, reloads stats, and shows the set reported in the bracket at once (`event.afterAction`).
+- **`report-set.js`** — `store.reportable()` → the winner's `entrantId` plus every game's winner as `gameData` (winners only — no stages or characters; start.gg has no score field without game data). Refuses with no token, no set, a preview set, or a tie. By hand the dock confirms first, and warns when the set isn't won yet; Auto-report (below) sends it after its countdown. A success (`setups/create-setup.js` `report()`) learns mains, reloads stats, and shows the set reported in the bracket at once (`event.afterAction`).
 - **`auto-report.js`**: the dock's **Auto-report** switch (DOCK.md). The first Slippi game recorded on a start.gg set starts it, and a Slippi game that wins it by its best-of (`setIsWon`) reports it after a **5s countdown**, through `reportCurrentSet` like the Scoreboard's Report, so learning and the upload follow. Only a Slippi game being recorded sets it off, never a ± or an Undo; anything that changes the result calls it off; once per load (`scoreboard.reported`, saved with the set). Pinned in `tests/scoreboard-store.test.js`.
 - **`start-set.js`** — start.gg's `markSetInProgress`. `canStart` only for states **1** (created) / **6** (called). **`evaluateStartability()` is synchronous by contract**: it answers from a per-set-id cache and schedules the one lookup in the background — a query per 2s tick would spend 30 of start.gg's 80-per-60s on a value that changes twice a set, and reporting would be the first thing to break. The first tick after a load reads "Checking start.gg…". A failed lookup is asked again after 15s — a reload of the same set is the same id, so it would never miss the cache. Not fired from game 1 unless the operator turns Auto-report on (`auto-report.js`): a mis-loaded set would be marked; handwarmers record nothing, so never start one. `tests/start-set.test.js` pins the caching.
 - **`set-gate.js`** — the refusals both share (no token / no set / preview set), so the two buttons can't disagree about what a real set is.

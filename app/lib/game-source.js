@@ -208,7 +208,7 @@ function createFolderSource(config, detector) {
     return true;
   }
 
-  setInterval(() => {
+  const clock = setInterval(() => {
     try {
       // If no active game file, scan the folder for a new one
       if (!currentFile) {
@@ -350,6 +350,9 @@ function createFolderSource(config, detector) {
     if (!currentFile) follow();
   };
   emitter.folder = folder;
+
+  /** Watch no more (a setup taken off: lib/setups/). */
+  emitter.stop = () => clearInterval(clock);
 
   /**
    * How long the live game's file has gone without growing: a game writes every

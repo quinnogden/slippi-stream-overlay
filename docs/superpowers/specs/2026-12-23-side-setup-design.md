@@ -1,6 +1,51 @@
 # A second Wii (the Side setup): design
 
-Status: **approved** 2026-12-23. Nothing is built. Built **after** hands-off sets ([2026-12-23-hands-off-sets-design.md](2026-12-23-hands-off-sets-design.md)), the operator's order.
+Status: **approved** 2026-12-23, **widened 2026-12-24** (next section, which wins where it differs from the rest). Built after hands-off sets ([2026-12-23-hands-off-sets-design.md](2026-12-23-hands-off-sets-design.md)), on the branch `side-setup`.
+
+## Widened on 2026-12-24
+
+**The main goal is now every Wii running its own sets**: the app reads each Wii's game files, works out the set, starts it, scores it, reports it, uploads it to LuckyStats with its files, clears and waits for the next. Showing one of them on stream is the second goal, and showing two to four at once the third.
+
+What the operator decided:
+
+- **Up to four setups**, Main included: `main`, `side`, `side2`, `side3`, the Wiis' nicknames. Everything below that says "Side" goes for each of them.
+- **Fully automatic reporting on every one.** The operator keeps friendlies off tracked Wiis: a **Tracking** switch per setup, or disconnecting it in the Launcher.
+- **A setup scores with its mirror closed.** The Launcher's Connect alone writes the game files; Mirror is only for a Wii that's to be seen.
+- **Several at once is one look**: a featured game with one to three small ones, in a scene of its own (`Multi`, page `/o/multi`). A Wii with its mirror closed gets a score card there. No camera and no stats popup in it, and only the featured game's sound.
+- **start.gg stations are an optional extra**: a setup can be given a station number, and the set the TO put on that station is the first choice there, if the characters fit.
+- **The time between games is a fallback** for matching files to a set (below).
+- **Stats and clips are only for the Wii on stream by itself.** One in the background has its games and score tracked, and nothing else is looked up until it's put on stream.
+
+What follows from it:
+
+- **In the background** a Wii's set is still named, reported, uploaded and cleared: that takes its games, the bracket already loaded and the set's start.gg details its upload needs. Off are the players' histories and ratings, reading its replays for the popup, the popup itself and looking for combos. Put on stream, its set's games are read and its players looked up then: seconds, or up to a minute for a player the app has never seen.
+- **Clips follow the Wii on stream**, whichever it is (this replaces "Everything but clips" below). So the clip feed shows that Wii's game, and its cameras only when that Wii has the camera. Combos from before it came on are never clipped.
+- **With several on stream** there are no stats and no clips.
+- **No two setups take one set.** A set with a player who is already in a set on another setup is ruled out, and a set that fits the games on two setups isn't named on either.
+- **A capture's window must end in exactly its Wii's nickname**, so `side` never takes `side2`'s.
+- **A closed mirror asks before going on air** (instead of the warning below that didn't stop the press).
+- A Wii with nothing connected to it announces itself on the network, and the dock says so.
+- Turning off or removing the setup on air is refused. Removing one with a set loaded asks first, and never deletes replays.
+- Going to Bair puts Main back on air first. After any change of Wii, clips wait 15 seconds, for what the buffer still holds.
+- Hands-off never changes what's on air. A restart comes back with the same setups on air.
+- One start.gg event is loaded at a time, for every setup.
+
+### Time between games, the fallback (asked for 2026-12-24)
+
+Characters come first. When they don't settle which set a Wii's games are, the app goes by which files were played close together.
+
+**Measured** on this PC's files: 177 gaps between two games of one set (17 singles sets from one night, 85 doubles sets from 30), from the end of one game to the start of the next. Half were under a minute and the longest was 2.3 minutes. After a set, the next game came anywhere from under a minute to 15 minutes later, and within 3 minutes 55 times in 85. (The doubles sets were put together from runs with no gap over 7 minutes, so a longer break inside a set wouldn't have shown.) Only 64 of 174 groups of doubles games had exactly one start.gg set finishing when they did.
+
+So **more than 3 minutes is a new group, and less says nothing**. A group is one Wii's games on the same ports with no longer gap than that. It's used to:
+
+- **End a run with no name.** The games before the gap go to Waiting for a name.
+- **Tell a new set from friendlies.** The same two characters on the same ports after a gap are judged again, instead of being taken for friendlies.
+- **Pick up missed games.** Files in the same group that the app didn't score (it was off, or restarting) go on the set, instead of only holding its report.
+- **Match a waiting group to a set somebody else reported**: start.gg shows exactly one set that finished when the group did, with the same score, and the characters don't rule it out. The files go on that set and upload. start.gg already has the result, so nothing is reported.
+
+**It never names a set that would then be reported**: on its own, time fits more than one set too often, and a wrong name reaches the live bracket. At most it puts the likeliest set first in the question.
+
+**The stages are now:** 1 the list of setups inside, with only Main on · 2 every Wii runs its own sets · 3 one Wii on stream · 4 two to four on stream · 5 one Wii with no camera · 6 the Stream Deck, preflight, the docs and the rehearsal · 7 hands-off doubles, if the operator goes for it ([the check](2026-12-23-hands-off-sets-design.md#doubles-checked-on-2026-12-24)).
 
 Words used here: a **setup** is one Wii with its set, score, ports and game folder. **Main** is today's stream Wii and **Side** is the new one. **On air** is the setup the overlays and the game picture show. The **open tab** is the setup the dock is changing. The two can differ.
 
@@ -19,11 +64,11 @@ The stream goes quiet when the main setup waits for a player or for the bracket 
 
 ## Non-goals
 
-- Two streams at once, or both games on screen together.
+- Two streams at once.
 - Bair. With Bair on, the Side setup is off and its keys are hidden. It can follow later.
 - Moving the PTZ from the app. The operator turns it.
-- Clips from Side.
-- More than two setups. Nothing should make a third harder than it has to be, but nothing is built for it.
+- Stats or clips from a Wii that isn't on stream.
+- More than four setups.
 - Replacing the Launcher's mirror, or using the app's own Wii link for Side.
 
 **Failure even if it works:** Main behaves differently with Side turned off; a press changes a set the operator didn't mean; viewers see one setup's game under the other's names; the camera shows an empty chair, or the wrong room, on a no-camera set.
@@ -44,14 +89,14 @@ The stream goes quiet when the main setup waits for a player or for the bracket 
 - Hotkeys and Stream Deck keys change **the open tab**, not the setup on air.
 - Going on air also cuts OBS to the **Game** scene.
 - The no-camera look is a **taller side panel**: no hole, cards at full height.
-- Side gets everything but clips.
+- Side gets everything but clips. *(Clips too, since 2026-12-24, while it's on stream.)*
 
 ## What was found
 
 - **The Launcher already runs one mirror per Wii** (its source keys mirrors, and the playback Dolphins with them, by the console's address, with no limit found). This PC's Launcher has two connections, both with nickname folders on, so each Wii writes to its own folder under `C:\Slippi\Spectate`. The app watches one of them.
-- **Telling the two windows apart in OBS isn't proven.** Slippi's comm spec says the console's name goes in the window title, and an old capture's saved title ends in `| quinn`. The capture used today has a saved title with **no** name, only the frame rate, which changes. OBS matches a title when it hooks the window, and `Slippi` is set to fall back to any window of the same type, so today it could hook Side's window.
+- **OBS can tell the two windows apart by the Wii's nickname** (stage 0, below). `Slippi` can't as it's set today: its saved title is out of date in both scene collections, so it falls back to any mirror, and it took the other Wii's when its own closed.
 - **`Game` and `Player` are the same scene underneath.** Both nest `GameScene`, the side panel and the scoreboard. `Player` lays the camera and the players bar over them.
-- **Advanced Scene Switcher moves between them**: two active macros compare a picture with a black image and go to Game when there's a game and to Player when there isn't. They look set to watch `GameScene`, not the `Slippi` source. If so, they follow whichever game `GameScene` shows, with no change. To confirm in stage 0.
+- **Advanced Scene Switcher moves between them**: two active macros compare a picture with a black image and go to Game when there's a game and to Player when there isn't. In the Hundred Acres collection both watch the scene `GameScene`, not the `Slippi` source (confirmed in stage 0), so they follow whichever game `GameScene` shows, with no change.
 - **`Slippi` is also in "Clip Feed"**, which is always being drawn, so its capture stays hooked when it's hidden in `GameScene`.
 
 ## How it works
@@ -91,10 +136,16 @@ The stream goes quiet when the main setup waits for a player or for the bracket 
 A script, `app/scripts/side-setup-obs.js`, in the style of the existing two (it remembers its names per collection and is safe to run again), adds:
 
 - `Slippi Side`, a game capture, in `GameScene` with the same crop and place as `Slippi`, off.
-- `Slippi Side` in "Clip Feed", off the frame's right edge, so its capture stays hooked while Main is on air. Clips never show it. `clip-feed-obs.js` has to leave it there on a re-run.
+- `Slippi Side` in "Clip Feed", off the frame's right edge, so its capture stays hooked while Main is on air. While Side is on, it takes the game's place there and `Slippi` moves off the edge. `clip-feed-obs.js` has to leave it there on a re-run.
 - `/o/set-stats` in `Player`, off, for the no-camera set (below).
 
-The script and the app tell the two windows apart by whichever way stage 0 proves.
+**Each capture takes only its own Wii's mirror**, by the nickname its window title ends in (`… | HLE | main`, `… | HLE | side`):
+
+- Both captures, `Slippi` included, are set to **Window title must match** (`priority: 1`), so one with no window stays empty instead of taking the other's.
+- The rest of the title holds Slippi's version and the renderer, so a title saved once stops matching at the next update. The app finds the window ending in the setup's nickname in the list OBS offers for the capture, and sets it. (The list is how OBS's own properties window fills its menu; reading it from the app is still to be tried.)
+- The compatibility hook is off (`anti_cheat_hook: false`), as `Slippi` has it. It's on by default, and with it on a capture got stuck on a reopened mirror whose game was paused.
+- One capture per mirror, shared by every scene that shows it: a second one on the same mirror fails.
+- The two Wiis need different nicknames (slippi-wiiconf). Preflight and the Side setup settings say so when they match. Renaming a Wii also moves its games to a new folder, so `SLP_FOLDER` has to follow.
 
 ### No camera
 
@@ -125,18 +176,24 @@ The script and the app tell the two windows apart by whichever way stage 0 prove
 - One event is loaded for both. When a TO starts the bracket and every set is renumbered, both setups follow their match.
 - Auto-report and hands-off mode work for each setup, each with its own switch for hands-off, its own countdown and its own unsure games. Neither ever changes what's on air.
 - **"Our stream" on start.gg:** Main's set is marked when it loads, as now. Side's is marked when it first goes on air, so players aren't called to a stream that isn't showing them.
-- Player stats load for both pairs, on-air first, inside the existing request budget.
+- Player stats load for the pair on stream only.
 - A Side set's replays are saved and uploaded like any stream set, whether or not it was ever on air.
 
 ### Clips
 
-While Side is on air, auto-clips are paused and Save clip is off, with the reason in its tip: the clip feed holds Main's game, and the PTZ may be pointing at Side. The break scene keeps playing the clips already saved.
+Clips are of the Wii on stream: the clip feed shows its game, and the cameras only when it has the camera. For 15 seconds after a change of Wii, auto-clips are paused and Save clip is off, with the reason in its tip: the buffer still holds the other game. The same while several are on stream. The break scene keeps playing the clips already saved.
 
 ## Stages
+
+*(As first approved. The order now is at the top; stage 0 stands.)*
 
 Each works alone, and each is checked before the next.
 
 0. **Prove the mirrors.** Two Wiis (or two `fake-wii.js` stand-ins), two Launcher mirrors, two captures in a throwaway scene. Pass: each capture finds its own window after the mirrors are opened in either order, after one is closed and reopened, and after OBS restarts, and each has only its own sound. Also confirm what the two macros watch, and the load on the PC with both mirrors and the stream running. **If the windows can't be told apart, stop and come back to the operator** with the choices: the app points each capture at its window itself, or Side comes in on a capture card.
+
+   **Passed on 2026-12-23** (OBS 33.0.3, Slippi playback 3.7.0, two real Wiis, in the Bair collection). With both named `quinn` the titles were identical and it failed. Named `main` and `side`, each capture held its own window with the mirrors opened in either order, with either one closed and reopened, and after OBS restarted, checked against the live game files. With `main` closed, `Slippi` stayed empty. Both games running: about 13% CPU and 25% GPU, no dropped frames.
+
+   **Not covered:** the load while streaming, and hearing the sound (OBS's log shows each capture taking its sound from its own mirror's window, but nobody listened). Both belong in stage 3's check, with the Hundred Acres collection.
 1. **Two setups inside, Side off.** No visible change. Every existing test passes, and a replayed set gives the same state as before.
 2. **Side off air.** The tab, loading, scoring, ports, reporting, both sets surviving a restart.
 3. **On air.** The three keys, the OBS script, the overlays following.
@@ -166,7 +223,7 @@ In the files that cover each area, plus one new `tests/setups.test.js`. Only wha
 
 - The open tab is shared by all devices, and a stale press is refused.
 - Side's set is marked on our stream when it goes on air, not when it loads.
-- Auto-clips and Save clip are off while Side is on air.
+- Auto-clips and Save clip are off for 15 seconds after a change of Wii, and while several are on stream.
 - Replays of a Side set that was never on air are uploaded too.
 - One start.gg event for both setups.
 - Side can't run together with the app's own Wii link.

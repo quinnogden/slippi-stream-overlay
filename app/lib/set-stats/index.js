@@ -23,6 +23,11 @@
  * the popup can't be shown and comes down if it's up, and the side panel's
  * stats cards drop out of its rotation. A broken art pack costs the portraits.
  *
+ * One of these per setup (lib/setups/), all with the same `parts`: the worker,
+ * the portraits and the art packs. Only the one on stream has stats
+ * (setShown): a background Wii's replays aren't read, and its games start no
+ * show. They're read when it comes on.
+ *
  * Nothing here talks to the network or writes a file.
  */
 
@@ -99,22 +104,38 @@ function createWorkerReader() {
 }
 
 /**
+ * What every setup's stats popup shares: one worker reading replays, the
+ * downloaded art and its downloads. `redraw` holds each one's rebuild: a pack
+ * that lands mid-set draws at once, on whichever scoreboards there are.
+ */
+function createStatsParts(opts = {}) {
+  const redraw = new Set();
+  const portraits = opts.portraits ?? createPortraits({ dir: PACKS_DIR });
+  return {
+    read: opts.read ?? createWorkerReader(),
+    portraits,
+    artPacks: opts.artPacks ?? createArtPacks({ dir: PACKS_DIR, onInstalled: () => { portraits.reload(); for (const fn of redraw) fn(); } }),
+    redraw,
+  };
+}
+
+/**
  * @param {{ store: object, config?: object }} ctx
- * @param {{ playerStats?: object, read?: (file: string) => Promise<object>, portraits?: object, artPacks?: object, timers?: object,
+ * @param {{ playerStats?: object, shown?: boolean, parts?: ReturnType<typeof createStatsParts>, read?: (file: string) => Promise<object>, portraits?: object, artPacks?: object, timers?: object,
  *           now?: () => number, sizeOf?: (file: string) => number|null }} [opts] — playerStats: lib/stats, for the
- *   pair's rivalry and LuckyStats ratings (history.js); none, none of those. The rest for tests.
+ *   pair's rivalry and LuckyStats ratings (history.js); none, none of those. parts: shared with the other
+ *   setups' (else its own). shown: whether its setup is on stream to begin with. The rest for tests.
  */
 function createSetStats(ctx, opts = {}) {
   const { store } = ctx;
-  const read = opts.read ?? createWorkerReader();
-  const portraits = opts.portraits ?? createPortraits({ dir: PACKS_DIR });
-  // A pack that lands mid-set draws at once: the sides are rebuilt with it.
-  const artPacks = opts.artPacks ?? createArtPacks({ dir: PACKS_DIR, onInstalled: () => { portraits.reload(); rebuild(); } });
+  const parts = opts.parts ?? createStatsParts(opts);
+  const { read, portraits, artPacks } = parts;
   const timers = opts.timers ?? { setTimeout, clearTimeout, setInterval, clearInterval };
   const sizeOf = opts.sizeOf ?? ((file) => { try { return fs.statSync(file).size; } catch { return null; } });
   const director = createStatsDirector({ store, now: opts.now, timers, rand: opts.rand });
   const playerStats = opts.playerStats ?? null;
   let lastHistory = "";
+  let shown = opts.shown !== false;
   let unwatchStats = null;
 
   /** file → { result, size, tries } once read; `reading` while in the queue. */
@@ -221,6 +242,10 @@ function createSetStats(ctx, opts = {}) {
    */
   function rebuild() {
     try {
+      if (!shown) {
+        store.setSetStats(unavailable("Not on stream: only the Wii on stream has stats"));
+        return dropIfEmpty();
+      }
       const sb = store.scoreboard();
       // A doubles set's or a manual set's replays aren't read at all (set-view.js says why there's nothing).
       if (hasStats(sb)) for (const g of sb.games) if (g.replay?.file) want(g.replay.file);
@@ -245,7 +270,7 @@ function createSetStats(ctx, opts = {}) {
   /** The stats module changed: rebuilt only when the rivalry or the ratings did (it emits on every loading step). */
   function onPlayerStats() {
     try {
-      if (JSON.stringify(historyNow(store.scoreboard())) !== lastHistory) rebuild();
+      if (shown && JSON.stringify(historyNow(store.scoreboard())) !== lastHistory) rebuild();
     } catch (err) {
       console.error(`[set-stats] ${err?.stack ?? err}`);
     }
@@ -273,7 +298,7 @@ function createSetStats(ctx, opts = {}) {
       if (keys.includes("scoreboard")) {
         const sb = store.scoreboard();
         if (rebuild()) { /* came down: nothing to draw */ }
-        else if (recorded && sb.games.at(-1).replay?.file && hasStats(sb)) director.onGameRecorded(); // a doubles or manual set's game starts no countdown
+        else if (recorded && shown && sb.games.at(-1).replay?.file && hasStats(sb)) director.onGameRecorded(); // a doubles or manual set's game starts no countdown
         else director.onConfig(); // the set may have just been won: an "auto" reading follows it
       }
       if (keys.includes("statsConfig")) director.onConfig();
@@ -311,7 +336,10 @@ function createSetStats(ctx, opts = {}) {
       store.on("set-loaded", onSetLoaded);
       store.on("set-closing", onSetClosing);
       unwatchStats = playerStats ? playerStats.onChange(onPlayerStats) : null;
+      const first = parts.redraw.size === 0;
+      parts.redraw.add(rebuild);
       rebuild();
+      if (!first) return;
       const ids = portraits.packs().map((p) => p.id);
       console.log(`[set-stats] Portraits: ${ids.length ? ids.join(", ") : "none downloaded (the dock's Art packs)"}`);
     },
@@ -321,8 +349,17 @@ function createSetStats(ctx, opts = {}) {
       store.off("set-closing", onSetClosing);
       unwatchStats?.();
       unwatchStats = null;
+      parts.redraw.delete(rebuild);
+      director.hide(); // …and with it any show still to come
       if (recheck) timers.clearInterval(recheck);
       recheck = null;
+    },
+    /** Its setup came on stream (its games are read now), or left it (the popup goes, and one still to come). */
+    setShown(on) {
+      if (shown === on) return;
+      shown = on;
+      if (!shown) director.hide();
+      rebuild();
     },
     /** The next game started: the popup is about the last one, so it goes. */
     onGameStart() { director.onInterrupt(); },
@@ -338,4 +375,4 @@ function createSetStats(ctx, opts = {}) {
   };
 }
 
-module.exports = { createSetStats };
+module.exports = { createSetStats, createStatsParts };

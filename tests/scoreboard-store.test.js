@@ -365,7 +365,7 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-store-"));
       reportSet: async (...a) => { reports.push(a); return { ok: true, sets: [] }; },
       getSetState: async () => ({ ok: true, state }),
     };
-    evaluateStartability({ startgg }, store.scoreboard().setId);
+    evaluateStartability({ startgg, store }, store.scoreboard().setId);
     await new Promise((r) => setImmediate(r));
     const { reportCurrentSet } = createReportSet({ store, startgg }, () => {});
     const auto = createAutoReport({

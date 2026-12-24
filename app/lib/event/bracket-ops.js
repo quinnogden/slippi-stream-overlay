@@ -10,7 +10,7 @@
  *
  *   - **The set on the scoreboard is reported from the Scoreboard**, never here:
  *     that sends each game in order and queues the replays. This refuses it and
- *     says so.
+ *     says so, whichever setup's scoreboard it's on (lib/setups/).
  *   - **A set loaded onto the scoreboard is put on our start.gg stream**
  *     (`markOnStream`, on by default), so start.gg's bracket and the TO's stream
  *     queue show what's on stream. Which stream: the one picked by name (kept
@@ -37,6 +37,7 @@ const fs = require("fs");
 const path = require("path");
 const { findSameMatch } = require("./set-model");
 const { writeFileAtomic } = require("../atomic-file");
+const { setupsOf } = require("../setups/setups");
 
 const QUEUE_MS = 10 * 60000;
 const RECENT = 12;
@@ -44,11 +45,12 @@ const MARKS_KEPT = 100;
 const DEFAULTS = { markOnStream: true, streamName: "" };
 
 /**
- * @param {object} ctx — { event, store, startgg, io }
+ * @param {object} ctx — { event, store, startgg, io, setups? }
  * @param {{ file?: string|null, refreshControlStatus?: Function, forgetStartState?: Function, log?: Function }} [opts]
  */
 function createBracketOps(ctx, opts = {}) {
-  const { event, store, startgg, io } = ctx;
+  const { event, startgg, io } = ctx;
+  const setups = setupsOf(ctx);
   const file = opts.file ?? null;
   const log = opts.log ?? ((m) => console.log(`[bracket] ${m}`));
   const refreshControlStatus = opts.refreshControlStatus ?? (() => {});
@@ -102,7 +104,8 @@ function createBracketOps(ctx, opts = {}) {
   function rows() {
     const groups = event.groups().filter((g) => g.graph);
     const labelled = groups.length > 1;
-    const onAirId = store.scoreboard().setId != null ? String(store.scoreboard().setId) : null;
+    const loaded = new Map(); // set id → the setup it's on
+    for (const s of setups.all()) if (s.store.scoreboard().setId != null) loaded.set(String(s.store.scoreboard().setId), s);
     const ours = stream();
     const out = [];
     const recent = [];
@@ -126,7 +129,9 @@ function createBracketOps(ctx, opts = {}) {
           lPlacement: set.lPlacement, startedAt: set.startedAt, completedAt: set.completedAt,
           station: set.station, streamId: set.streamId,
           onStream: !!ours && set.streamId === ours.id,
-          onAir: set.id === onAirId,
+          onAir: loaded.has(set.id) && loaded.get(set.id) === setups.onAir,
+          // On another Wii's scoreboard: { id, name }.
+          ...(loaded.has(set.id) && loaded.get(set.id) !== setups.onAir ? { on: { id: loaded.get(set.id).id, name: loaded.get(set.id).name } } : {}),
           winner: set.winner, slots, callOrder: null,
         };
         (status === "done" ? recent : out).push(row);
@@ -222,8 +227,9 @@ function createBracketOps(ctx, opts = {}) {
         break;
       }
       case "report": {
-        if (String(store.scoreboard().setId ?? "") === setId) {
-          return { ok: false, error: "That set is on the scoreboard. Report it there: that sends each game and queues its replays" };
+        const holder = setups.withSet(setId);
+        if (holder) {
+          return { ok: false, error: `That set is on ${holder === setups.open ? "the" : `${holder.name}'s`} scoreboard. Report it there: that sends each game and queues its replays` };
         }
         const plan = reportPlan(set, body);
         if (!plan.ok) return plan;
@@ -335,7 +341,7 @@ function createBracketOps(ctx, opts = {}) {
 
   // ── Wiring ────────────────────────────────────────────────────────────────
 
-  let onAirKey = null;
+  let loadedKey = null;
   function start() {
     event.on("change", () => { publish(); flushQueue().catch((err) => log(`Queue failed: ${err.message}`)); });
     // The set on air followed its new id: its stream mark goes with it.
@@ -343,13 +349,15 @@ function createBracketOps(ctx, opts = {}) {
       if (lastMark?.setId === from) lastMark = { ...lastMark, setId: to };
       if (marks.includes(from)) { marks = marks.map((id) => (id === from ? to : id)); save(); }
     });
-    store.on("change", ({ keys }) => {
-      if (!keys.includes("scoreboard")) return;
-      const key = String(store.scoreboard().setId ?? "");
-      if (key === onAirKey) return;
-      onAirKey = key;
+    const look = () => {
+      const key = JSON.stringify([setups.onAir.id, ...setups.all().map((s) => [s.id, s.store.scoreboard().setId ?? null])]);
+      if (key === loadedKey) return;
+      loadedKey = key;
       publish();
-    });
+    };
+    setups.onEach("change", (_setup, { keys }) => { if (keys.includes("scoreboard")) look(); });
+    setups.on("on-air", look);
+    setups.each(() => { look(); return look; });
     publish();
   }
 

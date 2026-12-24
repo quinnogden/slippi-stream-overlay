@@ -12,7 +12,7 @@
  * and a set is auto-reported once: games played on it after that (a friendly
  * before the next set is loaded) report nothing, until it's loaded again.
  *
- * The report itself is index.js's reportCurrentSet, the Scoreboard's own, so mains
+ * The report itself is create-setup.js's report() (lib/setups/), the Scoreboard's own, so mains
  * are learned and the set's replays go to LuckyStats exactly as by hand.
  *
  * Hands-off sets (lib/hands-off/) turn all of this on for every set while
@@ -94,7 +94,7 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
   async function start(sb) {
     const setId = String(sb.setId);
     if (!on() || sb.crew || !sb.setId || startTried.has(setId)) return;
-    const { canStart, reason } = evaluateStartability({ startgg }, sb.setId);
+    const { canStart, reason } = evaluateStartability({ startgg, store }, sb.setId);
     // Loaded moments before its first game ended: start.gg hasn't answered
     // yet (its lookup times out in 10s, so this ends).
     if (reason === CHECKING) {

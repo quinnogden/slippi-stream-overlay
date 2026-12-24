@@ -34,21 +34,18 @@ process.on("uncaughtException", (err) => {
 
 const config                 = require("./config");
 const StartggClient          = require("./lib/startgg-client");
-const { createFolderSource } = require("./lib/game-source");
 const { ClipperSettings }    = require("./lib/clipper-settings");
 const { ComboDetector }      = require("./lib/combo-detector");
 const { ObsClient }          = require("./lib/obs-client");
 const { ScoreboardStore }    = require("./lib/scoreboard/store");
-const { createPersist }      = require("./lib/scoreboard/persist");
-const { PortMap }            = require("./lib/ports/port-map");
 const { PlayerDb }           = require("./lib/players/player-db");
 const { EventService }       = require("./lib/event/event-service");
 const { createBracketFeed }  = require("./lib/event/bracket-feed");
 const { createBracketDirector } = require("./lib/event/bracket-director");
 const { createOverlayChannel } = require("./lib/overlay/channel");
 
-const { createState }        = require("./lib/state");
-const { createModes }        = require("./lib/modes");
+const { Setups, MAIN }       = require("./lib/setups/setups");
+const { beginSetup, finishSetup, addSide } = require("./lib/setups/create-setup");
 const { createClipRecorder } = require("./lib/clip-recorder");
 const { createSeries }       = require("./lib/series");
 const { createGameplayCams } = require("./lib/bair/gameplay-cams");
@@ -72,23 +69,19 @@ const { createWiiNetwork }   = require("./lib/console/wii-network");
 const { createWiiLink }      = require("./lib/console/wii-link");
 const netProbe               = require("./lib/console/net-probe");
 const { launcherConsoles }   = require("./lib/slippi-launcher");
-const { createMainsLearning } = require("./lib/players/mains-learning");
 const { createFillMains }    = require("./lib/players/fill-mains");
-const { createHandsOff }     = require("./lib/hands-off");
 const { SavedCrews }          = require("./lib/crew/saved-crews");
 const { DockLayout }          = require("./lib/dock-layout");
 const { OVERLAYS, activeThemePack, themePacks } = require("./lib/server/api/setup");
 const { createServer }        = require("./lib/server/app");
 const { createControlStatus } = require("./lib/server/control-status");
-const { createReportSet }     = require("./lib/server/report-set");
-const { createAutoReport }    = require("./lib/server/auto-report");
-const { createStartSet, forgetStartState } = require("./lib/server/start-set");
+const { forgetStartState }    = require("./lib/server/start-set");
 const { createBracketOps }    = require("./lib/event/bracket-ops");
 const { registerRoutes }      = require("./lib/server/routes");
 const { registerOverlays }    = require("./lib/server/overlays");
-const { createPlayerStats }   = require("./lib/stats");
 const { createReplays }       = require("./lib/replays");
-const { createSetStats }      = require("./lib/set-stats");
+const { createStatsParts }    = require("./lib/set-stats");
+const { SetHistoryStore }     = require("./lib/stats/set-history");
 const { LuckyStatsClient, IMAGE_DIR: luckyImageDir } = require("./lib/stats/luckystats");
 const { Settings }            = require("./lib/settings");
 const { LuckyStatsAccount }   = require("./lib/luckystats-account");
@@ -102,35 +95,37 @@ startListening();
 // retune thresholds mid-set without restarting anything.
 const clipperSettings = new ClipperSettings(config);
 
-// The scoreboard has to survive a restart mid-set.
+// The Wiis the app runs a set on (lib/setups/): Main, and any added beside it.
+// Main's scoreboard comes first, saved so it survives a restart mid-set: the
+// rest of the app is built on it. What works on it is built below, once per setup.
+const dataDir = path.join(__dirname, "data");
+const setups  = new Setups({ file: path.join(dataDir, "setups.json") });
 const store   = new ScoreboardStore({ setText: config.SET_TEXT });
-const persist = createPersist(store, path.join(__dirname, "data", "live-state.json"));
-if (persist.restore()) console.log("[bridge] Restored the scoreboard from data/live-state.json");
-persist.start();
+const main    = setups.add(beginSetup({ id: MAIN, name: "Main", store, dataDir }));
 
 // The player DB: TSH's local_players.json format, in data/ unless configured.
 const playersFile = config.PLAYERS_FILE ?? path.join(__dirname, "data", "local_players.json");
 const playersMissing = !fs.existsSync(playersFile);
 
 // The overlays' and dock's live feed. The feature modules emit through it (as
-// ctx.io), and it relays each event to /overlay and /dock under its own names.
-const channel = createOverlayChannel({ io, store });
+// ctx.io), and it relays each event to /overlay (the setup on air) and /dock (the
+// open tab's) under its own names.
+const channel = createOverlayChannel({ io, setups });
 
-/**
- * Everything the feature modules need, in one object. Each lib/ module takes
- * this and returns its own functions — see lib/state.js for who writes what.
- */
 // Hundred Acres or Bair Necessities: the dock's Series and theme. With
 // Hundred Acres on, nothing of Bair's runs (lib/series.js).
 const series = createSeries({ file: path.join(__dirname, "data", "series.json") });
 
-const ctx = {
+/**
+ * What the whole stream has one of. lib/setups/create-setup.js adds a setup's own
+ * scoreboard, ports and live game to it, and hands each feature module the lot.
+ */
+const shared = {
   config,
+  dataDir,
+  setups,
+  channel,
   series,
-  io:              channel,
-  state:           createState(),
-  store,
-  portMap:         new PortMap(),
   playerDb:        new PlayerDb(playersFile),
   startgg:         new StartggClient(config),
   clipperSettings,
@@ -140,24 +135,29 @@ const ctx = {
   // The keys and folders saved in the dock's Settings (data/settings.json), already
   // applied to config by config.js; changes are applied live below.
   settings:        new Settings(path.join(__dirname, "data", "settings.json"), config),
+  // One LuckyStats reader for the side panel's ratings and the Player list's Fill in characters.
+  lucky:           new LuckyStatsClient({ apiKey: config.LUCKYSTATS_KEY }),
+  // The stats popup's replay reader and art.
+  statsParts:      createStatsParts(),
+  // The dock's status again, after a press or a game.
+  refresh:         () => controlStatus.refresh(),
 };
+// Every set a player has played, saved: the head-to-heads.
+shared.histories = new SetHistoryStore(shared.startgg, path.join(__dirname, "stats-cache"));
 // The loaded start.gg event: picker, set loads, brackets. Needs the store and
 // the player DB, and the stats pre-fetch from its playable sets.
-ctx.event = new EventService(ctx);
+shared.event = new EventService({ ...shared, store });
 // …and the bracket overlay's slice of it, published into the store.
-const bracketFeed = createBracketFeed({ event: ctx.event, store, playerDb: ctx.playerDb });
+const bracketFeed = createBracketFeed({ event: shared.event, store, setups, playerDb: shared.playerDb });
 // …and what the overlay shows of it: the page tour, a held page, the Board camera.
 const bracketDirector = createBracketDirector({ store });
-// What each player played, into the player DB once their set is over.
-const mainsLearning = createMainsLearning({ store, playerDb: ctx.playerDb });
 
 // ── Features ──────────────────────────────────────────────────────────────────
 // Ordered so each only depends on what is already built.
-// modes comes first: it subscribes to the store's set-loaded / sides-switched,
-// and control-status shows its port map.
-// Hands-off sets see each game through modes before it's put on the scoreboard, and after.
-ctx.handsOff        = createHandsOff(ctx);
-const modes         = createModes(ctx);
+// Main's own come first (its game folder, ports, stats, report): the modules below
+// are about the game and the set on it, and take its ctx.
+finishSetup(main, shared);
+const { ctx }       = main;
 // The Bair channel change (the pull back to the wall and the push into the next set).
 const bairChannels  = createChannels({ obs: ctx.obs, io: ctx.io, config, series });
 // The scene on OBS's program: the Stream Deck's pages (streamdeck/, docs/STREAM-DECK.md) and OBS's health.
@@ -186,19 +186,16 @@ const pictures      = createPictureWatch({
     return [...out.values()];
   },
 });
-// The live games: the Slippi folder, or the on-air Wii's own folder once the
-// app's Wii link is on (the dock's Wiis; off until it's turned on).
-ctx.state.source = createFolderSource(config, ctx.comboDetector);
 // Bair's game: the Slippi mirror during a game, the capture card between games, picture and sound.
 const gameSwitch    = createGameSwitch({
-  obs: ctx.obs, source: ctx.state.source, series,
+  obs: ctx.obs, source: main.source, series,
   inputs: (collection) => { const n = obsInputs(collection); return { mirror: n.game, card: n.gameCard, cardAudio: n.cardAudio }; },
 });
 // …and the Channel's Auto switch: Player TV to Gameplay when a game starts, and back when it's over.
 const autoChannel   = createAutoChannel({
   channels: bairChannels, gameSwitch, io: ctx.io, series, file: path.join(__dirname, "data", "bair-auto.json"),
 });
-const controlStatus = createControlStatus(ctx, modes.portInfo, { bairChannels, obsScene, pictures, gameSwitch });
+const controlStatus = createControlStatus(ctx, main.portInfo, { bairChannels, obsScene, pictures, gameSwitch });
 // Presses Refresh for an overlay in OBS that didn't load.
 const overlayRescue = createOverlayRescue({ obs: ctx.obs });
 // Every clip saved from the clip feed (Source Record's buffer in OBS), with the scoreboard at the save.
@@ -229,20 +226,15 @@ const sayBairState = () => {
   clipTv.sync();
 };
 series.onChange(sayBairState);
-// One LuckyStats reader for the side panel's ratings and the Player list's Fill in characters.
-const lucky         = new LuckyStatsClient({ apiKey: config.LUCKYSTATS_KEY });
-const playerStats   = createPlayerStats(ctx, { lucky });
-const fillMains     = createFillMains({ playerDb: ctx.playerDb, event: ctx.event, store, startgg: ctx.startgg, lucky, emit: channel.emit });
+const fillMains     = createFillMains({ playerDb: ctx.playerDb, event: ctx.event, store, startgg: ctx.startgg, lucky: ctx.lucky, emit: channel.emit });
 // Each stream set's replays + context.json: archived, and uploaded to LuckyStats.
-const replays       = createReplays(ctx);
-// The stats popup: each game's replay read into the set's stats, and when it's up.
-const setStats      = createSetStats(ctx, { playerStats });
+const replays       = shared.replays = createReplays(ctx);
 // The clips on air, one by one: ZAINITH (Bair) or the break scene (Hundred Acres), banked until they're shown.
 const clipTv        = createClipTv({
   obs: ctx.obs, io: ctx.io, library: clipLibrary, channels: bairChannels, series,
   breakScene: () => ctx.clipperSettings.get().breakScene,
   file: path.join(__dirname, "data", "clip-tv.json"),
-  portraitsOf: (c) => { try { return setStats.portraits.portraitsOf(c); } catch { return null; } },
+  portraitsOf: (c) => { try { return shared.statsParts.portraits.portraitsOf(c); } catch { return null; } },
 });
 // The dock's Wii network: the Wii's address for today's setup, and the Wiis heard.
 const wiiNetwork    = createWiiNetwork({
@@ -251,69 +243,25 @@ const wiiNetwork    = createWiiNetwork({
 });
 const wiiLink       = createWiiLink({
   file: path.join(__dirname, "data", "consoles.json"),
-  root: config.WII_FOLDER, source: ctx.state.source, wiiNetwork, launcherConsoles, emit: channel.emit,
+  root: config.WII_FOLDER, source: main.source, wiiNetwork, launcherConsoles, emit: channel.emit,
 });
-const reportSet     = createReportSet(ctx, controlStatus.refresh);
-const startSet      = createStartSet(ctx, controlStatus.refresh);
 // Run the bracket's presses (call, start, stream, report, reset) on any set,
 // and the stream mark on each set loaded.
-const bracketOps    = createBracketOps(ctx, {
+const bracketOps    = shared.bracketOps = createBracketOps(ctx, {
   file: path.join(__dirname, "data", "bracket-ops.json"),
   refreshControlStatus: controlStatus.refresh,
   forgetStartState,
 });
 
-// A reported set changes the bracket (the picker, the next sets' entrants) and
-// the side panel's stats (both players' runs, their head-to-head, the event's
-// finished sets), so both reload after it. The bracket shows it at once and
-// re-reads as start.gg catches up (event-service afterAction). And the set is
-// over, so what its players played is learned, and its replays are bundled
-// and queued for LuckyStats.
-// Each follow-up runs on its own: the report is already on start.gg, and one
-// that threw would read as a failed report, so the operator would send it again.
-// `own`: a set hands-off sets report from their waiting list, in a store of its own.
-async function reportCurrentSet(own = store) {
-  const result = await reportSet.reportCurrentSet(own);
-  if (!result.ok) return result;
-  const after = {
-    "learning mains": () => mainsLearning.commit(own.scoreboard(), "reported"),
-    "bundling the replays": () => replays.onSetReported(own.scoreboard()),
-    "reloading the stats": () => playerStats.onSetReported(),
-    "showing it in the bracket": () => ctx.event.afterAction(result.setId, { state: 3, winnerId: result.winnerId, scores: result.scores }, result.sets),
-    "telling the dock": () => own === store && channel.emit("set_reported", { setId: result.setId }),
-    "remembering how to take it back": () => ctx.handsOff.onReported(own.scoreboard()),
-  };
-  for (const [what, run] of Object.entries(after)) {
-    try { run(); } catch (err) { console.error(`[bridge] Set reported, but ${what} failed: ${err?.stack ?? err}`); }
-  }
-  return result;
-}
-
-// Auto-report (the dock's switch of that name): a set's first Slippi game starts
-// it on start.gg, and the game that wins it reports it after a countdown in
-// the dock; the Scoreboard's Report goes through it too, so a press by hand calls
-// the countdown off.
-const autoReport = createAutoReport({ store, startgg: ctx.startgg, reportCurrentSet, startCurrentSet, emit: channel.emit, handsOff: ctx.handsOff });
-
-async function startCurrentSet() {
-  const result = await startSet.startCurrentSet();
-  if (result.ok) ctx.event.afterAction(result.setId, { state: 2, startedAt: Math.floor(Date.now() / 1000) });
-  return result;
-}
-// Ctrl+Shift+S and the dock's ⇄: the ports are the wrong way round.
-function swapPorts() {
-  const result = modes.swapPorts();
-  controlStatus.refresh();
-  return result;
-}
-
 // The global hotkeys (config.HOTKEYS). They land blind — the operator is
 // looking at OBS or the game — so each one says what it did in the console.
-const scoreLine = () => store.scoreboard().sides.map((s) => s.score).join("–");
+// They change the scoreboard the dock has open.
+const scoreLine = () => setups.open.store.scoreboard().sides.map((s) => s.score).join("–");
 // In a crew battle ± is a stock for the side's active player (store.bump), so
 // the line names them — read before the bump, since their last stock takes
 // them off the active slot.
 function hotkeyScore(side, delta) {
+  const { store } = setups.open;
   const id = store.scoreboard().crew?.active[side] ?? null;
   store.bump(side, delta);
   const what = `[hotkey] ${side === 0 ? "Left" : "Right"} ${delta > 0 ? "+1" : "−1"}`;
@@ -326,11 +274,11 @@ function hotkeyScore(side, delta) {
 }
 const hotkeys = installHotkeys(config.HOTKEYS, {
   swapPorts: () => {
-    const r = swapPorts();
+    const r = setups.open.swapPorts();
     console.log(`[hotkey] Swap ports${r.ok ? "" : ` — ${r.error}`}`);
   },
   switchSides: () => {
-    store.switchSides();
+    setups.open.store.switchSides();
     console.log(`[hotkey] Switch sides → ${scoreLine()}`);
     controlStatus.refresh();
   },
@@ -339,12 +287,14 @@ const hotkeys = installHotkeys(config.HOTKEYS, {
   leftMinus:  () => hotkeyScore(0, -1),
   rightMinus: () => hotkeyScore(1, -1),
   clearScore: () => {
+    const { store } = setups.open;
     if (store.isCrew()) return console.log("[hotkey] Clear score — does nothing in a crew battle");
     store.clearScore();
     console.log(`[hotkey] Clear score → ${scoreLine()}`);
     controlStatus.refresh();
   },
   toggleStats: () => {
+    const { store, setStats } = setups.open;
     const r = setStats.command({ action: "toggle" });
     const d = store.setStats();
     if (!r.ok) return console.log(`[hotkey] Stats popup — ${r.error}`);
@@ -407,7 +357,7 @@ registerRoutes(app, {
   startgg: ctx.startgg,
   bracketDirector,
   playerDb: ctx.playerDb,
-  handsOff: ctx.handsOff,
+  handsOff: main.handsOff,
   fillMains,
   // The dock's saved crews (its Crew battle), beside the scoreboard's save.
   savedCrews: new SavedCrews(path.join(__dirname, "data", "crews.json")),
@@ -423,21 +373,21 @@ registerRoutes(app, {
   syncBair,
   refreshControlStatus: controlStatus.refresh,
   clipperSnapshot: controlStatus.clipperSnapshot,
-  reportCurrentSet: autoReport.byHand,
-  autoReport,
-  startCurrentSet,
+  reportCurrentSet: main.autoReport.byHand,
+  autoReport: main.autoReport,
+  startCurrentSet: main.startSet,
   bracketOps,
   replays,
-  setStats,
-  swapPorts,
+  setStats: main.setStats,
+  swapPorts: main.swapPorts,
   switchSides: () => store.switchSides(),
-  reresolvePorts: modes.reresolvePorts,
-  settleEarlier: modes.settleEarlier,
+  reresolvePorts: main.modes.reresolvePorts,
+  settleEarlier: main.modes.settleEarlier,
   gameLive: () => !!ctx.state.currentGameState,
   saveClip: clipRecorder.saveNow,
   clipTv,
   obsScene,
-  playerStatsSnapshot: playerStats.snapshot,
+  playerStatsSnapshot: main.playerStats.snapshot,
   overlaysDir,
   emit: channel.emit,
   series,
@@ -470,7 +420,7 @@ ctx.settings.onChange((changed) => {
   const has = (...keys) => keys.some((k) => changed.includes(k));
   if (has("STARTGG_TOKEN")) ctx.startgg.setToken(config.STARTGG_TOKEN);
   if (has("STARTGG_TOKEN", "LUCKYSTATS_KEY", "account")) {
-    playerStats.credentialsChanged(has("LUCKYSTATS_KEY", "account") ? { luckyKey: config.LUCKYSTATS_KEY } : {});
+    for (const s of setups.all()) s.playerStats.credentialsChanged(has("LUCKYSTATS_KEY", "account") ? { luckyKey: config.LUCKYSTATS_KEY } : {});
   }
   if (has("LUCKYSTATS_UPLOAD_KEY", "account")) replays.uploads.credentialsChanged();
   if (has("uploadsPaused")) replays.uploads.pausedChanged();
@@ -529,10 +479,8 @@ console.log(`[bridge] Keyboard:       ${hotkeys.mode === "global"
     : "no hotkeys (uiohook-napi unavailable, not a TTY)"}`);
 console.log();
 
-ctx.state.source.on("game-start", modes.onGameStart);
-ctx.state.source.on("game-start", setStats.onGameStart);
-ctx.state.source.on("game-end",   modes.onGameEnd);
-ctx.state.source.on("highlight",  clipRecorder.onHighlight);
+// Clips are of Main's game only: the clip feed is its picture (docs/CLIP-FEED.md).
+main.source.on("highlight", clipRecorder.onHighlight);
 
 // Connect to OBS up front (Watch OBS or the clipper on), so the dock's lights
 // are real before the first set rather than after it.
@@ -553,14 +501,16 @@ ctx.obs.applySettings();
 ctx.event.start();
 bracketFeed.start();
 bracketOps.start();
-ctx.handsOff.start({ marked: bracketOps.markedByHand, autoReport, replays, report: reportCurrentSet,
-  reset: (setId) => bracketOps.act({ action: "reset", setId }) });
 bracketDirector.start();
-playerStats.start();
 replays.start();
-setStats.start();
+main.start();
 wiiNetwork.start();
 wiiLink.start();
+
+// The other Wiis, as they were left: which is on air, and which tab is open.
+const saved = setups.read();
+for (const side of saved.sides) addSide(side, shared);
+for (const [id, set] of [[saved.onAir, "setOnAir"], [saved.open, "setOpen"]]) if (setups.get(id)) setups[set](id);
 
 // Flush pending debounced writes on the way out, so the last score and the last
 // player-DB edit aren't lost to the debounce window. "exit" covers Ctrl+C in
@@ -568,7 +518,7 @@ wiiLink.start();
 // which calls process.exit() itself. Both writes are synchronous, as "exit"
 // requires.
 process.on("exit", () => {
-  if (persist.pending) persist.saveNow();
+  for (const { persist } of setups.all()) if (persist.pending) persist.saveNow();
   ctx.playerDb.flush();
   replays.flush();
 });

@@ -26,11 +26,16 @@
  *   - **The live score of the set on the scoreboard,** while start.gg still
  *     has it unfinished — the bracket shouldn't read 0-0 on a set that is 2-1
  *     on the scoreboard.
+ *
+ * Every setup's scoreboard counts for both (lib/setups/): a set being played on
+ * another Wii has its score and characters here too. The one **on air** is
+ * "the set on the scoreboard" above, and leads where they differ.
  */
 
 const { selectView, VIEWS } = require("./bracket-model");
 const { characterByName } = require("../char_map");
 const Layout = require("../../../overlays/bracket/layout");
+const { setupsOf } = require("../setups/setups");
 
 /** Every view the bracket overlay can show: the bracket's five, and Up Next. */
 const BRACKET_VIEWS = [...VIEWS, "upnext"];
@@ -41,10 +46,18 @@ const COMPLETED = 3;
 /**
  * @param {{ event: import("./event-service").EventService,
  *           store: import("../scoreboard/store").ScoreboardStore,
+ *           setups?: import("../setups/setups").Setups,
  *           playerDb?: import("../players/player-db").PlayerDb | null }} deps
  */
-function createBracketFeed({ event, store, playerDb = null }) {
+function createBracketFeed({ event, store, setups: given, playerDb = null }) {
+  const setups = setupsOf({ setups: given, store });
   let lastKey = null;
+
+  /** Every setup's scoreboard, the one on air first. */
+  function boards() {
+    const air = setups.onAir;
+    return [air, ...setups.all().filter((s) => s !== air)].map((s) => s.store.scoreboard());
+  }
 
   function publish() {
     const groups = event.groups().filter((g) => g.graph);
@@ -55,10 +68,11 @@ function createBracketFeed({ event, store, playerDb = null }) {
       return;
     }
     const view = store.view();
-    const sb = store.scoreboard();
-    const group = pickGroup(groups, view.bracketPhaseGroupId, sb.phaseGroupId);
-    const feed = buildFeed(group, groups, info, sb, playerDb);
-    Object.assign(feed, upNextOf(event, sb, playerDb));
+    const shown = boards();
+    const group = pickGroup(groups, view.bracketPhaseGroupId, shown[0].phaseGroupId);
+    const live = liveOf(shown);
+    const feed = buildFeed(group, groups, info, live, playerDb);
+    Object.assign(feed, upNextOf(event, live, playerDb));
     feed.pages = pagesOf(feed);
     store.setBracket(feed);
   }
@@ -88,13 +102,14 @@ function createBracketFeed({ event, store, playerDb = null }) {
   // A score bump or a character change can change a card; anything else on the
   // scoreboard (an override, a pronoun) can't, so it isn't worth a rebuild.
   function scoreboardKey() {
-    const sb = store.scoreboard();
-    return JSON.stringify([store.view(), sb.setId, sb.phaseGroupId,
-      sb.sides.map((s) => [s.entrantId, s.score, s.players.map((p) => p.character)])]);
+    return JSON.stringify([store.view(), ...boards().map((sb) => [sb.setId, sb.phaseGroupId,
+      sb.sides.map((s) => [s.entrantId, s.score, s.players.map((p) => p.character)])])]);
   }
 
-  const onStore = ({ keys }) => {
-    if (!keys.includes("scoreboard") && !keys.includes("view")) return;
+  const onStore = (_setup, { keys }) => {
+    if (keys.includes("scoreboard") || keys.includes("view")) look();
+  };
+  const look = () => {
     const key = scoreboardKey();
     if (key === lastKey) return;
     lastKey = key;
@@ -104,9 +119,11 @@ function createBracketFeed({ event, store, playerDb = null }) {
 
   return {
     start() {
-      store.on("change", onStore);
+      setups.onEach("change", onStore);
       event.on("change", onEvent);
       onEvent();
+      setups.on("on-air", look);
+      setups.each(() => { look(); return look; }); // one added or removed
     },
   };
 }
@@ -125,22 +142,36 @@ function pickGroup(groups, pinned, onAir) {
     ?? groups[0];
 }
 
-function buildFeed(group, groups, info, sb, playerDb) {
+/**
+ * What's on the scoreboards, the one on air winning: { onAirId, sides (entrantId →
+ * the side showing it), sets (set id → its own sides, likewise) }.
+ */
+function liveOf(boards) {
+  const sidesOf = (sb) => new Map(sb.sides.filter((s) => s.entrantId).map((s) => [String(s.entrantId), s]));
+  const live = { onAirId: boards[0].setId != null ? String(boards[0].setId) : null, sides: new Map(), sets: new Map() };
+  for (const sb of [...boards].reverse()) {
+    const sides = sidesOf(sb);
+    for (const [id, side] of sides) live.sides.set(id, side);
+    if (sb.setId != null) live.sets.set(String(sb.setId), sides);
+  }
+  return live;
+}
+
+function buildFeed(group, groups, info, live, playerDb) {
   const graph = group.graph;
-  const onAir = new Map(); // entrantId → the scoreboard side showing it
-  for (const side of sb.sides) if (side.entrantId) onAir.set(String(side.entrantId), side);
 
   const entrants = {};
   for (const [id, e] of Object.entries(graph.entrants)) {
-    entrants[id] = { ...e, character: e.players.length === 1 ? characterOf(e, onAir.get(id), playerDb) : null };
+    entrants[id] = { ...e, character: e.players.length === 1 ? characterOf(e, live.sides.get(id), playerDb) : null };
   }
 
   const sets = {};
   for (const [id, s] of Object.entries(graph.sets)) {
     let slots = s.slots;
-    if (id === String(sb.setId ?? "") && s.state !== "done") {
+    const sides = live.sets.get(id);
+    if (sides && s.state !== "done") {
       slots = s.slots.map((slot) => {
-        const side = onAir.get(String(slot.entrantId ?? ""));
+        const side = sides.get(String(slot.entrantId ?? ""));
         return side ? { ...slot, score: side.score } : slot;
       });
     }
@@ -168,10 +199,7 @@ function buildFeed(group, groups, info, sb, playerDb) {
  * row carries what a card draws; its entrants (characters included) go in
  * `upNextEntrants`, since they can come from any group.
  */
-function upNextOf(event, sb, playerDb) {
-  const onAir = new Map();
-  for (const side of sb.sides) if (side.entrantId) onAir.set(String(side.entrantId), side);
-  const onAirId = sb.setId != null ? String(sb.setId) : null;
+function upNextOf(event, live, playerDb) {
   const entrants = {};
   const rows = [];
   for (const row of event.openSets()) {
@@ -179,15 +207,16 @@ function upNextOf(event, sb, playerDb) {
     const graph = event.graph(row.phaseGroupId);
     const set = graph?.sets?.[row.setId];
     if (!set) continue;
-    const onStream = String(row.setId) === onAirId;
+    const onStream = String(row.setId) === live.onAirId;
+    const sides = live.sets.get(String(row.setId));
     const slots = set.slots.map((slot) => {
-      const side = onStream ? onAir.get(String(slot.entrantId ?? "")) : null;
+      const side = sides?.get(String(slot.entrantId ?? ""));
       return { entrantId: slot.entrantId, seed: slot.seed, score: side ? side.score : slot.score, dq: slot.dq, from: slot.from };
     });
     for (const slot of slots) {
       const e = slot.entrantId ? graph.entrants[slot.entrantId] : null;
       if (e && !entrants[e.id]) {
-        entrants[e.id] = { ...e, character: e.players.length === 1 ? characterOf(e, onAir.get(String(e.id)), playerDb) : null };
+        entrants[e.id] = { ...e, character: e.players.length === 1 ? characterOf(e, live.sides.get(String(e.id)), playerDb) : null };
       }
     }
     rows.push({

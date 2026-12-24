@@ -1,6 +1,6 @@
 # Hands-off sets, and filling in missing characters: design
 
-Status: **approved** 2026-12-23. Nothing is built. Built **before** the second Wii ([2026-12-23-side-setup-design.md](2026-12-23-side-setup-design.md)), on today's single setup, and carried over to both setups there.
+Status: **built** for Main (stages 1 to 4, 2026-12-23). A LuckyStats upload from it hasn't been tried for real. The other Wiis get it in [2026-12-23-side-setup-design.md](2026-12-23-side-setup-design.md), stage 2.
 
 ## Why
 
@@ -17,7 +17,7 @@ The operator isn't always at the desk. The stream setup should keep running sets
 
 ## Non-goals
 
-- Doubles and crew battles. Hands-off mode stands down for both.
+- Crew battles. Hands-off mode stands down for them, and for doubles until [the check below](#doubles-checked-on-2026-12-24) is acted on.
 - Choosing which setup or scene is on air. The scene switcher already moves between Game and Player.
 - Calling players, or deciding what is played next.
 - Notifications on the phone. The open dock is where it asks.
@@ -160,6 +160,23 @@ One new `tests/hands-off.test.js`, plus the files that already cover reporting a
 - Games kept while unsure land on the right set, with the right winner for each.
 - Filling in never changes a player who has a character, and never uses a tag two people share.
 
+## Doubles, checked on 2026-12-24
+
+The idea: match each **team's pair of characters** to the two players of each team in the open sets. The game file says which ports are a team, and a report only needs the team that won.
+
+**How it was checked.** This PC's 529 doubles games, matched to those nights' start.gg brackets by time and score, never by character: 85 sets over 30 nights could be matched for certain. 76% of the players on the player list were on their listed character.
+
+| Rule (needs 3 of the 4 players known) | Named | Wrong |
+|---|---|---|
+| Every known player on their listed character | 27% | 1 set, and 1 with the teams swapped |
+| One player may be off, no other open set within one | 54% | 1 with the teams swapped |
+| The same, with what a team played earlier that night ahead of the list | 56% | 1 with the teams swapped |
+| **The same, and the teams the right way round must fit by 2 characters more than swapped** | **51%** (43 of 85) | **0** |
+
+- A swapped pair of teams is the worst mistake: the right set, reported for the wrong winner. It's what the last rule stops.
+- **It passes the bar (half named, none wrong), only just.** The last condition was added after seeing the mistake it stops, so it was never tested on nights it hadn't seen, and none wrong in 43 doesn't rule out a few in a hundred. The player list was today's, not that night's.
+- So if it's built, it logs for an event with reporting off first, and the operator reads that log before it reports.
+
 ## Left to the builder
 
 - Where unsure games are kept, and how they move onto a set.
@@ -168,7 +185,7 @@ One new `tests/hands-off.test.js`, plus the files that already cover reporting a
 
 ## Calls made here, not by the operator
 
-- Singles only.
+- Singles only, at first.
 - The friendlies rule, and asking again when both characters change.
 - Only a tap names a set once its games are over.
 - Never reporting over a result start.gg already has.

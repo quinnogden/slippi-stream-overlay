@@ -51,8 +51,13 @@ function createModes(ctx) {
     const timer = setTimeout(releaseHeld, HOLD_MAX_MS);
     timer.unref?.();
     held = { result, timer };
-    loader.once("set-load-settled", releaseHeld);
+    loader.on("set-load-settled", loadSettled);
     return undefined;
+  }
+
+  /** A set load landed: this scoreboard's, unless its own is still out. */
+  function loadSettled() {
+    if (!ctx.event?.loadingSet) releaseHeld();
   }
 
   /** Record it, and tell hands-off sets (lib/hands-off/) what was on the scoreboard. */
@@ -67,7 +72,7 @@ function createModes(ctx) {
     const { result, timer } = held;
     held = null;
     clearTimeout(timer);
-    ctx.event?.off("set-load-settled", releaseHeld);
+    ctx.event?.off("set-load-settled", loadSettled);
     // Released from a timer or the event service's event: a throw here would end the app or the load.
     try {
       finish(result);

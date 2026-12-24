@@ -9,6 +9,9 @@
  * A rebuild is sent only when it differs from the last one sent, or 5s have
  * passed — the heartbeat that lets the dock tell a quiet app from a dead one.
  * The scoreboard itself reaches the dock as state patches, not through here.
+ *
+ * With more than one setup (lib/setups/), the ports, the set and the Slippi
+ * light are the open tab's, and OBS is judged by the game and the set on air.
  */
 
 const HEARTBEAT_MS = 5000;
@@ -21,13 +24,17 @@ const { evaluate: judgeObs }    = require("../obs-health");
 const emptyCurrentSet = (reason) => ({ setId: null, canReport: false, reason, canStart: false, startReason: reason });
 
 /**
- * @param {object} ctx
+ * @param {object} ctx — `setups`, or one setup's own store and state
  * @param {() => object} portInfo — modes.portInfo: the port map and the
- *   heuristic that chose it, with each port's player name
+ *   heuristic that chose it, with each port's player name (a lone setup's;
+ *   with `setups`, each brings its own)
  * @param {{ bairChannels?, obsScene?, pictures?, gameSwitch? }} [air] — what's on air, for OBS's health
  */
 function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = null, pictures = null, gameSwitch = null } = {}) {
-  const { store, event, startgg, clipperSettings, obs, io, state } = ctx;
+  const { store, event, startgg, clipperSettings, obs, io, state } = ctx; // store, state: Main's
+  const alone = { store, state, portInfo };
+  const open = () => ctx.setups?.open ?? alone;
+  const onAir = () => ctx.setups?.onAir ?? alone;
 
   /** The clipper block — also served on its own by GET /api/clipper. */
   function clipperSnapshot() {
@@ -42,16 +49,19 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
   // When the game on now started, as this tick first saw it (state.js keeps no
   // start time): the game-audio check waits out its first seconds.
   let gameSince = null;
+  let gameOf = null; // whose game it is: another put on air is a game just come on
 
   /**
    * OBS's lights and problems (lib/obs-health.js), with what the dock's
    * OBS health draws: the stream, the recording and each audio input's level.
    */
   function obsHealthBlock(now) {
-    const gameLive = Boolean(state.currentGameState);
-    if (!gameLive) gameSince = null;
-    else if (gameSince == null) gameSince = now;
-    const sb = store.scoreboard();
+    const air = onAir();
+    const gameLive = Boolean(air.state.currentGameState);
+    if (!gameLive || gameOf !== air) gameSince = null;
+    if (gameLive && gameSince == null) gameSince = now;
+    gameOf = air;
+    const sb = air.store.scoreboard();
     const setLoaded = Boolean(sb.setId) || sb.sides.some((s) => (s.players || []).some((p) => (p.tag || "").trim()));
     const f = obs.health ? obs.health(now) : null;
     const pages = io.pages ? io.pages() : [];
@@ -96,7 +106,7 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
    */
   function compose({ currentSet }) {
     const now = Date.now();
-    const src = state.source?.getStatus?.() ?? { connected: false };
+    const src = open().state.source?.getStatus?.() ?? { connected: false };
     const ev = event?.status() ?? { state: "none", error: null };
     const t = store.tournament();
     return {
@@ -104,7 +114,7 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
       startgg: { ok: ev.state === "ok", state: ev.state, error: ev.error ?? null },
       slippi: Boolean(src.connected),
       slippiDetail: src,
-      portMapping: portInfo(),
+      portMapping: open().portInfo(),
       currentSet,
       tournament: { name: t.name, eventName: t.eventName },
       startggEnabled: startgg.enabled,
@@ -119,11 +129,12 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
 
   /** Whether the dock's Report and Start apply to the loaded set. */
   function currentSetCard() {
-    const { setId } = store.scoreboard();
-    const { canReport, reason } = evaluateReportability(ctx, setId);
+    const desk = { startgg, store: open().store };
+    const { setId } = desk.store.scoreboard();
+    const { canReport, reason } = evaluateReportability(desk, setId);
     // Synchronous by contract — it reads a cache and schedules its own lookup
     // in the background, so the tick never waits on start.gg.
-    const { canStart, reason: startReason } = evaluateStartability(ctx, setId);
+    const { canStart, reason: startReason } = evaluateStartability(desk, setId);
     return { setId, canReport, reason, canStart, startReason };
   }
 

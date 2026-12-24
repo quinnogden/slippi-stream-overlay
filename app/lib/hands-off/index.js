@@ -94,6 +94,7 @@ function createHandsOff(ctx, opts = {}) {
   let failed = null;     // the scoreboard's report that didn't go: { setId, tries, nextAt }
   let said = null;       // { ok, text, at }: the last thing it did, for the dock's toast
   let sentJson = null;
+  let clock = null;
   let ours = false;      // the load landing now is this file's, not the operator's
   let closing = null;    // what a load by hand is replacing that has to wait: wait()'s entry
   let sent = null;       // { setId, players }: rememberMains() of the waiting set being reported
@@ -455,7 +456,7 @@ function createHandsOff(ctx, opts = {}) {
     publish();
   }
 
-  /** A set was reported (index.js, after its mains were learned): what Wrong set would put back. */
+  /** A set was reported (setups/create-setup.js, after its mains were learned): what Wrong set would put back. */
   function onReported(sb) {
     if (!saved.on && !sb.byApp) return;
     const was = [sent, saved.mainsWas].find((m) => m?.setId === sb.setId)?.players ?? [];
@@ -933,10 +934,11 @@ function createHandsOff(ctx, opts = {}) {
       deps = { ...deps, ...d };
       event.on("change", guard("Reading the bracket", onBracket));
       guard("Looking for a missed game", lookForGap)();
-      const t = setInterval(guard("Its clock", tick), 1000);
-      t.unref?.();
+      clock = setInterval(guard("Its clock", tick), 1000);
+      clock.unref?.();
       publish();
     },
+    stop() { clearInterval(clock); },
     tick,
     isOn: () => engaged(),
     holds, onElsewhere, onFailed, onReported,
