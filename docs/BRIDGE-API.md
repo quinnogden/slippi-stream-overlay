@@ -324,7 +324,7 @@ Overlay only, sticky (from `multi_state`, `lib/setups/multi.js`); sent when seve
 {
   covered: false,                   // true: hide every picture, OBS is about to move them
   cells: [{                         // the big one first, in the places of overlays/multi/geometry.js
-    id: "side", card: false,        // card: its mirror is closed, so draw a score card
+    id: "side", card: false,        // card: its mirror is closed or it's between games, so draw a score card
     scoreboard: { round, bestOfLabel, isDoubles, friendlies?, sides: [{ score, losers, teamName, color, players: [{ tag, prefix, character }] }] },
   }],
 }

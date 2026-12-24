@@ -320,7 +320,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
   }
   const theirs = (list) => list.map((s) => s.name).join(", ").replace(/, ([^,]*)$/, " and $1");
 
-  async function change({ id, beside = [], camera: wanted = true, sure = false, cut = true, auto = false, to = null }) {
+  async function change({ id, beside = [], camera: wanted = true, sure = false, cut = true, auto = false, recut = false, to = null }) {
     const ids = [...new Set([id, ...beside])];
     const list = ids.map((x) => setups.get(x));
     if (!list.every(Boolean)) return { ok: false, error: "There's no such Wii" };
@@ -332,7 +332,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
     const sameWiis = before.map((x) => x.id).join() === ids.join();
     const same = sameWiis && camera === setups.camera;
     const refuse = (error) => ({ ok: false, error: several || sameWiis ? `Nothing changed: ${error}` : `${s.name} isn't on: ${error}` });
-    if (same && !problem && !(cut && uncut)) return { ok: true, already: true };
+    if (same && !problem && !(cut && (uncut || recut))) return { ok: true, already: true };
     const ask = !several && !sure && !sameWiis;
     if (ask) await Promise.race([mirrors?.look?.(), new Promise((ok) => setTimeout(ok, 1000))]);
     if (ask && mirrorShut(s)) {
@@ -464,7 +464,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
   return {
     /**
      * Put a Wii on stream, by itself or with others beside it.
-     * @param {{ id: string, beside?: string[], camera?: boolean, sure?: boolean, cut?: boolean, auto?: boolean, to?: string }} o — camera: false for none (one Wii, not Main); sure: the operator knows its mirror is closed; cut: to the Game scene (or `to`); auto: the app's own doing, not a press
+     * @param {{ id: string, beside?: string[], camera?: boolean, sure?: boolean, cut?: boolean, auto?: boolean, recut?: boolean, to?: string }} o — camera: false for none (one Wii, not Main); sure: the operator knows its mirror is closed; cut: to the Game scene (or `to`); auto: the app's own doing, not a press; recut: the cut again with the same ones on
      * @returns {Promise<{ ok: boolean, already?: boolean, warning?: string, confirm?: boolean, error?: string }>}
      */
     put: (o) => inTurn(async () => {

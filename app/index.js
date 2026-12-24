@@ -213,7 +213,10 @@ const autoChannel   = createAutoChannel({
 // Which Wii is on stream: OBS's picture and sound, and the overlays, together (their mirrors
 // tell which can be). `manage`, below, is the operator's side of the Wiis.
 const mirrors       = createMirrors({ wanted: () => onAir.inUse(), onChange: () => { manage.publish(); onAir.mirrorsChanged(); multi.soon(); } });
-const multi         = createMulti({ setups, shut: (s) => onAir.mirrorShut(s), emit: channel.emit });
+const multi         = createMulti({
+  setups, emit: channel.emit, shut: (s) => onAir.mirrorShut(s),
+  idle: (s) => s.tracking && !s.state.currentGameState, // a friendlies setup's games aren't read
+});
 const onAir         = createOnAir({
   setups, obs: ctx.obs, mirrors, multi, nickOf: (s) => manage.nickOf(s),
   names: (collection) => namesIn("side-setup-obs.json", collection),
@@ -221,7 +224,7 @@ const onAir         = createOnAir({
 });
 // What the app changes on stream by itself: the player camera between games, and which Wiis are on.
 const scenes        = createSceneSwitcher({
-  setups, onAir, obs: ctx.obs, program: () => obsScene.snapshot().program, wanted: () => !series.isBair(),
+  setups, onAir, obs: ctx.obs, program: () => obsScene.snapshot().program, changing: obsScene.changing, wanted: () => !series.isBair(),
   mainPicture: (collection) => obsInputs(collection).game ?? null,
   file: path.join(dataDir, "scene-switcher.json"), changed: () => manage.publish(),
 });
@@ -530,6 +533,7 @@ autoChannel.start();
 bairSoon.start();
 clipTv.start();
 obsScene.start();
+multi.start();
 pictures.start();
 onAir.start();
 scenes.start();

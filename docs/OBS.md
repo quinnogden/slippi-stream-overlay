@@ -47,7 +47,7 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 |---|---|---|---|---|---|
 | **Source Record** | 0.5.0 | PD | 0.5.0 | **yes: the clip feed** | Keep |
 | **Move** | 3.2.2 | PD | 3.2.2 | **yes: `Bair Move`** | Keep |
-| Advanced Scene Switcher | 1.37.2 | PD | 1.37.2 | no: the app does its job since 2026-12-24 | **Remove** ([below](#advanced-scene-switcher-replaced)), and the stale `obs-plugins\64bit\adv-ss-plugins` folder (2024 module DLLs with no main DLL) |
+| Advanced Scene Switcher | 1.37.2, **removed 2026-12-24** | — | 1.37.2 | no: the app does its job | Moved to `C:\Stream Stuff\obs-backup-2026-12-24` ([below](#advanced-scene-switcher-replaced)). Delete the stale `obs-plugins\64bit\adv-ss-plugins` folder (needs an administrator); OBS doesn't load it |
 | DistroAV (NDI) | 6.2.2 | PD | 6.2.2 | no | Keep |
 | Composite Blur, Advanced Masks, Stroke Glow Shadow | 1.6.1 each | PD | 1.6.1 | no | Keep (the OBS 33 builds) |
 | Retro Effects, Noise | 1.1.1 each | PD | 1.1.1 | no | Keep |
@@ -80,7 +80,7 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 
 **Done on this PC** (steps 1 to 5 by 2026-12-22; what's left of 6 is in [BAIR.md](BAIR.md#where-the-checklist-stands-2026-12-22)). The full order, with a check after each step, is BAIR.md parts B–F. For the next OBS update it comes down to:
 
-1. **Back up** (BAIR.md step 4): Scene Collection → Export for **BairSceneCollection** and **MeleeTournamentHundredAcres**, Profile → Export, into a dated folder; and in Advanced Scene Switcher, **Export** its settings (its macros live in the scene collection, and a failed plugin load once let OBS overwrite a collection).
+1. **Back up** (BAIR.md step 4): Scene Collection → Export for **BairSceneCollection** and **MeleeTournamentHundredAcres**, Profile → Export, into a dated folder.
 2. **OBS 33.0.1 → 33.0.2 or newer** (step 5). Check Help → About.
 3. **Install Source Record, update Move** (step 6). Restart OBS: Move is in Scene Transitions → +, Source Record in a scene's Filters → +.
 4. **Replay buffer off, `auto_replays.py` removed** (step 8).
@@ -136,7 +136,7 @@ None of these is needed. They're here so a future idea starts from what's known.
 
 ### Advanced Scene Switcher (replaced)
 
-**The app's own scene switcher does this since 2026-12-24** ([SEVERAL-WIIS.md](SEVERAL-WIIS.md#what-changes-by-itself)): the player camera between games, and the overlay for one to four Wiis. **While the plugin is loaded the app leaves the player camera to it**, so nothing changes until it's gone. To remove it: close OBS, move its folder out of the plugins folder, open OBS. Its macros stay in the scene collection's file until OBS next saves it. What follows is for anyone putting it back.
+**The app's own scene switcher does this since 2026-12-24** ([SEVERAL-WIIS.md](SEVERAL-WIIS.md#what-changes-by-itself)): the player camera between games, and the overlay for one to four Wiis. **While the plugin is loaded the app leaves the player camera to it**, so nothing changes until it's gone. **It came out of the stream PC on 2026-12-24**: the plugin and a copy of both scene collections, macros included, are in `C:\Stream Stuff\obs-backup-2026-12-24`, with a note on putting them back. What follows is for anyone who does.
 
 Everything is a macro, evaluated every **300ms**; conditions combine left to right. Trigger modes: always, only when the result changes, when any condition changes, when any condition rises. **Use "only when the result changes" on any macro that switches scenes**, or it re-switches every tick and fights the operator. A paused macro isn't evaluated at all (keep the costly Video condition paused when idle). **Its HTTP server binds 0.0.0.0**, which exposes it on venue Wi-Fi and Tailscale.
 

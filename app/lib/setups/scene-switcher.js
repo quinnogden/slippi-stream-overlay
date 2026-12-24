@@ -6,7 +6,8 @@
  * **Player camera between games** (`playerCam`, on): `Game` to `Player` once the
  * game has left the picture, and back when there's one again. It goes by the
  * picture (a mirror is black with no game on), so it works for a friendlies
- * setup too, whose games aren't read. This was Advanced Scene Switcher's job;
+ * setup too, whose games aren't read. A Wii shown without the camera goes there
+ * too: its stats popup is in `Player`, and nowhere in `Game`. This was Advanced Scene Switcher's job;
  * while that plugin is loaded in OBS this stands down, or the two would race.
  *
  * **Auto overlay** (`overlay`, off): the Wiis on stream are the ones with a set
@@ -20,14 +21,15 @@
  *     idle or over for a while; then it's Main's player camera.
  *   - It comes before the player camera: that's only gone to with one Wii on
  *     stream, so never while another set is being played.
- *   - It waits for the stats popup to come down, and MIN_MS after any change.
+ *   - It waits for the stats popup to come down (POPUP_MS at most), and MIN_MS after any change.
  *   - A Wii beside Main is shown without the camera (it's looking at Main's
  *     players), unless it was last put on with it by hand.
  *   - **Putting a Wii on stream by hand turns it off.** What the operator picked
  *     is never taken away.
  *
  * Neither does anything with OBS on another scene (a break, the bracket): they
- * only ever leave `Game`, `Player` and `Multi`. The dock's tab is never changed.
+ * only ever leave `Game`, `Player` and `Multi`. Back from one with several on,
+ * auto goes to `Multi`. The dock's tab is never changed.
  */
 
 const fs = require("fs");
@@ -52,6 +54,7 @@ const BREAK_MS = 30000;     // half the breaks in a set are under 16 seconds, ni
 const WON_MS = 10000;
 const IDLE_MS = 3 * 60000;  // no game this long: nobody is coming back
 const MIN_MS = 8000;
+const POPUP_MS = 60000;     // one can be set to stay up until the next game
 const RETRY_MS = 5000, REFUSED_MS = 15000;
 
 /**
@@ -60,12 +63,13 @@ const RETRY_MS = 5000, REFUSED_MS = 15000;
  * @param {object} o.onAir — on-air.js
  * @param {object} o.obs — obs-client.js
  * @param {() => string|null} o.program — the scene on air, null while that isn't known
+ * @param {() => boolean} [o.changing] — a transition is running: a cut now would start it over
  * @param {(collection: string|null) => string|null} o.mainPicture — Main's game capture there
  * @param {() => boolean} [o.wanted] — Hundred Acres is on
  * @param {string|null} [o.file]
  * @param {() => void} [o.changed] — something the dock shows about this has
  */
-function createSceneSwitcher({ setups, onAir, obs, program, mainPicture, wanted = () => true, file = null, changed = () => {}, now = Date.now, log = (m) => console.log(`[scenes] ${m}`) }) {
+function createSceneSwitcher({ setups, onAir, obs, program, changing = () => false, mainPicture, wanted = () => true, file = null, changed = () => {}, now = Date.now, log = (m) => console.log(`[scenes] ${m}`) }) {
   const saved = { playerCam: true, overlay: false, cams: {} };
   try {
     const v = file ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
@@ -82,6 +86,7 @@ function createSceneSwitcher({ setups, onAir, obs, program, mainPicture, wanted 
   let changedAt = -Infinity;  // what's on stream last changed
   let waitUntil = 0;          // it was refused: not before then
   let uncut = null;           // { from, on, o }: the change went through but OBS refused the cut from that scene
+  let away = false;           // OBS has been on a scene of the operator's
   let darkSince = null, lookedAt = -Infinity, camWait = 0;
   let looking = false, choosing = false;
   const seen = new Map();     // setup → { from: its live game began, last: it was last playing, won: since when }
@@ -101,7 +106,7 @@ function createSceneSwitcher({ setups, onAir, obs, program, mainPicture, wanted 
   };
 
   const playing = (s) => !!s.state.currentGameState && s.source.quietMs() < QUIET_MS;
-  const busy = () => !!onAir.snapshot().changing;
+  const busy = () => !!onAir.snapshot().changing || changing();
 
   // ── The player camera between games ───────────────────────────────────────
 
@@ -110,7 +115,7 @@ function createSceneSwitcher({ setups, onAir, obs, program, mainPicture, wanted 
 
   async function look() {
     const at = program();
-    if (looking || !camOn() || (at !== GAME && at !== PLAYER) || setups.beside.length || !setups.camera || busy()) { darkSince = null; return; }
+    if (looking || !camOn() || (at !== GAME && at !== PLAYER) || setups.beside.length || busy()) { darkSince = null; return; }
     const t = now(), live = playing(setups.onAir);
     if (t < camWait || (live && at === GAME && darkSince === null && t - lookedAt < SETTLED_MS)) return;
     looking = true;
@@ -126,9 +131,9 @@ function createSceneSwitcher({ setups, onAir, obs, program, mainPicture, wanted 
       const has = r.ok && r.level >= DARK_LEVEL;
       darkSince = has ? null : darkSince ?? t;
       const to = has ? GAME : t - darkSince >= (live ? GONE_MS : DARK_MS) ? PLAYER : null;
-      if (!to || to === at || program() !== at || setups.onAir !== wii || setups.beside.length || !setups.camera || busy()) return;
+      if (!to || to === at || program() !== at || setups.onAir !== wii || setups.beside.length || busy()) return;
       const cut = await obs.switchScene(to);
-      if (cut.ok) log(to === GAME ? "A game is on: to it" : "No game on the picture: to the player camera");
+      if (cut.ok) log(to === GAME ? "A game is on: to it" : `No game on the picture: to "${PLAYER}"`);
       else { camWait = now() + RETRY_MS; log(`OBS didn't cut to "${to}": ${cut.error}`); }
     } finally {
       looking = false;
@@ -182,14 +187,18 @@ function createSceneSwitcher({ setups, onAir, obs, program, mainPicture, wanted 
     const n = onAir.names(), at = program();
     if (at === null) return say("OBS isn't connected, so nothing is changed by itself");
     if (!n) return say("The scene collection open in OBS isn't set up for more than one Wii (run app/scripts/side-setup-obs.js)");
-    if (![GAME, PLAYER, n.game, n.multi?.scene].includes(at)) return say(`OBS is on "${at}": nothing changes until it's back on a game`);
+    if (![GAME, PLAYER, n.game, n.multi?.scene].includes(at)) { away = true; return say(`OBS is on "${at}": nothing changes until it's back on a game`); }
     const want = choose(t), on = setups.onStream.map((s) => s.id).join();
     const ids = want && (want.ids.length > 1 && !n.multi ? want.ids.slice(0, 1) : want.ids);
     // Unless what's on has moved since, by us or in OBS.
     if (uncut && (uncut.from !== at || uncut.on !== on)) uncut = null;
     const same = !want || ids.join() === on;
+    // Back from a break to one game, with several on.
+    if (away && !uncut && same && setups.beside.length && at !== n.multi?.scene) uncut = { from: at, on, o: { id: setups.onAir.id, beside: setups.beside.map((s) => s.id), camera: setups.camera, auto: true, recut: true } };
+    away = false;
     if (same && !uncut) return say(null);
-    if ((!same && t - changedAt < MIN_MS) || setups.onAir.store.statsShot().shown) return;
+    const popup = setups.onAir.store.statsShot();
+    if ((!same && t - changedAt < MIN_MS) || (popup.shown && t - popup.since < POPUP_MS)) return;
 
     choosing = true;
     try {
@@ -246,6 +255,7 @@ function createSceneSwitcher({ setups, onAir, obs, program, mainPicture, wanted 
     set(o) {
       const keys = ["playerCam", "overlay"].filter((k) => o[k] !== undefined);
       if (!keys.length || keys.some((k) => typeof o[k] !== "boolean")) return { ok: false, error: "playerCam or overlay (boolean) required" };
+      away = false;
       if (!wanted()) return { ok: false, error: "Bair Necessities has its own switch, on the Channel block" };
       for (const k of keys) saved[k] = o[k];
       waitUntil = camWait = 0;

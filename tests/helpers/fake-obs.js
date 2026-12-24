@@ -9,6 +9,7 @@
  *   w.on("GameScene")                         the names of the items that are on
  *   w.before = (request, data) => {}          throw to refuse it, return a promise to be slow
  *   w.dark.add("Slippi side")                 that source has no picture
+ *   w.moves = true                            a cut is a transition: the scene is only told once w.land() ends it
  *   w.drop()                                  OBS goes away: everything still waiting is lost
  *   w.did                                     every request that changes something, in order
  */
@@ -40,7 +41,13 @@ function world({ collection, program, scenes, inputs, filters = {}, windows = []
     /** The items that are on in a scene, bottom first. */
     on: (scene) => w.scenes[scene].filter((i) => i.enabled).map((i) => i.source),
     item: (scene, source) => w.scenes[scene].find((i) => i.source === source),
-    socket: null,
+    socket: null, moves: false, landing: null,
+    land() {
+      if (!w.landing) return;
+      w.program = w.landing; w.landing = null;
+      w.socket.emit("CurrentProgramSceneChanged", { sceneName: w.program });
+      w.socket.emit("SceneTransitionEnded", { transitionName: "WebcamMove" });
+    },
     drop() { w.socket.gone = true; w.socket.emit("ConnectionClosed", { code: 1006 }); },
   };
   const scene = (name) => w.scenes[name] ?? (() => { throw refuse(`No source was found by the name of \`${name}\`.`); })();
@@ -87,7 +94,12 @@ function world({ collection, program, scenes, inputs, filters = {}, windows = []
       return { sceneItemId: i.id };
     },
     CreateSceneItem: (d) => { const i = make(d.sourceName, { enabled: d.sceneItemEnabled }); scene(d.sceneName).push(i); return { sceneItemId: i.id }; },
-    SetCurrentProgramScene: (d) => { scene(d.sceneName); w.program = d.sceneName; },
+    SetCurrentProgramScene: (d) => {
+      scene(d.sceneName);
+      if (!w.moves) { w.program = d.sceneName; return; }
+      w.landing = d.sceneName;
+      w.socket.emit("SceneTransitionStarted", { transitionName: "WebcamMove" });
+    },
   };
 
   w.newSocket = () => Object.assign(new EventEmitter(), {

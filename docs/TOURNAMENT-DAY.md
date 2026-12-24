@@ -94,8 +94,9 @@ What to check before doors, and what to press when something breaks. For either 
 | **"… isn't ready to go on stream"** | That Wii's picture is black or frozen while it's playing: close its mirror and open it again before you put it on. |
 | **"OBS didn't cut to …"** | The Wii is on, but OBS stayed on the scene it had. Press the same key again, or pick the scene in OBS. |
 | **You want the overlay to follow the games** | **Auto**, at the end of the On stream keys: every Wii with a set being played is shown, one by itself or up to four together. Friendlies setups and closed mirrors are left out. Pressing a Wii's own key turns it off. |
+| **A score card where a small game was** | That Wii is between games, or its mirror is closed. The picture comes back with its next game. |
 | **Auto is on and a set isn't shown** | The line under the keys says why. Nothing there: its mirror is closed, it has no set on its scoreboard, or it started under 10 seconds ago. |
-| **The player camera doesn't come on between games** | Settings → OBS → **Scene switcher**: **Player camera between games** is on, and the line under it names nothing in its way. It only moves between `Game` and `Player`, with one Wii on stream and its camera on. |
+| **The player camera doesn't come on between games** | Settings → OBS → **Scene switcher**: **Player camera between games** is on, and the line under it names nothing in its way. It only moves between `Game` and `Player`, with one Wii on stream. |
 | **The player camera is gone**, and the side panel is tall | That Wii is on with **No cam**. Press its own On stream key. |
 | **"OBS has no picture of it"**, **"no scene for several yet"**, **"isn't set up to go without the camera yet"**, **"isn't set up for it"** | Between sets: `node app/scripts/side-setup-obs.js` with the Hundred Acres collection open. |
 | **A Stream Deck key says "No mirror. Sure?"** | That Wii's mirror is closed, so its game would be black. Open the mirror first, or press again within 3 seconds to put it on anyway. |

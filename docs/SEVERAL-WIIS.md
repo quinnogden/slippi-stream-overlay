@@ -100,7 +100,7 @@ Press its **On stream** key. The stats popup comes down, OBS changes to that Wii
 While it's up, each press on that line changes the stream straight away. An **On stream** key goes back to one Wii.
 
 - **Only the big one is heard.**
-- **A Wii with its mirror closed has a score card** in place of its game, so four sets can be shown while the PC draws one.
+- **A Wii with its mirror closed has a score card** in place of its game, so four sets can be shown while the PC draws one. So does one between games, whose mirror is black.
 - There's no player camera, stats popup, player stats or clips while several are on.
 - **"OBS has no scene for several yet"**: run the script again.
 
@@ -114,10 +114,11 @@ The app's own scene switcher, which replaced the Advanced Scene Switcher plugin 
 
 ### Player camera between games
 
-On to start with. OBS goes from `Game` to `Player` when a game is over, and back when the next one has a picture.
+On to start with. OBS goes from `Game` to `Player` about a second after a game is over, and back about a second after the next one starts.
 
 - It goes by the picture, so it works for a friendlies setup too: black for 0.7s with no game on, or 2.5s during one.
-- It needs one Wii on stream, with its camera on.
+- It needs one Wii on stream. One shown with **No cam** goes to `Player` too, still without the camera: that's where its stats popup is.
+- **The transition is OBS's own** for that change: the Move into `Game`, a fade back. While one is running, nothing else is asked for.
 - **While Advanced Scene Switcher is loaded in OBS, it does nothing.** Two switchers would race.
 
 ### Auto overlay
@@ -129,9 +130,10 @@ Off to start with: the **Auto** key, last of the On stream keys. The Wiis on str
 | **What counts** | A game that's been going 4 seconds, on a set not reported yet, on a Wii whose mirror is open. Main doesn't need names. |
 | **What doesn't** | A friendlies setup, and a closed mirror. Opening a mirror is how you say you want that Wii shown. |
 | **Between games** | A Wii stays for 30 seconds, or 10 once its set is won. |
-| **How often** | At least 8 seconds between changes, and never over the stats popup. |
+| **How often** | At least 8 seconds between changes, and not over the stats popup, for up to a minute. |
 | **With nobody playing** | Nothing changes for 3 minutes. Then it's Main's player camera. |
 | **A side by itself** | Goes on with no camera, since the camera points at Main's players, unless you last put it on with one. |
+| **After a break or the bracket** | Go back to `Game`: with several on, OBS then goes on to `Multi` by itself. |
 | **Turning it off** | Press **Auto** again, or any Wii's key: what you pick stays. |
 
 It comes before the player camera: when Main's game ends and another set is being played, that set goes on. It never changes the open tab. With several on there are no clips or player stats, as when you put them on yourself.
@@ -142,8 +144,8 @@ It comes before the player camera: when Main's game ends and another set is bein
 
 - **One start.gg event at a time, for every Wii.** Two Wiis can't run singles and doubles at once.
 - **No set, and no player, is on two Wiis.** The dock says which Wii has it.
-- **Four real Wiis at once hasn't been tried.** Two were. The Launcher's source shows no limit.
-- **The PC's load with several mirrors open while streaming hasn't been measured.** Score cards are the way out if it struggles.
+- **Four real Wiis at once hasn't been tried.** Two were, and four stand-ins with real mirrors (2026-12-24). The Launcher's source shows no limit.
+- **The PC's load on a real stream hasn't been measured.** With four mirrors playing, the clip buffer on and OBS recording, it held 60 fps with no frame lost: GPU 46%, CPU 20%. Score cards are the way out if it struggles.
 
 ## Before an event
 
