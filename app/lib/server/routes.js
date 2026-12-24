@@ -9,7 +9,7 @@
 const path    = require("path");
 const express = require("express");
 
-const API = ["status", "scoreboard", "crew", "event", "players", "casters", "clipper", "replays", "set-stats", "setup", "bair-soon", "settings", "wii-network", "wii-link", "dock-layout"].map((name) => require(`./api/${name}`));
+const API = ["status", "scoreboard", "crew", "event", "players", "casters", "clipper", "replays", "hands-off", "set-stats", "setup", "bair-soon", "settings", "wii-network", "wii-link", "dock-layout"].map((name) => require(`./api/${name}`));
 
 /**
  * @param {import("express").Express} app

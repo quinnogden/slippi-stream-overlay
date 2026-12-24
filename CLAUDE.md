@@ -72,7 +72,7 @@ LuckyStats ← replays/uploader.js (each stream set's .slp + context.json, after
 index.js                   composition root
 config.js                  committed defaults     config.local.js  gitignored (token, per-machine paths)
 clipper-settings.json      gitignored, written by the dock — must stay at this path
-data/                      gitignored: live-state.json, dock-layout.json, crews.json, stream-sets.json, and local_players.json by default
+data/                      gitignored: live-state.json, dock-layout.json, crews.json, stream-sets.json, hands-off.json, and local_players.json by default
 *.example.*                tracked samples of the per-machine files (config.local, clipper-settings,
                            data/local_players) — docs/FRESH-INSTALL.md "Starting from scratch"
 stats-cache/               gitignored, one start.gg set history per player
@@ -89,7 +89,7 @@ lib/
   scoreboard/              store.js  persist.js  set-text.js
   ports/                   port-map.js
   players/                 player-db.js  mains-learning.js  fill-mains.js
-  hands-off/               index.js  match.js
+  hands-off/               index.js  match.js  trial.js
   crew/                    crew-model.js  saved-crews.js
   event/                   event-service.js  event-target.js  bracket-model.js  bracket-feed.js
                            bracket-director.js  bracket-ops.js  set-model.js  queries.js
@@ -97,7 +97,7 @@ lib/
   modes/                   index.js  singles.js  doubles.js  game-end.js
   server/                  app.js  routes.js  overlays.js  control-status.js  report-set.js
                            start-set.js  auto-report.js  set-gate.js
-    api/                   status  scoreboard  crew  event  players  casters  clipper  replays  set-stats  setup  bair-soon  settings  dock-layout  wii-network  wii-link
+    api/                   status  hands-off  scoreboard  crew  event  players  casters  clipper  replays  set-stats  setup  bair-soon  settings  dock-layout  wii-network  wii-link
   stats/                   index.js  set-history.js  normalize.js  queries.js  luckystats.js
   set-stats/               index.js  game-stats.js  worker.js  set-view.js  director.js  portraits.js
                            art-packs.js  catalog.js  stages.js  fun-stats.js  accolades.js  stories.js  history.js
@@ -164,8 +164,11 @@ Two crews of 1–10 play 1v1 games; each player starts on `stocksEach` (default 
 
 ### Hands-off sets — `lib/hands-off/`
 
-Working out which bracket set is being played from the two characters, so sets can run with nobody at the desk ([the design](docs/superpowers/specs/2026-12-23-hands-off-sets-design.md)). **For now it only watches**: `index.js` logs what it would have named each singles game, beside what the operator had loaded, in `data/hands-off-trial.jsonl`, and changes nothing. `node app/scripts/hands-off-report.js` sums up an event.
+Sets run with nobody at the desk ([the design](docs/superpowers/specs/2026-12-23-hands-off-sets-design.md)): `index.js` works out which singles set is being played from the two characters, puts it on the scoreboard on the right ports, lets `auto-report.js` report it, clears, and does it again. **Off by default (the dock's Hands-off), and off, it changes nothing**: only `trial.js` runs, on or off, logging what it would have named beside what the operator loaded (`data/hands-off-trial.jsonl`; `node app/scripts/hands-off-report.js` sums up an event). `index.js`'s header has the states; the dock's side is in DOCK.md.
 
+- **A set loaded or typed by hand is the operator's**: never renamed, questioned or cleared until it's reported. `store` marks a set the app named `byApp`; one named by a tap is `saved.named`, and two others starting on it is asked about too.
+- **Never reported on a guess**: with no name the games are scored without one, and a run that ends waits (`data/hands-off.json`). A ± game, a game missed while the app was off, changed ports or an open question holds the report (`holds()`), and start.gg is re-read first: a result already there is never reported over.
+- **`modes` asks it before a game is recorded** (`beforeGame`, `takeGame`), so friendlies and games played while a question is open never reach the scoreboard. Each entry point catches its own errors: it can't stop a game being scored.
 - **`match.js`** is pure: exactly one open set fits, both its players known, or it asks. **A player with no character fits anything**, so they never make a set certain; a likelihood score is out on purpose (a wrong name reaches the live bracket).
 - **A set on our start.gg stream settles two that fit only when somebody put it there** (`bracketOps.markedByHand`): loading a set marks it too, and that would be the app reading its own answer.
 - **The same two characters on the same ports after a report are friendlies**, unless the bracket has those two meeting again (a grand final reset).

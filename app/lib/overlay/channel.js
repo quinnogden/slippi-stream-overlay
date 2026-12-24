@@ -47,6 +47,8 @@ const RELAY = {
   bracket_ops:       {                        dock: "bracket-ops", sticky: true },
   // The auto-report's countdown and its last outcome (lib/server/auto-report.js).
   auto_report:       {                        dock: "auto-report", sticky: true },
+  // Hands-off sets (lib/hands-off/): the switch, the question it's asking, what's waiting for a name.
+  hands_off:         {                        dock: "hands-off",  sticky: true },
   // The dock's Accounts and folders (lib/server/api/settings.js):
   // never a secret, only whether each is set.
   settings_state:    {                        dock: "settings",   sticky: true },

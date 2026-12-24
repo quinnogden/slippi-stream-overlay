@@ -81,6 +81,12 @@ function fakeStartgg(captureName, { enabled = true } = {}) {
     callSet: (...a) => rec("callSet", a, { ok: true, state: 6 }),
     assignStream: (...a) => rec("assignStream", a, { ok: true }),
     resetSet: (...a) => rec("resetSet", a, { ok: true, state: 1 }),
+    getSetResult: (id) => {
+      const set = Object.values(capture.phaseGroupSets).flat().find((s) => String(s.id) === String(id));
+      return rec("getSetResult", [id], set
+        ? { ok: true, state: Number(set.state), winnerId: set.winnerId == null ? null : String(set.winnerId), scores: {} }
+        : { ok: false, error: `start.gg doesn't recognise set ${id}` });
+    },
     getSetState: (...a) => rec("getSetState", a, { ok: true, state: 1 }),
     backgroundQuery: (...a) => rec("backgroundQuery", a, { ok: false, error: "fake-startgg: backgroundQuery not captured" }),
   };

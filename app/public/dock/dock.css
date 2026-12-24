@@ -943,6 +943,27 @@ body:not(.series-bair) .bair-only { display: none !important; }
 .next-step > span { flex: 1 1 auto; min-width: 0; }
 .next-step > .key { flex: none; }
 
+/* Hands-off sets: on the Scoreboard, asked under the header, and waiting for a name. */
+.hands-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--d-ink-dim); }
+.hands-line[hidden] { display: none; }
+.hands-line > span { flex: 1 1 140px; min-width: 0; }
+.hands-ask.quiet { background: var(--d-panel); border-color: var(--d-line-2); }
+.hands-chars { flex: none; display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.hands-chars img { width: 22px; height: 22px; }
+.hands-score { font: 600 14px/1 var(--d-mono); }
+.hands-sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.hands-sets:empty { display: none; }
+.key.hands-set { display: grid; gap: 3px; justify-items: start; min-width: 0; padding: 7px 10px; text-align: left; }
+.hands-set > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hands-round { font-size: 12px; font-weight: 400; color: var(--d-ink-dim); }
+.choosing { display: grid; gap: 8px; justify-items: start; }
+.choosing > :not(.key) { width: 100%; }
+.waiting-row { padding: 10px 0; border-top: 1px solid var(--d-line); }
+.waiting-row:first-child { padding-top: 0; border-top: 0; }
+.waiting-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.waiting-who { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; }
+.waiting-row .replay-state { margin-bottom: 8px; }
+
 .strip-hint { font-size: 12px; color: var(--d-ink-dim); min-height: 1em; }
 .strip-hint:empty { display: none; }
 #btn-add-token { justify-self: start; }

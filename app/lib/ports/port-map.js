@@ -65,6 +65,11 @@ class PortMap {
     this._method = null;
   }
 
+  /** The mapping is right, and `method` is how that's known now (hands-off sets found out who is playing). */
+  settle(method) {
+    if (this._side) this._method = method;
+  }
+
   /**
    * Decide the mapping for a game that is starting.
    *

@@ -30,15 +30,15 @@ const who = (name) => (name === "Zelda" ? "Sheik" : name ?? null);
  * could be reported to it.
  * @param {Array<{ id: string, graph: object|null }>} groups — event-service groups()
  * @param {{ mainOf: (player: object) => { name: string, skin: number }|null, marked?: (set: object) => boolean }} o —
- *   marked: whether somebody put the set on our stream
+ *   marked: whether somebody put the set on our stream; done: the finished ones too
  * @returns {Array<{ setId, phaseGroupId, roundName, identifier, lPlacement, isGrandFinal, isReset, state, marked,
  *                   entrantIds: [string, string], players: [{ playerId, tag, main }, …] }>}
  */
-function openSets(groups, { mainOf, marked = () => false }) {
+function openSets(groups, { mainOf, marked = () => false, done = false }) {
   const out = [];
   for (const g of groups) {
     for (const set of Object.values(g.graph?.sets ?? {})) {
-      if (set.state === "done" || set.preview) continue;
+      if ((set.state === "done" && !done) || set.preview) continue;
       const ents = set.slots.map((s) => (s.entrantId ? g.graph.entrants[s.entrantId] : null));
       if (ents.some((e) => e?.players?.length !== 1)) continue; // waiting on a player, or a team
       out.push({
@@ -94,9 +94,36 @@ function nameSet(ports, sets) {
   return say("unsure", "one set fits, but one of its players has no character on the player list");
 }
 
+/**
+ * Who goes with the lower port in a set, for games whose set is known but not
+ * who is who: the entrant id, or null when the characters don't say.
+ * @param {Array<{ port, name, skin }>} ports
+ * @param {ReturnType<typeof openSets>[number]} set
+ */
+function lowerPortOf(ports, set) {
+  const f = fit(ports, set);
+  return f && f.flip !== null ? set.entrantIds[f.flip ? 1 : 0] : null;
+}
+
+/** A finished game's two ports, lower first, as nameSet() takes them, each with the side it played for. */
+function portsOfGame(g) {
+  const ports = [0, 1].map((side) => {
+    const p = g?.replay?.players?.[side]?.[0];
+    const c = g?.characters?.[side]?.[0];
+    return p && c ? { port: p.port, name: c.name, skin: c.skin ?? 0, side } : null;
+  });
+  return ports.every(Boolean) ? ports.sort((a, b) => a.port - b.port) : null;
+}
+
+/** Whether `now` can be the same two people as `then`: the same ports, and at least one of them on the same character. */
+function samePeople(then, now) {
+  return then?.length === 2 && now?.length === 2 && then.every((p, i) => p.port === now[i].port) &&
+    then.some((p, i) => who(p.name) === who(now[i].name));
+}
+
 /** Whether these are the same two characters on the same two ports (costumes aside). */
 function samePair(a, b) {
   return a?.length === 2 && b?.length === 2 && a.every((p, i) => p.port === b[i].port && who(p.name) === who(b[i].name));
 }
 
-module.exports = { openSets, nameSet, fit, samePair, sameCharacter: (a, b) => who(a) === who(b) };
+module.exports = { openSets, nameSet, fit, lowerPortOf, portsOfGame, samePair, samePeople };

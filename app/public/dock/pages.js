@@ -246,7 +246,7 @@
 
     const FOLLOWED = { game: "A game started", report: "The set was reported" };
     /** Something on the page is half done: a question, a drag, a form, names not sent. */
-    const HALF_DONE = [".sheet.open", ...["report-confirm", "clear-confirm", "name-confirm", "auto-report", "edit-ask"].map((id) => `#${id} .confirm`), ...[".confirm", ".dragging", ".dirty", ".soon-form", ".pl-edit", ".ops-actions"].map((s) => `#cols ${s}`)].join(", ");
+    const HALF_DONE = [".sheet.open", ...["report-confirm", "clear-confirm", "name-confirm", "auto-report", "edit-ask"].map((id) => `#${id} .confirm`), ...[".confirm", ".dragging", ".dirty", ".soon-form", ".pl-edit", ".ops-actions"].map((s) => `#cols ${s}`), ".choosing"].join(", ");
 
     /** @param {"game"|"report"} what — has just happened: its page opens, unless that would pull this one from under someone */
     function follow(what) {

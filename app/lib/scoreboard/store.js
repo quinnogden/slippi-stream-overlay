@@ -39,7 +39,9 @@
  * Events (beyond `change`), for the modules that react to the scoreboard:
  *   `set-closing`    (scoreboard) the set about to be replaced, as it ended —
  *                    mains learning commits it (lib/players/mains-learning.js)
- *   `set-loaded`     a different set (or a cleared one) is now on the scoreboard
+ *   `set-loaded`     a different set (or a cleared one) is now on the scoreboard;
+ *                    `keepPorts` when it's the game being played that got a name
+ *                    (hands-off sets), so each port still plays for its side
  *   `sides-switched` the two sides traded columns
  *
  * Every listener runs on its own (lib/safe-emitter.js): one that throws is
@@ -82,6 +84,8 @@ function emptySet() {
     games: [],
     // The result start.gg took from this app, { [entrantId]: score }, or null.
     reported: null,
+    // Named by hands-off sets (lib/hands-off/), not loaded by the operator.
+    byApp: false,
     // A crew battle (lib/crew/crew-model.js), or null for a normal set.
     crew: null,
   };
@@ -205,6 +209,7 @@ class ScoreboardStore extends SafeEmitter {
       })),
       games: clone(s.games),
       reported: s.reported && s.sides.map((side) => s.reported[side.entrantId] ?? null),
+      byApp: !!s.byApp,
       overrides: clone(s.overrides),
       crew: crew ? Crew.crewView(crew) : null,
     };
@@ -270,10 +275,22 @@ class ScoreboardStore extends SafeEmitter {
    *
    * A set loaded mid-way (score already on start.gg) keeps its score, as
    * manual games — the order of games already played isn't known.
+   *
+   * The options are hands-off sets' (lib/hands-off/), which finds out whose
+   * games these are after some have been played:
+   *   games      the games it opens with, already on their sides, in place of
+   *              start.gg's score; "keep" = the ones on the scoreboard
+   *   keepPorts  the ports go on playing for the sides they play for now
+   *   byApp      the app named it, not the operator
+   *   quiet      what's on the scoreboard isn't the set it says, so nothing is
+   *              learned or kept from it (no `set-closing`)
+   * @param {object|null} payload
+   * @param {{ games?: Array|"keep", keepPorts?: boolean, byApp?: boolean, quiet?: boolean }} [opts]
    * @returns {string|null} the id undo() takes
    */
-  loadSet(payload) {
+  loadSet(payload, opts = {}) {
     const next = emptySet();
+    next.byApp = !!(payload && opts.byApp);
     if (payload) {
       Object.assign(next, {
         setId: payload.setId ?? null,
@@ -306,20 +323,25 @@ class ScoreboardStore extends SafeEmitter {
         };
       });
       next.doubles = next.sides.some((x) => x.players.length > 1);
-      for (const i of [0, 1]) {
+      for (const i of opts.games ? [] : [0, 1]) {
         for (let n = 0; n < (payload.sides?.[i]?.score ?? 0); n++) {
           next.games.push({ winnerSide: i, characters: null, manual: true, replay: null });
         }
       }
     }
-    return this._replace(next);
+    if (opts.games) next.games = clone(opts.games === "keep" ? this._set.games : opts.games);
+    // The same game goes on: what Slippi has put up stays up.
+    if (opts.keepPorts) {
+      next.sides.forEach((side, i) => { side.players[0].character = clone(this._set.sides[i].players[0]?.character) ?? side.players[0].character; });
+    }
+    return this._replace(next, opts);
   }
 
-  _replace(next) {
-    this.closeSet();
+  _replace(next, { quiet = false, keepPorts = false } = {}) {
+    if (!quiet) this.closeSet();
     const undo = this.undoable(() => { this._set = next; });
     this._changed(["scoreboard"]);
-    this.emit("set-loaded", { setId: next.setId });
+    this.emit("set-loaded", { setId: next.setId, keepPorts });
     return undo;
   }
 
@@ -433,6 +455,16 @@ class ScoreboardStore extends SafeEmitter {
     const took = [this._set, this._undo?.before].filter((s) => s?.setId != null && String(s.setId) === String(setId));
     for (const set of took) set.reported = { ...scores };
     if (took.includes(this._set)) this._changed(["scoreboard"]);
+  }
+
+  /**
+   * Games played while the app was asking whether this was still the same set
+   * (lib/hands-off/): it was, so they go on it, already on their sides.
+   */
+  addGames(games) {
+    if (!games.length || this._set.crew) return;
+    this._set.games.push(...clone(games));
+    this._changed(["scoreboard"]);
   }
 
   // ── Crew battles ────────────────────────────────────────────────────────────

@@ -41,6 +41,8 @@
       <div class="alerts" id="alerts" aria-live="polite"></div>
       <div id="report-confirm"></div>
       <div id="auto-report"></div>
+      <!-- Hands-off sets: which set is this, is it still that one, who was who. -->
+      <div id="hands-off-ask" aria-live="polite"></div>
       <div id="clear-confirm"></div>
       <div id="name-confirm"></div>
       <div id="earlier-games" aria-live="polite"></div>
@@ -123,6 +125,8 @@
 
         <!-- What to do now (nextStep() in blocks.js), unless This device has it off. -->
         <div class="next-step" id="next-step" role="status"></div>
+        <!-- Only with hands-off on, or games waiting for a name. -->
+        <div class="hands-line" id="hands-line" hidden></div>
 
         <!-- From here down stays in sight while the page scrolls (--away in dock.css). -->
         <div class="side s0" id="side-0"></div>
@@ -145,12 +149,24 @@
           <button class="key" type="button" data-score-key="gameplay" data-proxy="bair-key-gameplay">Gameplay</button>
           <button class="key" type="button" data-score-key="playertv" data-proxy="bair-key-playerTv">Player TV</button>
           <button class="key" type="button" data-score-key="reload" data-proxy="btn-obs-reload">Reload overlays</button>
+          <button class="key mode-key" id="btn-hands-off" data-score-key="handsoff" type="button" aria-pressed="false">Hands-off</button>
           <button class="key ghost" id="btn-more-keys" type="button" title="The Scoreboard's keys that aren't in its row" aria-expanded="false" aria-controls="score-more">More keys</button>
         </div>
         <div class="score-keys" id="score-more" hidden></div>
         <div class="strip-hint" id="strip-hint"></div>
         <button class="key mini gone" id="btn-add-token" type="button" title="Start and Report need one. Opens Accounts and folders, where it's saved" data-open="accounts">Add a start.gg token</button>
       </div>
+    </section>
+
+    <!-- Hands-off sets (lib/hands-off/): games it kept because it couldn't tell whose they
+         were, and sets whose report hasn't gone. -->
+    <section class="card" data-block="waiting">
+      <div class="card-head">
+        <span class="label">Waiting for a name</span>
+        <span class="fold-sum" id="sum-waiting"></span>
+      </div>
+      <div class="waiting-list" id="waiting-list"></div>
+      <div class="hint" data-more>With <b>Hands-off</b> on, a set the app isn't sure of is scored without names and kept here. Name it, and it's reported with every game and sent to LuckyStats.</div>
     </section>
 
     <section class="card" data-block="ports">
@@ -682,6 +698,11 @@
         </label>
       </div>
       <div class="hint">Starts a start.gg set after its first Slippi game, and reports it 5 seconds after the Slippi game that wins it by its best-of, with Cancel at the top of the dock until then. After a ± press Report yourself.</div>
+      <label class="field check" id="hands-off-field">
+        <input type="checkbox" id="rule-hands-off" /> <span>Hands-off: name the sets too, for when nobody is here</span>
+      </label>
+      <div class="hint">Works out which open set is being played from the two characters, puts it on the scoreboard, reports it, clears it and waits for the next. Unsure, it scores without names and asks at the top of the dock. A set you load yourself is never replaced.</div>
+      <div class="hint warn" id="hands-off-note"></div>
     </section>
 
     <section class="card" data-block="ourstream">

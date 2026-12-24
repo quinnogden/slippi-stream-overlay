@@ -23,6 +23,7 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `replays` | app → dock | The `replays_state` payload: Stream sets and the uploads. Sticky |
 | `bracket-ops` | app → dock | The `bracket_ops` payload: Run the bracket and the Scoreboard's stream chip. Sticky |
 | `auto-report` | app → dock | The `auto_report` payload (`lib/server/auto-report.js`): `{ pending: { setId, winner, score, ms } \| null, last: { ok, text, at } \| null }` — the countdown at the top of the dock (`ms` left when sent) and the last outcome, which the dock toasts when `at` changes. Sticky |
+| `hands-off` | app → dock | The `hands_off` payload below: whether hands-off sets are on, what they're doing, the question to answer and the sets waiting for a name. Sticky |
 | `players-fill` | app → dock | `{ running, step, result, at }` (from `players_fill`, `lib/players/fill-mains.js`): Fill in characters' progress, then `result: { ok, error, asked, filled: [{ tag, codename, name }], noMain, notFound, shared, unknown }` (the last four are tags). Sticky |
 | `bair-channel` | app → page, dock | The `bair_channel` payload: the Channel block; ZAINITH's page plays its bank and shows PLAY when a push in lands on it. Sticky |
 | `bair-auto` | app → dock | `{ on }` (from `bair_auto`, `lib/bair/auto-channel.js`): the Channel block's Follow the game switch, Player TV to Gameplay and back with the game. Sticky |
@@ -75,6 +76,7 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
                               players: [[{ port, characterId, costume }…], […]], // per side, by slot; port 0-based
                               teamIds: [id|null, id|null] } } ],
   reported: null | [2, 1],         // the result start.gg took from this app, [left, right]; the score can have moved since. Saved; null again for a set loaded afresh or given a new id
+  byApp: false,                    // hands-off sets named it (lib/hands-off/), nobody loaded it
   overrides: { round: null, bestOf: null, losers: [null, null] },              // null = derived
   crew: null,                      // a crew battle — see below
 }
@@ -309,6 +311,32 @@ Dock only (`bracket-ops`), sticky; sent on every event change, press and set loa
 
 - **Every press shows at once.** A press is laid over start.gg's lists until they agree (or 2 min), so a reported set leaves `sets` the moment start.gg accepts it, not at the next read.
 - **`onAir`'s set is never reported from here** — the Scoreboard's Report sends its games in order and queues its replays.
+
+### `hands_off`
+
+Dock only (`hands-off`), sticky; sent when it reads differently (`lib/hands-off/index.js` `snapshot()`):
+
+```js
+{
+  on: false,
+  blocked: null,        // why it can't be turned on (no start.gg token, not a singles event), else null
+  down: null,           // on, but standing down: a crew battle, doubles
+  state: "off",         // off | down | idle | naming | unsure | named | yours | asking | done | friendly
+  question: null        // unsure:  { kind: "which", why, score: [l, r], over, chars: [l, r], options: [{ setId, round, names, done }] }
+                        // asking:  { kind: "still", names, score }
+  named: false,         // the set on the scoreboard was named by the app or a tap, and isn't reported: Wrong set works
+  hold: null,           // why a won set waits for Report
+  retrying: null,       // { error, tries }: start.gg didn't take the report; goes again every minute
+  skipped: 0,           // friendlies not scored so far
+  noUpload: false,      // no LuckyStats key: sets are reported, not uploaded
+  waiting: [{ id, at, setId, names, score, chars, ready, error, elsewhere, options }],  // ready: named, only its report is left; elsewhere: another event's
+  undo: ["92837465"],   // sets it reported that Wrong set can still take back
+  said: { ok, text, at } | null,   // toasted when `at` changes
+}
+```
+
+- **`yours` is a set loaded or typed by hand**, which it never renames, questions or clears until it's reported.
+- **`scoreboard.byApp`** is true only for a set the app named itself; `named` covers one named by a tap too.
 
 ### `bair_channel`
 
@@ -673,6 +701,12 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/set-rules` | Any of `{ singles, doubles, autoReport }`; each kind any of `{ topN, defaultLabel, topLabel }`: `defaultLabel` until the set's loser is guaranteed top `topN` (one of 0 = never, 2 = grand finals, 3, 4, 6, 8, 12, 16), `topLabel` from there; each `Flex`, `Bo3` or `Bo5`. `autoReport` a boolean. Saved (`setRules`), merged per kind; the Scoreboard's override still wins. `{ ok, rules }`; 400 for anything else |
 | `POST` | `/api/auto-report/cancel` | Call the auto-report's countdown off. `{ ok: false }` when nothing is counting down |
 | `POST` | `/api/auto-report/now` | Report now, without waiting out the countdown. The `/api/report` answer |
+| `POST` | `/api/hands-off` | `{ on }`: hands-off sets on or off. Refused with the reason when `hands_off.blocked` |
+| `POST` | `/api/hands-off/name` | `{ setId, id?, left? }`: which set the scoreboard's nameless games are, or a waiting one's (`id`). `{ ok: false, need: "left", ask: { port, character, players } }` when the characters don't say who was who: send it again with `left`, the entrant on the left |
+| `POST` | `/api/hands-off/friendlies` | `{ id? }`: not a set. The scoreboard's nameless games, or a waiting one's, are dropped |
+| `POST` | `/api/hands-off/its-a-set` | What it took for friendlies is a set: the games it skipped are scored |
+| `POST` | `/api/hands-off/still` | `{ yes }`: two others started before the set was won. Yes keeps the games since; no sends the set to the waiting list, unreported |
+| `POST` | `/api/hands-off/wrong-set` | `{ setId }`: before it's reported, the name comes off and the games stay. After, the set is reset on start.gg, its upload canceled and what was learned put back; refused once a later set was played on that result |
 | `POST` | `/api/start-set` | Mark the loaded set in progress on start.gg (`markSetInProgress`). No body |
 | `POST` | `/api/report` | Report the loaded set to start.gg: winner plus every game's winner. By hand (Auto-report sends the same report through `/api/auto-report/now` or its countdown; a press here calls that countdown off). A success also learns the players' mains, keeps the set in the stream-set history and queues its LuckyStats upload, and reloads the stats and the bracket |
 | `GET` | `/api/replays` | The `replays_state` picture above |

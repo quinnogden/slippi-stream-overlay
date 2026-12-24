@@ -45,6 +45,8 @@
  *     keeps it however short it gets;
  *   - Bair's blocks and pages are there only with Bair on, and a push never
  *     moves or empties the form open in one of the Soon lists;
+ *   - hands-off's question names the games on the set that's tapped, asks who
+ *     was who when it must, and a push never takes a half-typed search;
  *   - a saved layout reaches the docks and no overlay, a save from an older
  *     one is refused, and a file that can't be used is kept aside.
  *
@@ -67,7 +69,7 @@ const { loadPayload, pickerList } = require("../app/lib/event/set-model");
 const { buildBracket } = require("../app/lib/event/bracket-model");
 const { EventService } = require("../app/lib/event/event-service");
 const { CSS_ORDER, CHAR_MAP } = require("../app/lib/char_map");
-const { eventFrom } = require("./helpers/fake-startgg");
+const { eventFrom, loadCapture, rewind, fakeStartgg } = require("./helpers/fake-startgg");
 const { loadOverlay, fakeIo, texts, sleep, fire } = require("./helpers/overlay-sandbox");
 const { activeThemePack } = require("../app/lib/server/api/setup");
 const { SavedCrews } = require("../app/lib/crew/saved-crews");
@@ -75,6 +77,10 @@ const { DockLayout } = require("../app/lib/dock-layout");
 const { createReplays } = require("../app/lib/replays");
 const { createSeries } = require("../app/lib/series");
 const { createSoon } = require("../app/lib/bair/soon");
+const { createHandsOff } = require("../app/lib/hands-off");
+const { createModes } = require("../app/lib/modes");
+const { createState } = require("../app/lib/state");
+const { PortMap } = require("../app/lib/ports/port-map");
 const Blocks = require("../app/public/dock/blocks");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -163,16 +169,57 @@ async function until(cond, what, ms = 1000) {
 
 // ── A dock wired to an app ────────────────────────────────────────────────────
 
-async function rig() {
+/**
+ * Hands-off sets over the real event service, on a bracket at its middle: `play(chars, winner)`
+ * is a game as Slippi sends it, `main(set, names)` says what a set's two players play.
+ */
+async function handsOffOn({ store, channel, db }) {
+  const capture = rewind(loadCapture("hundred-acres-50"), 0.4);
+  for (const e of capture.tournament.events) for (const p of e.phases) for (const g of p.phaseGroups.nodes) g.state = 2;
+  const startgg = fakeStartgg(capture);
+  const ctx = { config: { BRACKETS: { shortLink: "100-acres", events: { singles: { match: ["melee", "singles"] } } } },
+    startgg, store, io: channel, playerDb: db, state: createState(), portMap: new PortMap() };
+  ctx.event = new EventService(ctx, { log: () => {} });
+  const handsOff = ctx.handsOff = createHandsOff(ctx, { file: null, trialFile: null, log: () => {} });
+  const modes = createModes(ctx);
+  assert.ok((await ctx.event.switchEvent("singles")).ok);
+  ctx.event.stop();
+  handsOff.start({ reset: async () => ({ ok: true }), replays: { uploads: { enabled: true, cancel: async () => ({ ok: true }) }, sets: { get: () => null, remove() {} } } });
+  const start = async (chars) => {
+    modes.onGameStart(chars.map((name, playerIndex) => ({ playerIndex, characterId: Number(Object.keys(CHAR_MAP).find((k) => CHAR_MAP[k].display === name)), characterColor: 0 })));
+    await handsOff.settled();
+  };
+  return {
+    event: ctx.event, handsOff, start,
+    open: () => ctx.event.openSets({}).filter((s) => s.status === "playable"),
+    main(set, names) {
+      const { set: node, groupId } = ctx.event.findSet(set.setId);
+      node.slots.forEach((x, i) => {
+        const [p] = ctx.event.graph(groupId).entrants[x.entrantId].players;
+        db.upsert(p);
+        db.setMain(db.find(p), { name: names[i], skin: 0 });
+      });
+    },
+    async play(chars, winner) {
+      await start(chars);
+      modes.onGameEnd({ winnerPlayerIndex: winner, isHandwarmer: false, replay: { file: path.join(TMP, "Game.slp"), startMs: 1, lastFrame: 9000, stageId: 31 } });
+      await handsOff.settled();
+    },
+  };
+}
+
+async function rig({ hands: withHands = false } = {}) {
   const store = new ScoreboardStore();
   const { io, nsps } = fakeIo();
   const channel = createOverlayChannel({ io, store });
+  const db = playerDb();
+  const hands = withHands ? await handsOffOn({ store, channel, db }) : null;
   const calls = { report: 0, loadSet: [], swapPorts: 0, gameLive: false, upload: [] };
 
   // The event service's reads, over the preview graph — or `calls.graph`, a
   // read the test has the app take in (then `event.emit("change")`, as the
   // real one does).
-  const event = Object.assign(new EventEmitter(), {
+  const event = hands?.event ?? Object.assign(new EventEmitter(), {
     status: () => ({ state: "ok", error: null }),
     snapshot: () => ({ event: { name: "Melee Singles" } }),
     openSets: (opts) => {
@@ -210,9 +257,8 @@ async function rig() {
   const replays = createReplays({
     config: { SLP_FOLDER: TMP }, store, io: channel,
     startgg: { getSetContext: async () => ({ ok: false, error: "offline" }) },
-  }, { file: path.join(TMP, `stream-sets-${dbNo + 1}.json`), uploads });
+  }, { file: path.join(TMP, `stream-sets-${dbNo}.json`), uploads });
 
-  const db = playerDb();
   const series = createSeries({ file: path.join(TMP, `series-${dbNo}.json`) });
   series.onChange(() => channel.emit("series_changed", { series: series.get() }));
   // The real Starting Soon lists, with no OBS and no clock: a row changes only when the test says.
@@ -232,6 +278,7 @@ async function rig() {
     store,
     event,
     playerDb: db,
+    handsOff: hands?.handsOff,
     savedCrews: new SavedCrews(path.join(TMP, `crews-${dbNo}.json`)),
     dockLayout,
     setupInfo: () => SETUP,
@@ -272,7 +319,7 @@ async function rig() {
   const button = (root, label) => root.querySelectorAll("button").find((b) => b.textContent === label || b.getAttribute("aria-label") === label);
   const status = (s) => channel.emit("control_status", s);
 
-  return { store, db, base, channel, nsps, page, Dock, calls, event, side, tagInput, scoreText, keys, button, status, replays, series, bairSoon, layoutFile, close: () => server.close() };
+  return { store, db, base, channel, nsps, page, Dock, calls, event, side, tagInput, scoreText, keys, button, status, replays, series, bairSoon, layoutFile, hands, close: () => server.close() };
 }
 
 (async () => {
@@ -1203,7 +1250,7 @@ async function rig() {
       r.status({ currentSet: { canReport: false, reason: "Score is tied" } });
       await until(() => r.scoreText(0) === "1", "the set");
       assert.deepStrictEqual(pageKeys().map((b) => b.textContent), ["Live", "Break", "Bracket", "Prep", "Wrap up"]);
-      assert.deepStrictEqual(shown(), ["score", "upnext", "stats", "ports"], "one column, without the blocks for a wide one");
+      assert.deepStrictEqual(shown(), ["score", "upnext", "stats", "ports", "waiting"], "one column, without the blocks for a wide one");
       assert.ok(r.page.$('[data-block="ports"]').classList.contains("short"), "Ports on its main keys");
       assert.strictEqual(line.hidden, true);
 
@@ -1234,7 +1281,7 @@ async function rig() {
       r.page.$("#page").clientWidth = 1100;
       r.Dock.goTo("live");
       assert.deepStrictEqual(r.page.$("#cols").children.map((c) => c.children.map((n) => n.dataset.block)),
-        [["score", "ports", "casters"], ["upnext", "camera"], ["stats", "clips", "queue"]], "three columns");
+        [["score", "ports", "waiting", "casters"], ["upnext", "camera"], ["stats", "clips", "queue"]], "three columns");
       r.Dock.goTo("break");
       assert.strictEqual(r.page.window.localStorage.getItem("dock.page.hundred-acres"), "break", "this device opens on it next time");
     } finally { r.close(); }
@@ -1281,7 +1328,7 @@ async function rig() {
       r.page.$("#page").clientWidth = 1100;
       r.Dock.goTo("live");
       fire(r.page.$("#btn-edit"), "click");
-      assert.deepStrictEqual(columns(), ["score ports casters", "upnext camera", "stats clips queue"]);
+      assert.deepStrictEqual(columns(), ["score ports waiting casters", "upnext camera", "stats clips queue"]);
       assert.ok(r.page.$("#strip").inert, "the Scoreboard on the page can't be pressed by mistake");
       assert.strictEqual(r.page.$("#score-line").hidden, false, "so the score and Report are above it");
       r.Dock.openBlock("score");
@@ -1290,7 +1337,7 @@ async function rig() {
       assert.ok(undo.disabled);
 
       press("down:score");
-      assert.strictEqual(columns()[0], "ports score casters");
+      assert.strictEqual(columns()[0], "ports score waiting casters");
       assert.strictEqual(focused(), "down:score", "ready to press again");
       press("options:upnext");
       press("true-short:upnext");
@@ -1324,11 +1371,11 @@ async function rig() {
       fire(grid, "pointermove", { pointerId: 7, clientX: 50, clientY: 150 });
       fire(grid, "pointermove", { pointerId: 9, clientX: 50, clientY: 5 }); // another finger
       fire(grid, "pointerup", { pointerId: 7, clientX: 50, clientY: 150 });
-      assert.strictEqual(columns()[0], "ports score stats casters");
+      assert.strictEqual(columns()[0], "ports score waiting stats casters");
       fire(grip(), "pointerdown", { pointerId: 7, button: 0, clientX: 50, clientY: 210 });
       fire(grid, "pointermove", { pointerId: 7, clientX: 700, clientY: 5 });
       fire(r.page.document, "keydown", { key: "Escape", target: r.page.document.body });
-      assert.strictEqual(columns()[0], "ports score stats casters", "Escape puts it back");
+      assert.strictEqual(columns()[0], "ports score waiting stats casters", "Escape puts it back");
 
       fire(r.page.$("#btn-pages"), "click");
       press("helper:0");
@@ -1712,6 +1759,86 @@ async function rig() {
       await until(() => r.calls.upload.length === 1, "the upload queued");
       assert.strictEqual(r.calls.upload[0], String(LOSERS_FINAL.setId));
       assert.strictEqual(r.replays.sets.get(LOSERS_FINAL.setId).edited, true);
+    } finally { r.close(); }
+  });
+
+  await test("Hands-off: its switch, the set tapped for the games played, who was who, and a mistaken tap taken off", async () => {
+    const r = await rig({ hands: true });
+    const { hands, store } = r;
+    const ask = r.page.$("#hands-off-ask");
+    const line = r.page.$("#hands-line");
+    const pick = (root, set) => root.querySelectorAll(".hands-set").find((b) => b.dataset.key.endsWith(`:${set.setId}`));
+    try {
+      const [a, b] = hands.open();
+      for (const s of [a, b]) hands.main(s, ["Fox", "Marth"]);
+      const key = r.page.$("#btn-hands-off");
+      assert.strictEqual(line.hidden, true, "off: nothing more on the Scoreboard");
+      fire(key, "click");
+      await until(() => key.getAttribute("aria-pressed") === "true" && r.page.$("#rule-hands-off").checked, "on, in both places");
+
+      await hands.play(["Marth", "Fox"], 1);
+      await until(() => ask.querySelectorAll(".hands-set").length >= 2, "both sets that fit");
+      fire(r.button(ask, "Another set…"), "click");
+      await until(() => ask.querySelector("input"), "the search");
+      const input = ask.querySelector("input");
+      input.value = b.names[0];
+      fire(input, "input");
+      await hands.play(["Marth", "Fox"], 0);
+      await until(() => r.scoreText(0) === "1" && r.scoreText(1) === "1", "a game meanwhile");
+      assert.strictEqual(ask.querySelector("input"), input, "the search is still the one being typed in");
+      fire(pick(ask, b), "click");
+      await until(() => store.scoreboard().setId === b.setId, "on the set tapped");
+      assert.deepStrictEqual(store.scoreboard().games.length, 2);
+      await until(() => !ask.children.length && /Named by hand/.test(line.textContent), "the question gone");
+
+      fire(r.button(line, "Wrong set"), "click");
+      await until(() => store.scoreboard().setId === null && ask.querySelector(".hands-ask"), "asked again");
+      assert.strictEqual(store.scoreboard().games.length, 2, "with its games");
+      assert.ok(pick(ask, a) && !pick(ask, b), "and not that one again");
+
+      // A set neither plays these on: the app can't say who was who.
+      const c = hands.open()[2];
+      hands.main(c, ["Peach", "Peach"]);
+      fire(r.button(ask, "Another set…"), "click");
+      await until(() => ask.querySelector("input"), "the search");
+      ask.querySelector("input").value = c.names[0];
+      fire(ask.querySelector("input"), "input");
+      fire(pick(ask, c), "click");
+      await until(() => /Who played Marth on port 1/.test(ask.textContent), "who was who");
+      const two = ask.querySelectorAll(".key-row .key");
+      const second = two[1].textContent;
+      fire(two[1], "click");
+      await until(() => store.scoreboard().setId === c.setId, "named");
+      assert.strictEqual(store.scoreboard().sides[0].players[0].tag, second, "port 1 is on the left");
+    } finally { r.close(); }
+  });
+
+  await test("Hands-off: a set left unnamed waits in its block, dropped only once it's confirmed; friendlies say so on every page", async () => {
+    const r = await rig({ hands: true });
+    const { hands } = r;
+    const ask = r.page.$("#hands-off-ask");
+    const list = r.page.$("#waiting-list");
+    try {
+      const [a, b] = hands.open();
+      for (const s of [a, b]) hands.main(s, ["Fox", "Marth"]);
+      assert.ok(hands.handsOff.setOn(true).ok);
+      await hands.play(["Fox", "Marth"], 0);
+      await hands.play(["Falco", "Ness"], 0);
+      await until(() => list.querySelectorAll(".waiting-row").length === 1, "the first pair's game waits");
+      assert.match(list.textContent, /1–0/);
+      fire(r.button(list, "Drop it"), "click");
+      assert.strictEqual(hands.handsOff.snapshot().waiting.length, 1, "asks first");
+      fire(r.button(list, "Drop them"), "click");
+      await until(() => /^None/.test(list.textContent), "dropped");
+
+      r.Dock.goTo("prep");
+      fire(r.button(ask, "Friendlies"), "click");
+      await until(() => /1 game not scored/.test(ask.textContent), "said on a page without the Scoreboard");
+      await hands.play(["Falco", "Ness"], 0);
+      await until(() => /2 games not scored/.test(ask.textContent), "counted");
+      fire(r.button(ask, "It's a set"), "click");
+      await until(() => /Which set is this/.test(ask.textContent), "back to asking");
+      assert.strictEqual(r.store.scoreboard().games.length, 2);
     } finally { r.close(); }
   });
 

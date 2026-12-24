@@ -155,7 +155,7 @@ const mainsLearning = createMainsLearning({ store, playerDb: ctx.playerDb });
 // Ordered so each only depends on what is already built.
 // modes comes first: it subscribes to the store's set-loaded / sides-switched,
 // and control-status shows its port map.
-// Hands-off sets watch each game through modes: which set it would say is being played.
+// Hands-off sets see each game through modes before it's put on the scoreboard, and after.
 ctx.handsOff        = createHandsOff(ctx);
 const modes         = createModes(ctx);
 // The Bair channel change (the pull back to the wall and the push into the next set).
@@ -271,15 +271,17 @@ const bracketOps    = createBracketOps(ctx, {
 // and queued for LuckyStats.
 // Each follow-up runs on its own: the report is already on start.gg, and one
 // that threw would read as a failed report, so the operator would send it again.
-async function reportCurrentSet() {
-  const result = await reportSet.reportCurrentSet();
+// `own`: a set hands-off sets report from their waiting list, in a store of its own.
+async function reportCurrentSet(own = store) {
+  const result = await reportSet.reportCurrentSet(own);
   if (!result.ok) return result;
   const after = {
-    "learning mains": () => mainsLearning.commit(undefined, "reported"),
-    "bundling the replays": () => replays.onSetReported(),
+    "learning mains": () => mainsLearning.commit(own.scoreboard(), "reported"),
+    "bundling the replays": () => replays.onSetReported(own.scoreboard()),
     "reloading the stats": () => playerStats.onSetReported(),
     "showing it in the bracket": () => ctx.event.afterAction(result.setId, { state: 3, winnerId: result.winnerId, scores: result.scores }, result.sets),
-    "telling the dock": () => channel.emit("set_reported", { setId: result.setId }),
+    "telling the dock": () => own === store && channel.emit("set_reported", { setId: result.setId }),
+    "remembering how to take it back": () => ctx.handsOff.onReported(own.scoreboard()),
   };
   for (const [what, run] of Object.entries(after)) {
     try { run(); } catch (err) { console.error(`[bridge] Set reported, but ${what} failed: ${err?.stack ?? err}`); }
@@ -291,7 +293,7 @@ async function reportCurrentSet() {
 // it on start.gg, and the game that wins it reports it after a countdown in
 // the dock; the Scoreboard's Report goes through it too, so a press by hand calls
 // the countdown off.
-const autoReport = createAutoReport({ store, startgg: ctx.startgg, reportCurrentSet, startCurrentSet, emit: channel.emit });
+const autoReport = createAutoReport({ store, startgg: ctx.startgg, reportCurrentSet, startCurrentSet, emit: channel.emit, handsOff: ctx.handsOff });
 
 async function startCurrentSet() {
   const result = await startSet.startCurrentSet();
@@ -405,6 +407,7 @@ registerRoutes(app, {
   startgg: ctx.startgg,
   bracketDirector,
   playerDb: ctx.playerDb,
+  handsOff: ctx.handsOff,
   fillMains,
   // The dock's saved crews (its Crew battle), beside the scoreboard's save.
   savedCrews: new SavedCrews(path.join(__dirname, "data", "crews.json")),
@@ -550,7 +553,8 @@ ctx.obs.applySettings();
 ctx.event.start();
 bracketFeed.start();
 bracketOps.start();
-ctx.handsOff.start({ marked: bracketOps.markedByHand });
+ctx.handsOff.start({ marked: bracketOps.markedByHand, autoReport, replays, report: reportCurrentSet,
+  reset: (setId) => bracketOps.act({ action: "reset", setId }) });
 bracketDirector.start();
 playerStats.start();
 replays.start();

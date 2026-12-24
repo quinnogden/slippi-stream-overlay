@@ -1468,6 +1468,7 @@
   // green (nextStep() in blocks.js). The line carries that key itself while it's
   // under More keys, or a key to the block it names while that isn't on the page.
 
+  let hands = null;        // hands-off sets, as the app last sent it
   const STEP_KEYS = { start: "btn-start", report: "btn-report" };
   let counting = false;    // Auto-report's countdown is up
 
@@ -1488,7 +1489,8 @@
       fromStartgg: !!sb.setId,
       canStart: !!cs.canStart,
       canReport: !!cs.canReport,
-      auto: !!(setRules && setRules.autoReport),
+      auto: !!(setRules && setRules.autoReport) || !!(hands && hands.on),
+      hands: hands && hands.on ? hands : null,
       counting,
       // start.gg's word over ours: a TO may have reported it, or taken ours back.
       reported: row ? row.status === "done" : !!sb.reported,
@@ -2580,6 +2582,7 @@
   function loadLoses() {
     if (!sb || hasResult()) return null;
     const score = sb.sides.map((s) => s.score).join("–");
+    if (isUnnamed()) return rich("Hands-off is asking whose games these are (", { b: score }, "). Is it this set?");
     if (sb.crew) return rich("A crew battle is on the scoreboard (", { b: `${score} stocks` }, "). Loading this set ends it.");
     if (sb.sides.some((s) => s.score > 0)) return rich("The set on the scoreboard is at ", { b: score }, ". Loading this replaces it.");
     const names = sb.sides.map(sideName);
@@ -2601,9 +2604,9 @@
       p.slot = h("div");
       confirmIn(p.slot, {
         html: says,
-        yes: sb.crew ? "End it and load" : "Load anyway",
+        ...(isUnnamed() ? { yes: "Yes, this one", onYes: () => { pendingLoad = null; nameIt(p.set.setId); }, other: "No, start it at 0–0", onOther: () => loadSet(p.set) }
+          : { yes: sb.crew ? "End it and load" : "Load anyway", onYes: () => loadSet(p.set) }),
         tone: "",
-        onYes: () => loadSet(p.set),
         onNo: () => { pendingLoad = null; },
         quiet: true, // not in the page yet: requestLoad() takes the keyboard to it
       });
@@ -4886,6 +4889,13 @@
       keys.append(ref);
     }
     card.append(keys);
+    if (hands && hands.undo.includes(set.setId)) {
+      const slot = h("div");
+      const b = wrongKey(() => takeBack(set.setId, vs(set.sides.map((s) => s.name)), slot));
+      b.title = "The app named this set wrong: take the result back (asks first)";
+      keys.append(b);
+      card.append(slot);
+    }
     if (!set.onScoreboard) {
       const slot = h("div");
       const forget = key("Forget", "ghost mini");
@@ -6211,6 +6221,289 @@
     slot.replaceChildren(box);
   });
 
+  // ── Hands-off sets ──────────────────────────────────────────────────────────
+  // The app naming, reporting and clearing sets by itself (lib/hands-off/). What it
+  // asks goes under the header, on every page; games still without a name are the
+  // Waiting for a name block's.
+
+  let handsSaidAt = null;    // null until the first snapshot: old news isn't news
+  let choosing = null;       // a set being picked by hand: { id: the waiting one's, or null for the scoreboard's, sets, text }
+  let whoWas = null;         // the app needs to know who was who: { id, setId, ask }
+
+  /** The scoreboard has games nobody has named yet. */
+  const isUnnamed = () => !!hands && hands.state === "unsure" && sb.sides.some((s) => s.score > 0);
+
+  const vs = (names) => names.map((n) => n || "?").join(" vs ");
+
+  /** Tell the app which set the games are. `id`: a waiting one's; `left`: who was on the left, once it's asked. */
+  async function nameIt(setId, id = null, left = null) {
+    const r = await api("/api/hands-off/name", { setId, id, left });
+    choosing = null;
+    whoWas = r.need === "left" ? { id, setId, ask: r.ask } : null;
+    if (r.ok) toast(r.text || "Named", true);
+    else if (!whoWas) toast(`Couldn't name it: ${r.error || "no answer from the app"}`, false);
+    renderHands();
+  }
+
+  async function openChooser(id) {
+    whoWas = null;
+    const mine = choosing = { id, sets: null, text: "" };
+    renderHands();
+    const r = await api("/api/sets?finished=1");
+    if (choosing !== mine) return;
+    choosing.sets = r.ok ? (r.data || []).filter((s) => s.status !== "waiting") : [];
+    renderHands();
+  }
+
+  function closeChooser() {
+    choosing = whoWas = null;
+    renderHands();
+  }
+
+  const backKey = () => {
+    const b = key("Back", "ghost mini");
+    b.title = "Back to the sets it could be";
+    b.addEventListener("click", closeChooser);
+    return b;
+  };
+
+  /** The keys for the sets it could be, and a way to any other. */
+  function setKeys(options, id) {
+    const row = h("div", "hands-sets");
+    options.slice(0, LIST_MAX).forEach((o) => {
+      const b = key("", "hands-set");
+      b.dataset.key = `hands:${id || ""}:${o.setId}`;
+      b.title = o.done ? "start.gg already has this set's result: only the games are kept" : "These games are this set";
+      b.append(h("span", "fit", vs(o.names)), h("span", "hands-round", o.round + (o.done ? " · has a result" : "")));
+      b.addEventListener("click", () => nameIt(o.setId, id));
+      row.append(b);
+    });
+    return row;
+  }
+
+  /** Any set in the event, to search: the ones already played last. */
+  function chooser() {
+    const box = h("div", "choosing");
+    if (!choosing.sets) {
+      box.append(h("div", "empty-note", "Loading…"), backKey());
+      return box;
+    }
+    const input = h("input", "");
+    input.type = "search";
+    input.placeholder = "Find a player or round…";
+    input.setAttribute("aria-label", "Find the set");
+    input.dataset.key = "hands-find"; // redrawn under someone typing, it keeps the keyboard
+    input.value = choosing.text;
+    const list = h("div", "");
+    const { id } = choosing;
+    const draw = () => {
+      const found = choosing.sets.filter((s) => !choosing.text || Blocks.matches(setWords(s), choosing.text))
+        .sort((a, b) => Number(a.status === "done") - Number(b.status === "done"));
+      list.replaceChildren(found.length
+        ? setKeys(found.map((s) => ({ setId: s.setId, names: s.names, round: s.roundName, done: s.status === "done" })), id)
+        : h("div", "empty-note", "No set matches."),
+        ...(found.length > LIST_MAX ? [h("div", "hint", `${found.length - LIST_MAX} more: type a name to find one.`)] : []));
+    };
+    input.addEventListener("input", () => { choosing.text = input.value.trim(); draw(); });
+    draw();
+    box.append(input, list, backKey());
+    return box;
+  }
+
+  /** Both were on the same character: who had which port? */
+  function whoAsk() {
+    const { id, setId, ask } = whoWas;
+    const box = h("div", "choosing");
+    box.append(h("div", "confirm-msg", `Who played ${ask.character} on port ${ask.port + 1}?`));
+    const row = h("div", "key-row");
+    ask.players.forEach((p) => {
+      const b = key(p.tag || "?");
+      b.title = `${p.tag} was on port ${ask.port + 1}`;
+      b.addEventListener("click", () => nameIt(setId, id, p.entrantId));
+      row.append(b);
+    });
+    row.append(backKey());
+    box.append(row);
+    return box;
+  }
+
+  const asksFor = (id) => (whoWas && whoWas.id === id ? whoAsk() : choosing && choosing.id === id ? chooser() : null);
+
+  /** A redraw only when it reads differently: a push mustn't take a half-typed search, or a key from under a thumb. */
+  function drawWhen(slot, says, build) {
+    const text = JSON.stringify(says);
+    if (slot.dataset.says === text) return;
+    slot.dataset.says = text;
+    redraw(slot, ...build());
+  }
+  const asking = (id) => (whoWas && whoWas.id === id ? ["who", whoWas.setId] : choosing && choosing.id === id ? ["choose", !!choosing.sets] : null);
+
+  function another(id) {
+    const b = key("Another set…");
+    b.title = "Any set in the event, one with a result included";
+    b.addEventListener("click", () => openChooser(id));
+    return b;
+  }
+
+  function charPair(chars, score) {
+    const at = h("span", "chars hands-chars");
+    const pic = (c) => {
+      if (!c) return h("span", "vs", "?");
+      const img = h("img", "win");
+      img.src = icon(c);
+      img.alt = c.name || "";
+      img.title = c.name || "";
+      return img;
+    };
+    at.append(pic(chars && chars[0]), h("b", "hands-score", `${score[0]}–${score[1]}`), pic(chars && chars[1]));
+    return at;
+  }
+
+  function renderAsk() {
+    const q = hands.question;
+    const slot = $("hands-off-ask");
+    const skipping = hands.state === "friendly";
+    const picking = q && q.kind === "which" && asking(null);
+    drawWhen(slot, picking || [q, skipping && hands.skipped], () => {
+      if (!q && !skipping) return [];
+      const box = h("div", "confirm hands-ask");
+      const msg = h("div", "confirm-msg");
+      const row = h("div", "key-row");
+      const add = (label, title, path, body, failed, cls = "key") => {
+        const b = button(cls, label);
+        b.title = title;
+        b.addEventListener("click", () => act(path, body, null, failed));
+        row.append(b);
+      };
+      if (skipping) {
+        const n = hands.skipped;
+        msg.append(...rich("Friendlies: ", { b: n ? `${n} game${n === 1 ? "" : "s"} not scored` : "not scored" }, "."));
+        add("It's a set", "These games count after all, the ones not scored included", "/api/hands-off/its-a-set", {}, "Couldn't score them");
+        box.classList.add("quiet");
+      } else if (q.kind === "still") {
+        msg.append(...rich("Two others seem to be playing. Is it still ", { b: vs(q.names) }, "?"));
+        add("Yes, same set", "The games since count for this set", "/api/hands-off/still", { yes: true }, "Couldn't save that");
+        add("No, a new one", "This set waits under Waiting for a name, unreported, and the new games get their own", "/api/hands-off/still", { yes: false }, "Couldn't save that");
+      } else {
+        const inside = asksFor(null);
+        if (inside) {
+          box.append(inside);
+          return [box];
+        }
+        msg.append("Which set is this? ", charPair(q.chars, q.score), q.over ? " The games are over." : "");
+        if (!q.options.length) msg.append(h("div", "hint", "No open set fits these characters."));
+        box.append(msg, setKeys(q.options, null));
+        row.append(another(null));
+        add("Friendlies", "Not a set: these games are dropped, and more from the same two aren't scored", "/api/hands-off/friendlies", {}, "Couldn't drop them");
+        box.append(row);
+        return [box];
+      }
+      box.append(msg, row);
+      return [box];
+    });
+  }
+
+  function takeBack(setId, names, slot) {
+    confirmIn(slot, {
+      html: rich("Take back ", { b: names }, "? The result comes off start.gg, its upload is canceled, and its games go to Waiting for a name."),
+      yes: "Take it back",
+      onYes: () => act("/api/hands-off/wrong-set", { setId }, null, "Couldn't take it back"),
+    });
+  }
+
+  function wrongKey(press) {
+    const b = key("Wrong set", "mini");
+    b.addEventListener("click", press);
+    return b;
+  }
+
+  function renderHandsLine() {
+    const line = $("hands-line");
+    const n = hands.waiting.length;
+    const away = n && !pages.isShown("waiting");
+    const { named } = hands;
+    const back = !!sb && !!sb.setId && hands.undo.includes(sb.setId);
+    const says = hands.retrying ? `Not reported yet: ${hands.retrying.error}`
+      : hands.hold ? `Not reported by itself: ${hands.hold}`
+      : back ? "Reported by hands-off" : named ? (sb && sb.byApp ? "Named by the app" : "Named by hand") : hands.on ? "Hands-off is on" : "";
+    line.hidden = !says && !away;
+    drawWhen(line, [says, named, back, away && n, sb && sb.setId], () => {
+      const out = [h("span", "", says)];
+      if (back) {
+        const b = wrongKey(() => takeBack(sb.setId, vs(sb.sides.map(sideName)), $("clear-confirm")));
+        b.title = "The app reported the wrong set: take the result back (asks first)";
+        out.push(b);
+      } else if (named) {
+        const b = wrongKey(() => act("/api/hands-off/wrong-set", { setId: sb.setId }, "The name is off. Say which set it is at the top", "Couldn't take the name off"));
+        b.title = "It isn't this set: the name comes off, and the games stay";
+        out.push(b);
+      }
+      if (away) out.push(openKey(`${n} waiting for a name`, "waiting"));
+      return out;
+    });
+  }
+
+  function waitingRow(w) {
+    const row = h("div", "waiting-row");
+    const head = h("div", "waiting-head");
+    head.append(charPair(w.chars, w.score), h("span", "fit waiting-who", w.names ? vs(w.names) : ""), h("span", "when", shortTime(w.at)));
+    row.append(head);
+    if (w.error) row.append(h("div", "replay-state" + (w.ready ? " err" : ""), w.ready ? `Not reported yet: ${w.error}` : w.error));
+    if (w.elsewhere) row.append(h("div", "replay-state", "From another event: load that one to name it."));
+    const inside = asksFor(w.id);
+    if (inside) {
+      row.append(inside);
+      return row;
+    }
+    if (!w.elsewhere) row.append(setKeys(w.options, w.id));
+    const slot = h("div");
+    const keys = h("div", "key-row");
+    if (!w.elsewhere) keys.append(another(w.id));
+    const drop = key("Drop it", "ghost mini");
+    drop.title = "Not a set: take these games off the list (asks first)";
+    drop.addEventListener("click", () => confirmIn(slot, {
+      html: rich("Drop these games? ", { b: "Nothing is reported" }, ", and the replays stay in the Slippi folder."),
+      yes: "Drop them",
+      onYes: () => act("/api/hands-off/friendlies", { id: w.id }, "Dropped", "Couldn't drop them"),
+    }));
+    keys.append(drop);
+    row.append(keys, slot);
+    return row;
+  }
+
+  function renderWaiting() {
+    const { waiting } = hands;
+    setSum("sum-waiting", waiting.length ? `${waiting.length} waiting` : "None");
+    drawWhen($("waiting-list"), waiting.map((w) => [w, asking(w.id)]), () => (waiting.length ? waiting.map(waitingRow)
+      : [h("div", "empty-note", hands.on ? "None. A set hands-off can't name lands here." : "None. Hands-off is off.")]));
+  }
+
+  const renderHands = guard("hands-off", () => {
+    if (!hands || !sb) return;
+    const { on, blocked, down, noUpload } = hands;
+    const k = $("btn-hands-off");
+    light(k, on);
+    k.disabled = !on && !!blocked;
+    setTitle(k, on ? "Hands-off is on: the app names, reports and clears sets by itself. Press to turn it off"
+      : blocked ? `Hands-off is off: ${blocked}` : "For when nobody is here: the app works out which set is being played, reports it and waits for the next");
+    const box = $("rule-hands-off");
+    box.checked = on;
+    box.disabled = k.disabled;
+    setTitle($("hands-off-field"), k.title || k.dataset.tip || "");
+    $("hands-off-note").textContent = !on && blocked ? `${blocked}.` : down ? `${down}.` : on && noUpload ? "Not logged in to LuckyStats, so nothing uploads." : "";
+    renderAsk();
+    renderHandsLine();
+    renderWaiting();
+    renderNext();
+  });
+
+  async function setHands(on) {
+    const r = await act("/api/hands-off", { on }, on ? (hands.noUpload ? "Hands-off on. Not logged in to LuckyStats, so nothing uploads" : "Hands-off on") : "Hands-off off", "Hands-off");
+    if (!r.ok) renderHands();
+  }
+  $("btn-hands-off").addEventListener("click", () => setHands(!hands.on));
+  $("rule-hands-off").addEventListener("change", (e) => setHands(e.target.checked));
+
   // ── This device ─────────────────────────────────────────────────────────────
   // How the dock is on this screen: kept in this browser, never in the layout.
 
@@ -6268,7 +6561,7 @@
     machine: () => fetchSetup(),
   };
   const pages = window.DockPages({ guard, api, act, toast, confirmIn, store, button, finder, focusFirst, setFold, fitNames, onShown, device,
-    onPlaced: () => { renderNext(); renderBairTvGuarded(); }, // which keys and blocks are in sight
+    onPlaced: () => { renderNext(); renderHands(); renderBairTvGuarded(); }, // which keys and blocks are in sight
     isFolded: (card) => !!folds[card.dataset.foldKey] });
 
   // ── Wiring ──────────────────────────────────────────────────────────────────
@@ -6286,6 +6579,7 @@
     renderRules();
     renderPicker();
     renderCrewTab();
+    renderHands();
     // The Player list with no search lists who's on the scoreboard; it follows
     // a new set, unless a player is open in the editor.
     const who = sb ? sb.sides.map((s) => s.players.map((p) => `${p.playerId}:${p.tag}`).join(",")).join("|") : "";
@@ -6357,6 +6651,18 @@
   ov.on("replays", (r) => { replays = r; renderReplays(); });
   ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); renderActions(); });
   ov.on("auto-report", renderAutoReport);
+  ov.on("hands-off", (x) => {
+    const news = handsSaidAt !== null && x.said && x.said.at !== handsSaidAt;
+    const undo = JSON.stringify(hands && hands.undo) !== JSON.stringify(x.undo);
+    hands = x;
+    handsSaidAt = (x.said && x.said.at) || 0;
+    // Answered on another dock, or dropped: what was being picked here is gone.
+    const open = choosing || whoWas;
+    if (open && (open.id ? !x.waiting.some((w) => w.id === open.id) : !["unsure", "naming"].includes(x.state))) choosing = whoWas = null;
+    renderHands();
+    if (undo) renderReplays(); // its Wrong set key
+    if (news) toast(x.said.text, x.said.ok);
+  });
   ov.on("players-fill", (f) => {
     const news = filledAt !== null && !f.running && f.at !== filledAt;
     filling = f;

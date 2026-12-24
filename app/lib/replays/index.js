@@ -246,11 +246,17 @@ function createReplays(ctx, opts = {}) {
     }
   }
 
+  /** A set that isn't on the scoreboard and wasn't reported here (lib/hands-off/): keep it, and upload it if start.gg agrees. */
+  function keep(sb) {
+    const res = capture(sb);
+    if (res.ok && !res.record.reported) checkCompletion(res.record.setId);
+  }
+
   /**
-   * The set on the scoreboard was just reported: keep it, and queue its upload.
+   * A set was just reported, the one on the scoreboard or one it's given: keep
+   * it, and queue its upload.
    */
-  function onSetReported() {
-    const sb = store.scoreboard();
+  function onSetReported(sb = store.scoreboard()) {
     const res = capture(sb, { reported: true });
     if (!res.ok || !uploads.enabled) return;
     const u = res.record.upload;
@@ -438,7 +444,7 @@ function createReplays(ctx, opts = {}) {
   }
 
   return {
-    sets, uploads, snapshot, start, onSetReported, editGame, attachFile, files, forget, collection,
+    sets, uploads, snapshot, start, onSetReported, keep, editGame, attachFile, files, forget, collection,
     watchCompletion,
     upload: (setId) => uploads.enqueue(setId),
     /** The archive folder changed in the dock's Settings: copy every set not yet in it. */

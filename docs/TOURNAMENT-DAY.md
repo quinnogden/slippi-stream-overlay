@@ -55,6 +55,19 @@ What to check before doors, and what to press when something breaks. Written for
 | **You loaded or cleared the wrong set** | **Undo**, at the bottom of the dock for 8 seconds. Too late for that: load the right set and put its score back with **+**. Neither one reports by itself: if the set was won, press **Report**. |
 | **No game is ever counted** | The **Slippi** light is dark during a game: the mirror isn't running, or it saves to another folder than the one in the dock's Settings → Accounts. Score with **+** and **−** meanwhile. |
 
+### Hands-off
+
+| What you see | Do this |
+|---|---|
+| **"Which set is this?"** | Tap the set. Not there: **Another set…**. Not a set at all: **Friendlies**. It keeps scoring either way. |
+| **"Is it still …?"** | **Yes, same set** if those two just changed characters or ports, **No, a new one** if two others sat down. |
+| **It named or reported the wrong set** | **Wrong set**, on the Scoreboard or in Stream sets, before the next round is played on that result. Then tap the right one. |
+| **It says friendlies, but it's a set** | **It's a set**. The games it skipped are scored too. |
+| **Sets under Waiting for a name** | Tap the set each one was. It's reported then, not before. |
+| **"Not reported by itself"** | The line says why. Check the score and press **Report**. |
+| **"Not reported yet"** | start.gg didn't take it. It tries again every minute. |
+| **You want it to stop** | Press **Hands-off**. The scoreboard stays as it is. |
+
 ### OBS and the app
 
 | What you see | Do this |

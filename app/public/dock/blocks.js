@@ -32,6 +32,8 @@
   const BLOCKS = [
     { id: "score",       group: "Score",       name: "Scoreboard",             what: "Names, characters, score and the keys you press mid-set",
       find: "swap switch sides wrong player names tags team prefix start report undo clear doubles singles round losers" },
+    { id: "waiting",     group: "Score",       name: "Waiting for a name",     what: "Sets hands-off scored without knowing whose they are",
+      find: "hands-off unsure which set unnamed games friendlies" },
     { id: "ports",       group: "Score",       name: "Ports",                  what: "Which controller port is which player",
       find: "swap detect controller wrong player points" },
     { id: "upnext",      group: "Score",       name: "Up next",                what: "Sets that can be played now. Tap one to load it",
@@ -85,7 +87,7 @@
     { id: "bestof",      group: "Settings",    name: "Best-of rules",          what: "Bo3, Bo5 or Flex by round", settings: "The show",
       find: "format" },
     { id: "autorep",     group: "Settings",    name: "Auto-report",            what: "Start and report sets by itself", settings: "The show",
-      find: "automatic countdown" },
+      find: "automatic countdown hands-off hands off by itself away name sets" },
     { id: "ourstream",   group: "Settings",    name: "Our stream on start.gg", what: "Marks loaded sets as on stream", settings: "The show",
       find: "twitch mark" },
     { id: "theme",       group: "Settings",    name: "Series and theme",       what: "Hundred Acres or Bair, and its look", settings: "The show",
@@ -134,6 +136,7 @@
     { id: "gameplay", name: "Gameplay", series: BAIR },
     { id: "playertv", name: "Player TV", series: BAIR },
     { id: "reload",   name: "Reload overlays" },
+    { id: "handsoff", name: "Hands-off" },
   ];
 
   /** A block as a page holds it. */
@@ -146,7 +149,7 @@
 
   const bracketPage = () => page("bracket", "Bracket", null, block("ops", 1), block("sets", 2), block("camera", 3));
   const prepPage = () => page("prep", "Prep", null, block("event", 1), block("obs", 1), block("casters", 2), block("bestof", 2), block("roster", 3));
-  const wrapPage = () => page("wrap", "Wrap up", null, block("replays", 1), block("uploads", 2), block("closeobs", 3));
+  const wrapPage = () => page("wrap", "Wrap up", null, block("waiting", 1), block("replays", 1), block("uploads", 2), block("closeobs", 3));
   const keyRow = () => ["sides", "ports", "detect", "start", "report", "stats", "clip"];
 
   const SHIPPED = {
@@ -154,7 +157,7 @@
       keys: keyRow(),
       pages: [
         page("live", "Live", "game",
-          block("score", 1, PIN), block("upnext", 2), block("stats", 3), block("clips", 3, WIDE), block("ports", 1, SHORT),
+          block("score", 1, PIN), block("upnext", 2), block("stats", 3), block("clips", 3, WIDE), block("ports", 1, SHORT), block("waiting", 1, SHORT),
           block("casters", 1, WIDE), block("camera", 2, WIDE), block("queue", 3, WIDE)),
         page("break", "Break", "report", block("queue", 1), block("casters", 1), block("camera", 2), block("score", 3, WIDE), block("upnext", 3)),
         bracketPage(), prepPage(), wrapPage(),
@@ -165,7 +168,7 @@
       pages: [
         page("live", "Live", "game",
           block("score", 1, PIN), block("channel", 1), block("upnext", 2), block("stats", 3), block("clips", 3, WIDE),
-          block("ports", 1, SHORT), block("casters", 1, WIDE), block("camera", 2, WIDE), block("queue", 3, WIDE)),
+          block("ports", 1, SHORT), block("waiting", 1, SHORT), block("casters", 1, WIDE), block("camera", 2, WIDE), block("queue", 3, WIDE)),
         page("break", "Break", "report", block("channel", 1), block("soontv", 1), block("queue", 2), block("casters", 2),
           block("score", 3, WIDE), block("upnext", 3)),
         page("soon", "Soon", null,
@@ -250,6 +253,14 @@
     return plain(query).split(/\s+/).every((word) => hay.includes(word));
   }
 
+  /** With nobody on the scoreboard and hands-off on: its state, in words. */
+  const HANDS = {
+    idle: "Hands-off is on. The next set is named when its first game starts.",
+    naming: "Working out which set this is.",
+    unsure: "Which set is this? Tap it at the top.",
+    friendly: "Friendlies, so they aren't scored.",
+  };
+
   /**
    * What to do now, in one line.
    * @param {object} s
@@ -266,6 +277,8 @@
    * @param {boolean} s.unruled     no best-of to say when it's won, and one side is ahead
    * @param {boolean} s.live        a game is running
    * @param {boolean} s.guessed     its ports were matched by position alone
+   * @param {{ state: string, down: string|null, hold: string|null, retrying: object|null }|null} s.hands
+   *   hands-off sets, while it's on (lib/hands-off/ snapshot())
    * @returns {{ text: string, press?: string, open?: string }} press: the scoreboard key to
    *   press; open: the block it's done in
    */
@@ -275,14 +288,20 @@
       if (s.crew.empty.length) return { text: `Send in a player for ${s.crew.empty.join(" and ")}.`, open: "crew" };
       return { text: s.live ? "Game on. The stocks come off by themselves when it ends." : "Waiting for the next game. − and + fix the stocks." };
     }
+    const hands = s.hands ?? {};
+    if (hands.state === "asking") return { text: "Is it still this set? Answer at the top." };
     if (!s.named) {
+      if (HANDS[hands.state]) return { text: HANDS[hands.state] };
+      if (hands.state === "down") return { text: `${hands.down}.` };
       return s.event ? { text: "Pick the next set from Up next.", open: "upnext" }
         : { text: "Load tonight's event to see its sets.", open: "event" };
     }
     if (s.counting) return { text: "Reporting by itself. Cancel is at the top." };
+    if (hands.state === "done") return { text: "Over. The scoreboard clears by itself after the stats, or when a game starts." };
     if (s.reported) return { text: "Reported. Pick the next set from Up next.", open: "upnext" };
     if (s.won && !s.fromStartgg) return { text: "The set is over. Nothing to report: it was typed in.", open: "upnext" };
     if (s.won && !s.canReport) return { text: "The set is over, but it can't be reported yet." };
+    if (s.won && hands.retrying) return { text: "It couldn't be reported. Trying again every minute." };
     if (s.won) return { text: "The set is over. Send it to start.gg.", press: "report" };
     // No key lit: only the operator can see whether the guess is right.
     if (s.live && s.guessed) return { text: "Game on, but the ports are a guess. Wrong? Press Swap ports." };

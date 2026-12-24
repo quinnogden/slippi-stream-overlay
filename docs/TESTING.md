@@ -197,6 +197,8 @@ The app serves every page, so there is nothing to stub: open `http://localhost:5
 
 `data/hands-off-trial.jsonl` gets two lines per singles game (what the app would have named it at the start, what was on the scoreboard at the end), and `node app/scripts/hands-off-report.js` sums up the last event: `--all` for every one, or a path to another log. **It judges against what the operator loaded**, so an event run without loading sets says nothing.
 
+**With hands-off on**, `tests/hands-off.test.js` runs the real engine, event service, modes and store over a captured bracket wound back to its middle, with a stand-in start.gg. What only a playback shows: a whole event with nobody answering. Each set reported must be one really played, once, with the right winner for every game; the rest must be in Waiting for a name. Hundred Acres #60 (13 sets): 7 reported with the player list as it is, 4 with characters from LuckyStats only, none wrong, none twice, in both runs, one of them with the app killed in the middle of a set. **Never on the live app**: a copy with its own data, port and replay folder, and start.gg's mutations stubbed.
+
 A past event can be played back, but start.gg's finished bracket gives the answer away twice, so take both out first: wind the sets back to each game's start (`tests/helpers/fake-startgg.js` `rewind`, by `completedAt`), and drop each set's `stream`, which the loads that night put there. The player list has learned from that night too, so also try it with those players' characters cleared and filled in from LuckyStats.
 
 ### Stream-set replays

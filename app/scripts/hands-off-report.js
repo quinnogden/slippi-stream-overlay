@@ -5,7 +5,7 @@
  *   node scripts/hands-off-report.js --all       every event watched
  *   node scripts/hands-off-report.js <file>      another log
  *
- * Reads data/hands-off-trial.jsonl (lib/hands-off/index.js), which puts what
+ * Reads data/hands-off-trial.jsonl (lib/hands-off/trial.js), which puts what
  * the app would have done beside what the operator loaded. Read-only.
  */
 
@@ -17,7 +17,7 @@ function gamesOf(lines) {
   const out = [];
   let open = null;
   for (const l of lines) {
-    if (l.t === "start") open = l;
+    if (l.t === "start") open = l.on ? null : l; // with hands-off on, the scoreboard is the app's own answer
     else if (l.t === "end" && open) {
       if (!l.handwarmer && l.winnerPort != null) out.push({ ...open, truth: l.board, reportedBefore: l.reportedBefore });
       open = null;

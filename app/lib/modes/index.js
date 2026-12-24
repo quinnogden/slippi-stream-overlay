@@ -145,6 +145,7 @@ function createModes(ctx) {
     // Kept so a re-detect or port swap can re-run against the same input;
     // currentGameState.players drops characterId and teamId.
     state.currentRawPlayers = sorted;
+    ctx.handsOff?.beforeGame(sorted); // the last set may have to make way for this game
     applyGame(sorted);
     ctx.handsOff?.gameStarted(sorted);
 
@@ -234,7 +235,14 @@ function createModes(ctx) {
     return { ok: true };
   }
 
-  store.on("set-loaded", () => {
+  store.on("set-loaded", ({ keepPorts }) => {
+    earlierAsked = false;
+    if (keepPorts) {
+      // The game being played got a name: each port still plays for its side.
+      portMap.settle("character");
+      if (state.currentGameState && !state.currentGameState.isDoubles) singles.apply(state.currentRawPlayers);
+      return;
+    }
     portMap.reset("A new set was loaded");
     if (state.currentGameState) reresolvePorts("A new set was loaded mid-game");
     earlierAsked = false;

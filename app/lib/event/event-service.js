@@ -891,22 +891,29 @@ class EventService extends EventEmitter {
    * Each player is matched in (and if new, added to) the player DB, which
    * supplies the pronoun and the character shown until Slippi says otherwise.
    *
+   * `opts` is hands-off sets' (lib/hands-off/): the store's own load options,
+   * and
+   *   left     the entrant who goes on the left
+   *   refuse   (set) => why not | null, asked at the last moment, with the set
+   *            as just read: the operator may have loaded one meanwhile
+   *
    * @param {string|number} setId
+   * @param {{ left?: string, refuse?: (set: object) => string|null, games?: Array|"keep", keepPorts?: boolean, byApp?: boolean, quiet?: boolean }} [opts]
    * @returns {Promise<{ ok: boolean, setId?: string, roundName?: string, names?: string[], warning?: string, error?: string }>}
    */
-  async loadSet(setId) {
+  async loadSet(setId, opts = {}) {
     const id = String(setId);
     const group = this._groups.find((g) => g.graph?.sets[id]);
     if (!group) return { ok: false, error: `Set ${id} isn't in the loaded event — refresh the list` };
     this._loadingSets++;
     try {
-      return await this._loadSet(id, group);
+      return await this._loadSet(id, group, opts);
     } finally {
       if (--this._loadingSets === 0) this.emit("set-load-settled");
     }
   }
 
-  async _loadSet(id, group) {
+  async _loadSet(id, group, { left, refuse, ...load }) {
     let warning;
     if (!id.startsWith("preview")) {
       const fresh = await this._startgg.getSet(id);
@@ -919,17 +926,32 @@ class EventService extends EventEmitter {
       }
     }
 
+    const why = refuse?.(group.graph.sets[id]);
+    if (why) return { ok: false, refused: true, error: why };
+
     // The outgoing set's mains are learned first, so a player who was just in
     // it opens this one on what they played.
-    this._store.closeSet();
-    const payload = loadPayload(group.graph, id);
-    this._enrich(payload);
-    const undo = this._store.loadSet(payload);
+    if (!load.quiet) this._store.closeSet();
+    const payload = this.payload(id, left);
+    const undo = this._store.loadSet(payload, load);
     this.emit("change");
     return {
       ok: true, undo, setId: id, roundName: payload.roundName,
       names: payload.sides.map((s) => s.name), warning,
     };
+  }
+
+  /**
+   * What loading a set puts on the scoreboard, its players from the DB, with
+   * `left`'s side on the left. Null when the loaded event doesn't have it.
+   */
+  payload(setId, left = null) {
+    const id = String(setId);
+    const payload = loadPayload(this._groups.find((g) => g.graph?.sets[id])?.graph, id);
+    if (!payload) return null;
+    if (left != null && payload.sides[1].entrantId === String(left)) payload.sides.reverse();
+    this._enrich(payload);
+    return payload;
   }
 
   /** Pronoun and main from the player DB; new players are added to it. */

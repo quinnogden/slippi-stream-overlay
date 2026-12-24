@@ -42,7 +42,7 @@ One line per file. **The file's own header comment says exactly what it pins and
 
 | File | Guards |
 |---|---|
-| `dock.test.js` | The dock, run against a real app: the pages, editing them and the clash of two saves, the Scoreboard, What's this?, Follow, search bars, folding, input that survives pushes, autocomplete, Up next following the app's reads, a crew battle, Stream sets. |
+| `dock.test.js` | The dock, run against a real app: the pages, editing them and the clash of two saves, the Scoreboard, What's this?, Follow, search bars, folding, input that survives pushes, autocomplete, Up next following the app's reads, a crew battle, Stream sets, and hands-off's questions over the real engine. |
 | `dock-static.test.js` | The dock's wiring: every id, route and file it uses exists. |
 | `hotkey.test.js` | Global hotkeys match exactly, fire once, and never crash the app. |
 | `stream-deck.test.js` | The Stream Deck follows the scene: the app sends the program scene (and the Break scene) to the dock once per change, each scene or Bair channel picks the right profile and page, and every Dock key and laid-out key names a real command with the right confirm, gating and offline look. |
@@ -57,7 +57,7 @@ One line per file. **The file's own header comment says exactly what it pins and
 | `crew.test.js` | A crew battle's stocks move right at game end, and it stays out of the normal flow. |
 | `set-text.test.js` | Flex / Bo5 and the dock's rules for it (singles and doubles each their own, an old flat save as singles), when a set is won by its format (Flex at 2–0 or 3), [L] marks and the set picker's order. |
 | `mains-learning.test.js` | What players played is learned into the DB, and only when it should be; Fill in characters never changes a player who has one, nor uses a tag two people share. |
-| `hands-off.test.js` | Which bracket set the app would say is being played: named only when one open set fits and both players are known, never between two that fit, never on the app's own stream mark; friendlies after a set are told from a grand final reset; watching changes nothing, and can't stop a game being scored. |
+| `hands-off.test.js` | Which bracket set the app would say is being played: named only when one open set fits and both players are known, never between two that fit, never on the app's own stream mark; friendlies after a set are told from a grand final reset; watching changes nothing, and can't stop a game being scored. With hands-off on: a set is named on the right ports, reported once and cleared; nothing unsure, changed by hand or already on start.gg is ever reported; a set loaded by hand is left alone; Wrong set takes everything back; a restart loses nothing. |
 | `player-db.test.js` | `local_players.json` stays byte-identical to TSH's format for unchanged records. |
 
 ### 🏆 start.gg, events and stats
