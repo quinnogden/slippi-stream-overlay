@@ -74,7 +74,7 @@ const eventData = { data: { data: { event: { id: 1, name: "Melee Singles", phase
   await test("no token: mutations refuse without any request", async () => {
     const calls = stub({});
     const gg = new StartggClient({ STARTGG_TOKEN: "" });
-    for (const r of await Promise.all([gg.reportSet(1, 2), gg.getSetState(1), gg.startSet(1)])) {
+    for (const r of await Promise.all([gg.reportSet(1, 2), gg.getSetState(1), gg.startSet(1), gg.sendScore(1, [{ gameNum: 1, winnerId: "2" }]), gg.resetSet(1)])) {
       assert.strictEqual(r.ok, false);
       assert.match(r.error, /token not configured/);
     }
@@ -98,7 +98,20 @@ const eventData = { data: { data: { event: { id: 1, name: "Melee Singles", phase
     const r = await gg.reportSet(1, 2);
     assert.strictEqual(r.ok, false);
     assert.ok(r.rateLimited);
-    assert.deepStrictEqual(calls.map((c) => c.url), [OFFICIAL]);
+    const live = await gg.sendScore(1, [{ gameNum: 1, winnerId: "2" }]);
+    assert.ok(live.rateLimited);
+    assert.deepStrictEqual(calls.map((c) => c.url), [OFFICIAL, OFFICIAL]);
+  });
+
+  await test("a score during the set names no winner: with one, start.gg would end the set", async () => {
+    const calls = stub({ [OFFICIAL]: async () => ({ data: { data: { reportBracketSet: [{ id: 1, state: 2 }] } } }) });
+    const gg = new StartggClient({ STARTGG_TOKEN: "tok" });
+    const games = [{ gameNum: 1, winnerId: "2" }];
+    assert.deepStrictEqual(await gg.sendScore(1, games), { ok: true, state: 2 });
+    assert.deepStrictEqual(calls[0].body.variables, { setId: "1", gameData: games });
+    assert.ok(!/winnerId/.test(calls[0].body.query));
+    assert.strictEqual((await gg.sendScore(1, [])).ok, false, "start.gg ignores an empty list: the old score would stay");
+    assert.strictEqual(calls.length, 1);
   });
 
   await test("token rejected (401): no fallback — an expired token must surface", async () => {

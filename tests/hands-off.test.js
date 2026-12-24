@@ -1104,6 +1104,14 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     const chance = (startedAt) => nameSet(pair("Fox", "Marth"), alike({ startedAt }), at).options.find((o) => o.setId === "1").p;
     assert.ok(chance(1e6 - 60000) > .7 && chance(1e6 - 60000) < NAME);
     for (const t of [null, 1.3e6, 1e6 - 3600000]) assert.ok(chance(t) < .5, String(t));
+    // A reset leaves the old start time on it: a wrong name's, taken back.
+    const { event, open } = await rig();
+    const [set] = open();
+    const node = event.graph(set.phaseGroupId).sets[set.setId];
+    for (const [state, at] of [["live", 1000], ["pending", null]]) {
+      Object.assign(node, { state, startedAt: 1 });
+      assert.strictEqual(open().find((s) => s.setId === set.setId).startedAt, at, state);
+    }
   });
 
   await test("named from 95%, reported by itself from 97%: between them it waits for Report", async () => {

@@ -59,6 +59,16 @@ The questions are in the lines at the top of the dock, on every page. Another Wi
 
 Nobody has to answer. The games go on being scored, and a set that ends with no name goes to **Waiting for a name** (on Live and Wrap up). A tap there names it and reports it. **Is it still …?** answers itself once the two playing now have won the set the clues say they're in: theirs is reported and the unfinished one waits.
 
+## The score during the set
+
+After each game the score goes to start.gg, so the bracket there shows 1–0, 1–1 and so on while the set is played. **Auto-report** does the same for a set you load yourself. The game that wins the set isn't sent by itself: it goes with the report.
+
+- A game taken back with − is taken back there too, and 0–0 clears it.
+- **A score on the wrong set comes off by itself**, about 10 seconds after **Wrong set**, or after another set is loaded over it. That resets the set on start.gg, so the app only does it while start.gg still shows exactly the score it sent. A result or score somebody else put in is never touched.
+- A set waiting for a name or for Report keeps the score it had.
+- If start.gg refuses three times, the dock says which set to reset there.
+- Loading a set that already has a score brings that score with it, as games scored by hand. That's how a set carries on at another Wii, and why it then waits for **Report**.
+
 ## When it reports
 
 By the same rules as **Auto-report**: a Slippi game wins the set by its best-of, a 5 second countdown runs with **Cancel** on it, then the result goes to start.gg with every game. start.gg is read again first. **A result already there is never reported over.**

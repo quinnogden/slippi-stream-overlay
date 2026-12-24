@@ -1494,6 +1494,8 @@ function createHandsOff(ctx, opts = {}) {
     },
     tick,
     isOn: () => engaged(),
+    /** The sets waiting here, for a report or for Report: their score on start.gg stands (server/live-score.js). */
+    keeps: () => saved.waiting.filter((e) => e.setId).map((e) => String(e.setId)),
     holds, onElsewhere, onFailed, onReported,
     setOn, name, friendlies, itsASet, still, wrongSet, snapshot,
     /** Whether Wrong set has this one: named here now, or reported from here. */

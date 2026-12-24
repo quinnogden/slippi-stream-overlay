@@ -94,7 +94,8 @@ function openSets(groups, { knownOf, marked = () => false, done = false, preview
       out.push({
         setId: set.id, phaseGroupId: g.id, roundName: set.name, identifier: set.identifier, lPlacement: set.lPlacement,
         isGrandFinal: set.side === "GF", isReset: set.side === "GFR", state: set.state, marked: !!marked(set),
-        station: set.station ?? null, startedAt: ms(set.startedAt), freeAt: before.length ? ms(Math.max(...before)) : null,
+        station: set.station ?? null, startedAt: set.state === "pending" ? null : ms(set.startedAt), // a reset leaves the old one
+        freeAt: before.length ? ms(Math.max(...before)) : null,
         entrantIds: ents.map((e) => e.id),
         players: ents.map(sideOf),
       });

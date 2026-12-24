@@ -297,7 +297,7 @@ Doubles is detected automatically when a game has four players on Slippi teams. 
 
 When a set loaded from start.gg is finished, press **Report**. The dock shows the winner and score and asks before sending anything. It sends every game's winner, so start.gg shows the real score.
 
-**To have it done for you**, turn on **Auto-report** (Settings → The show). It starts a set after its first game, and reports it 5 seconds after a Slippi game wins it, with **Cancel** on the countdown. A score changed by hand never sets it off.
+**To have it done for you**, turn on **Auto-report** (Settings → The show). It starts a set after its first game, keeps the score on start.gg up to date, and reports it 5 seconds after a Slippi game wins it, with **Cancel** on the countdown. A score changed by hand never sets it off.
 
 **Start** handles the other end: it presses start.gg's "Start match" for the set you just loaded. It only shows while start.gg still lists the set as not started or called.
 

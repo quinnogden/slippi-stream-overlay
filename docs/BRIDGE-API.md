@@ -766,7 +766,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/hands-off/friendlies` | `{ id? }`: not a set. The scoreboard's nameless games, or a waiting one's, are dropped, and so are the next ones from the same two |
 | `POST` | `/api/hands-off/its-a-set` | Those friendlies are a set after all: the games it skipped are scored |
 | `POST` | `/api/hands-off/still` | `{ yes }`: two others started before the set was won. Yes keeps the games since; no sends the set to the waiting list, unreported |
-| `POST` | `/api/hands-off/wrong-set` | `{ setId }`: before it's reported, the name comes off and the games stay. After, the set is reset on start.gg, its upload canceled and what was learned put back; refused once a later set was played on that result |
+| `POST` | `/api/hands-off/wrong-set` | `{ setId }`: before it's reported, the name comes off and the games stay. A score already sent to start.gg comes off by itself (`lib/server/live-score.js`). After, the set is reset on start.gg, its upload canceled and what was learned put back; refused once a later set was played on that result |
 | `POST` | `/api/start-set` | Mark the loaded set in progress on start.gg (`markSetInProgress`). No body |
 | `POST` | `/api/report` | `{ setId? }`: refused when that isn't the set on this scoreboard any more. Report the loaded set to start.gg: winner plus every game's winner. By hand (Auto-report sends the same report through `/api/auto-report/now` or its countdown; a press here calls that countdown off). A success also learns the players' mains, keeps the set in the stream-set history and queues its LuckyStats upload, and reloads the stats and the bracket |
 | `GET` | `/api/replays` | The `replays_state` picture above |

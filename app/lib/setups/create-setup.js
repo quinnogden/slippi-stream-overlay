@@ -132,7 +132,10 @@ function finishSetup(setup, shared) {
   // `own`: a set hands-off sets report from their waiting list, in a store of its own.
   async function report(own = store) {
     const was = own.scoreboard();
-    const result = await reportSet.reportCurrentSet(own);
+    const { liveScore } = shared; // none in a test's
+    const send = async (waited = false) => (waited && resultOf(own.scoreboard()) !== resultOf(was)
+      ? { ok: false, error: "The scoreboard changed" } : reportSet.reportCurrentSet(own));
+    const result = await (liveScore && was.setId ? liveScore.reporting(was.setId, send) : send());
     if (!result.ok) return result;
     // The next set may be on the scoreboard by now: what follows is about the one reported.
     const now = own.scoreboard();
@@ -205,6 +208,9 @@ function finishSetup(setup, shared) {
     },
   });
 }
+
+/** The set and who won each game: what a report would say. */
+const resultOf = (sb) => JSON.stringify([sb.setId, sb.games.map((g) => sb.sides[g.winnerSide]?.entrantId)]);
 
 /** Another Wii beside Main, running. Its saved set comes back with it. */
 function addSide({ id, name, folder, station, tracking }, shared) {

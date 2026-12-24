@@ -74,6 +74,7 @@ What to check before doors, and what to press when something breaks. For either 
 | **"Which set is this?"** | Tap the set. Not there: **Another set…**. Not a set at all: **Friendlies**. It keeps scoring either way. |
 | **"Who played Fox + Marth on port 1?"** | Doubles: tap the team that was on that port. |
 | **"Is it still …?"** | **Yes, same set** if they just changed characters or ports, **No, a new one** if others sat down. |
+| **"Couldn't take the score off …"** | The app put a score on a set that turned out to be the wrong one, and start.gg wouldn't let it take it back. Reset that set on start.gg. |
 | **It named or reported the wrong set** | **Wrong set**, on the Scoreboard or in Stream sets, before the next round is played on that result. Then tap the right one. |
 | **Hands-off is on and nothing is scored** | Press **Start tournament**, at the top. The game being played counts. |
 | **It says friendlies, but it's a set** | **It's a set**. The games it skipped are scored too. |

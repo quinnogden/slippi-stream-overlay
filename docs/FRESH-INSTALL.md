@@ -100,6 +100,7 @@ You don't need any old data. You need **one** file: `config.local.js`, for `SLP_
 | `app/data/dock-layout.json` | the dock's Edit pages, on Save | none | Leave it absent: each series opens on its own pages. Copy it from another machine to bring your pages along. |
 | `app/data/settings.json` | the dock's Settings → Accounts | none | Leave it absent. Holds the keys and folders set there, and wins over `config.local.js`. **Secret**: don't copy it around. |
 | `app/data/setups.json`, `live-state-<id>.json` | the dock's Side setups | none | Leave them absent. The other Wiis, and each one's scoreboard. |
+| `app/data/live-scores.json` | the score sent during a set | none | Leave it absent. It lists the scores the app has up on start.gg, so a restart can still take a wrong one off |
 | `app/data/hands-off.json`, `hands-off-<id>.json` | hands-off sets | none | Leave them absent. Whether it's on, and the sets waiting for a name: don't delete them mid-event. |
 | `app/data/scene-switcher.json` | the dock's Scene switcher | none | Leave it absent. |
 | `app/data/clip-feed-obs.json`, `side-setup-obs.json`, `bair-obs.json` | the OBS scripts | none | Leave them absent: each script writes its own, with this PC's OBS names. |

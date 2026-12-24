@@ -73,7 +73,7 @@ LuckyStats ← replays/uploader.js (each stream set's .slp + context.json, after
 index.js                   composition root
 config.js                  committed defaults     config.local.js  gitignored (token, per-machine paths)
 clipper-settings.json      gitignored, written by the dock — must stay at this path
-data/                      gitignored: live-state.json (a side Wii's: live-state-<id>.json), dock-layout.json, crews.json, stream-sets.json, hands-off.json, setups.json, scene-switcher.json, and local_players.json by default
+data/                      gitignored: live-state.json (a side Wii's: live-state-<id>.json), dock-layout.json, crews.json, stream-sets.json, hands-off.json, live-scores.json, setups.json, scene-switcher.json, and local_players.json by default
 *.example.*                tracked samples of the per-machine files (config.local, clipper-settings,
                            data/local_players) — docs/FRESH-INSTALL.md "Starting from scratch"
 stats-cache/               gitignored, one start.gg set history per player
@@ -99,7 +99,7 @@ lib/
   overlay/                 channel.js
   modes/                   index.js  singles.js  doubles.js  game-end.js
   server/                  app.js  routes.js  overlays.js  control-status.js  report-set.js
-                           start-set.js  auto-report.js  set-gate.js  which-setup.js
+                           start-set.js  live-score.js  auto-report.js  set-gate.js  which-setup.js
     api/                   status  hands-off  scoreboard  crew  event  players  casters  clipper  replays  set-stats  setup  bair-soon  settings  setups  dock-layout  wii-network  wii-link
   stats/                   index.js  set-history.js  normalize.js  queries.js  luckystats.js
   set-stats/               index.js  game-stats.js  worker.js  set-view.js  director.js  portraits.js
@@ -245,6 +245,7 @@ one set, re-read fresh → enriched from the player DB → the store  loadSet(se
 
 - **`report-set.js`** — `store.reportable()` → the winner's `entrantId` plus every game's winner as `gameData` (winners only — no stages or characters; start.gg has no score field without game data). Refuses with no token, no set, a preview set, or a tie. By hand the dock confirms first, and warns when the set isn't won yet; Auto-report (below) sends it after its countdown. A success (`setups/create-setup.js` `report()`) learns mains, reloads stats, and shows the set reported in the bracket at once (`event.afterAction`).
 - **`auto-report.js`**: the dock's **Auto-report** switch (DOCK.md). The first Slippi game recorded on a start.gg set starts it, and a Slippi game that wins it by its best-of (`setIsWon`) reports it after a **5s countdown**, through `reportCurrentSet` like the Scoreboard's Report, so learning and the upload follow. Only a Slippi game being recorded sets it off, never a ± or an Undo; anything that changes the result calls it off; once per load (`scoreboard.reported`, saved with the set). Pinned in `tests/scoreboard-store.test.js`.
+- **`live-score.js`**: the score on start.gg during the set, for every Wii at once, with Auto-report or hands-off on. It's a report with no winner, which leaves the set in progress; the game that wins the set is left to the report. **A score of ours stays only while its set is on a scoreboard, in hands-off's waiting list, or reported**; otherwise it comes off after 10s. Off is a `resetSet` (start.gg ignores an empty game list), so it's only sent when start.gg still shows the set in progress with exactly our score, and **every report goes through `reporting()`**, which waits out a reset that's on its way: it would wipe the result. A reset leaves `startedAt` behind, so `openSets` ignores it on a set that isn't live. `tests/start-set.test.js` pins it.
 - **`start-set.js`** — start.gg's `markSetInProgress`. `canStart` only for states **1** (created) / **6** (called). **`evaluateStartability()` is synchronous by contract**: it answers from a per-set-id cache and schedules the one lookup in the background — a query per 2s tick would spend 30 of start.gg's 80-per-60s on a value that changes twice a set, and reporting would be the first thing to break. The first tick after a load reads "Checking start.gg…". A failed lookup is asked again after 15s — a reload of the same set is the same id, so it would never miss the cache. Not fired from game 1 unless the operator turns Auto-report on (`auto-report.js`): a mis-loaded set would be marked; handwarmers record nothing, so never start one. `tests/start-set.test.js` pins the caching.
 - **`set-gate.js`** — the refusals both share (no token / no set / preview set), so the two buttons can't disagree about what a real set is.
 - **Preview sets** (`preview_<phase>_<round>_<n>`) are what an unstarted event's sets are; they can be loaded and shown but never started or reported from the Scoreboard. When the TO starts the bracket, the set on the scoreboard moves to its real id by itself (see The event).

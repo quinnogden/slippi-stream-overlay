@@ -20,6 +20,7 @@
  *     half typed for one go on the other's player.
  *   - **A Wii that drops out** holding on to its set, or taking what was waiting on it along.
  *   - **Adding or removing a Wii in the middle of an event** disturbing the others.
+ *   - **A score on start.gg that's the wrong set's**: Wrong set has to take it off there too.
  *   - **A friendlies setup** scoring, naming or reporting anything, holding on to a set, or going on
  *     stream under blank names and 0–0.
  *   - **Main alone** being anything but the app as it was.
@@ -36,6 +37,7 @@ const { Setups, MAIN } = require("../app/lib/setups/setups");
 const { addSide, stopSide, clipsWhile } = require("../app/lib/setups/create-setup");
 const { createManage } = require("../app/lib/setups/manage");
 const { createSeries } = require("../app/lib/series");
+const { createLiveScore } = require("../app/lib/server/live-score");
 const { nicksOf } = require("../app/lib/console/mirrors");
 const { createControlStatus } = require("../app/lib/server/control-status");
 const { loadCapture, startBracket } = require("./helpers/fake-startgg");
@@ -881,6 +883,45 @@ async function test(name, fn) {
     go();
     await until(() => done.length, "the report to land");
     assert.deepStrictEqual([done, side.handsOff.snapshot().waiting.length, side.store.scoreboard().reported], [[[a, 2]], 0, null]);
+    r.done();
+  });
+
+  await test("the score goes to start.gg during a set the app named, Wrong set takes it off there, and a report that had to wait checks the score again", async () => {
+    const { r, side } = await night();
+    const [a, b] = r.open;
+    plays(r, { [a]: ["Fox", "Marth"], [b]: ["Falco", "Jigglypuff"] });
+    const said = [], there = {};
+    let gate = null;
+    Object.assign(r.startgg, {
+      sendScore: async (id, games) => { said.push(`score ${id} ${games.length}`); there[id] = games.map((g) => g.winnerId); return { ok: true, state: 2 }; },
+      getSetResult: async (id) => ({ ok: true, state: 2, winnerId: null, scores: Object.fromEntries((there[id] ?? []).map((e) => [e, there[id].filter((x) => x === e).length])) }),
+      resetSet: async (id) => { said.push(`reset ${id}`); await gate; return { ok: true, state: 1 }; },
+      reportSet: async (id) => { said.push(`report ${id}`); return { ok: true, sets: [] }; },
+      startSet: async () => ({ ok: true, state: 2 }),
+    });
+    r.shared.liveScore = createLiveScore(r.shared, { settleMs: 5, graceMs: 20, log: () => {} });
+    await game(side, 0, "Fox", "Marth");
+    await until(() => said.length, "the score");
+    assert.deepStrictEqual([onIt(side), said], [a, [`score ${a} 1`]]);
+    assert.ok((await side.handsOff.wrongSet(a)).ok);
+    await until(() => said.length > 1, "it to come off");
+    assert.deepStrictEqual([onIt(side), score(side), said.at(-1)], [null, [1, 0], `reset ${a}`], "with the game still here");
+
+    await load(r.setups.main, b);
+    r.store.bump(0, 1);
+    await until(() => said.length > 2, "Main's");
+    let go;
+    gate = new Promise((ok) => { go = ok; });
+    r.store.clearScore();
+    await until(() => said.at(-1) === `reset ${b}`, "0-0");
+    r.store.bump(0, 1);
+    const sent = r.setups.main.report();
+    r.store.bump(1, 1); r.store.bump(1, 1); // the winner changed while it waited
+    go();
+    assert.deepStrictEqual(await sent, { ok: false, error: "The scoreboard changed" });
+    assert.ok((await r.setups.main.report()).ok);
+    assert.deepStrictEqual(said.filter((x) => x.startsWith("report")), [`report ${b}`]);
+    r.shared.liveScore.stop();
     r.done();
   });
 

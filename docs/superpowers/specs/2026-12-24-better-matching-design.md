@@ -137,7 +137,7 @@ A likelihood score was turned down on 2026-12-23 because it couldn't say why it 
 
 - After each counted game, start.gg gets the games so far. A game taken back is taken back there too.
 - It goes with the **Auto-report** switch, and only for a set that's named or loaded by hand. A failure is logged, never retried in a loop, and never delays the report.
-- **Not proven yet:** start.gg lists a call for this (`updateBracketSet`), but I haven't used it. It's tried on your private test bracket first, including how to undo a score sent to the wrong set. **If it can't be undone, it's left out** and I tell you.
+- **Proven on the private test bracket, 2026-12-24:** a report with no winner (`reportBracketSet`) sets the score and leaves the set in progress. Each one replaces the last, a reset takes a wrong one off, and one that lands after the report is refused. An empty game list is ignored, and `updateBracketSet` with one does nothing.
 
 ## Order
 

@@ -82,6 +82,7 @@ const { createServer }        = require("./lib/server/app");
 const { createControlStatus } = require("./lib/server/control-status");
 const { forgetStartState }    = require("./lib/server/start-set");
 const { createBracketOps }    = require("./lib/event/bracket-ops");
+const { createLiveScore }     = require("./lib/server/live-score");
 const { registerRoutes }      = require("./lib/server/routes");
 const { registerOverlays }    = require("./lib/server/overlays");
 const { createReplays }       = require("./lib/replays");
@@ -163,6 +164,8 @@ const bracketDirector = createBracketDirector({ store });
 // Ordered so each only depends on what is already built.
 // Main's own come first (its game folder, ports, stats, report): the modules below
 // are about the game and the set on it, and take its ctx.
+// Every Wii's score, on start.gg while its set is played.
+shared.liveScore = createLiveScore(shared, { file: path.join(dataDir, "live-scores.json") });
 finishSetup(main, shared);
 const { ctx }       = main;
 // The Bair channel change (the pull back to the wall and the push into the next set).
@@ -552,6 +555,7 @@ wiiLink.start();
 
 // The other Wiis, as they were left.
 manage.start(saved);
+shared.liveScore.start(); // once every Wii's scoreboard is back: a score on none of them comes off
 mirrors.start();
 
 // Flush pending debounced writes on the way out, so the last score and the last
