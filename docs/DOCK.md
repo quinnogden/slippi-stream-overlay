@@ -93,7 +93,7 @@ The layout is `app/data/dock-layout.json` (`lib/dock-layout.js`, [`/api/dock-lay
   - **Start tournament** is a line on every page while hands-off is on for any Wii and the tournament hasn't been started: no game is scored or named until it's pressed (`setups.tournament`, one for every Wii). It's plainer until start.gg shows the bracket running. The tick **Tournament started**, with Auto-report, takes it back.
   - **What it can't settle it asks**, in the lines on every page, and scores the games without names meanwhile: **Which set is this?** (tap one, **Another set…**, or **Friendlies**), who had which port when both played the same character, **Is it still …?** when two others start before a set is won. Nobody has to answer: a set that ends unnamed goes to **Waiting for a name** and is never reported on a guess.
   - The line under the Scoreboard says who named the set, why a won one isn't being reported, and has **Wrong set**: before the report the name comes off and the games stay; after it, it asks, then takes the result, the upload and the learned characters back. Stream sets has it too.
-- **Waiting for a name** (Live and Wrap up): sets that ended before they had one, and sets start.gg wouldn't take. A tap on a set names and reports it; **Drop it** asks first.
+- **Waiting for a name** (Live and Wrap up): sets that ended before they had one, sets still waiting for Report when the next pair started, and sets start.gg wouldn't take. A tap on a set names and reports it; **Drop it** asks first.
 
 ### On stream and clips
 

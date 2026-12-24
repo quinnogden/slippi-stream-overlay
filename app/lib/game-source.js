@@ -243,8 +243,11 @@ function createFolderSource(config, detector) {
         abandonIfStale("stopped without a game end");
         return;
       }
+      // Cut partway through a record (the link dropped), it never reads to its
+      // end: only a file that got bigger has grown.
+      if (stat.size !== lastSize) grewAt = Date.now();
+      else if (abandonIfStale("stopped partway through a record")) return;
       lastSize = stat.size;
-      grewAt   = Date.now();
 
       if (!game) game = new SlippiGame(currentFile, { processOnTheFly: true });
 

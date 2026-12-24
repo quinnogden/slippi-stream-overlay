@@ -163,7 +163,46 @@ async function watcher() {
   }
 }
 
-watcher().then(() => {
+// A link that drops leaves a file cut wherever it was, usually partway through a
+// record. It was taken for one still growing: every later game on that Wii went
+// unscored, with nothing said.
+async function cutFile() {
+  const fs = require("fs");
+  const os = require("os");
+  const { createFolderSource } = require("../app/lib/game-source");
+  const full = fs.readFileSync(path.join(__dirname, "fixtures", "slp", "short-game.slp"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "game-winner-"));
+  const name = "a game file cut mid-record doesn't stop the next one being scored";
+  const realNow = Date.now;
+  let source;
+  try {
+    source = createFolderSource({ SLP_FOLDER: dir });
+    const ends = [];
+    source.on("game-end", (e) => ends.push(e));
+    const held = new Promise((r, no) => { source.once("game-start", r); setTimeout(() => no(new Error("a.slp's game never started")), 4000).unref(); });
+    const cut = Buffer.from(full.subarray(0, (full.length >> 1) + 1));
+    cut.writeUInt32BE(0, 11); // what the header says until Slippi closes the file
+    fs.writeFileSync(path.join(dir, "a.slp"), cut);
+    await held;
+    fs.writeFileSync(path.join(dir, "b.slp"), full);
+    await new Promise((r) => setTimeout(r, 1200));
+    assert.strictEqual(path.basename(source.file()), "a.slp", "let go of while it may still be growing");
+    Date.now = () => realNow() + 6000;
+    for (const end = realNow() + 4000; !ends.length && realNow() < end;) await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(ends.length, 1, "the next game was never scored");
+    assert.strictEqual(path.basename(ends[0].replay.file), "b.slp");
+    say(`  ok   ${name}`);
+  } catch (err) {
+    failed++;
+    console.error(`  FAIL ${name}\n       ${err.message}`);
+  } finally {
+    Date.now = realNow;
+    source?.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+watcher().then(cutFile).then(() => {
   say(failed === 0 ? "game-winner: all passed" : `game-winner: ${failed} failed`);
   process.exit(failed === 0 ? 0 : 1);
 });

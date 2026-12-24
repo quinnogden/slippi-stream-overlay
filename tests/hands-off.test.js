@@ -634,6 +634,61 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     }
   });
 
+  await test("a set won and waiting for Report takes no more games: the next pair starts afresh", async () => {
+    // The last one's opponent sits down where the other was, on another character.
+    for (const [next, wins, waits] of [
+      [[FOX1, raw(1, "Falco")], [0, 1, 0, 0], [3, 1]],
+      [[raw(2, "Falco"), raw(3, "Jigglypuff")], [0, 0], [2, 0]],
+      [[raw(2, "Fox"), raw(3, "Marth")], [0, 0], [2, 0]], // the same characters: not the same set again
+    ]) {
+      const r = await rig({ on: true });
+      const [a] = r.open();
+      r.main(a, 0, "Fox"); r.main(a, 1, "Marth");
+      for (const [i, w] of wins.entries()) {
+        if (i === 1) await r.later(170000); // a game may be missing, so it waits for Report
+        await r.game([FOX1, MARTH2], w);
+      }
+      assert.ok(r.view().hold);
+      await r.game(next, next[0].playerIndex);
+      assert.deepStrictEqual([r.view().state, r.store.scoreboard().setId === a.setId, scores(r.store)], ["unsure", false, [1, 0]]);
+      const [w] = r.view().waiting;
+      assert.deepStrictEqual([w.setId, w.score, w.ready], [a.setId, waits, false]);
+      await r.settle();
+      assert.ok(!r.reports().some((x) => x.id === a.setId));
+    }
+    // A Flex at 2-0 can still be going on.
+    const r = await rig({ on: true });
+    const [a] = r.open();
+    r.main(a, 0, "Fox"); r.main(a, 1, "Marth");
+    await r.game([FOX1, MARTH2], 0);
+    await r.later(170000);
+    for (const w of [0, 0]) await r.game([FOX1, MARTH2], w);
+    assert.deepStrictEqual([r.store.scoreboard().setId, scores(r.store)], [a.setId, [3, 0]]);
+  });
+
+  await test("two others play a whole set before anybody answers: the set they're named as says when it's over", async () => {
+    const r = await rig({ on: true, frac: 0.6 });
+    const placed = (s) => r.event.findSet(s.setId).set.lPlacement;
+    const [late, ...rest] = r.open().sort((x, y) => placed(x) - placed(y));
+    const [a, b] = rest.slice(-2);
+    assert.ok(placed(late) <= 16 && placed(a) > 16, "the capture has open sets either side of top 16");
+    r.store.setSetRules({ singles: { defaultLabel: "Flex", topLabel: "Bo5", topN: 16 } });
+    r.main(a, 0, "Fox"); r.main(a, 1, "Marth");
+    r.main(b, 0, "Falco"); r.main(b, 1, "Jigglypuff");
+    // The later set's two have been seen on those characters too, now and then: a Bo5 it could be, and isn't.
+    for (const [k, name] of ["Falco", "Jigglypuff"].entries()) {
+      r.main(late, k, "Peach");
+      r.playerDb.find(late.players[k]).played.chars[name] = { sets: 1, skins: {} };
+    }
+    await r.game([FOX1, MARTH2], 0);
+    const pair = [raw(0, "Falco"), raw(1, "Jigglypuff")];
+    await r.game(pair, 0);
+    assert.strictEqual(r.view().state, "asking");
+    await r.game(pair, 0);
+    await r.settle();
+    assert.deepStrictEqual(r.reports().map((x) => x.id), [b.setId]);
+  });
+
   await test("a set named by a tap asks too, when two others start on it", async () => {
     const r = await rig({ on: true });
     const [a] = twoAlike(r);

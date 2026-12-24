@@ -57,7 +57,7 @@ The questions are in the lines at the top of the dock, on every page. Another Wi
 | **Who played … on port 1?** | It knows the set, but not who is on which port |
 | **Is it still …?** | Both characters or the ports changed before the set was won |
 
-Nobody has to answer. The games go on being scored, and a set that ends with no name goes to **Waiting for a name** (on Live and Wrap up). A tap there names it and reports it.
+Nobody has to answer. The games go on being scored, and a set that ends with no name goes to **Waiting for a name** (on Live and Wrap up). A tap there names it and reports it. **Is it still …?** answers itself once the two playing now have won the set the clues say they're in: theirs is reported and the unfinished one waits.
 
 ## When it reports
 
@@ -70,6 +70,8 @@ It holds the report, says why, and waits for **Report** when:
 - it isn't 97% sure of the set with every game in. A set you named, or the TO's station or stream did, isn't held for this;
 - it's a winners or losers final in doubles won as a Bo3, since about half of those are played as Bo5. Picking the best-of by hand settles it;
 - a question about the set is still open.
+
+**The next pair doesn't have to wait for you.** When they start, a set that was won and held moves to **Waiting for a name** with the reason. A tap on it there reports it. None of its games or theirs get mixed.
 
 If start.gg doesn't take a report, it's tried again every minute, then every 5 minutes after ten tries.
 
@@ -111,10 +113,13 @@ Do that once for singles and once for doubles before leaving it alone. It says n
 | 182 past singles sets, by the clues | 150 (82%) | 1, most likely a mistake in the answers |
 | 72 past doubles sets, by the clues | 61 (85%) | 0 |
 | A private test bracket on start.gg, with its questions answered | 15 of 15 | 0 |
-| A real singles night played back with nobody there | 7 of 13 | 0 |
-| Four doubles nights played back with nobody there | 11 of 22 | 0 |
+| A real singles night played back with nobody there, on one Wii | 8 of 13 | 0 |
+| …on four Wiis at once | 6 of 13 | 0 |
+| …with the app killed three times | 9 of 13 | 0 |
+| …four times with links, start.gg and the app failing | 11 of 49 | 0 |
+| Four doubles nights played back with nobody there | 17 of 22 | 0 |
 
-The last three rows are from before the clues were weighed and before the app held sets that may be missing a game. The past sets are the ones that could be matched to start.gg for certain by time and score, which leaves out about one in three and leans toward later rounds. The rest were waiting for a name or for **Report**, with their games kept.
+The nights knew only what earlier nights had taught, and **were played with the best-of they really had**: on the wrong Best-of rule, a Bo5 is reported as a Bo3, so check it before a doubles night. The test bracket is from before the clues were weighed. The past sets are the ones that could be matched to start.gg for certain by time and score, which leaves out about one in three and leans toward later rounds. The rest were waiting for a name or for **Report**, with their games kept.
 
 **Not tried yet:** a live event, and a real LuckyStats upload started by hands-off. Watch the first one.
 

@@ -97,7 +97,7 @@ const DONE_AFTER_MS = 5 * 60000;
 
 const emptySaved = () => ({
   on: false,
-  waiting: [],     // { id, at, event, setId|null, left, names, games, options, ready, tries, nextAt, error }
+  waiting: [],     // { id, at, event, setId|null, left, names, games, options, ready, won?, tries, nextAt, error } — won: it's over, and waits for Report
   run: null,       // the games on the scoreboard with no name: { options: [setId], why, hold, early (the bracket wasn't up when it was judged), overAt, wrong: { ports } of the two whose name the operator took off }
   named: null,     // the set the games on the scoreboard were put on, by the app or by a tap: Wrong set takes it off
   by: null,        // what named it: "fit" (the clues alone), "word" (a TO's station or stream mark) or "hand"
@@ -191,10 +191,11 @@ function createHandsOff(ctx, opts = {}) {
   /** The ones that could be being played here. */
   function sets() {
     const { taken, busy } = elsewhere();
-    return every().filter((s) => !taken.has(s.setId) && !s.entrantIds.some((e) => busy.has(e)) && !toSend(s.setId));
+    const here = toSend();
+    return every().filter((s) => !taken.has(s.setId) && !s.entrantIds.some((e) => busy.has(e)) && !here.includes(s.setId));
   }
-  /** Won here, and waiting to be reported. */
-  const toSend = (setId) => saved.waiting.some((e) => e.ready && e.setId === setId);
+  /** Won here, and waiting to be reported, by the app or by a tap: nobody is playing it any more. */
+  const toSend = () => saved.waiting.filter((e) => (e.ready || e.won) && e.setId).map((e) => e.setId);
   /**
    * What match.js weighs beside the characters: this Wii's station, and
    * everything played so far — `games` (the store's), and the live one when
@@ -257,7 +258,7 @@ function createHandsOff(ctx, opts = {}) {
     const sb = store.scoreboard();
     return {
       set: sb.setId && !finished(sb) && !doneThere(sb.setId) ? { setId: sb.setId, entrantIds: sb.sides.map((s) => s.entrantId), maybe: maybe(sb) } : null,
-      sending: saved.waiting.filter((e) => e.ready && e.setId).map((e) => e.setId),
+      sending: toSend(),
     };
   }
 
@@ -524,11 +525,11 @@ function createHandsOff(ctx, opts = {}) {
   }
 
   /** The scoreboard's games into Waiting for a name, and the scoreboard empty. */
-  function park(sb, { ready = false, quiet = false, error = null } = {}) {
+  function park(sb, { ready = false, won = false, quiet = false, error = null } = {}) {
     const options = saved.run?.options ?? [];
     const entry = wait({
       setId: sb.setId, left: sb.sides[0].entrantId, names: sb.setId ? tagsOf(sb) : null, games: sb.games,
-      options, ready, error: error ?? saved.doubt,
+      options, ready, ...(won && { won }), error: error ?? saved.doubt,
     });
     // Won, whichever set it was. Named later, it says who these two are, should they meet again.
     const ports = lastPorts(sb.games);
@@ -642,12 +643,20 @@ function createHandsOff(ctx, opts = {}) {
       } else if (saved.named !== sb.setId || !sb.games.length) return;
       else {
         const ports = lastPorts(sb.games);
-        if (!ports || samePeople(ports, live)) return;
-        saved.asking = { games: [], options: idsOf(nameSet(live, sets(), about(live))) };
-        taking = "aside";
-        log(`Is this still ${tagsOf(sb).join(" vs ")}? Not scoring onto it until that's answered`);
-        save();
-        return;
+        if (!ports) return;
+        const same = samePeople(ports, live);
+        if (setIsWon(sb.bestOfLabel, scoreOf(sb.games)) && !(same && goesOn(sb))) {
+          // Over, and waiting for Report: whoever this is, it's another set.
+          setLast(sb);
+          park(sb, { won: true, quiet: true, error: saved.doubt ?? "Won, but not reported by itself: tap the set if it's right" });
+        } else {
+          if (same) return;
+          saved.asking = { games: [], options: idsOf(nameSet(live, sets(), about(live))) };
+          taking = "aside";
+          log(`Is this still ${tagsOf(sb).join(" vs ")}? Not scoring onto it until that's answered`);
+          save();
+          return;
+        }
       }
     } else if (typed(sb)) return;
     else if (sb.games.length) {
@@ -661,6 +670,9 @@ function createHandsOff(ctx, opts = {}) {
     if (taking !== "friendly") saved.friendly = null;
     save();
   }
+
+  /** Whether a set that counts as won can have another game: a Flex at 2–0, or a final somebody may be playing as a Bo5. */
+  const goesOn = (sb) => maybeLonger(sb) || (sb.bestOfLabel === "Flex" && Math.max(...scoreOf(sb.games)) === 2);
 
   /** Games scored with no name before the tournament, while hands-off was off: off the scoreboard. */
   function dropEarly(sb) {
@@ -741,7 +753,11 @@ function createHandsOff(ctx, opts = {}) {
     if (engaged() && !result?.isHandwarmer) {
       const sb = store.scoreboard();
       if (saved.asking) {
-        if (saved.asking.games.length && over(saved.asking.options.filter((id) => id !== sb.setId), saved.asking.games)) moveOn();
+        const { games, options } = saved.asking;
+        const first = games.length ? portsOfGame(games[0]) : null;
+        const is = first && nameSet(first, sets(), about(first, games)).set?.setId;
+        // Sure which set it is, that one's format says when it's over: a Bo5 they could be in but aren't would never let a 2–0 end.
+        if (games.length && over(is && is !== sb.setId ? [is] : options.filter((id) => id !== sb.setId), games)) moveOn();
       } else if (!taking && !sb.setId && sb.games.length && mine(sb)) {
         ensureRun(sb.games);
         const ended = over(saved.run.options, sb.games);
@@ -1358,10 +1374,10 @@ function createHandsOff(ctx, opts = {}) {
     });
   }
 
-  const unnamed = () => saved.waiting.filter((e) => !e.setId && !e.ready);
+  const unnamed = () => saved.waiting.filter((e) => (!e.setId || e.won) && !e.ready);
 
   /**
-   * A group nobody named, whose set somebody else has reported: its games are
+   * A group nobody named (or a set that waited for Report), whose set somebody else has reported: its games are
    * kept with that set and uploaded, and nothing is sent to start.gg. Only when
    * there's one such set, no other group it could be, and no games kept for it.
    */
