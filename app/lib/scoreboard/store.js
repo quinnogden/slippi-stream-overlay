@@ -33,6 +33,9 @@
  * is not saved — it is re-read from start.gg on boot. It lives here so the
  * overlays get one state with one rev.
  *
+ * `change` also carries `recorded: true` when a Slippi game was just added. The
+ * number of games can't say so: an Undo puts games back.
+ *
  * Events (beyond `change`), for the modules that react to the scoreboard:
  *   `set-closing`    (scoreboard) the set about to be replaced, as it ended —
  *                    mains learning commits it (lib/players/mains-learning.js)
@@ -77,6 +80,8 @@ function emptySet() {
     // `replay` is Slippi's game: which .slp it is and which port played in each
     // side's slots (lib/replays/ bundles them). A manual game has none.
     games: [],
+    // The result start.gg took from this app, { [entrantId]: score }, or null.
+    reported: null,
     // A crew battle (lib/crew/crew-model.js), or null for a normal set.
     crew: null,
   };
@@ -107,8 +112,26 @@ const emptyStatsShot = () => ({ shown: false, mode: "game", since: 0, pendingAt:
 
 const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
-/** What an undo would put back over, characters aside: they follow Slippi. */
+/** What an undo can't put back over once it has changed. The rest it leaves as it is by then (keepSince()). */
 const standing = (s) => JSON.stringify([s.setId, s.doubles, s.games, s.crew, s.sides.map((x) => x.players.map((p) => [p.tag, p.prefix]))]);
+
+/**
+ * What has changed in a set between `after` and `now`, put into `before` too: a
+ * best-of or a pronoun set by hand, the character Slippi has put up.
+ */
+function keepSince(before, after, now) {
+  const keep = (into, was, is, apart = []) => {
+    for (const k of Object.keys(is)) {
+      if (!apart.includes(k) && JSON.stringify(was[k]) !== JSON.stringify(is[k])) into[k] = is[k];
+    }
+  };
+  keep(before, after, now, ["sides", "overrides"]);
+  keep(before.overrides, after.overrides, now.overrides);
+  now.sides.forEach((side, i) => {
+    keep(before.sides[i], after.sides[i], side, ["players"]);
+    before.sides[i].players.forEach((p, n) => keep(p, after.sides[i].players[n], side.players[n]));
+  });
+}
 
 /** A game's two sides trade places: who won it, and what and which port each played. */
 function flipGame(g) {
@@ -180,6 +203,7 @@ class ScoreboardStore extends SafeEmitter {
         losers: losers[i],
       })),
       games: clone(s.games),
+      reported: s.reported && s.sides.map((side) => s.reported[side.entrantId] ?? null),
       overrides: clone(s.overrides),
       crew: crew ? Crew.crewView(crew) : null,
     };
@@ -324,14 +348,8 @@ class ScoreboardStore extends SafeEmitter {
       return { ok: false, error: "the scoreboard has changed since" };
     }
     this._undo = null;
-    const now = this._set;
+    if (!u.replaced) keepSince(u.before, u.after, this._set);
     this._set = u.before;
-    // The same set: a character Slippi has put up since is the true one.
-    if (!u.replaced) {
-      now.sides.forEach((side, i) => side.players.forEach((p, n) => {
-        if (!sameChar(p.character, u.after.sides[i].players[n].character)) u.before.sides[i].players[n].character = p.character;
-      }));
-    }
     this._changed(["scoreboard"]);
     if (u.replaced) this.emit("set-loaded", { setId: u.before.setId });
     return { ok: true, replaced: u.replaced, setId: u.before.setId };
@@ -396,11 +414,24 @@ class ScoreboardStore extends SafeEmitter {
       isGrandFinal: link.isGrandFinal ?? s.isGrandFinal,
       isReset: link.isReset ?? s.isReset,
       isPreview: String(link.setId).startsWith("preview"),
+      reported: String(link.setId) === String(s.setId) ? s.reported : null,
     };
     if (Object.keys(next).every((k) => s[k] === next[k])) return false;
     Object.assign(s, next);
     this._changed(["scoreboard"]);
     return true;
+  }
+
+  /**
+   * start.gg took this set's result. The answer can come after the set has left
+   * the scoreboard: one an Undo would bring back is marked too.
+   * @param {string} setId
+   * @param {Object<string, number>} scores — by entrant id
+   */
+  markReported(setId, scores) {
+    const took = [this._set, this._undo?.before].filter((s) => s?.setId != null && String(s.setId) === String(setId));
+    for (const set of took) set.reported = { ...scores };
+    if (took.includes(this._set)) this._changed(["scoreboard"]);
   }
 
   // ── Crew battles ────────────────────────────────────────────────────────────
@@ -534,7 +565,7 @@ class ScoreboardStore extends SafeEmitter {
     this._side(winnerSide);
     if (this._set.crew) return; // a crew game moves stocks (crewApplyGame), not the game list
     this._set.games.push({ winnerSide, characters: clone(characters), manual: false, replay: clone(replay) ?? null });
-    this._changed(["scoreboard"]);
+    this._changed(["scoreboard"], { recorded: true });
   }
 
   /**
@@ -754,9 +785,9 @@ class ScoreboardStore extends SafeEmitter {
     return players[index];
   }
 
-  _changed(keys) {
+  _changed(keys, more) {
     this._rev++;
-    this.emit("change", { rev: this._rev, keys });
+    this.emit("change", { rev: this._rev, keys, ...more });
   }
 }
 

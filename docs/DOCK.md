@@ -38,7 +38,7 @@ The layout is `app/data/dock-layout.json` (`lib/dock-layout.js`, [`/api/dock-lay
 
 - Each series has its own `rev`. A save from an old one is refused, and the dock asks: **Save mine, Take theirs** or **Keep editing**. The last 20 layouts are kept as Earlier saves.
 - A series nobody has changed isn't in the file, so it follows the shipped pages, later versions' included.
-- A file that can't be used is moved to `dock-layout.json.bad` and the dock opens on the shipped pages.
+- A file that can't be used is moved to `dock-layout.json.bad` and the dock opens on the shipped pages. One that's busy (OneDrive) is tried again for a second; if it still can't be read it stays where it is, and a save is refused until it can.
 - An id the dock doesn't know stays in the file and isn't drawn.
 
 ### Settings
@@ -59,7 +59,8 @@ The layout is `app/data/dock-layout.json` (`lib/dock-layout.js`, [`/api/dock-lay
 - **No `innerHTML`**: nodes are built with `Overlay.h()`. **Every renderer is wrapped in `guard()`**, so one that throws is logged instead of freezing the dock. `tests/dock-static.test.js` checks that every id the scripts look up exists, and every route they call exists with that method.
 - **Input survives pushes.** A name being typed isn't overwritten mid-word (it commits on change; Escape sends nothing). The casters are a **draft until Put on stream**. The clip and OBS forms latch dirty.
 - **A copied key is a proxy** (`data-proxy="<id>"`): it presses the real key, and `syncProxies()` copies its state once per push (`afterRender()`), so there's one handler and one set of rules. The score line's Report and the Scoreboard's Save clip, Gameplay, Player TV and Reload overlays are proxies.
-- **What can be put back isn't asked about twice.** A load, a clear, a crew battle's start or end and an unlinked name answer with an `undo` id, and `act()` puts an **Undo** in the toast for 8s (`POST /api/undo`; refused once anything has happened on the scoreboard since).
+- **What can be put back isn't asked about twice.** A load, a clear, a crew battle's start or end and an unlinked name answer with an `undo` id, and `act()` puts an **Undo** in a toast for 8s (`POST /api/undo`; refused once anything has happened on the scoreboard since). It has a place of its own (`#toast-undo`), so no later message takes it away.
+- **Whether a set was reported is the set's own** (`scoreboard.reported`, saved with it), never this page's memory: a dock opened since has to know. start.gg's own list wins over it.
 - **A question takes the keyboard and gives it back** (`confirmIn()`): Escape is its No, and the focus returns to the key that asked, found by `data-key` if its list was redrawn (`redraw()` keeps the focus the same way). The character picker does too, with the dock behind it `inert`.
 - **A lit key says so out loud:** `light(el, on)`, never `classList.toggle("lit")`, so `aria-pressed` follows. A field with only a placeholder has an `aria-label`.
 - **Sizes:** nothing to press is under 24px with a mouse or 44px in Roomy; [L], the stream chip and the name fields are smaller and have a wider reach on touch, or a line of their own.

@@ -1740,12 +1740,18 @@ kbd {
 /* ── Toast ── */
 
 /* Above the page keys. */
-.toast {
+.toasts {
   position: fixed;
   left: 10px;
   right: 10px;
   bottom: calc(var(--nav-h) + var(--pad) + var(--safe-b));
   z-index: 30;
+  display: grid;
+  gap: 6px;
+  pointer-events: none; /* the gap between two */
+}
+.toast {
+  pointer-events: auto;
   display: none;
   padding: 10px 12px;
   font-size: 13px;
@@ -1758,7 +1764,7 @@ kbd {
 .toast.ok  { display: flex; color: #c9f7da; background: #0f2a1b; border: 1px solid var(--d-green); }
 .toast.note { display: flex; color: var(--d-ink); background: var(--d-panel-2); border: 1px solid var(--d-line-hover); }
 .toast.err { display: flex; color: #ffd0cb; background: #2e0f0d; border: 1px solid var(--d-red); }
-@media (min-width: 900px) { .toast { left: auto; bottom: var(--pad); width: 420px; } }
+@media (min-width: 900px) { .toasts { left: auto; bottom: var(--pad); width: 420px; } }
 
 /* ── Stats popup ── */
 .format-rule { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 10px; align-items: end; }

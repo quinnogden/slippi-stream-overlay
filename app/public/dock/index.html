@@ -992,7 +992,11 @@
        clips its native ones. tooltips() in dock.js. -->
   <div class="tip" id="tip" role="tooltip"></div>
 
-  <div class="toast" id="toast" role="status"></div>
+  <!-- A message with an Undo has a place of its own (toast() in dock.js). -->
+  <div class="toasts">
+    <div class="toast" id="toast-undo" role="status"></div>
+    <div class="toast" id="toast" role="status"></div>
+  </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/o/shared/overlay-client.js"></script>

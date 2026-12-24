@@ -293,9 +293,39 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-store-"));
     assert.strictEqual(loads.length, 2, "the same set: its ports stay");
 
     id = store.clearScore();
+    store.setOverrides({ bestOf: "Bo5", losers: [undefined, true] });
+    store.setPlayer(1, 0, { pronoun: "they/them" });
+    assert.ok(store.undo(id).ok);
+    const { overrides, sides } = store.scoreboard();
+    assert.deepStrictEqual([seen(), overrides.bestOf, overrides.losers, sides[1].players[0].pronoun], [before, "Bo5", [null, true], "they/them"],
+      "and so does what was set by hand since");
+
+    id = store.clearScore();
     store.recordGame({ winnerSide: 0, characters: null });
     assert.ok(!store.undo(id).ok, "a game since: undoing would lose it");
     assert.strictEqual(store.scoreboard().games.length, 1);
+  });
+
+  await test("reported: kept with the set, by player, through an Undo, a Switch Sides and a restart; a new id is a new go", async () => {
+    const store = freshStore();
+    const { setId, sides } = store.scoreboard();
+    const [left, right] = sides.map((s) => s.entrantId);
+    const reported = () => store.scoreboard().reported;
+    store.markReported("another set", { [left]: 0, [right]: 2 });
+    assert.strictEqual(reported(), null);
+
+    const undo = store.clearSet(); // pressed while start.gg was still answering
+    store.markReported(setId, { [left]: 0, [right]: 2 });
+    assert.ok(store.undo(undo).ok);
+    assert.deepStrictEqual(reported(), [0, 2]);
+    store.switchSides();
+    assert.deepStrictEqual(reported(), [2, 0]);
+    const again = new ScoreboardStore();
+    again.restore(JSON.parse(JSON.stringify(store.toJSON())));
+    assert.deepStrictEqual(again.scoreboard().reported, [2, 0]);
+
+    store.relinkSet({ setId: "renumbered" });
+    assert.strictEqual(reported(), null, "a TO reset it: it's played, and reported, again");
   });
 
   // Auto-report against the real report path, with start.gg stubbed. The
@@ -340,6 +370,10 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-store-"));
     slippi(1); slippi(1); slippi(1); // a friendly before the next set is loaded
     await wait();
     assert.strictEqual(reports.length, 1, "a set is auto-reported once");
+    assert.ok(store.undo(store.clearSet()).ok);
+    slippi(1);
+    await wait();
+    assert.strictEqual(reports.length, 1, "taken off by mistake and put back, it's still the set that was reported");
   });
 
   await test("auto-report: Flex at 2–1 goes on; a ± never reports; a game taken off or Cancel calls it off", async () => {
@@ -359,6 +393,9 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-store-"));
     assert.ok(auto.cancel("test"));
     await wait();
     assert.strictEqual(reports.length, 0, "cancelled");
+    assert.ok(store.undo(store.clearScore()).ok);
+    await wait();
+    assert.strictEqual(reports.length, 0, "an Undo puts the games back; none was played");
   });
 
   await test("auto-report: a set already in progress isn't started again, and off does nothing", async () => {

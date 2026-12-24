@@ -123,7 +123,6 @@ function createSetStats(ctx, opts = {}) {
   const queue = [];
   let busy = false;
   let recheck = null;
-  let lastCount = store.scoreboard().games.length;
   /**
    * The accolades the last few sets showed (accolades.js scores them down), so
    * a new set doesn't open on the same ones the audience just saw. Taken as a
@@ -269,15 +268,12 @@ function createSetStats(ctx, opts = {}) {
     }
   }
 
-  function onChange({ keys }) {
+  function onChange({ keys, recorded }) {
     try {
       if (keys.includes("scoreboard")) {
         const sb = store.scoreboard();
-        const n = sb.games.length;
-        const added = n > lastCount && sb.games[n - 1]?.replay?.file;
-        lastCount = n;
         if (rebuild()) { /* came down: nothing to draw */ }
-        else if (added && hasStats(sb)) director.onGameRecorded(); // a doubles or manual set's game starts no countdown
+        else if (recorded && sb.games.at(-1).replay?.file && hasStats(sb)) director.onGameRecorded(); // a doubles or manual set's game starts no countdown
         else director.onConfig(); // the set may have just been won: an "auto" reading follows it
       }
       if (keys.includes("statsConfig")) director.onConfig();
@@ -300,7 +296,6 @@ function createSetStats(ctx, opts = {}) {
   }
 
   function onSetLoaded() {
-    lastCount = store.scoreboard().games.length;
     // Only this set's replays are wanted again: a long event's reads don't pile up.
     const keep = new Set(store.scoreboard().games.map((g) => g.replay?.file).filter(Boolean));
     for (const file of cache.keys()) if (!keep.has(file)) cache.delete(file);

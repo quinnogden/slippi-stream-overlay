@@ -52,7 +52,7 @@ What to check before doors, and what to press when something breaks. Written for
 | **A game wasn't counted** | Press **+** on the winner's side. |
 | **The point went to the wrong player** | Press **Swap ports**, then **Swap them** when it asks about the games already scored. |
 | **Names are on the wrong sides** | Press **Swap sides**. The score moves with them. |
-| **You loaded or cleared the wrong set** | **Undo**, at the bottom of the dock for 8 seconds. After that, load the right set and put its score back with **+**. |
+| **You loaded or cleared the wrong set** | **Undo**, at the bottom of the dock for 8 seconds. Too late for that: load the right set and put its score back with **+**. Neither one reports by itself: if the set was won, press **Report**. |
 | **No game is ever counted** | The **Slippi** light is dark during a game: the mirror isn't running, or it saves to another folder than the one in the dock's Settings → Accounts. Score with **+** and **−** meanwhile. |
 
 ### OBS and the app

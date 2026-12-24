@@ -53,7 +53,7 @@ One line per file. **The file's own header comment says exactly what it pins and
 |---|---|
 | `port-map.test.js` | The point goes to the right side, however the ports were matched or corrected; a game and its .slp go on the set up when it ends, even one whose load from start.gg was still in flight. |
 | `game-winner.test.js` | The right port wins each game, including rage quits in doubles; a game file deleted mid-game doesn't stop the next one being scored. |
-| `scoreboard-store.test.js` | Reports name the real winner after any Switch Sides; the scoreboard survives a restart; a listener that throws can't stop a game being recorded or heard; auto-report reports a set once, only when a Slippi game wins it by its best-of (Flex at 2–1 goes on, a ± never does), after a countdown that a changed result or Cancel calls off, and game 1 starts it. |
+| `scoreboard-store.test.js` | Reports name the real winner after any Switch Sides; the scoreboard survives a restart; a listener that throws can't stop a game being recorded or heard; auto-report reports a set once, only when a Slippi game wins it by its best-of (Flex at 2–1 goes on, a ± never does), after a countdown that a changed result or Cancel calls off, never from an Undo, and game 1 starts it. |
 | `crew.test.js` | A crew battle's stocks move right at game end, and it stays out of the normal flow. |
 | `set-text.test.js` | Flex / Bo5 and the dock's rules for it (singles and doubles each their own, an old flat save as singles), when a set is won by its format (Flex at 2–0 or 3), [L] marks and the set picker's order. |
 | `mains-learning.test.js` | What players played is learned into the DB, and only when it should be. |

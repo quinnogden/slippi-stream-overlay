@@ -351,6 +351,14 @@ async function rig() {
       fire(tag, "change");
       await sleep(30);
       assert.strictEqual(r.store.scoreboard().sides[0].players[0].tag, "PlayerTwo", "and sends nothing");
+
+      tag.value = "Playa";
+      fire(tag, "input");
+      fire(tag, "change");
+      assert.ok(r.page.$("#name-confirm .confirm"));
+      r.store.switchSides();
+      await until(() => !r.page.$("#name-confirm .confirm"), "Same player would name the other one now");
+      await until(() => tag.value === "Player3", "and the field says who's there");
     } finally { r.close(); }
   });
 
@@ -396,6 +404,9 @@ async function rig() {
       await until(() => r.store.scoreboard().sides[0].players[0].character === null, "no character");
       r.Dock.openPicker(0, 0);
       assert.ok(r.page.$("#picker-none").classList.contains("current"), "None is lit with nobody set");
+
+      r.channel.emit("auto_report", { pending: { setId: "1", winner: "Player2", score: "2–0", ms: 5000 }, last: null });
+      assert.ok(!r.page.$("#picker").classList.contains("open") && !r.page.$("#dock").inert, "the countdown's Cancel can be pressed");
     } finally { r.close(); }
   });
 
@@ -445,11 +456,10 @@ async function rig() {
       await sleep(20);
       assert.strictEqual(r.calls.report, 1);
 
-      // start.gg has it: not again, until the score says something else. It says so itself
-      // too, so a dock opened since knows.
-      r.channel.emit("set_reported", { setId: r.store.scoreboard().setId });
-      assert.ok(r.page.$("#btn-report").disabled);
+      // start.gg has it: not again, until the score says something else.
       const { setId, sides } = r.store.scoreboard();
+      r.store.markReported(setId, { [sides[0].entrantId]: 3, [sides[1].entrantId]: 0 });
+      await until(() => r.page.$("#btn-report").disabled, "reported");
       const listed = (score) => r.channel.emit("bracket_ops", { enabled: true, event: { name: "Melee Singles" }, stream: null, streams: [], settings: {}, lastMark: null, queue: [], sets: [],
         recent: [{ setId, status: "done", slots: [{ entrantId: sides[1].entrantId, score: 0 }, { entrantId: sides[0].entrantId, score }] }] });
       listed(2);
@@ -492,7 +502,8 @@ async function rig() {
       // Once start.gg has the result there's nothing to lose, unless the score has moved since.
       r.store.bump(0, 1);
       await until(() => r.scoreText(0) === "1", "a game on the second set");
-      r.channel.emit("set_reported", { setId: r.store.scoreboard().setId });
+      const { setId, sides } = r.store.scoreboard();
+      r.store.markReported(setId, { [sides[0].entrantId]: 1, [sides[1].entrantId]: 0 });
       await until(() => /^Reported/.test(r.page.$("#next-step").textContent), "the report");
       r.store.bump(0, 1);
       await until(() => r.scoreText(0) === "2", "a game after the report");
@@ -1034,9 +1045,11 @@ async function rig() {
       await until(() => gone("#btn-report"), "Report goes");
       assert.strictEqual(r.page.$(".side-sub").textContent, "", "the seed goes too");
       // The patch can beat the route's reply, which is what carries `detached`.
-      await until(() => /unlinked/i.test(r.page.$("#toast").textContent), "and the dock says why");
+      await until(() => /unlinked/i.test(r.page.$("#toast-undo").textContent), "and the dock says why");
       await until(() => !r.page.$$(".set-row").some((x) => x.classList.contains("air")), "nothing in Up next is on air");
-      fire(r.button(r.page.$("#toast"), "Undo"), "click");
+      r.channel.emit("slippi_clip_saved", { playerName: "Player2" });
+      assert.match(r.page.$("#toast").textContent, /^Clip saved/, "beside the Undo, never in its place");
+      fire(r.button(r.page.$("#toast-undo"), "Undo"), "click");
       await until(() => r.store.scoreboard().setId === LOSERS_FINAL.setId, "Undo links it again");
       assert.strictEqual(r.store.scoreboard().sides[1].players[0].tag, "Player3");
       assert.deepStrictEqual(r.store.scoreboard().sides.map((s) => s.score), [1, 0]);
@@ -1351,7 +1364,7 @@ async function rig() {
       assert.strictEqual((await inApp()).pages.length, 1, "theirs stands until it's answered");
       fire(r.button(ask, "Take theirs"), "click");
       assert.deepStrictEqual(pageNames(), ["Live"]);
-      fire(r.button(r.page.$("#toast"), "Undo"), "click");
+      fire(r.button(r.page.$("#toast-undo"), "Undo"), "click");
       assert.strictEqual(pageNames()[0], "Desk", "the draft again");
       fire(r.page.$("#btn-edit-save"), "click");
       await until(() => ask.firstChild, "asked again");
@@ -1513,9 +1526,9 @@ async function rig() {
       fire(r.button(line, "Report"), "click");
       assert.match(r.page.$("#report-confirm").textContent, /Player2 wins 3–0/);
 
-      const { setId } = r.store.scoreboard();
-      r.channel.emit("set_reported", { setId });
-      assert.match(line.textContent, /^Reported\./);
+      const { setId, sides } = r.store.scoreboard();
+      r.store.markReported(setId, { [sides[0].entrantId]: 3, [sides[1].entrantId]: 0 });
+      await until(() => /^Reported\./.test(line.textContent), "reported");
       // Taken back on start.gg: it's to be reported again.
       const ops = (status) => r.channel.emit("bracket_ops", { enabled: true, event: { name: "Melee Singles" }, stream: null, streams: [], settings: {}, lastMark: null, queue: [], recent: [],
         sets: [{ setId: String(setId), status, slots: [{ name: "Player2" }, { name: "Player3" }] }] });
@@ -1742,6 +1755,24 @@ async function rig() {
       from.known = from.known.filter((id) => id !== "queue");
       fs.writeFileSync(r.layoutFile, JSON.stringify(older));
       assert.deepStrictEqual(new DockLayout(r.layoutFile).snapshot()["hundred-acres"].added, ["queue"], "a block an update brought");
+
+      // A file that can't be read isn't a bad one: OneDrive has it open for a moment, or something worse.
+      const read = fs.readFileSync;
+      const fails = (code, times) => {
+        fs.readFileSync = (f, ...rest) => {
+          if (f === r.layoutFile && times-- > 0) throw Object.assign(new Error(code), { code });
+          return read(f, ...rest);
+        };
+      };
+      try {
+        fails("EBUSY", 2);
+        assert.strictEqual(new DockLayout(r.layoutFile).snapshot()["hundred-acres"].rev, 2, "tried again");
+        fails("UNKNOWN", 2);
+        const unread = new DockLayout(r.layoutFile);
+        assert.ok(!unread.save({ series: "hundred-acres", ...ha }).ok, "nothing goes over pages nobody has seen");
+        assert.ok(unread.save({ series: "hundred-acres", ...ha }).stale, "and once they're read, a save has to know about them");
+      } finally { fs.readFileSync = read; }
+      assert.ok(!fs.existsSync(`${r.layoutFile}.bad`));
 
       fs.writeFileSync(r.layoutFile, "{ half a fi");
       assert.deepStrictEqual(new DockLayout(r.layoutFile).snapshot(), start, "the dock still opens");

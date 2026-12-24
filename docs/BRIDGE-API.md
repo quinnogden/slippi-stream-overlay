@@ -73,6 +73,7 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
              replay: null | { file, startMs, lastFrame, stageId,                  // Slippi's game (lib/replays/)
                               players: [[{ port, characterId, costume }…], […]], // per side, by slot; port 0-based
                               teamIds: [id|null, id|null] } } ],
+  reported: null | [2, 1],         // the result start.gg took from this app, [left, right]; the score can have moved since. Saved; null again for a set loaded afresh or given a new id
   overrides: { round: null, bestOf: null, losers: [null, null] },              // null = derived
   crew: null,                      // a crew battle — see below
 }
@@ -657,7 +658,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/api/settings/launcher` | The Slippi Launcher's replay folders on this PC, the likeliest first (to offer as `SLP_FOLDER`): `{ ok, folders: [{ path, label, newestMs }] }` |
 | `POST` | `/api/replays/pause` | `{ paused: boolean }`. Sets keep queuing; nothing is sent while paused. The dock has no key for it |
 | `GET` | `/api/dock-layout[?history=1]` | `{ ok, layouts, history? }`: the `dock-layout` payload, and with `history=1` each series' last 20 replaced layouts, newest first: `[{ rev, at, keys, pages }]` |
-| `POST` | `/api/dock-layout` | `{ series, rev, keys, pages }`: save one series' whole layout, edited from `rev`. `{ ok, layouts }`, and every dock gets `dock-layout`. **409** when another device saved since, carrying the current `layouts` (send again with the new `rev` to save over it; the one replaced stays in the history); 400 for a layout `layoutError()` refuses. A block id the app doesn't know is kept |
+| `POST` | `/api/dock-layout` | `{ series, rev, keys, pages }`: save one series' whole layout, edited from `rev`. `{ ok, layouts }`, and every dock gets `dock-layout`. **409** when another device saved since, carrying the current `layouts` (send again with the new `rev` to save over it; the one replaced stays in the history); 400 for a layout `layoutError()` refuses; 500 while the file can't be read or written. A block id the app doesn't know is kept |
 | `POST` | `/api/luckystats/login` | Start the LuckyStats browser login (`lib/luckystats-account.js`): opens luckystats.gg in this PC's browser and waits on 127.0.0.1 for the answer. `{ ok, url }`; 409 while a set uploads with the current key. Progress is the `settings` event's `account.login` |
 | `POST` | `/api/luckystats/login/cancel` | Stop waiting for the login |
 | `POST` | `/api/luckystats/logout` | Forget the login's key. 409 while a set uploads with it |
@@ -684,7 +685,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/replays/connection` | Re-check the upload key (`GET /connection`) |
 | `POST` | `/api/swap` | The ports are the wrong way round: flip which side each port plays for. The scoreboard doesn't move. Same as the swap-ports hotkey |
 | `POST` | `/api/earlier-games` | `{ move: boolean }` — the answer to `portMapping.earlier`: give those games to the other player, or leave them. `{ ok, undo }` |
-| `POST` | `/api/undo` | `{ id }` — the `undo` a load, a clear, a crew battle's start or end, an unlinking name or `/api/earlier-games` answered with (`null` when it changed nothing): the set goes back as it was, but for what Slippi has said about the characters since. Only the last one is kept, and it's refused once anything else has happened on the scoreboard. `{ ok, replaced, setId }` or `{ ok: false, error }`. A set brought back goes on our start.gg stream again; the one it replaced isn't taken off there |
+| `POST` | `/api/undo` | `{ id }` — the `undo` a load, a clear, a crew battle's start or end, an unlinking name or `/api/earlier-games` answered with (`null` when it changed nothing): the set goes back as it was, but for what Slippi has said about the characters, and what was set by hand (best-of, round, [L], a pronoun), since. Only the last one is kept, and it's refused once anything else has happened on the scoreboard. `{ ok, replaced, setId }` or `{ ok: false, error }`. A set brought back goes on our start.gg stream again; the one it replaced isn't taken off there |
 | `POST` | `/api/swap-sides` | The two sides trade columns — names, scores, entrant ids and the game list together. Same as the switch-sides hotkey |
 | `POST` | `/api/reresolve` | Throw the port map away and re-derive it from the players' mains. No body. Needs a live game |
 | `GET` | `/api/characters` | The picker's 26 characters in Melee's select-screen order: `[{ id, codename, name, skins }]`, `skins` counted from the icons on disk |

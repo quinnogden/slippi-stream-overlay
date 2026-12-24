@@ -126,10 +126,11 @@
 
   /**
    * @param {boolean|"note"} ok — "note": it was done, and it isn't good news
-   * @param {() => void} [undo] — given: an Undo key beside the message, up for longer
+   * @param {() => void} [undo] — given: an Undo key beside the message, up for longer and
+   *   in a place of its own, so a clip saved a second later doesn't take the way back
    */
   function toast(msg, ok, undo) {
-    const t = $("toast");
+    const t = $(undo ? "toast-undo" : "toast");
     const down = () => { t.className = "toast"; };
     t.replaceChildren(h("span", "", msg));
     if (undo) {
@@ -138,8 +139,8 @@
       t.append(b);
     }
     t.className = "toast " + (ok === "note" ? "note" : ok ? "ok" : "err");
-    clearTimeout(toast.timer);
-    toast.timer = setTimeout(down, undo ? 8000 : ok ? 3000 : 6000);
+    clearTimeout(t._timer);
+    t._timer = setTimeout(down, undo ? 8000 : ok ? 3000 : 6000);
   }
 
   /**
@@ -977,7 +978,12 @@
   }
 
   const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
-  let dropRename = null; // cancels the open question about a name
+  /** Which player of which set is in a slot. */
+  const inSlot = (b, side, index) => {
+    const p = b && b.sides[side].players[index];
+    return p ? JSON.stringify([b.setId, p.playerId, p.tag, p.prefix]) : "";
+  };
+  let renaming = null; // the open question about a name: { side, index, who (inSlot()), drop() }
 
   /**
    * A tag or team typed over a start.gg set's player: only the operator knows
@@ -989,12 +995,12 @@
     const p = sb.sides[side].players[index] || {};
     const now = playerName({ ...p, [field]: value });
     if (sb.setId == null || !p.tag || !now || sameName(p[field] || "", value)) return editPlayer("/api/player", body);
-    if (dropRename) dropRename();
+    if (renaming) renaming.drop();
     return new Promise((done) => {
       const slot = $("name-confirm");
-      const settle = (r) => { dropRename = null; done(r); };
+      const settle = (r) => { renaming = null; done(r); };
       const cancel = () => settle({ ok: false, cancelled: true });
-      dropRename = () => { slot.replaceChildren(); cancel(); };
+      renaming = { side, index, who: inSlot(sb, side, index), drop: () => { slot.replaceChildren(); cancel(); } };
       confirmIn(slot, {
         html: rich("Is ", { b: now }, " still ", { b: playerName(p) }, "? For a different player this stops being start.gg's set, and can't be reported."),
         yes: "Same player",
@@ -1463,8 +1469,6 @@
   // under More keys, or a key to the block it names while that isn't on the page.
 
   const STEP_KEYS = { start: "btn-start", report: "btn-report" };
-  let reportedId = null;   // the last set the app said it reported
-  let reportedAs = null;   // …and what it was reported as (reportKey())
   let counting = false;    // Auto-report's countdown is up
 
   function stepState() {
@@ -1487,7 +1491,7 @@
       auto: !!(setRules && setRules.autoReport),
       counting,
       // start.gg's word over ours: a TO may have reported it, or taken ours back.
-      reported: row ? row.status === "done" : !!sb.setId && String(sb.setId) === reportedId,
+      reported: row ? row.status === "done" : !!sb.reported,
       won: sb.isWon,
       unruled: !sb.bestOfLabel && a !== b,
       live: gameLive,
@@ -1526,7 +1530,7 @@
   /** Whether start.gg has this set's result as the scoreboard has it now. */
   function hasResult() {
     const row = opsRowNow();
-    if (!row) return !!sb?.setId && reportKey() === reportedAs;
+    if (!row) return !!(sb && sb.reported) && sb.sides.every((s, i) => s.score === sb.reported[i]);
     return row.status === "done" && sb.sides.every((s) => row.slots.some((x) => x.entrantId === String(s.entrantId) && x.score === s.score));
   }
 
@@ -6154,7 +6158,7 @@
     counting = !!p;
     renderNext();
     if (!p) return slot.replaceChildren();
-    if (!slot.firstChild) pages.closeSheet(); // five seconds to stop it: nothing may be over it
+    if (!slot.firstChild) { closePicker(); pages.closeSheet(); } // five seconds to stop it: nothing may be over it
     autoReportEndsAt = Date.now() + p.ms;
     const secs = h("b", "", "");
     const tick = () => { secs.textContent = `${Math.max(0, Math.ceil((autoReportEndsAt - Date.now()) / 1000))}s`; };
@@ -6243,7 +6247,8 @@
 
   let onAirKey = null;
   ov.select("scoreboard", (now) => {
-    if (dropRename && (!now || !sb || now.setId !== sb.setId)) dropRename(); // it asked about the set that's gone
+    // It asked about someone who isn't there now: another set, or the sides switched.
+    if (renaming && inSlot(now, renaming.side, renaming.index) !== renaming.who) renaming.drop();
     sb = now;
     renderStrip();
     renderStreamMark();
@@ -6305,12 +6310,7 @@
     followed = true;
   });
   ov.on("game:end", () => { gameLive = followed = false; renderLamp(); });
-  ov.on("set-reported", ({ setId }) => {
-    reportedId = String(setId);
-    if (sb && String(sb.setId) === reportedId) reportedAs = reportKey();
-    renderActions();
-    pages.follow("report");
-  });
+  ov.on("set-reported", () => pages.follow("report"));
   ov.on("clip:saved", (c) => toast(`Clip saved${c && c.playerName ? ` — ${c.playerName}` : ""}`, true));
   // Another dock (a phone) switched the theme.
   ov.on("theme", (t) => {

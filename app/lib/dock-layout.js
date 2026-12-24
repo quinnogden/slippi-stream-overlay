@@ -12,11 +12,13 @@
  * Acres. The layouts a save replaced are kept, newest first.
  *
  * A file that can't be used is moved aside to `dock-layout.json.bad`, never
- * overwritten, and the dock opens on the shipped pages.
+ * overwritten, and the dock opens on the shipped pages. One that can't be read
+ * (something else has it open) stays where it is: nothing is saved over it
+ * until it has been.
  */
 
 const fs = require("fs");
-const { writeFileAtomic } = require("./atomic-file");
+const { writeFileAtomic, readFilePatiently } = require("./atomic-file");
 const { BLOCKS, SERIES, shipped, layoutError, cleanLayout } = require("../public/dock/blocks");
 
 const FILE_VERSION = 1;
@@ -26,6 +28,7 @@ class DockLayout {
   /** @param {string} file — e.g. <app>/data/dock-layout.json */
   constructor(file) {
     this.file = file;
+    this._unread = null; // why the file couldn't be read, while it hasn't been
     this._saved = this._read();
   }
 
@@ -50,6 +53,8 @@ class DockLayout {
     if (!SERIES.includes(series)) return { ok: false, invalid: true, error: `No series "${series}" (${SERIES.join(", ")})` };
     const error = layoutError({ keys, pages });
     if (error) return { ok: false, invalid: true, error };
+    if (this._unread) this._saved = this._read();
+    if (this._unread) return { ok: false, error: `the pages saved before can't be read (${this._unread}), so nothing was saved over them. Try again` };
     const current = this._current(series);
     if (rev !== current.rev) return { ok: false, stale: true, error: "Another device saved the layout while you were editing" };
 
@@ -80,8 +85,18 @@ class DockLayout {
   }
 
   _read() {
+    this._unread = null;
+    let text;
     try {
-      const { version, series } = JSON.parse(fs.readFileSync(this.file, "utf8"));
+      text = readFilePatiently(this.file);
+    } catch (err) {
+      if (err.code === "ENOENT") return {};
+      this._unread = err.message;
+      console.warn(`[dock] Couldn't read ${this.file} (${err.message}): the dock has its shipped pages`);
+      return {};
+    }
+    try {
+      const { version, series } = JSON.parse(text);
       if (version !== FILE_VERSION) throw new Error(`version ${version}, not ${FILE_VERSION}`);
       for (const [name, saved] of Object.entries(series)) {
         const error = layoutError(saved);
@@ -90,7 +105,6 @@ class DockLayout {
       }
       return series;
     } catch (err) {
-      if (err.code === "ENOENT") return {};
       console.warn(`[dock] Couldn't use ${this.file} (${err.message}): moved aside to dock-layout.json.bad, the dock has its shipped pages`);
       try { fs.renameSync(this.file, `${this.file}.bad`); } catch { /* left where it is */ }
       return {};

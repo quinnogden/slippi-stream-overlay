@@ -390,6 +390,9 @@ function rig({ bestOf = "Bo5", reads = {}, setId = "9", playerStats, ids = [] } 
     await r.clock.advance(20000);
     assert.strictEqual(shown(), false, "a game already running is never covered");
 
+    assert.ok(r.store.undo(r.store.clearScore()).ok);
+    assert.strictEqual(r.store.statsShot().pendingAt, null, "a cleared score put back is no new game");
+
     r.store.setStatsConfig({ auto: false });
     r.store.recordGame({ winnerSide: 0, replay: { file: "a", players: [[{ port: 0 }], [{ port: 3 }]] } });
     await r.clock.advance(20000);

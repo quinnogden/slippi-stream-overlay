@@ -35,9 +35,7 @@ const COUNTDOWN_MS = 5000;
 function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, emit, countdownMs = COUNTDOWN_MS }) {
   let pending = null;            // { key, setId, winner, score, at, timer }
   let last = null;               // { ok, text, at }: the last outcome, for the dock's toast
-  const reported = new Set();    // set ids reported (by this or by hand): never auto-reported again
   const startTried = new Set();  // set ids a game has tried to start: once a set
-  let gameCount = store.scoreboard().games.length;
 
   const scoreOf = (sb) => sb.sides.map((s) => s.score);
   // The result, by who won each game: Switch Sides moves the sides, not this.
@@ -60,7 +58,7 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
   }
 
   function arm(sb) {
-    if (!store.setRules().autoReport || !wonNow(sb) || reported.has(String(sb.setId))) return;
+    if (!store.setRules().autoReport || !wonNow(sb) || sb.reported) return;
     const key = keyOf(sb);
     if (pending?.key === key) return;
     const [a, b] = scoreOf(sb);
@@ -105,12 +103,8 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
     pending = null;
     publish();
     const r = await reportCurrentSet();
-    if (r.ok) {
-      reported.add(String(p.setId));
-      outcome(true, `Reported: ${r.winnerName} ${r.score}`);
-    } else {
-      outcome(false, `Auto-report failed: ${r.error} — press Report on the scoreboard`);
-    }
+    if (r.ok) outcome(true, `Reported: ${r.winnerName} ${r.score}`);
+    else outcome(false, `Auto-report failed: ${r.error} — press Report on the scoreboard`);
     publish();
     return r;
   }
@@ -125,20 +119,16 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
     return true;
   }
 
-  // Loading a set is a fresh go at it (a TO's reset replayed, say): it can be started and reported again.
-  store.on("set-loaded", ({ setId }) => {
-    reported.delete(String(setId));
-    startTried.delete(String(setId));
-  });
+  // Loading a set is a fresh go at it (a TO's reset replayed, say): it can be started again,
+  // and reported (the store's `reported` starts over with it).
+  store.on("set-loaded", ({ setId }) => startTried.delete(String(setId)));
 
-  store.on("change", ({ keys }) => {
+  store.on("change", ({ keys, recorded }) => {
     if (!keys.includes("scoreboard")) return; // a rules change touches the scoreboard too
     const sb = store.scoreboard();
-    const added = sb.games.length > gameCount;
-    gameCount = sb.games.length;
     if (pending && (keyOf(sb) !== pending.key || !wonNow(sb))) cancel("the result changed");
     else if (pending && !store.setRules().autoReport) cancel("Auto-report turned off");
-    if (added && sb.games[sb.games.length - 1].manual === false) {
+    if (recorded) {
       start(sb).catch(failed("start"));
       arm(sb);
     }
@@ -149,11 +139,9 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
     /** Report now, without waiting out the countdown. */
     now: fire,
     /** The Scoreboard's Report, pressed by hand: it replaces any countdown, and the set is done. */
-    async byHand() {
+    byHand() {
       cancel("reported by hand");
-      const r = await reportCurrentSet();
-      if (r.ok) reported.add(String(r.setId));
-      return r;
+      return reportCurrentSet();
     },
   };
 }
