@@ -16,7 +16,7 @@
  *   { series, scoreboard, view, bracketShot, statsShot, statsConfig, status,
  *     bair, bairTv, bairCasters, bairReplay, soon, clipTv, scene, setups }
  *
- * With more than one Wii (docs/WII.md), the score, the set, the ports and the stats
+ * With more than one Wii (docs/SEVERAL-WIIS.md), the score, the set, the ports and the stats
  * popup are the open tab's, as in the dock.
  */
 

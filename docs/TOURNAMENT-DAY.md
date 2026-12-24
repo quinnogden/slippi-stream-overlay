@@ -1,30 +1,34 @@
 # Tournament day
 
-What to check before doors, and what to press when something breaks. Written for a Bair Necessities night; most of it holds for Hundred Acres too.
+What to check before doors, and what to press when something breaks. For either series: what's only for one says so.
 
 **When something looks wrong, look at the top of the dock first.** Most faults show there as a line that says what's wrong, many with a key that fixes it.
 
 ## Before doors
 
 1. **Start the app, then OBS.** `start.bat`, wait for the dock's address, then open OBS. Leave the app's window open all night.
-2. **Match OBS to the series.** OBS → Scene Collection → **BairSceneCollection**. In the dock, press the series' name at the top left → On stream → **Bair Necessities**.
+2. **Match OBS to the series.** In OBS, Scene Collection → **MeleeTournament(HundredAcres)** or **BairSceneCollection**. In the dock, press the series' name at the top left → On stream → the same one.
 3. **Plug in every camera and start the Slippi mirror**, then run the check. It names anything missing:
 
    ```powershell
    node app/scripts/preflight.js
    ```
 
-4. **On Prep, OBS health:** **Watch** is on, and the game's sound is **MeleeAudio** (picked in Settings → OBS).
-5. **Press every channel once:** Ctrl+Alt+3, 4, 5, 6, 1, 2, 0.
-6. **Play one game on the stream setup.** The score goes up by itself, you can hear the game, and both cameras move.
-7. **Press Save clip** and see it listed under the key.
-8. **Clear the dock's problem lines.** "Not streaming" is the only one that should be left.
+4. **On Prep:** press **Singles** or **Doubles** in Tonight's event, and check the **Best-of rules** are tonight's format.
+5. **OBS health**, on the same page: **Watch** is on, and **Game audio** (Settings → OBS) names the input the game's sound comes from.
+6. **Go through the stream once.** Bair: press every channel, Ctrl+Alt+3, 4, 5, 6, 1, 2, 0. Hundred Acres: click through the scenes in OBS.
+7. **Play one game on the stream setup.** The score goes up by itself, you can hear the game, and the player cameras move. Hundred Acres: the player camera comes on after the game.
+8. **Press Save clip** and see it listed under the key.
+9. **Clear the dock's problem lines.** "Not streaming" is the only one that should be left.
 
 **With more than one Wii** (Hundred Acres):
 
 1. In the Slippi Launcher's Console Mirror, press **Connect** on every Wii, and **Mirror** on the ones you'll show.
 2. Play a game on each: its tab at the top of the dock shows the game live, then the score.
 3. Put each one you'll show on stream once, listen to it, and put Main back.
+4. Decide whether **Auto** picks what's on stream ([what it does](SEVERAL-WIIS.md#auto-overlay)). It's off until you press it.
+
+**To leave it running by itself** ([HANDS-OFF.md](HANDS-OFF.md)): press **Fill in characters** on the Player list, check you're logged in to LuckyStats, then turn **Hands-off** on for each Wii. Tell people which setups are for sets: friendlies played on one can look like a set.
 
 ## If it breaks
 

@@ -5,7 +5,7 @@
 Two blocks under **Settings → Wii** deal with the Wiis themselves:
 
 - **Wii network**: which setup the stream Wii is on today and the fixed address to give it. It's how to troubleshoot a Wii the Launcher can't reach. It never connects to a Wii.
-- **Wiis** (the app's own Wii link): the app connects to the Wiis itself, writes each one's games into a folder of its own, and scores the one on air. **Off until it's turned on**, and off it changes nothing. It's kept for running two Wii streams at once later. While it's on, the Launcher can't reach a Wii the app holds.
+- **Wiis** (the app's own Wii link): the app connects to the Wiis itself, writes each one's games into a folder of its own, and scores the one on air. **Off until it's turned on**, and off it changes nothing. Running [several Wiis](SEVERAL-WIIS.md) doesn't need it: they go through the Launcher. While it's on, the Launcher can't reach a Wii the app holds.
 
 The research behind both is [research/wii-networking-and-slippi-mirroring.md](research/wii-networking-and-slippi-mirroring.md): Nintendont's, slippi-js's and the Launcher's source, jmlee337's and sticks-stuff's tools, and Wii network homebrew.
 
@@ -14,7 +14,7 @@ The research behind both is [research/wii-networking-and-slippi-mirroring.md](re
 - **Slippi Nintendont takes exactly one client per Wii** (confirmed from its source, 2026-12-09: one client slot, `listen(…, 1)`, no `accept()` while a client is connected, in `kernel/SlippiNetwork.c`). A second client gets as far as the TCP connect, then waits in a backlog of one with no handshake reply and times out. So the Launcher and the app's link never point at the same Wii, and a relay is the only way a second program hears one.
 - **A Wii stops broadcasting `SLIP_READY` while it has a client.** The broadcast (UDP 20582, 48 bytes every 10s: the hardware address and the console's nickname) only says a Wii is free.
 - **The broadcast's hardware address is the Wii's built-in Wi-Fi address, even on a USB adapter** (seen 2026-12-09: d8:6b:f7:… announced while the adapter answered the network as 8c:ae:4c:…). It's a stable name for the Wii, but a router reservation, or finding the Wii in an ARP table, needs the adapter's address.
-- **The network.** The Wiis and the stream PC share a wired segment with one source of addresses: Windows ICS or static addresses, never a second DHCP server. For one Wii, the direct cable (ICS). For two or three, an unmanaged switch. Each Wii has a fixed address. The one-client limit and a Wii's address moving are the likeliest causes of the past failures through a switch (inferred from the server code, not reproduced). Wi-Fi works, but only as the fallback.
+- **The network.** The Wiis and the stream PC share a wired segment with one source of addresses: Windows ICS or static addresses, never a second DHCP server. For one Wii, the direct cable (ICS). For two to four, an unmanaged switch. Each Wii has a fixed address. The one-client limit and a Wii's address moving are the likeliest causes of the past failures through a switch (inferred from the server code, not reproduced). Wi-Fi works, but only as the fallback.
 - **The firewall.** Hearing a Wii's broadcast needs Node.js allowed inbound on the profile the Wii's adapter has, and ICS or unidentified networks can come up Public. Allow Node.js on Private *and* Public; preflight checks it. Connecting to a Wii is outbound and needs no rule.
 
 ## Setting up a Wii with a GameCube controller only
@@ -47,65 +47,9 @@ Built 2026-12-09/10. On a real Wii (quinn, Nintendont 1.13.3, 2026-12-10) it con
 - **Testing**: `app/scripts/fake-wii.js` plays a `.slp` out over Nintendont's protocol, one client at a time, with `SLIP_READY`. `tests/wii-link.test.js` runs the link against it.
 - **Preflight's "wii link" section** says whether the link is on, which Wiis, where their games go, and whether the firewall lets the Wiis be heard.
 
-## More than one Wii (`lib/setups/`)
+## More than one Wii
 
-Main and up to three more, each running its own sets ([the design](superpowers/specs/2026-12-23-side-setup-design.md)). The Slippi Launcher connects to every one of them; the app's own link stays off.
-
-**To add a Wii:**
-
-1. Give it its own nickname (`side`, `side2`, `side3`) with slippi-wiiconf, and plug it into the switch.
-2. Add it in the Slippi Launcher's Console Mirror and press **Connect**. That alone writes its games, to a folder named after the nickname. **Mirror** is only for a Wii you want to show on stream.
-3. In the dock, **Settings → Wii → Side setups**: **Find it**, then **Add this Wii**. It scores from its next game.
-
-- **A nickname is how everything tells Wiis apart**: the folder, the mirror's window title (`… | HLE | side`), and the broadcast. Two Wiis never share one, and the dock refuses it.
-- **`mirrors.js`** reads the open mirror windows' titles with Windows' `tasklist`, every 5s and only with more than one Wii.
-- **"On the network and nothing is connected"**: a Wii only broadcasts while it has no client, so hearing one that's set up means its games aren't being saved. Press Connect in the Launcher.
-- **Friendlies on a Wii:** press **Friendlies** on its tab (or its switch in Settings → Wii → Side setups), Main included. The app stops reading its games, so nothing is named, scored, reported, clipped or uploaded, and it can still go on stream as just a picture: the overlays say "Friendlies" with no names or score. **Back to sets** starts scoring with its next game. It's kept over a restart.
-- **Hands-off is per Wii too**, by the switch beside it: with it off, that Wii's games are still scored, on the set you load.
-
-### Putting one on stream
-
-**The dock's On stream keys** (`lib/setups/on-air.js`): one press takes the stats popup down, turns that Wii's picture and sound on in `GameScene` and the others' off, turns every overlay to its set, opens its tab, and cuts to `Game`. If OBS refuses, the Wii that was on stays up whole. A Wii whose mirror is closed asks first.
-
-**Set OBS up once** (Hundred Acres' collection open, and again after adding a Wii):
-
-1. OBS → **Scene Collection → Export**: the way back.
-2. `node app/scripts/side-setup-obs.js --dry-run` lists every change; without `--dry-run` it makes them. Nothing is taken out, and running it again is safe.
-3. Listen to each Wii once, and to Main again: its sound moves off its picture onto an item of its own, "Slippi · Sound", with the same volume and filters. The other Wiis' sounds have no **Audio Monitor** filter, so only Main plays on the venue's TV.
-
-**No camera:** a side in another room has a **No cam** key beside its own. The app hides the player camera in `Game` and `Player` and the names bar in `Player`, the side panel closes over the gap with taller cards, and the stats popup plays from a source of its own ("Stats · No camera", which the script makes). Any On stream key puts the camera back, that Wii's own included. Main always has it.
-
-- The camera in `Game` goes about 2.5s after the press, once the panel has closed over it.
-- A clip saved then has black where the cameras would be, so the break scene shows it with black camera boxes.
-- **"OBS isn't set up to go without the camera yet"**: run the script again. It looks for `PlayerCamScene` and `PlayerTSH`; `--player`, `--camera` and `--players-bar` name others.
-
-**Several at once:** **Several**, the last On stream key, opens a line with every Wii on it. Tick the ones to show, press **Big** on the main one, then **Show them**: OBS cuts to the scene `Multi`, one big game with its sound and one to three small ones, each with its own names, characters, score and round (`/o/multi`). From then on a press on the line changes what's on stream there and then, behind a cover while the pictures move. An On stream key goes back to one Wii.
-
-- **A Wii with its mirror closed has a score card** in place of its game, so four sets can be shown while the PC draws one.
-- No player camera, no stats popup and no clips while several are on.
-- The script makes that scene too. Run it again if it says **OBS has no scene for several yet**.
-
-- **Each capture takes its own Wii's window only**: the one whose title ends in exactly that nickname (`side` never takes `side2`'s). Main's needs its nickname right too, once the script has run.
-- **Names are kept per scene collection** in `app/data/side-setup-obs.json`; in a collection the script never ran on, only Main can be on stream.
-- **Stats and clips are for the Wii on stream.** No clip is saved for 15s after a change: the buffer still holds the other game.
-- **Turning on Bair Necessities puts Main on first**, and is refused if OBS won't.
-- **From the Stream Deck:** On stream, no camera, big, small and Dock tab keys for each Wii ([STREAM-DECK.md](STREAM-DECK.md#more-than-one-wii)).
-- **Before an event**, `node app/scripts/preflight.js` checks each Wii's folder and nickname, and that OBS still has everything the script made (`scripts/side-setup-check.js`).
-- **Not confirmed:** the Launcher holding four real Wiis. Its source shows no limit; two were tried here.
-
-### What changes by itself
-
-`lib/setups/scene-switcher.js`, Hundred Acres only. It replaced Advanced Scene Switcher. Both switches are in Settings → OBS → **Scene switcher**, and it only ever leaves `Game`, `Player` and `Multi`: on a break or the bracket it does nothing.
-
-- **Player camera between games** (on): `Game` to `Player` once the game's picture has been black for 0.7s (2.5s while a game is on, so a black moment in one isn't the end), and back when there's a picture. It goes by the picture, so it works for a friendlies setup too. Only with one Wii on stream, and its camera on. While Advanced Scene Switcher is loaded in OBS it stands down: two switchers would race.
-- **Auto overlay** (off; the **Auto** key): the Wiis on stream are the ones with a set being played. One is shown by itself, two to four together, Main the big one.
-  - **Counted**: a live game (4s in, so it's named and has a picture), on a set not reported yet, on a Wii whose mirror is open. Never a friendlies setup. Main needs no names. **A closed mirror isn't counted**: opening one is how you say you want it shown.
-  - **Between games** a Wii stays for 30s, and a won set for 10s. Changes are at least 8s apart, and wait for the stats popup.
-  - **It comes before the player camera**: with another set being played, that goes on, not Main's camera. With nobody playing, nothing changes for 3 minutes, then it's Main's player camera.
-  - **A side by itself is shown without the camera** (it's pointed at Main's players), unless you last put that Wii on with it.
-  - **A press on a Wii's key turns it off**, and so what you picked stays. The dock's tab is never changed.
-  - With several on there are no clips and no stats lookups, as when you put them on yourself.
-- **What OBS refuses is tried again**: a cut after 5s, a change after 15s, and a change it left half done every 3s until it's right.
+Adding them, putting them on stream and what changes by itself: [SEVERAL-WIIS.md](SEVERAL-WIIS.md). The Slippi Launcher connects to every one of them; the app's own link stays off.
 
 ## Not confirmed yet
 

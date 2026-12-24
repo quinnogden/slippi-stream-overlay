@@ -1,7 +1,7 @@
 # tests/
 
 ```bash
-node tests/run.js                 # everything, in parallel (~4s)
+node tests/run.js                 # everything, in parallel (~10s)
 node tests/run.js dock crew       # only the files whose name contains "dock" or "crew"
 node tests/side-panel.test.js     # one file, with full output
 ```
@@ -58,8 +58,8 @@ One line per file. **The file's own header comment says exactly what it pins and
 | `set-text.test.js` | Flex / Bo5 and the dock's rules for it (singles and doubles each their own, an old flat save as singles), when a set is won by its format (Flex at 2–0 or 3), [L] marks and the set picker's order. |
 | `mains-learning.test.js` | What players played is learned into the DB, and only when it should be; Fill in characters never changes a player who has one, nor uses a tag two people share. |
 | `setups.test.js` | More than one Wii at once: games ending together each go on their own set and report their own winner; the overlays (on air) and the dock (open tab) never hold halves of two; the tournament, casters and rules are shared; a Wii in the background has no stats looked up, replays read or combos found until it's on stream; a Wii taken off, put back or restarted keeps its set and leaves the others alone; Main alone keeps its files. Hands-off on every Wii: no set or player on two of them, stations and the time between games, missed files, the Launcher's folders and nicknames never shared. In the real dock: a press meant for another tab is refused, and an answer goes to the Wii that asked. |
-| `on-air.test.js` | Putting a Wii on stream, against a stand-in OBS (`helpers/fake-obs.js`): the picture, sound, clip feed and overlays change together or not at all, whatever OBS refuses or however slow it is; `side` never takes `side2`'s mirror; a closed mirror asks first; several at once each keep their own place, names and score (`/o/multi` too), and only the big one is heard; a side with no camera loses all of it, once the panel has closed over it, and any other press brings it back; the OBS script plans without changing anything and can be run twice. |
-| `hands-off.test.js` | Which bracket set the app would say is being played: named only when one open set fits and both players are known, never between two that fit, never on the app's own stream mark; friendlies after a set are told from a grand final reset; watching changes nothing, and can't stop a game being scored. With hands-off on: a set is named on the right ports, reported once and cleared; nothing unsure, changed by hand or already on start.gg is ever reported; a set loaded by hand is left alone; Wrong set takes everything back; a waiting set is never sent twice; a restart loses nothing. In doubles: each condition of the rule that names a set from two pairs of characters, each name on its own port, a final that may be a Bo5 waiting, and a game of the other kind never scored. |
+| `on-air.test.js` | Putting a Wii on stream, against a stand-in OBS (`helpers/fake-obs.js`): the picture, sound, clip feed and overlays change together or not at all, whatever OBS refuses or however slow it is; `side` never takes `side2`'s mirror; a closed mirror asks first; several at once each keep their own place, names and score (`/o/multi` too), and only the big one is heard; a side with no camera loses all of it, once the panel has closed over it, and any other press brings it back; what changes by itself (the player camera between games, Auto overlay) goes by a picture that's really gone, leaves friendlies and closed mirrors out, never cuts away from a live game, and tries again what OBS refused; the OBS script plans without changing anything and can be run twice. |
+| `hands-off.test.js` | Which bracket set the app would say is being played: named only when one open set fits and both players are known, never between two that fit, never on the app's own stream mark; friendlies after a set are told from a grand final reset; watching changes nothing, and can't stop a game being scored. With hands-off on: a set is named on the right ports, reported once and cleared; nothing unsure, changed by hand, maybe short of a game or already on start.gg is ever reported; a friendlies setup's games are never read; a set loaded by hand is left alone; Wrong set takes everything back; a waiting set is never sent twice; a restart loses nothing. In doubles: each condition of the rule that names a set from two pairs of characters, each name on its own port, a final that may be a Bo5 waiting, and a game of the other kind never scored. |
 | `player-db.test.js` | `local_players.json` stays byte-identical to TSH's format for unchanged records. |
 
 ### 🏆 start.gg, events and stats
@@ -90,6 +90,10 @@ One line per file. **The file's own header comment says exactly what it pins and
 |---|---|
 | `helpers/fake-startgg.js` | Loads captured tournaments from `fixtures/startgg/` (`loadCapture`, `eventFrom`, `rewind`) and stands in for `StartggClient` with captured answers (`fakeStartgg`). |
 | `helpers/overlay-sandbox.js` | Runs a real overlay page, or the dock, in a `vm`: its own `index.html` parsed into a small fake DOM, its scripts (overlay-client.js included), connected to a real channel. `fire(el, type)` clicks and types. |
+| `helpers/setups-rig.js` | The app with more than one Wii, on a captured bracket, with each Wii's games sent as its own source sends them. |
+| `helpers/fake-obs.js` | A stand-in OBS under the real `ObsClient`: scenes, items, inputs, windows and pictures that change as OBS's do, and can be made to refuse, stall or go away. |
+| `helpers/make-slp-fixture.js` | Cuts a real replay down to a short fixture with its names blanked. |
+| `fixtures/slp/short-game.slp` | What it made: one second of a real game, with its end. |
 | `fixtures/luckystats/pair.json` | A real luckystats.gg `/api/stream/players` answer for a pair, scrubbed: tags, user ids and region replaced, numbers kept. Its players are start.gg users 9001 and 9002. |
 | `fixtures/startgg/*.json` | Real start.gg tournaments, scrubbed, captured by `app/scripts/capture-startgg.js`. See [The start.gg captures](#the-startgg-captures). |
 
@@ -100,7 +104,7 @@ One line per file. **The file's own header comment says exactly what it pins and
 - **Extend the file that already covers the area** before starting a new one. A new feature in the dock is a `test(…)` in `dock.test.js` using its `rig()`, not a new file.
 - **Pin the rule, not the feature.** One assertion that would fail if the rule broke beats a walk through every button. Don't assert on something's absence after removing it — the code is gone, and git remembers.
 - **Mutation-check it once**: break the rule in the source, see the test fail, put it back.
-- **Keep it fast.** The files run in parallel, so the slowest file is the suite's wall time — `bair.test.js` and `dock.test.js`, at about 3.5s each. Wait on a condition (`dock.test.js`'s `until(cond)`) rather than a fixed `sleep()`, and keep animations at the sandbox's default `timeScale` unless the test is about timing (`overlay-motion.test.js` is, and says why its scale is what it is).
+- **Keep it fast.** The files run in parallel, so the slowest file is the suite's wall time (`run.js` prints each file's time). Wait on a condition (`dock.test.js`'s `until(cond)`) rather than a fixed `sleep()`, and keep animations at the sandbox's default `timeScale` unless the test is about timing (`overlay-motion.test.js` is, and says why its scale is what it is).
 - **Own your state.** Each file makes its own temp dir (`fs.mkdtempSync`) and listens on port 0, so files can run side by side. Never write into `app/data/` or the real `overlays/theme.css`.
 
 ---

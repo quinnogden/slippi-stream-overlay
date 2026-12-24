@@ -7,6 +7,8 @@ The [main README](../README.md) covers what the app does and how to run a stream
 | | Guide | Read it when you're… |
 |:-:|---|---|
 | 🚨 | [**TOURNAMENT-DAY.md**](TOURNAMENT-DAY.md) | **Running the stream tonight**: the checks before doors, and what to press when something breaks. |
+| 🤖 | [**HANDS-OFF.md**](HANDS-OFF.md) | **Letting sets run by themselves**: how the app names a set from the characters, what it asks, what holds a report, and how to try it first. |
+| 🎮 | [**SEVERAL-WIIS.md**](SEVERAL-WIIS.md) | **Running one to four Wiis**: adding one, friendlies, putting one or several on stream, and what changes by itself. |
 | 🛠️ | [**FRESH-INSTALL.md**](FRESH-INSTALL.md) | **Setting up** a new machine or a fresh OBS profile. It works phase by phase, marks which steps you do and which Claude Code can do, and ends with a verification pass. |
 | 🧪 | [**TESTING.md**](TESTING.md) | **Checking a change** without a live tournament: replaying `.slp` files faithfully, running the app against a past event, screenshotting the overlays, and the regression checklist. |
 | 🔌 | [**BRIDGE-API.md**](BRIDGE-API.md) | **Changing anything a browser reads**: the state sections, event payloads and `/api/*` routes, with the traps in each. |
@@ -18,6 +20,7 @@ The [main README](../README.md) covers what the app does and how to run a stream
 | 🎥 | [**OBS.md**](OBS.md) | **Updating OBS or a plugin** on the stream PC: what the app needs, what's installed and where, the move before OBS 34, and what the other plugins could do. |
 | ✂️ | [**CLIP-FEED.md**](CLIP-FEED.md) | **Working on clips**: Source Record's clip feed, the clip library, the break scene's player and ZAINITH. |
 | 🕹️ | [**WII.md**](WII.md) | **Setting up a Wii's network** at a venue, or working on the app's own Wii link. |
+| ⌨️ | [**STREAM-DECK.md**](STREAM-DECK.md) | **Setting up the Stream Deck**, or changing its plugin and profiles: the keys, which page follows which scene, building and installing. |
 | 📈 | [**research/melee-stat-accolades.md**](research/melee-stat-accolades.md) | **Adding an accolade or a summary line** to the stats popup: what the Melee community calls things, and what a replay can measure. |
 
 ## Elsewhere in the repo

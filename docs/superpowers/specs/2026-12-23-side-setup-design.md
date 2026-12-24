@@ -27,7 +27,7 @@ What follows from it:
 - A Wii with nothing connected to it announces itself on the network, and the dock says so.
 - Turning off or removing the setup on air is refused. Removing one with a set loaded asks first, and never deletes replays.
 - Going to Bair puts Main back on air first. After any change of Wii, clips wait 15 seconds, for what the buffer still holds.
-- Hands-off never changes what's on air. **Auto overlay** does, when it's turned on (asked for 2026-12-24): [WII.md](../../WII.md#what-changes-by-itself). A restart comes back with the same setups on air.
+- Hands-off never changes what's on air. **Auto overlay** does, when it's turned on (asked for 2026-12-24): [SEVERAL-WIIS.md](../../SEVERAL-WIIS.md#what-changes-by-itself). A restart comes back with the same setups on air.
 - One start.gg event is loaded at a time, for every setup.
 
 ### Time between games, the fallback (asked for 2026-12-24)

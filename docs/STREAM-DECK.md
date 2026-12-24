@@ -46,7 +46,7 @@ One action, **Dock key**, with a command picked in its settings (`streamdeck/src
 
 ### More than one Wii
 
-Five keys for each Wii ([WII.md](WII.md), "More than one Wii"), under **Wiis** in the key's settings. None is on the starting layouts: put the ones you'll use where you want them. They're for Main, Side, Side 2 and Side 3, whatever you've named them; the key shows the name, and "not set up" when there's no such Wii.
+Five keys for each Wii ([SEVERAL-WIIS.md](SEVERAL-WIIS.md)), under **Wiis** in the key's settings. None is on the starting layouts: put the ones you'll use where you want them. They're for Main, Side, Side 2 and Side 3, whatever you've named them; the key shows the name, and "not set up" when there's no such Wii.
 
 | Key | What it does | Lit when |
 |---|---|---|

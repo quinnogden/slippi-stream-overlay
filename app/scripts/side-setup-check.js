@@ -1,6 +1,5 @@
 /**
- * side-setup-check.js — preflight's look at the Wiis beside Main (docs/WII.md,
- * "More than one Wii"): each one's folder and nickname, and everything
+ * side-setup-check.js — preflight's look at the Wiis beside Main (docs/SEVERAL-WIIS.md): each one's folder and nickname, and everything
  * side-setup-obs.js made for them still being in OBS. Reads only.
  *
  * Both answer with rows: { status: "PASS" | "WARN" | "FAIL" | "INFO", label, detail, fix? }.
