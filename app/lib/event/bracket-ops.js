@@ -16,6 +16,9 @@
  *     queue show what's on stream. Which stream: the one picked by name (kept
  *     week to week — each week's tournament has its own stream ids, the same
  *     names), else the tournament's only one.
+ *     A mark made by a load isn't anybody's word on what's being played, so
+ *     `marks` remembers which those were: hands-off sets (lib/hands-off/) only
+ *     goes by the others (`markedByHand`).
  *   - **A press on a preview set** (`preview_…`: the bracket hasn't started)
  *     can't reach start.gg — except Start, which starts the bracket itself
  *     (start.gg starts the whole bracket when its first set starts). A stream
@@ -37,6 +40,7 @@ const { writeFileAtomic } = require("../atomic-file");
 
 const QUEUE_MS = 10 * 60000;
 const RECENT = 12;
+const MARKS_KEPT = 100;
 const DEFAULTS = { markOnStream: true, streamName: "" };
 
 /**
@@ -50,7 +54,9 @@ function createBracketOps(ctx, opts = {}) {
   const refreshControlStatus = opts.refreshControlStatus ?? (() => {});
   const forgetStartState = opts.forgetStartState ?? (() => {});
 
-  let settings = { ...DEFAULTS, ...readSettings(file) };
+  const { marks: savedMarks, ...saved } = readSettings(file);
+  let settings = { ...DEFAULTS, ...saved };
+  let marks = Array.isArray(savedMarks) ? savedMarks.map(String) : []; // the sets a load put on our stream, newest last
   let queue = [];        // presses waiting for the bracket's real ids
   let lastMark = null;   // the last stream mark: { setId, ok, queued, error, stream, at }
 
@@ -72,15 +78,23 @@ function createBracketOps(ctx, opts = {}) {
     if (typeof patch?.markOnStream === "boolean") next.markOnStream = patch.markOnStream;
     if (typeof patch?.streamName === "string") next.streamName = patch.streamName.trim().slice(0, 100);
     settings = next;
-    if (file) {
-      try {
-        writeFileAtomic(file, JSON.stringify(settings, null, 2));
-      } catch (err) {
-        log(`Couldn't save ${path.basename(file)}: ${err.message}`);
-      }
-    }
+    save();
     publish();
     return { ok: true, settings: { ...settings } };
+  }
+
+  function save() {
+    if (!file) return;
+    try {
+      writeFileAtomic(file, JSON.stringify({ ...settings, marks }, null, 2));
+    } catch (err) {
+      log(`Couldn't save ${path.basename(file)}: ${err.message}`);
+    }
+  }
+
+  /** Whether this set (a graph's node) is on our stream because somebody put it there, not a load. */
+  function markedByHand(set) {
+    return set.streamId != null && set.streamId === stream()?.id && !marks.includes(set.id);
   }
 
   // ── What the card draws ───────────────────────────────────────────────────
@@ -204,6 +218,7 @@ function createBracketOps(ctx, opts = {}) {
         if (!s) return { ok: false, error: noStreamReason() };
         r = await startgg.assignStream(setId, s.id);
         if (r.ok) event.afterAction(setId, { streamId: s.id });
+        if (r.ok && marks.includes(setId)) { marks = marks.filter((id) => id !== setId); save(); }
         break;
       }
       case "report": {
@@ -307,6 +322,8 @@ function createBracketOps(ctx, opts = {}) {
     const r = await startgg.assignStream(setId, s.id);
     lastMark = { setId: String(setId), ok: r.ok, queued: false, error: r.ok ? null : r.error, stream: s.name, at: Date.now() };
     if (r.ok) {
+      marks = [...marks.filter((id) => id !== String(setId)), String(setId)].slice(-MARKS_KEPT);
+      save();
       event.afterAction(setId, { streamId: s.id });
       log(`Put ${found ? describe(found) : `set ${setId}`} on stream (${s.name}) on start.gg`);
     } else {
@@ -324,6 +341,7 @@ function createBracketOps(ctx, opts = {}) {
     // The set on air followed its new id: its stream mark goes with it.
     event.on("set-relinked", ({ from, to }) => {
       if (lastMark?.setId === from) lastMark = { ...lastMark, setId: to };
+      if (marks.includes(from)) { marks = marks.map((id) => (id === from ? to : id)); save(); }
     });
     store.on("change", ({ keys }) => {
       if (!keys.includes("scoreboard")) return;
@@ -335,7 +353,7 @@ function createBracketOps(ctx, opts = {}) {
     publish();
   }
 
-  return { start, act, markLoaded, setSettings, snapshot, stream };
+  return { start, act, markLoaded, setSettings, snapshot, stream, markedByHand };
 }
 
 /**

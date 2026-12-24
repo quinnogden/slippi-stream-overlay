@@ -193,6 +193,12 @@ The app serves every page, so there is nothing to stub: open `http://localhost:5
 - **Two docks at once:** edit pages in both and save both (the second is asked whose to keep); type a name in one while the other saves; delete a page the other is on (it goes to the first page).
 - **A broken layout file:** put rubbish in `app/data/dock-layout.json` in a test copy and start it. The dock opens on the shipped pages and the file is now `.bad`.
 
+### Hands-off sets
+
+`data/hands-off-trial.jsonl` gets two lines per singles game (what the app would have named it at the start, what was on the scoreboard at the end), and `node app/scripts/hands-off-report.js` sums up the last event: `--all` for every one, or a path to another log. **It judges against what the operator loaded**, so an event run without loading sets says nothing.
+
+A past event can be played back, but start.gg's finished bracket gives the answer away twice, so take both out first: wind the sets back to each game's start (`tests/helpers/fake-startgg.js` `rewind`, by `completedAt`), and drop each set's `stream`, which the loads that night put there. The player list has learned from that night too, so also try it with those players' characters cleared and filled in from LuckyStats.
+
 ### Stream-set replays
 
 `tests/replays.test.js` covers the context.json and the upload journal against a stand-in LuckyStats. What it can't: LuckyStats' real importer. Without uploading anything, `buildBundle()` (`lib/replays/bundle.js`) can be pointed at a record built from two finished replays in `SLP_FOLDER` (`readReplay()` gives each file's ports and characters) to read the context.json a set would send. **An upload goes to the real tournament collection** — test it on a set from a tournament you run, and Cancel it from Stream sets if it was only a test (before the tournament is finished). Preflight's `Upload key` line is the safe live check.

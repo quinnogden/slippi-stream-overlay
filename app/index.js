@@ -74,6 +74,7 @@ const netProbe               = require("./lib/console/net-probe");
 const { launcherConsoles }   = require("./lib/slippi-launcher");
 const { createMainsLearning } = require("./lib/players/mains-learning");
 const { createFillMains }    = require("./lib/players/fill-mains");
+const { createHandsOff }     = require("./lib/hands-off");
 const { SavedCrews }          = require("./lib/crew/saved-crews");
 const { DockLayout }          = require("./lib/dock-layout");
 const { OVERLAYS, activeThemePack, themePacks } = require("./lib/server/api/setup");
@@ -154,6 +155,8 @@ const mainsLearning = createMainsLearning({ store, playerDb: ctx.playerDb });
 // Ordered so each only depends on what is already built.
 // modes comes first: it subscribes to the store's set-loaded / sides-switched,
 // and control-status shows its port map.
+// Hands-off sets watch each game through modes: which set it would say is being played.
+ctx.handsOff        = createHandsOff(ctx);
 const modes         = createModes(ctx);
 // The Bair channel change (the pull back to the wall and the push into the next set).
 const bairChannels  = createChannels({ obs: ctx.obs, io: ctx.io, config, series });
@@ -547,6 +550,7 @@ ctx.obs.applySettings();
 ctx.event.start();
 bracketFeed.start();
 bracketOps.start();
+ctx.handsOff.start({ marked: bracketOps.markedByHand });
 bracketDirector.start();
 playerStats.start();
 replays.start();

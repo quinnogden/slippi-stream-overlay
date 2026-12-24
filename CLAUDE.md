@@ -78,6 +78,7 @@ data/                      gitignored: live-state.json, dock-layout.json, crews.
 stats-cache/               gitignored, one start.gg set history per player
 public/dock/               the operator dock (index.html, blocks.js, pages.js, dock.js, dock.css, fonts/)
 scripts/                   preflight.js  capture-startgg.js  spoof-stats.js  screenshots/ (the README images)
+                           hands-off-report.js (how well hands-off sets named an event's sets)
                            headless.js (closes bair-bake's and screenshots' headless browser, deletes its profile)
                            fake-wii.js (a Wii stand-in)  clip-score.js (ranks a replay folder by the combo score)
                            clip-rate.js + clip-rate.html (rate clips good/bad, each played in Dolphin)
@@ -88,6 +89,7 @@ lib/
   scoreboard/              store.js  persist.js  set-text.js
   ports/                   port-map.js
   players/                 player-db.js  mains-learning.js  fill-mains.js
+  hands-off/               index.js  match.js
   crew/                    crew-model.js  saved-crews.js
   event/                   event-service.js  event-target.js  bracket-model.js  bracket-feed.js
                            bracket-director.js  bracket-ops.js  set-model.js  queries.js
@@ -159,6 +161,14 @@ Two crews of 1–10 play 1v1 games; each player starts on `stocksEach` (default 
 - **No stats and no learning**: `playerId` is null, `stats/index.js` reads no target and `mains-learning.js` learns nothing from a crew battle.
 - **`saved-crews.js`** — `app/data/crews.json`, written only on the Crew battle block's Save (atomic; keyed by name in any case; tag/prefix/pronoun only — mains are looked up at start). An unreadable file is moved to `crews.json.bad`, not overwritten.
 - **Roster edits are live** (`crewRoster`: rename, reorder, add, remove), but someone who has played, lost a stock or is in can't be taken off.
+
+### Hands-off sets — `lib/hands-off/`
+
+Working out which bracket set is being played from the two characters, so sets can run with nobody at the desk ([the design](docs/superpowers/specs/2026-12-23-hands-off-sets-design.md)). **For now it only watches**: `index.js` logs what it would have named each singles game, beside what the operator had loaded, in `data/hands-off-trial.jsonl`, and changes nothing. `node app/scripts/hands-off-report.js` sums up an event.
+
+- **`match.js`** is pure: exactly one open set fits, both its players known, or it asks. **A player with no character fits anything**, so they never make a set certain; a likelihood score is out on purpose (a wrong name reaches the live bracket).
+- **A set on our start.gg stream settles two that fit only when somebody put it there** (`bracketOps.markedByHand`): loading a set marks it too, and that would be the app reading its own answer.
+- **The same two characters on the same ports after a report are friendlies**, unless the bracket has those two meeting again (a grand final reset).
 
 ### The event — `lib/event/`
 

@@ -30,7 +30,8 @@ const { createGameEnd } = require("./game-end");
 /** The longest a game end waits for a set load in flight: start.gg's timeout and its keyless fallback's, and some. */
 const HOLD_MAX_MS = 30000;
 
-/** @param {object} ctx — { store, portMap, io, state, event? } (event: lib/event/event-service.js) */
+/** @param {object} ctx — { store, portMap, io, state, event?, handsOff? } (event: lib/event/event-service.js;
+ *   handsOff: lib/hands-off/, told of each game as it starts and ends) */
 function createModes(ctx) {
   const { store, portMap, io, state } = ctx;
 
@@ -45,13 +46,19 @@ function createModes(ctx) {
   function onGameEnd(result) {
     releaseHeld();
     const loader = ctx.event;
-    if (!loader?.loadingSet) return endGame(result);
+    if (!loader?.loadingSet) return finish(result);
     console.log("[bridge] Game over while a set is loading — it goes on that set once the load lands");
     const timer = setTimeout(releaseHeld, HOLD_MAX_MS);
     timer.unref?.();
     held = { result, timer };
     loader.once("set-load-settled", releaseHeld);
     return undefined;
+  }
+
+  /** Record it, and tell hands-off sets (lib/hands-off/) what was on the scoreboard. */
+  function finish(result) {
+    endGame(result);
+    ctx.handsOff?.gameOver(result);
   }
 
   /** The held game end, recorded now (the load landed, timed out, or the next game is starting). */
@@ -63,7 +70,7 @@ function createModes(ctx) {
     ctx.event?.off("set-load-settled", releaseHeld);
     // Released from a timer or the event service's event: a throw here would end the app or the load.
     try {
-      endGame(result);
+      finish(result);
     } catch (err) {
       console.error(`[bridge] Recording the held game failed: ${err?.stack ?? err}`);
     }
@@ -139,6 +146,7 @@ function createModes(ctx) {
     // currentGameState.players drops characterId and teamId.
     state.currentRawPlayers = sorted;
     applyGame(sorted);
+    ctx.handsOff?.gameStarted(sorted);
 
     // A crew game's result can only be applied to whoever was sent in, so a
     // side with nobody is said while there's still time to pick them.

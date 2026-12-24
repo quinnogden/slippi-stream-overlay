@@ -148,6 +148,7 @@ class ScoreboardStore extends SafeEmitter {
    */
   constructor(opts = {}) {
     super("store");
+    this.setMaxListeners(30); // most features listen to it: Node's leak warning starts at 11
     this._setRules = normalizeSetRules(opts.setText ?? {});
     this._rev = 0;
     this._set = emptySet();
