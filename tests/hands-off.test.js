@@ -5,7 +5,8 @@
  * A set named wrong is reported wrong, to the live bracket, with nobody at the
  * desk. So what's pinned is when it must NOT be sure: a player nobody knows the
  * character of, the same character twice, two sets that fit, a friendly, a set
- * the app itself put on stream. And that watching changes nothing.
+ * the app itself put on stream. And that watching changes nothing. Nor may a set
+ * be reported when a game of it went unseen: at Flex that turns a 1-1 into a 2-0.
  */
 
 const assert = require("assert");
@@ -60,7 +61,7 @@ const raw = (port, display, skin = 0) => ({ playerIndex: port, characterId: idOf
  * The bracket at its middle, watched. `sets` are the open ones; `main(set, i, name)`
  * says what a set's player plays. Everybody starts on a character of their own.
  */
-async function rig({ kind = "singles", from = "hundred-acres-50", frac = 0.4, startgg: change = {}, on = false, saved = null, store: before = null } = {}) {
+async function rig({ kind = "singles", from = "hundred-acres-50", frac = 0.4, startgg: change = {}, on = false, saved = null, store: before = null, folder = null } = {}) {
   const capture = rewind(loadCapture(from), frac);
   for (const ev of capture.tournament.events) for (const ph of ev.phases) for (const pg of ph.phaseGroups.nodes) pg.state = 2;
   capture.tournament.streams = [{ id: 77, streamName: "rvamelee", streamSource: "TWITCH", enabled: true }];
@@ -102,7 +103,8 @@ async function rig({ kind = "singles", from = "hundred-acres-50", frac = 0.4, st
   const replays = { keep: (sb) => keptSets.push(sb), uploads: { enabled: true, cancel: async (id) => { cancelled.push(id); return { ok: true }; } },
     sets: { get: (id) => (uploaded.some((s) => s.setId === id) ? { upload: { state: "staged" } } : null), remove() {},
       list: () => uploaded.toReversed().map((s) => ({ ...s, doubles: s.isDoubles })), on: (_, fn) => { kept = fn; } } };
-  ctx.handsOff.start({ marked: ops.markedByHand, autoReport: auto, replays, report, reset: (id) => ops.act({ action: "reset", setId: id }) });
+  const source = { folder: () => folder, file: () => null, quietMs: () => source.quiet, quiet: 0 };
+  ctx.handsOff.start({ marked: ops.markedByHand, autoReport: auto, replays, report, source, reset: (id) => ops.act({ action: "reset", setId: id }) });
   if (on) assert.deepStrictEqual(ctx.handsOff.setOn(true), { ok: true });
 
   const mainOf = (p) => ctx.playerDb.preferredMain(ctx.playerDb.find(p));
@@ -139,7 +141,7 @@ async function rig({ kind = "singles", from = "hundred-acres-50", frac = 0.4, st
   const later = async (ms) => { clock.t += ms; ctx.handsOff.tick(); await settle(); };
   const view = () => ctx.handsOff.snapshot();
   const ctxHolds = () => ctx.handsOff.holds(store.scoreboard());
-  return { ...ctx, ops, modes, open, main, team, guess, lines, play, capture, clock, told, auto, uploaded, keptSets, cancelled, handsFile,
+  return { ...ctx, ops, modes, source, open, main, team, guess, lines, play, capture, clock, told, auto, uploaded, keptSets, cancelled, handsFile,
     start, end, game, reports, settle, later, view, ctxHolds };
 }
 
@@ -1075,6 +1077,117 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     assert.strictEqual(r.view().state, "down");
     await r.game([FOX1, MARTH2], 0);
     assert.ok(r.store.isCrew());
+  });
+
+  // ── A night's faults ─────────────────────────────────────────────────────
+  /** Flex sets with hands-off on, and the first open one Fox against Marth. */
+  const night = async (o = {}) => {
+    const r = await rig({ on: true, ...o });
+    r.store.setSetRules({ singles: { defaultLabel: "Flex", topLabel: "Bo5", topN: 0 } });
+    r.clock.t = Date.now();
+    const [a, b] = r.open();
+    r.main(a, 0, "Fox"); r.main(a, 1, "Marth"); r.main(b, 0, "Falco"); r.main(b, 1, "Jigglypuff");
+    return { r, a, b };
+  };
+  const PAIR = [FOX1, MARTH2], NEXT = [raw(0, "Falco"), raw(1, "Jigglypuff")];
+
+  await test("a set that may be short of a game waits for Report", async () => {
+    const shown = async (between, held) => {
+      const { r } = await night();
+      await r.game(PAIR, 0);
+      await between(r);
+      await r.game(PAIR, 0);
+      await r.settle();
+      assert.deepStrictEqual([r.store.scoreboard().isWon, r.reports().length, held.test(r.ctxHolds() ?? "")], [true, held.source === "^$" ? 1 : 0, true], String(held));
+    };
+    await shown(async (r) => { await r.start(...PAIR); r.clock.t += 150000; }, /never finished/); // the Wii dropped out
+    await shown(async (r) => { r.clock.t += 4 * 60000; }, /one may be missing/);
+    await shown(async (r) => { await r.start(...PAIR); r.clock.t += 20000; }, /^$/);               // started again
+    await shown(async (r) => { r.clock.t += 2 * 60000; }, /^$/);
+
+    // The app started in the middle of the set: its first game is only in the folder.
+    const folder = fs.mkdtempSync(path.join(dir, "slp-"));
+    const file = path.join(folder, "Game_1.slp"), at = Date.now() / 1000 - 30;
+    fs.copyFileSync(path.join(__dirname, "fixtures", "slp", "short-game.slp"), file);
+    fs.utimesSync(file, at, at);
+    const { r, a } = await night({ folder });
+    r.main(a, 1, "Peach");
+    for (let i = 0; i < 2; i++) await r.game([raw(0, "Fox"), raw(2, "Peach")], 0);
+    await r.settle();
+    assert.deepStrictEqual([r.store.scoreboard().setId, r.reports()], [a.setId, []]);
+    assert.match(r.ctxHolds(), /before these wasn't counted/);
+  });
+
+  await test("Cancel holds through a restart", async () => {
+    const { r } = await night();
+    for (let i = 0; i < 2; i++) await r.game(PAIR, 0);
+    assert.ok(r.auto.cancel("operator"));
+    const { r: b } = await night({ saved: r.handsFile, store: r.store });
+    await b.later(1000);
+    await b.later(61000);
+    assert.deepStrictEqual(b.reports(), []);
+  });
+
+  await test("with no event loaded, two pairs' games are kept apart until it's back", async () => {
+    const { r, a } = await night();
+    await r.game(PAIR, 0);
+    const { eventInfo, groups } = r.event;
+    Object.assign(r.event, { eventInfo: () => null, groups: () => [] });
+    for (let i = 0; i < 2; i++) await r.game(NEXT, 0);
+    Object.assign(r.event, { eventInfo, groups });
+    r.event.emit("change");
+    await r.later(61000);
+    assert.deepStrictEqual(r.reports(), []);
+    assert.deepStrictEqual([r.store.scoreboard().setId, r.store.scoreboard().games.length, r.view().state], [a.setId, 1, "asking"]);
+  });
+
+  await test("a set the bracket renumbers is still the app's own, and one waiting is found again", async () => {
+    const { r, a } = await night();
+    await r.game(PAIR, 0);
+    r.store.relinkSet({ setId: "777777" });
+    r.event.emit("set-relinked", { from: a.setId, to: "777777" });
+    await r.start(...NEXT);
+    assert.strictEqual(r.view().state, "asking", "not taken for one the operator put there");
+
+    const { r: q, a: c } = await night();
+    const { getSetResult } = q.startgg;
+    q.startgg.getSetResult = async () => ({ ok: false, error: "start.gg is out" });
+    for (let i = 0; i < 2; i++) await q.game(PAIR, 0);
+    await q.settle();
+    await q.start(...NEXT);
+    const { sets } = q.event.graph(c.phaseGroupId);
+    sets[888888] = { ...sets[c.setId], id: "888888" };
+    delete sets[c.setId];
+    q.startgg.getSetResult = getSetResult;
+    await q.later(61000);
+    assert.strictEqual(q.view().waiting[0].setId, "888888", "sent by its new number");
+  });
+
+  await test("start.gg out for hours: the report still goes once it's back", async () => {
+    for (const waiting of [true, false]) {
+      const { r, a } = await night();
+      const { getSetResult } = r.startgg;
+      r.startgg.getSetResult = async () => ({ ok: false, error: "start.gg is out" });
+      for (let i = 0; i < 2; i++) await r.game(PAIR, 0);
+      await r.settle();
+      if (waiting) await r.start(...NEXT);
+      for (let i = 0; i < 40; i++) { r.clock.t += 301000; r.handsOff.tick(); await new Promise((ok) => setTimeout(ok, waiting ? 1 : 25)); }
+      r.startgg.getSetResult = getSetResult;
+      await r.later(301000);
+      assert.deepStrictEqual(r.reports().map((x) => x.id), [a.setId], waiting ? "waiting" : "on the scoreboard");
+    }
+  });
+
+  await test("a set in a phase that isn't up yet is named once it is", async () => {
+    const { r, a } = await night();
+    const set = r.event.graph(a.phaseGroupId).sets[a.setId];
+    set.preview = true;
+    await r.game(PAIR, 0);
+    assert.strictEqual(r.store.scoreboard().setId, null);
+    set.preview = false;
+    r.event.emit("change");
+    await r.settle();
+    assert.strictEqual(r.store.scoreboard().setId, a.setId);
   });
 
   // ── The report the operator reads ─────────────────────────────────────────

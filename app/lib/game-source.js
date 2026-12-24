@@ -353,6 +353,8 @@ function createFolderSource(config, detector) {
     if (!currentFile) follow();
   };
   emitter.folder = folder;
+  /** The live game's file, or null. */
+  emitter.file = () => currentFile;
 
   /**
    * Leave the folder alone for a while (a Wii that's a friendlies TV for now:

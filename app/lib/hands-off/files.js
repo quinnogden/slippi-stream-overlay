@@ -75,4 +75,4 @@ function endOf(games) {
   return r?.startMs != null && r.lastFrame != null ? r.startMs + ((r.lastFrame + 123) / 60) * 1000 : null;
 }
 
-module.exports = { GAP_MS, readGame, filesAfter, endOf, isFinished };
+module.exports = { GAP_MS, readGame, filesAfter, endOf, isFinished, recentFiles };

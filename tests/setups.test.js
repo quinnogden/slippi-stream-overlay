@@ -18,6 +18,7 @@
  *   - **A press meant for another tab.** The tab can change under a hand (a phone, the
  *     Stream Deck): a + for one Wii's score must not land on another's, nor a name
  *     half typed for one go on the other's player.
+ *   - **A Wii that drops out** holding on to its set, or taking what was waiting on it along.
  *   - **Adding or removing a Wii in the middle of an event** disturbing the others.
  *   - **Main alone** being anything but the app as it was.
  *
@@ -717,6 +718,84 @@ async function test(name, fn) {
     assert.strictEqual(again.setups.camera, false);
     assert.deepStrictEqual([again.store.scoreboard().setId, back.store.scoreboard().setId, score(back)], [r.open[0], r.open[1], [0, 1]]);
     r.done(); again.done();
+  });
+
+  // ── A night's faults ─────────────────────────────────────────────────────
+  /** Three Wiis with hands-off on, at Flex. */
+  const night = async (more = {}) => {
+    const r = await rig(more);
+    const wiis = [r.setups.main, r.side("side"), r.side("side2")];
+    r.store.setSetRules({ singles: { defaultLabel: "Flex", topLabel: "Bo5", topN: 0 } });
+    for (const s of wiis) assert.ok(s.handsOff.setOn(true).ok);
+    return { r, main: wiis[0], side: wiis[1], side2: wiis[2] };
+  };
+  const game = async (s, winner, ...names) => { await starts(s, ...names); ends(s, winner); await s.handsOff.settled(); };
+
+  await test("the next game starting while a report is on its way: reported once, its files with it, off the waiting list", async () => {
+    const { r, side } = await night();
+    const [a, b] = r.open;
+    plays(r, { [a]: ["Fox", "Marth"], [b]: ["Falco", "Jigglypuff"] });
+    const real = r.startgg.reportSet, done = [];
+    let go, sent = 0;
+    r.startgg.reportSet = async (...x) => { sent++; await new Promise((ok) => { go = ok; }); return real(...x); };
+    const { onSetReported } = r.replays;
+    r.shared.replays.onSetReported = (sb) => { done.push([sb.setId, sb.games.length]); return onSetReported?.(sb); };
+    for (let i = 0; i < 2; i++) await game(side, 0, "Fox", "Marth");
+    side.autoReport.now();
+    await until(() => go, "the report to be on its way");
+    await starts(side, "Falco", "Jigglypuff");
+    assert.deepStrictEqual([onIt(side), side.handsOff.snapshot().waiting.length], [b, 1]);
+    side.handsOff.tick();
+    await wait(30);
+    assert.strictEqual(sent, 1, "not sent from the waiting list too");
+    go();
+    await until(() => done.length, "the report to land");
+    assert.deepStrictEqual([done, side.handsOff.snapshot().waiting.length, side.store.scoreboard().reported], [[[a, 2]], 0, null]);
+    r.done();
+  });
+
+  await test("a Wii that dies in the middle of a game, or whose set was reported elsewhere, lets its players go", async () => {
+    const { r, main, side } = await night();
+    const [a] = r.open;
+    plays(r, { [a]: ["Fox", "Marth"] });
+    await starts(side, "Fox", "Marth");
+    side.source.quietMs = () => 10 * 60000; // its last frame was ten minutes ago
+    await starts(main, "Fox", "Marth");
+    assert.strictEqual(onIt(main), a);
+    r.done();
+
+    const n = await night();
+    plays(n.r, { [a]: ["Fox", "Marth"] });
+    await game(n.side, 0, "Fox", "Marth");
+    assert.strictEqual(onIt(n.side), a);
+    n.r.event.findSet(a).set.state = "done";
+    assert.ok(!n.side.handsOff.claims().set, "its players are free");
+    n.r.done();
+  });
+
+  await test("a set carried on at another Wii is short of its first games there, so it waits for Report", async () => {
+    const { r, main, side } = await night();
+    const [a] = r.open;
+    plays(r, { [a]: ["Fox", "Marth"] });
+    await game(side, 0, "Fox", "Marth");
+    side.store.clearSet();
+    for (let i = 0; i < 2; i++) await game(main, 1, "Fox", "Marth");
+    assert.deepStrictEqual([onIt(main), score(main)], [a, [0, 2]]);
+    assert.match(main.handsOff.holds(main.store.scoreboard()), /on a scoreboard before/);
+    r.done();
+  });
+
+  await test("a Wii taken off leaves what was waiting on it with Main", async () => {
+    const { r, main, side } = await night();
+    const [a, b] = r.open;
+    plays(r, { [a]: ["Fox", "Marth"], [b]: ["Fox", "Marth"] });
+    const manage = createManage(r.shared, { log: () => {}, mirrors: { isOpen: () => true }, wiiNetwork: { wiis: () => [] } });
+    manage.start(r.setups.read());
+    for (let i = 0; i < 2; i++) await game(side, 0, "Fox", "Marth");
+    await starts(side, "Falco", "Peach");
+    assert.ok(manage.remove({ id: "side", sure: true }).ok);
+    assert.deepStrictEqual(main.handsOff.snapshot().waiting.map((w) => w.options.length), [2]);
+    r.done();
   });
 
   await test("Main alone keeps the files it always had, and adds none", async () => {

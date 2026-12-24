@@ -130,6 +130,10 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
       return no(`${names.join(" vs ") || "Games with no name"} ${names.length ? "is" : "are"} on ${s.name}'s scoreboard`, { confirm: true });
     }
     s.store.clearSet();
+    // Games waiting for a name, and sets still to be reported, outlive the Wii they were on.
+    const waiting = s.handsOff.handOver();
+    setups.main.handsOff.takeIn(waiting);
+    if (waiting.length) log(`${waiting.length} waiting on ${s.name}: on Main's list now`);
     stopSide(setups.remove(id).setup);
     followMain();
     log(`${s.name} removed. Its replays stay in ${s.folder}`);

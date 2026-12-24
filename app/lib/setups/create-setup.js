@@ -130,15 +130,19 @@ function finishSetup(setup, shared) {
   // that threw would read as a failed report, so the operator would send it again.
   // `own`: a set hands-off sets report from their waiting list, in a store of its own.
   async function report(own = store) {
+    const was = own.scoreboard();
     const result = await reportSet.reportCurrentSet(own);
     if (!result.ok) return result;
+    // The next set may be on the scoreboard by now: what follows is about the one reported.
+    const now = own.scoreboard();
+    const sb = String(now.setId) === result.setId ? now : { ...was, reported: result.scores };
     const after = {
-      "learning mains": () => mainsLearning.commit(own.scoreboard(), "reported"),
-      "bundling the replays": () => shared.replays.onSetReported(own.scoreboard()),
+      "learning mains": () => mainsLearning.commit(sb, "reported"),
+      "bundling the replays": () => shared.replays.onSetReported(sb),
       "reloading the stats": () => playerStats.onSetReported(),
       "showing it in the bracket": () => event.afterAction(result.setId, { state: 3, winnerId: result.winnerId, scores: result.scores }, result.sets),
       "telling the dock": () => own === store && io.emit("set_reported", { setId: result.setId }),
-      "remembering how to take it back": () => handsOff.onReported(own.scoreboard()),
+      "remembering how to take it back": () => handsOff.onReported(sb),
     };
     for (const [what, run] of Object.entries(after)) {
       try { run(); } catch (err) { console.error(`[bridge] Set reported, but ${what} failed: ${err?.stack ?? err}`); }
@@ -185,7 +189,7 @@ function finishSetup(setup, shared) {
     leave() { shared.setups.off("on-air", followAir); },
     start() {
       const { bracketOps, replays } = shared;
-      handsOff.start({ marked: bracketOps.markedByHand, autoReport, replays, report, reset: (setId) => bracketOps.act({ action: "reset", setId }) });
+      handsOff.start({ marked: bracketOps.markedByHand, autoReport, replays, report, source, reset: (setId) => bracketOps.act({ action: "reset", setId }) });
       playerStats.start();
       setStats.start();
     },
