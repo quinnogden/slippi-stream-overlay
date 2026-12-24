@@ -47,7 +47,7 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 |---|---|---|---|---|---|
 | **Source Record** | 0.5.0 | PD | 0.5.0 | **yes: the clip feed** | Keep |
 | **Move** | 3.2.2 | PD | 3.2.2 | **yes: `Bair Move`** | Keep |
-| Advanced Scene Switcher | 1.37.2 | PD | 1.37.2 | no | Keep. Delete the stale `obs-plugins\64bit\adv-ss-plugins` folder (2024 module DLLs with no main DLL) |
+| Advanced Scene Switcher | 1.37.2 | PD | 1.37.2 | no: the app does its job since 2026-12-24 | **Remove** ([below](#advanced-scene-switcher-replaced)), and the stale `obs-plugins\64bit\adv-ss-plugins` folder (2024 module DLLs with no main DLL) |
 | DistroAV (NDI) | 6.2.2 | PD | 6.2.2 | no | Keep |
 | Composite Blur, Advanced Masks, Stroke Glow Shadow | 1.6.1 each | PD | 1.6.1 | no | Keep (the OBS 33 builds) |
 | Retro Effects, Noise | 1.1.1 each | PD | 1.1.1 | no | Keep |
@@ -134,7 +134,9 @@ None of these is needed. They're here so a future idea starts from what's known.
 - **Move Action** fires at a move's start and end: a frontend action, visibility, mute, hotkey, filter enable, a UDP packet, **any obs-websocket request**, or a **vendor event on vendor `move`**, which is how OBS could tell the app a move happened.
 - **Move DirectShow** drives a UVC webcam's real pan, tilt, zoom and focus. Capture cards expose none of it.
 
-### Advanced Scene Switcher (installed)
+### Advanced Scene Switcher (replaced)
+
+**The app's own scene switcher does this since 2026-12-24** ([WII.md](WII.md#what-changes-by-itself)): the player camera between games, and the overlay for one to four Wiis. **While the plugin is loaded the app leaves the player camera to it**, so nothing changes until it's gone. To remove it: close OBS, move its folder out of the plugins folder, open OBS. Its macros stay in the scene collection's file until OBS next saves it. What follows is for anyone putting it back.
 
 Everything is a macro, evaluated every **300ms**; conditions combine left to right. Trigger modes: always, only when the result changes, when any condition changes, when any condition rises. **Use "only when the result changes" on any macro that switches scenes**, or it re-switches every tick and fights the operator. A paused macro isn't evaluated at all (keep the costly Video condition paused when idle). **Its HTTP server binds 0.0.0.0**, which exposes it on venue Wi-Fi and Tailscale.
 

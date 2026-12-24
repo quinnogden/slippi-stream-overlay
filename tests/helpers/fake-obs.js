@@ -35,7 +35,7 @@ function world({ collection, program, scenes, inputs, filters = {}, windows = []
   let nextId = 100;
   const make = (source, o = {}) => ({ id: nextId++, source, enabled: o.enabled !== false, at: { ...AT, ...o.at } });
   const w = {
-    collection, program, windows, inputs: structuredClone(inputs), filters: structuredClone(filters), did: [], before: null, dark: new Set(),
+    collection, program, windows, inputs: structuredClone(inputs), filters: structuredClone(filters), did: [], before: null, dark: new Set(), hotkeys: [],
     scenes: Object.fromEntries(Object.entries(scenes).map(([name, items]) => [name, items.map((i) => (typeof i === "string" ? make(i) : make(i.source, i)))])),
     /** The items that are on in a scene, bottom first. */
     on: (scene) => w.scenes[scene].filter((i) => i.enabled).map((i) => i.source),
@@ -50,6 +50,7 @@ function world({ collection, program, scenes, inputs, filters = {}, windows = []
 
   const answers = {
     GetVersion: () => ({}),
+    GetHotkeyList: () => ({ hotkeys: ["OBSBasic.StartStreaming", ...w.hotkeys] }),
     GetSceneCollectionList: () => ({ currentSceneCollectionName: w.collection, sceneCollections: [w.collection] }),
     GetSceneList: () => ({ scenes: Object.keys(w.scenes).map((sceneName) => ({ sceneName })), currentProgramSceneName: w.program }),
     GetInputList: () => ({ inputs: Object.entries(w.inputs).map(([inputName, i]) => ({ inputName, inputKind: i.kind })) }),

@@ -328,7 +328,7 @@ Move matches items by name and moves each on its own path, from one camera's pla
 
 ### The game's source, and the Auto channel
 
-Since 2026-12-22, Bair only (Hundred Acres has no capture card, and Advanced Scene Switcher does its player camera).
+Since 2026-12-22, Bair only (Hundred Acres has no capture card, and `lib/setups/scene-switcher.js` does its player camera).
 
 - **The mirror during a game, the capture card between games**, picture and sound together, whatever channel is on air. The mirror's window stays up and black between games, so the card can't just sit under it: it lies over the mirror in "Bair Gameplay" and "Clip Feed", and the app turns it on and off, with its sound (`--card-audio`) in "Bair Audio".
 - **The mirror itself is never hidden**: OBS unhooks a game capture that shows nowhere, and hooking it again takes seconds. "Bair Audio" holds it too, off the frame's right edge, so its sound is on every channel; it's silent with no game on. OBS mixes a source once however many scenes hold it (33.0.3's `audio_is_duplicated`).

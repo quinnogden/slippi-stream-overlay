@@ -132,7 +132,7 @@ function register(app, { setupInfo, overlaysDir, emit, artPacks = null, series, 
       if (!series) return res.status(503).json({ ok: false, error: "No series switch" });
       // Bair runs Main alone: another Wii's game mustn't be left on stream behind it.
       if (!series.isBair() && setups && onAir && setups.onAir.id !== "main") {
-        const main = await onAir.put({ id: "main", sure: true, cut: false });
+        const main = await onAir.put({ id: "main", sure: true, cut: false, auto: true });
         if (!main.ok) return res.status(409).json({ ok: false, error: `Bair runs Main alone, and Main couldn't be put on stream first: ${main.error}` });
       }
       const s = series.set("bair");

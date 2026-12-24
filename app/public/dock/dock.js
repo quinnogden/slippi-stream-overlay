@@ -6676,9 +6676,10 @@
 
   async function putOnAir(id, { sure = false, camera = true } = {}) {
     const w = wiiOf(id);
+    const wasAuto = autoOn();
     const r = await api("/api/setups/on-air", { id, sure, camera });
     const on = `on stream${camera ? "" : " with no player camera"}`;
-    if (r.ok) return toast(r.already ? `${w.name} is already ${on}` : r.warning ? `${w.name} is ${on}, but ${r.warning}` : `${w.name} is ${on}`, !r.warning);
+    if (r.ok) return toast((r.already ? `${w.name} is already ${on}` : r.warning ? `${w.name} is ${on}, but ${r.warning}` : `${w.name} is ${on}`) + (wasAuto ? ". Auto is off now" : ""), !r.warning);
     if (!r.confirm) return toast(`Couldn't change it: ${r.error || "no answer from the app"}`, false);
     confirmIn($("air-confirm"), {
       html: rich({ b: w.name }, `: ${r.error}. Put it on anyway?`),
@@ -6702,8 +6703,16 @@
         pair.append(b, ...(bare ? [bare] : []));
         row.append(pair);
       }
-      row.append(severalKey);
+      row.append(severalKey, autoKey);
     }
+    const auto = wiis.auto || {};
+    autoKey.hidden = !wiis.auto;
+    light(autoKey, !!auto.overlay);
+    setTitle(autoKey, auto.overlay ? "The Wiis with a set being played go on stream by themselves. Press to stop, or put a Wii on yourself"
+      : "Let the app put the Wiis with a set being played on stream: one alone, or several together. Friendlies setups and closed mirrors are left out");
+    const note = $("air-note");
+    note.hidden = !rows.length || !auto.overlay || !auto.note;
+    if (!note.hidden && note.textContent !== `Auto: ${auto.note}`) note.textContent = `Auto: ${auto.note}`;
     const { changing } = wiis.air || {};
     const many = onStream().length > 1;
     for (const w of rows) {
@@ -6732,6 +6741,28 @@
   }
 
   $("btn-air-this").addEventListener("click", () => putOnAir(tab));
+
+  // ── What changes by itself (lib/setups/scene-switcher.js) ──
+  const autoOn = () => !!(wiis && wiis.auto && wiis.auto.overlay);
+  const setAuto = (o, said) => act("/api/setups/auto", o, said, "Couldn't change it");
+  const autoKey = button("key air-auto", "Auto");
+  autoKey.addEventListener("click", () => setAuto({ overlay: !autoOn() }, autoOn() ? "Auto overlay off: what's on stream stays" : "Auto overlay on"));
+  for (const [id, what] of [["scenes-cam", "playerCam"], ["scenes-overlay", "overlay"]]) {
+    $(id).addEventListener("change", async (e) => {
+      const on = e.target.checked;
+      const r = await setAuto({ [what]: on }, `${what === "overlay" ? "Auto overlay" : "Player camera between games"} ${on ? "on" : "off"}`);
+      if (!r.ok) e.target.checked = !on;
+    });
+  }
+  const renderScenes = guard("scene switcher", () => {
+    const a = wiis && wiis.auto;
+    if (!a) return;
+    $("scenes-cam").checked = a.playerCam;
+    $("scenes-overlay").checked = a.overlay;
+    setSum("sum-scenes", [a.playerCam && "Player camera", a.overlay && "Auto overlay"].filter(Boolean).join(", ") || "Off");
+    $("scenes-note").textContent = a.playerCam && a.plugin ? "Advanced Scene Switcher is running in OBS, so the player camera is left to it. Take the plugin out and this takes over."
+      : a.overlay && a.note ? `Auto overlay: ${a.note}` : a.overlay && !several() ? "Auto overlay starts once there's more than one Wii." : "";
+  });
 
   // Several at once: one big game with the others small beside it. Picked first and
   // put on together; from then on a press changes what's on stream there and then.
@@ -6833,6 +6864,7 @@
   }
 
   const renderWiis = guard("Wiis", () => {
+    renderScenes();
     const bar = $("wii-tabs");
     const rows = several() ? wiis.setups : [];
     bar.hidden = !rows.length;

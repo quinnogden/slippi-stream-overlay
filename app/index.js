@@ -70,6 +70,7 @@ const { createWiiNetwork }   = require("./lib/console/wii-network");
 const { createWiiLink }      = require("./lib/console/wii-link");
 const { createMirrors }      = require("./lib/console/mirrors");
 const { createOnAir }        = require("./lib/setups/on-air");
+const { createSceneSwitcher } = require("./lib/setups/scene-switcher");
 const { createMulti }        = require("./lib/setups/multi");
 const netProbe               = require("./lib/console/net-probe");
 const { launcherConsoles }   = require("./lib/slippi-launcher");
@@ -218,6 +219,12 @@ const onAir         = createOnAir({
   names: (collection) => namesIn("side-setup-obs.json", collection),
   bracketOps: () => shared.bracketOps, changed: () => manage.publish(),
 });
+// What the app changes on stream by itself: the player camera between games, and which Wiis are on.
+const scenes        = createSceneSwitcher({
+  setups, onAir, obs: ctx.obs, program: () => obsScene.snapshot().program, wanted: () => !series.isBair(),
+  mainPicture: (collection) => obsInputs(collection).game ?? null,
+  file: path.join(dataDir, "scene-switcher.json"), changed: () => manage.publish(),
+});
 const controlStatus = createControlStatus(ctx, main.portInfo, { bairChannels, obsScene, pictures, gameSwitch, wiiOnAir: onAir });
 // Presses Refresh for an overlay in OBS that didn't load.
 const overlayRescue = createOverlayRescue({ obs: ctx.obs });
@@ -269,7 +276,7 @@ const wiiLink       = createWiiLink({
   root: config.WII_FOLDER, source: main.source, wiiNetwork, launcherConsoles, emit: channel.emit,
 });
 // Adding, changing and taking off the Wiis beside Main, and the dock's tabs.
-const manage        = createManage(shared, { wiiLink, wiiNetwork, mirrors, onAir });
+const manage        = createManage(shared, { wiiLink, wiiNetwork, mirrors, onAir, scenes });
 // Run the bracket's presses (call, start, stream, report, reset) on any set,
 // and the stream mark on each set loaded.
 const bracketOps    = shared.bracketOps = createBracketOps(ctx, {
@@ -391,6 +398,7 @@ registerRoutes(app, {
   setups,
   manage,
   onAir,
+  scenes,
   store,
   event: ctx.event,
   startgg: ctx.startgg,
@@ -524,6 +532,7 @@ clipTv.start();
 obsScene.start();
 pictures.start();
 onAir.start();
+scenes.start();
 ctx.obs.applySettings();
 
 ctx.event.start();

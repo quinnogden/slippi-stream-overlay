@@ -111,6 +111,8 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
   let following = false; // the clip feed is being changed
   let toFollow = null;   // …and the names to change it by next
   let feedWrong = false; // it shows another Wii's game: OBS refused
+  let amiss = 0;         // looks at OBS since it refused to be put right
+  let hand = () => {};   // told of each press by hand that went through
 
   /** One at a time: a slow OBS never ends on the older press. */
   const inTurn = (fn) => {
@@ -318,7 +320,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
   }
   const theirs = (list) => list.map((s) => s.name).join(", ").replace(/, ([^,]*)$/, " and $1");
 
-  async function change({ id, beside = [], camera: wanted = true, sure = false, cut = true }) {
+  async function change({ id, beside = [], camera: wanted = true, sure = false, cut = true, auto = false, to = null }) {
     const ids = [...new Set([id, ...beside])];
     const list = ids.map((x) => setups.get(x));
     if (!list.every(Boolean)) return { ok: false, error: "There's no such Wii" };
@@ -349,7 +351,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
       if (!o.offline && !o.names && (several || id !== MAIN)) return refuse(`the scene collection open in OBS isn't set up for it (run ${SCRIPT})`);
       if (several && o.names && !o.names.multi) return refuse(`OBS has no scene for several yet (run ${SCRIPT} again)`);
       if (!camera && !several && o.names && !o.names.noCam) return refuse(`OBS isn't set up to go without the camera yet (run ${SCRIPT} again)`);
-      const scene = several ? o.names?.multi.scene : o.names?.game;
+      const scene = several ? o.names?.multi.scene : to ?? o.names?.game;
       const at = o.names ? await obs.scenes() : null;
 
       if (o.names) {
@@ -372,6 +374,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
         const cam = several ? { items: [] } : await camItems(o.names, camera);
         const r = cam.error ? { ok: false, error: cam.error } : await setItems([...itemsFor(o.names, ids), ...cam.items.filter((i) => i.on || i.scene !== o.names.game)]);
         if (!r.ok) {
+          if (r.back === false) { amiss = 0; mend(); }
           if (r.back === false) setProblem(`OBS stopped partway to ${theirs(list)}, so its picture may not match ${was.name}'s set: ${r.error}`);
           return refuse(`${r.error}. ${sameWiis ? "Try again" : `${theirs(before)} ${before.length > 1 ? "are" : "is"} still up`}`);
         }
@@ -388,8 +391,8 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
         if (!camera && !several) setTimeout(() => inTurn(camOff), panelMs).unref?.();
         log(several ? `${theirs(list)} are on stream, ${s.name} the big one` : `${s.name} is on stream${camera ? "" : ", without the camera"}`);
       }
-      // The big one's tab, but nobody's is taken from them for a change among the small ones.
-      if (was !== s || !several) setups.setOpen(id);
+      // The big one's tab, but nobody's is taken from them for a change among the small ones, or one the app made.
+      if (!auto && (was !== s || !several)) setups.setOpen(id);
 
       const warnings = [];
       if (o.offline) warnings.push("OBS isn't connected, so its picture didn't change");
@@ -438,7 +441,12 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
     const cam = list.length > 1 ? { items: [] } : await camItems(o.names, setups.camera);
     const r = cam.error ? { ok: false, error: cam.error } : await setItems([...itemsFor(o.names, list.map((x) => x.id)), ...cam.items]);
     setProblem(r.ok ? null : `OBS isn't showing ${theirs(list)} right: ${r.error}`);
+    if (r.ok) amiss = 0; else mend();
     follow(o.names);
+  }
+  /** OBS refused partway, and shows a mix of two Wiis: put right as soon as it will, however long that is. */
+  function mend() {
+    setTimeout(() => { if (problem) sync(); }, feedMs * (++amiss > FEED_TRIES ? 10 : 1)).unref?.();
   }
   const sync = () => inTurn(match).catch((err) => log(`Matching OBS failed: ${err?.stack ?? err}`));
 
@@ -456,10 +464,18 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
   return {
     /**
      * Put a Wii on stream, by itself or with others beside it.
-     * @param {{ id: string, beside?: string[], camera?: boolean, sure?: boolean, cut?: boolean }} o — camera: false for none (one Wii, not Main); sure: the operator knows its mirror is closed; cut: to the Game scene
+     * @param {{ id: string, beside?: string[], camera?: boolean, sure?: boolean, cut?: boolean, auto?: boolean, to?: string }} o — camera: false for none (one Wii, not Main); sure: the operator knows its mirror is closed; cut: to the Game scene (or `to`); auto: the app's own doing, not a press
      * @returns {Promise<{ ok: boolean, already?: boolean, warning?: string, confirm?: boolean, error?: string }>}
      */
-    put: (o) => inTurn(() => change(o)),
+    put: (o) => inTurn(async () => {
+      const r = await change(o);
+      if (r.ok && !o.auto) hand(o);
+      return r;
+    }),
+    /** Hear of each press by hand that went through (scene-switcher.js). */
+    onHand(fn) { hand = fn; },
+    /** What the script called things, in the collection OBS has open; null where it never ran. */
+    names: () => known,
     sync,
     /** A mirror opened or closed: each capture finds its own window again. */
     mirrorsChanged: () => (inUse() ? inTurn(async () => { const o = await inObs(); if (o.names) await point(o.names); }).catch((err) => log(err.message)) : null),

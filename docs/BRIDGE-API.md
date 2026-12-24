@@ -301,6 +301,7 @@ Dock only, sticky; sent when it reads differently (`lib/setups/manage.js` `view(
   room: 2,                          // how many more can be added
   blocked: null | "…",              // why no other Wii can run now (Bair, the app's own Wii link)
   aside: ["side"],                  // set aside while Bair is on
+  auto: { playerCam, overlay, plugin, note }, // the scene switcher: its two switches, Advanced Scene Switcher loaded in OBS, what the auto overlay waits for (or null)
   air: { changing, problem, clipHold }, // the Wii OBS is changing to (or null), what OBS isn't showing right, no clips yet after a change
   setups: [{                        // Main first
     id: "side", name, folder, nick, // nick: the folder's name, which is the Wii's nickname
@@ -721,6 +722,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/api/setups` | The `setups` payload above. **A press on a set says whose it is** (`lib/server/which-setup.js`): `X-Tab: <id>` is the tab it was drawn for, refused (409) when another is open now; `X-Wii: <id>` answers that Wii's own question whichever tab is open; neither means the open tab. Reads answer for the open tab |
 | `POST` | `/api/setups/open` | `{ id }`: open that Wii's tab. Never changes what's on stream |
 | `POST` | `/api/setups/on-air` | `{ id, beside?, camera?, sure? }`: show viewers that Wii, in OBS and the overlays, and open its tab (`lib/setups/on-air.js`); with `beside` (ids), it's the big one and those are small beside it, in OBS's `Multi` scene; `camera: false` shows one without the player camera (ignored for Main and with `beside`). `{ ok: false, confirm: true, error }` when its mirror is closed, until `sure`. A refusal by OBS changes nothing, except of the scene cut alone: that's a `warning`, and the same request again makes the cut. `warning` says what else didn't follow. Presses run one at a time |
+| `POST` | `/api/setups/auto` | `{ playerCam?, overlay? }` (booleans): the scene switcher's two switches (`lib/setups/scene-switcher.js`), saved in `data/scene-switcher.json`. A 409 with Bair on. An `/api/setups/on-air` that goes through turns `overlay` off |
 | `POST` | `/api/setups/add` | `{ folder, name?, station? }`: another Wii, by the folder the Launcher writes its games to. Refused when another has that folder, nickname, name or station, with Bair or the app's own Wii link on, or with four already. `{ ok, id }` |
 | `POST` | `/api/setups/update` | `{ id, name?, folder?, station?: number \| null, tracking?, sure? }`. `tracking: false` makes it a **friendlies setup** (Main too, on stream or not): its games aren't read, its scoreboard is cleared, and `scoreboard.friendlies` is `true` (the key is absent otherwise) while nobody types a name or score on it. `{ ok: false, confirm: true, error }` when a set not reported yet would come off, until `sure`; one already won is still reported by hands-off. Refused with Bair on |
 | `POST` | `/api/setups/remove` | `{ id, sure? }`. `{ ok: false, confirm: true, error }` when an unreported set is on its scoreboard, until `sure`. Never Main, nor the one on stream. Its replays stay |

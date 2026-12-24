@@ -309,6 +309,7 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .air-one:has(.air-bare) { flex: 1.6 1 136px; }
 .air-one > .air-bare { flex: 0 0 auto; padding-inline: 8px; }
 .key.air-key.lit { color: #fff; background: #b3261e; border-color: var(--d-red); }
+.air-note { flex: none; padding: 0 var(--pad) 7px; }
 .key.air-key.open { border-color: var(--d-ink-dim); }
 /* Several at once: each Wii on or off, and which is the big one. */
 .air-several { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 0 var(--pad) 7px; }

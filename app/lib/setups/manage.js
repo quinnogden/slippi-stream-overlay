@@ -30,7 +30,7 @@ const nickOf = (folder) => path.basename(path.resolve(folder));
  * @param {object} shared — create-setup.js's, with `setups`, `config`, `channel`, `series` and `refresh`
  * @param {{ wiiLink?: object, wiiNetwork?: object, mirrors?: object, onAir?: object, log?: Function }} [deps] — onAir: on-air.js
  */
-function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = null, onAir = null, log = (m) => console.log(`[setups] ${m}`) } = {}) {
+function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = null, onAir = null, scenes = null, log = (m) => console.log(`[setups] ${m}`) } = {}) {
   const { setups, config, series, channel } = shared;
   const folderOf = (s) => s.folder ?? config.SLP_FOLDER;
   /** Every Wii there is, running or set aside. */
@@ -214,7 +214,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
   }
 
   const view = () => ({
-    onAir: setups.onAir.id, beside: setups.beside.map((s) => s.id), camera: setups.camera, ...(onAir ? { air: onAir.snapshot() } : {}), open: setups.open.id, room: SIDES.length - known().length + 1, blocked: blocked(),
+    onAir: setups.onAir.id, beside: setups.beside.map((s) => s.id), camera: setups.camera, ...(onAir ? { air: onAir.snapshot() } : {}), ...(scenes ? { auto: scenes.snapshot() } : {}), open: setups.open.id, room: SIDES.length - known().length + 1, blocked: blocked(),
     setups: setups.all().map(rowOf), aside: setups.aside.map((s) => s.name),
   });
 

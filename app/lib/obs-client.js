@@ -762,6 +762,11 @@ class ObsClient {
     return this._ask(async () => ({ name: (await this._call("GetSceneCollectionList")).currentSceneCollectionName }));
   }
 
+  /** The names of the hotkeys OBS and its plugins have: a loaded plugin's are among them. */
+  hotkeyNames() {
+    return this._ask(async () => ({ names: (await this._call("GetHotkeyList")).hotkeys }));
+  }
+
   /** Jump a media source to `ms` into its file. */
   setMediaCursor(inputName, ms) {
     return this._ask(async () => {
@@ -822,7 +827,8 @@ class ObsClient {
     try {
       return { ok: true, ...(await fn()) };
     } catch (e) {
-      return { ok: false, error: `OBS request failed: ${e?.message ?? e}` };
+      // `code` is there only when OBS itself said no: none is no answer at all.
+      return { ok: false, error: `OBS request failed: ${e?.message ?? e}`, ...(e?.code != null ? { code: e.code } : {}) };
     }
   }
 

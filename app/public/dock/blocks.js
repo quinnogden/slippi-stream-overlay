@@ -104,6 +104,8 @@
       find: "loop last 20" },
     { id: "obsconn",     group: "Settings",    name: "OBS connection",         what: "Address, password, and what's watched", settings: "OBS",
       find: "websocket port game audio" },
+    { id: "scenes",      group: "Settings",    name: "Scene switcher",         what: "What changes on stream by itself", settings: "OBS", series: HA,
+      find: "auto automatic overlay player camera cam between games multi several wii advanced scene" },
     { id: "accounts",    group: "Settings",    name: "Accounts and folders",   what: "start.gg, LuckyStats, replay folders", settings: "Accounts",
       find: "token key login log in password api slippi archive video" },
     { id: "wiinet",      group: "Settings",    name: "Wii network",            what: "The address to type into the Wii", settings: "Wii",

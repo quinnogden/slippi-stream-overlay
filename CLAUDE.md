@@ -72,7 +72,7 @@ LuckyStats ← replays/uploader.js (each stream set's .slp + context.json, after
 index.js                   composition root
 config.js                  committed defaults     config.local.js  gitignored (token, per-machine paths)
 clipper-settings.json      gitignored, written by the dock — must stay at this path
-data/                      gitignored: live-state.json (a side Wii's: live-state-<id>.json), dock-layout.json, crews.json, stream-sets.json, hands-off.json, setups.json, and local_players.json by default
+data/                      gitignored: live-state.json (a side Wii's: live-state-<id>.json), dock-layout.json, crews.json, stream-sets.json, hands-off.json, setups.json, scene-switcher.json, and local_players.json by default
 *.example.*                tracked samples of the per-machine files (config.local, clipper-settings,
                            data/local_players) — docs/FRESH-INSTALL.md "Starting from scratch"
 stats-cache/               gitignored, one start.gg set history per player
@@ -86,7 +86,7 @@ scripts/                   preflight.js  capture-startgg.js  spoof-stats.js  scr
                            bair-bake.js (the Bair plates)  bair-obs.js (the Bair OBS scenes)
                            bair-showcase/ (every Bair page played by hand, offline)
 lib/
-  setups/                  setups.js  create-setup.js  side-store.js  manage.js  on-air.js  multi.js
+  setups/                  setups.js  create-setup.js  side-store.js  manage.js  on-air.js  multi.js  scene-switcher.js
   scoreboard/              store.js  persist.js  set-text.js
   ports/                   port-map.js
   players/                 player-db.js  mains-learning.js  fill-mains.js
@@ -129,6 +129,7 @@ A **setup** is one Wii with its own scoreboard, ports, live game, game folder, s
 - **`on-air.js` is the one way a Wii goes on stream** (`put()`): popup down, OBS's items (on before off, all put back when OBS refuses one), the overlays in one patch, then the cut; one press at a time. Items never mutes. It also points each capture at the window whose title ends in exactly its Wii's nickname, and matches OBS to what's on air at every connect. What things are called in OBS is `scripts/side-setup-obs.js`'s, per collection; without its names only Main can be on.
 - **Several on stream** (`setups.beside`, small beside the big one on air): every overlay but `/o/multi` and all the sound follow the big one, and stats, combos and clips need a Wii on stream **alone** (`setups.alone()`). A check for "can viewers see it" is `setups.onStream`, not `onAir`. Places are `overlays/multi/geometry.js`'s, for the page and OBS alike; with that scene on program, `multi.js` covers the page before anything moves.
 - **A side can go on without the player camera** (`setups.camera`, the overlays' own `camera` section; never Main): `on-air.js` hides and shows what the script's `noCam` names, and touches nothing of the camera's unless it had taken it off.
+- **`scene-switcher.js` is all that changes the scene by itself** (Hundred Acres; [docs/WII.md](docs/WII.md) "What changes by itself"): the player camera between games, by the picture, and **Auto overlay**, off until it's turned on, which puts on the Wiis with a set being played through `on-air.js put({ auto: true })`. A press by hand turns Auto off; `auto` never moves the dock's tab. It only leaves `Game`, `Player` and `Multi`, and **no answer from OBS is never a black picture** (`code` 702 is).
 - **Clips follow the Wii on stream**, and none is saved for 15s after a change (`clipHold()`: the buffer still holds the other game).
 - `stopSide()` has to undo whatever a new per-setup module starts.
 

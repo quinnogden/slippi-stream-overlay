@@ -93,6 +93,20 @@ Main and up to three more, each running its own sets ([the design](superpowers/s
 - **Before an event**, `node app/scripts/preflight.js` checks each Wii's folder and nickname, and that OBS still has everything the script made (`scripts/side-setup-check.js`).
 - **Not confirmed:** the Launcher holding four real Wiis. Its source shows no limit; two were tried here.
 
+### What changes by itself
+
+`lib/setups/scene-switcher.js`, Hundred Acres only. It replaced Advanced Scene Switcher. Both switches are in Settings → OBS → **Scene switcher**, and it only ever leaves `Game`, `Player` and `Multi`: on a break or the bracket it does nothing.
+
+- **Player camera between games** (on): `Game` to `Player` once the game's picture has been black for 0.7s (2.5s while a game is on, so a black moment in one isn't the end), and back when there's a picture. It goes by the picture, so it works for a friendlies setup too. Only with one Wii on stream, and its camera on. While Advanced Scene Switcher is loaded in OBS it stands down: two switchers would race.
+- **Auto overlay** (off; the **Auto** key): the Wiis on stream are the ones with a set being played. One is shown by itself, two to four together, Main the big one.
+  - **Counted**: a live game (4s in, so it's named and has a picture), on a set not reported yet, on a Wii whose mirror is open. Never a friendlies setup. Main needs no names. **A closed mirror isn't counted**: opening one is how you say you want it shown.
+  - **Between games** a Wii stays for 30s, and a won set for 10s. Changes are at least 8s apart, and wait for the stats popup.
+  - **It comes before the player camera**: with another set being played, that goes on, not Main's camera. With nobody playing, nothing changes for 3 minutes, then it's Main's player camera.
+  - **A side by itself is shown without the camera** (it's pointed at Main's players), unless you last put that Wii on with it.
+  - **A press on a Wii's key turns it off**, and so what you picked stays. The dock's tab is never changed.
+  - With several on there are no clips and no stats lookups, as when you put them on yourself.
+- **What OBS refuses is tried again**: a cut after 5s, a change after 15s, and a change it left half done every 3s until it's right.
+
 ## Not confirmed yet
 
 - How long a Wii holds a dead session after its cable drops, and whether a reconnect resumes or overflows (cable pulls of 5s, 30s and 90s mid-game).

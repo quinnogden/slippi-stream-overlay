@@ -39,6 +39,7 @@
     <div class="wii-tabs" id="wii-tabs" role="group" aria-label="Wiis" hidden></div>
     <!-- …and which one viewers see: OBS's picture and sound, and the overlays. -->
     <div class="air-row" id="air-row" role="group" aria-label="On stream" hidden></div>
+    <div class="u-note air-note" id="air-note" hidden></div>
     <div class="air-several" id="air-several" role="group" aria-label="Several on stream" hidden></div>
 
     <!-- What needs an answer, on every page: OBS's problems, one line each with its fix
@@ -853,6 +854,17 @@
       <div class="key-row">
         <button class="key go" id="btn-obs-save" type="button" title="Save these and connect to OBS">Save connection</button>
       </div>
+    </section>
+
+    <section class="card" data-block="scenes">
+      <div class="card-head">
+        <span class="label">Scene switcher</span>
+        <span class="fold-sum" id="sum-scenes"></span>
+      </div>
+      <label class="field check" title="Game to Player when a game leaves the screen, and back when the next one starts"><input type="checkbox" id="scenes-cam" /><span>Player camera between games</span></label>
+      <label class="field check" title="The Wiis with a set being played go on stream by themselves: one alone, or two to four together"><input type="checkbox" id="scenes-overlay" /><span>Auto overlay</span></label>
+      <div class="u-note" id="scenes-note"></div>
+      <div class="hint">Auto overlay shows whichever Wiis have a set being played, Main big. It skips friendlies setups and any Wii whose mirror is closed, and comes before the player camera. Putting a Wii on stream yourself turns it off. Neither one touches OBS while it's on another scene, such as a break.</div>
     </section>
 
     <section class="card" data-block="accounts">
