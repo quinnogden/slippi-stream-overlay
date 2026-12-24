@@ -182,7 +182,8 @@ function evaluate(f, app = {}, now = Date.now()) {
     const frozen = p.stillSince != null && now - (game ? Math.max(p.stillSince, from) : p.stillSince) >= GRACE.frozen;
     if (game && p.onAir === false) {
       if (black || frozen) add("obs", "warn", `black:${p.name}`, `${p.of}'s picture (${p.name}) is ${black ? "black" : "stuck"}: it isn't ready to go on stream`, restart(p.name));
-    } else if (black) add("obs", game ? "error" : "warn", `black:${p.name}`, game ? `The game's picture (${p.name}) is black` : `The camera "${p.name}" is black or unplugged`, restart(p.name));
+    } else if (black && p.shut) add("obs", "error", `black:${p.name}`, `${p.of}'s mirror is closed, so its game is black on stream: press Mirror in the Slippi Launcher`);
+    else if (black) add("obs", game ? "error" : "warn", `black:${p.name}`, game ? `The game's picture (${p.name}) is black` : `The camera "${p.name}" is black or unplugged`, restart(p.name));
     else if (frozen) add("obs", "warn", `frozen:${p.name}`, game ? `The game's picture (${p.name}) hasn't moved for ${Math.round(GRACE.frozen / 1000)} seconds` : `The camera "${p.name}" is frozen or unplugged`, restart(p.name));
   }
 

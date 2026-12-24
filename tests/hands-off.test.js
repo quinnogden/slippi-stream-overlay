@@ -620,11 +620,12 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
   const SHORT = path.join(__dirname, "fixtures", "slp", "short-game.slp");
   const FOX = raw(0, "Fox"), PEACH = raw(2, "Peach");
   /** Game 1 scored, then the app off for `games` more, the first of them `gapS` after game 1. */
-  async function offFor(games, { gapS = 30, winner = 2, ports = [FOX, PEACH] } = {}) {
+  async function offFor(games, { gapS = 30, winner = 2, ports = [FOX, PEACH], bo5 = false } = {}) {
     const own = fs.mkdtempSync(path.join(dir, "slp-"));
     const at = Date.now() / 1000;
     const file = (name, s, from = SHORT) => { const f = path.join(own, name); from ? fs.copyFileSync(from, f) : fs.writeFileSync(f, ""); fs.utimesSync(f, s, s); return f; };
     const s = await rig({ on: true });
+    if (bo5) s.store.setSetRules({ singles: { defaultLabel: "Bo5", topLabel: "Bo5", topN: 0 } });
     const [x] = s.open();
     s.main(x, 0, "Fox"); s.main(x, 1, ports[1] === PEACH ? "Peach" : "Marth");
     await s.start(...ports);
@@ -643,6 +644,16 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     assert.deepStrictEqual(back.store.scoreboard().games.map((g) => path.basename(g.replay.file)), ["Game_1.slp", "Game_2.slp", "Game_3.slp"].slice(0, toWin));
     await back.later(1000);
     assert.deepStrictEqual(back.reports().map((r) => [r.id, r.winner]), [[set.setId, set.entrantIds[1]]]);
+
+    // Reading one holds everything else up, so they're read one a second.
+    const long = await offFor([SHORT, SHORT, SHORT], { bo5: true, winner: 0 });
+    const count = () => long.back.store.scoreboard().games.length;
+    assert.strictEqual(count(), 2);
+    assert.match(long.back.ctxHolds(), /still being read/);
+    long.back.handsOff.tick();
+    assert.strictEqual(count(), 3);
+    long.back.handsOff.tick();
+    assert.deepStrictEqual([count(), long.back.ctxHolds()], [4, null]);
   });
 
   await test("a missed game that may be somebody else's isn't put on, and holds the report", async () => {
@@ -660,7 +671,7 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
   await test("a game still being written when the app comes back is waited for, then counted", async () => {
     const { back, own } = await offFor([null]);
     assert.strictEqual(back.store.scoreboard().games.length, 1);
-    assert.match(back.ctxHolds(), /still being written/);
+    assert.match(back.ctxHolds(), /still being read/);
     fs.writeFileSync(path.join(own, "Game_2.slp"), fs.readFileSync(SHORT));
     back.handsOff.tick();
     assert.deepStrictEqual(back.store.scoreboard().sides.map((s) => s.score), [0, 2]);

@@ -25,6 +25,7 @@ const path   = require("path");
 
 const { createOnAir, windowOf } = require("../app/lib/setups/on-air");
 const { plan, build } = require("../app/scripts/side-setup-obs");
+const { createMirrors } = require("../app/lib/console/mirrors");
 const { createMulti } = require("../app/lib/setups/multi");
 const { layout } = require("../overlays/multi/geometry");
 const { createManage } = require("../app/lib/setups/manage");
@@ -35,7 +36,7 @@ const { createClipLibrary } = require("../app/lib/clips/library");
 const { createSeries } = require("../app/lib/series");
 const { hundredAcres, connected, mirrorWindow } = require("./helpers/fake-obs");
 const sandbox = require("./helpers/overlay-sandbox");
-const { rig, routes, dock, until, load, play, tick, wait, wire, cleanUp } = require("./helpers/setups-rig");
+const { PORTS, rig, routes, dock, until, load, play, tick, wait, wire, cleanUp } = require("./helpers/setups-rig");
 
 let failed = 0;
 const say = console.log;
@@ -55,7 +56,7 @@ const SIDES = [{ id: "side", nick: "side" }];
 const FOUR = ["side", "side2", "side3"].map((id) => ({ id, nick: id }));
 
 /** The app with Main and `sides`, and OBS as the script leaves it. */
-async function stage({ sides = SIDES, scripted = true, isOpen = () => true, w = hundredAcres(), now } = {}) {
+async function stage({ sides = SIDES, scripted = true, isOpen = () => true, look, w = hundredAcres(), now } = {}) {
   let names = {};
   if (scripted) {
     const s = await connected(w, { script: true });
@@ -71,7 +72,7 @@ async function stage({ sides = SIDES, scripted = true, isOpen = () => true, w = 
   const said = [];
   const multi = createMulti({ setups: r.setups, shut: (s) => air.mirrorShut(s), emit: r.channel.emit });
   const air = createOnAir({
-    setups: r.setups, obs, multi, coverMs: 0, panelMs: 20, names: (c) => names[c] ?? {}, nickOf: (s) => s.id, mirrors: { isOpen },
+    setups: r.setups, obs, multi, coverMs: 0, panelMs: 20, names: (c) => names[c] ?? {}, nickOf: (s) => s.id, mirrors: { isOpen, look }, darkMs: 5,
     bracketOps: () => r.bracketOps, popupMs: 0, log: (m) => said.push(m), ...(now ? { now } : {}),
   });
   air.start();
@@ -264,6 +265,41 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     open = true;
     assert.ok((await s.air.put({ id: "side" })).ok);
     s.done();
+
+    // Opened, or closed, since it was last looked at: the press looks again.
+    let known = false, really = true;
+    const late = await stage({ isOpen: () => known, look: async () => { known = really; } });
+    assert.ok((await late.air.put({ id: "side" })).ok);
+    await late.air.put({ id: "main" });
+    really = false;
+    assert.ok((await late.air.put({ id: "side" })).confirm);
+    late.done();
+  });
+
+  await test("an open mirror with a game on that's still black in OBS gets a moment, then asks", async () => {
+    const s = await stage();
+    const side = s.setups.get("side");
+    s.w.dark.add("Slippi side");
+    assert.ok((await s.air.put({ id: "side" })).ok, "between games nothing says what it should show");
+    await s.air.put({ id: "main" });
+    side.source.emit("game-start", PORTS, 31);
+    await wait(20); // the clip feed follows
+    s.w.did.length = 0;
+    const r = await s.air.put({ id: "side" });
+    assert.deepStrictEqual([r.confirm, /still black/.test(r.error), s.setups.onAir.id, s.w.did], [true, true, "main", []]);
+    assert.ok((await s.air.put({ id: "side", sure: true })).ok);
+    await s.air.put({ id: "main" });
+    setTimeout(() => s.w.dark.clear(), 8); // OBS takes a second or two to find a mirror just opened
+    assert.ok((await s.air.put({ id: "side" })).ok);
+    whole(s);
+    s.done();
+  });
+
+  await test("two looks at the mirrors at once are one", async () => {
+    let reads = 0;
+    const m = createMirrors({ wanted: () => true, onChange() {}, read: async () => { reads++; await wait(5); return ["side"]; } });
+    await Promise.all([m.look(), m.look()]);
+    assert.deepStrictEqual([reads, m.isOpen("Side"), m.isOpen("side2")], [1, true, false]);
   });
 
   await test("presses made together end on the last one", async () => {

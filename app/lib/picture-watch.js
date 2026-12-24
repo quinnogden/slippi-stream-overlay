@@ -14,19 +14,23 @@
  * switched off (the eye in OBS's source list, one stray click): the game
  * would be on air with no TV round it.
  *
+ * A Wii that isn't on stream (`slow`) is looked at every SLOW rounds: each look is
+ * work for OBS, and all its picture has to be is ready for when it's wanted.
+ *
  * Runs only with Watch OBS on, and one round at a time, so a slow OBS is asked
  * less often rather than more.
  */
 "use strict";
 
 const LOOK_MS = 5000;
+const SLOW = 6;         // rounds
 const DARK_LEVEL = 2;   // of 255: a lit room or any stage is far above it
 
 /** A Bair scene's own page, as app/scripts/bair-obs.js names them. */
 const BAIR_PAGE = /^Bair · .+ page$/;
 
 /**
- * @param {{ obs, inputs: (collection: string|null) => Array<{ name: string, role: "game"|"camera", wii?: string }>,
+ * @param {{ obs, inputs: (collection: string|null) => Array<{ name: string, role: "game"|"camera", wii?: string, slow?: boolean }>,
  *           program?: () => string|null, enabled?: () => boolean, now?: () => number }} opts
  */
 function createPictureWatch({ obs, inputs, program = () => null, enabled = () => true, now = Date.now }) {
@@ -34,6 +38,7 @@ function createPictureWatch({ obs, inputs, program = () => null, enabled = () =>
   let collection = null;
   let hidden = null;        // { scene, source }: the scene on air's page, switched off
   let looking = false;
+  let round = 0;
 
   async function look() {
     if (looking || !enabled()) return;
@@ -41,7 +46,9 @@ function createPictureWatch({ obs, inputs, program = () => null, enabled = () =>
     try {
       const list = inputs(collection);
       for (const name of [...seen.keys()]) if (!list.some((i) => i.name === name)) seen.delete(name);
-      for (const { name, role, wii } of list) {
+      const all = round++ % SLOW === 0;
+      for (const { name, role, wii, slow } of list) {
+        if (slow && !all) continue;
         const r = await obs.lookAt(name);
         // Not shown anywhere, or no answer: nothing is known about it.
         if (!r.ok || !r.showing) { seen.delete(name); continue; }
@@ -81,4 +88,4 @@ function createPictureWatch({ obs, inputs, program = () => null, enabled = () =>
   };
 }
 
-module.exports = { createPictureWatch, LOOK_MS, DARK_LEVEL };
+module.exports = { createPictureWatch, LOOK_MS, SLOW, DARK_LEVEL };

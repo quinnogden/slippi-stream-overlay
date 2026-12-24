@@ -717,7 +717,7 @@ function createHandsOff(ctx, opts = {}) {
   /** Why the set on the scoreboard isn't to be reported by itself, or null. */
   function holds(sb) {
     if (saved.asking) return "is it still the same set?";
-    if (catching) return "a game played while the app was off is still being written";
+    if (catching) return "a game played while the app was off is still being read";
     if (saved.doubt) return `${saved.doubt}: check the score, then press Report`;
     if (keptMore(sb)) return "it was on a scoreboard before with games that aren't on this one: add them with +, then press Report";
     if (sb.games.some((g) => !g.replay)) return "a game was scored by hand, so press Report";
@@ -1297,7 +1297,8 @@ function createHandsOff(ctx, opts = {}) {
    * Games played while the app was off go on the set they belong to: the same
    * two on the same ports, no long gap from one to the next, up to the one that
    * wins it. When that can't be told of one, it says so instead, and the set
-   * isn't reported by itself.
+   * isn't reported by itself. One game a second: reading one takes up to half a
+   * second, and the Wii on stream is waiting meanwhile.
    * @param {boolean} [last] — the next game is starting: what's still being written won't be waited for
    */
   function catchUp(last = false) {
@@ -1326,6 +1327,7 @@ function createHandsOff(ctx, opts = {}) {
         else catching = { file };
         break;
       }
+      if (add.length && !last) { catching = { file }; break; }
       const g = readGame(file);
       if (g.ok && g.handwarmer) { end = g.endMs; continue; }
       const why = !g.ok ? g.error : !samePeople(ports, g.ports) ? "two others were playing" : g.startMs - end > GAP_MS ? "it came too long after the last one" : g.winnerPort == null ? "it had no winner" : null;

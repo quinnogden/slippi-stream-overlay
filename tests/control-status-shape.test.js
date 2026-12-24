@@ -219,6 +219,7 @@ function ctxFor() {
     assert.deepStrictEqual(of({ gameLive: false, pictures: [black()] }), [["black:Slippi side", "warn", "restart-input"]], "in the background, during its own game: a warning");
     assert.deepStrictEqual(of({ gameLive: true, gameSince: T0, pictures: [black({ live: false })] }), [], "no game on it: nothing says what it should show");
     assert.deepStrictEqual(of({ gameLive: true, gameSince: T0, pictures: [black({ onAir: true })] }), [["black:Slippi side", "error", "restart-input"]]);
+    assert.deepStrictEqual(of({ gameLive: true, gameSince: T0, pictures: [black({ onAir: true, shut: true })] }), [["black:Slippi side", "error", undefined]], "its mirror was closed: nothing in OBS to restart");
     assert.deepStrictEqual(evaluate(facts, { airProblem: "OBS isn't showing Side's game", air: "side" }, t).issues.find((i) => i.id === "on-air").fix, { label: "Try again", action: "on-air", input: "side" });
   });
 
@@ -247,6 +248,19 @@ function ctxFor() {
     on = "Bair Gameplay";
     await watch.look();
     assert.deepStrictEqual(judge({ ...game, bair: { on: true, connected: true, hasScenes: true, moves: true } }), ["error bair-hidden"], "hidden: not judged; the scene's own page switched off is");
+  });
+
+  await test("a Wii that isn't on stream has its picture looked at once in a while", async () => {
+    const { createPictureWatch, SLOW } = require("../app/lib/picture-watch");
+    const looked = { on: 0, off: 0 };
+    let slow = true;
+    const watch = createPictureWatch({ obs: { lookAt: async (n) => { looked[n]++; return { ok: true, showing: true, level: 90, print: String(looked[n]) }; } },
+      inputs: () => [{ name: "on", role: "game" }, { name: "off", role: "game", wii: "side", slow }] });
+    for (let i = 0; i < SLOW; i++) await watch.look();
+    assert.deepStrictEqual([looked, watch.snapshot().length], [{ on: SLOW, off: 1 }, 2], "and what was seen of it is kept");
+    slow = false;
+    for (let i = 0; i < 2; i++) await watch.look();
+    assert.strictEqual(looked.off, 3, "every round, once it's on");
   });
 
   await test("restarting: a game capture's overlay setting is flipped and put back, a camera gets an empty change", async () => {

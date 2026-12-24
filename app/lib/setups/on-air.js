@@ -27,6 +27,10 @@
  * was left that way, so nothing of the camera's is touched otherwise. In the
  * scene on stream the camera goes last, once the panel has closed over it.
  *
+ * **A black picture asks first**: a mirror that's closed (looked at again at the
+ * press: it may have been opened, or closed, a second ago), or one that's open
+ * with a game on that OBS has no picture of.
+ *
  * Presses run one at a time, in the order they came.
  *
  * It also keeps two things right in OBS, for every Wii:
@@ -46,6 +50,7 @@
 
 const { MAIN } = require("./setups");
 const { NAMES: FEED_NAMES, FEED, SECONDS } = require("../clips/feed");
+const { DARK_LEVEL } = require("../picture-watch");
 const { layout } = require("../../../overlays/multi/geometry");
 
 /** The buffer's length: until then a clip would hold some of the game before. */
@@ -56,6 +61,9 @@ const POPUP_MS = 700;
 const COVER_MS = 450;
 /** The side panel closing over the camera (side-panel.css), before OBS turns it off under it. */
 const PANEL_MS = 2500;
+/** How long a mirror just opened has to get its picture into OBS, before a press asks. */
+const DARK_TRIES = 5;
+const DARK_MS = 600;
 /** "Window title must match" (libobs' WINDOW_PRIORITY_TITLE): no window, rather than another Wii's. */
 const TITLE_MUST_MATCH = 1;
 const SCRIPT = "app/scripts/side-setup-obs.js";
@@ -84,12 +92,12 @@ const itemsOf = (wii) => [wii.picture, ...soundsOf(wii)];
  * @param {(collection: string) => object} o.names — side-setup-obs.js's, for a scene collection:
  *   { gameScene, game, multi?: { scene, crop }, noCam?: { hide, show: [{ scene, source }] }, wiis: { <id>: { picture, sound, also?, clipSound? } } }, {} when it hasn't run there
  * @param {(setup: object) => string|null} o.nickOf
- * @param {{ isOpen: (nick: string) => boolean|null }} [o.mirrors]
+ * @param {{ isOpen: (nick: string) => boolean|null, look?: () => Promise<void> }} [o.mirrors]
  * @param {{ cover: (on: boolean) => void }} [o.multi] — multi.js
  * @param {() => object} [o.bracketOps]
  * @param {() => void} [o.changed] — something the dock shows about this has
  */
-function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null, bracketOps = () => null, changed = () => {}, now = Date.now, popupMs = POPUP_MS, coverMs = COVER_MS, panelMs = PANEL_MS, log = (m) => console.log(`[on-air] ${m}`) }) {
+function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null, bracketOps = () => null, changed = () => {}, now = Date.now, popupMs = POPUP_MS, coverMs = COVER_MS, panelMs = PANEL_MS, darkMs = DARK_MS, log = (m) => console.log(`[on-air] ${m}`) }) {
   let changing = null;   // the Wii being put on
   let problem = null;    // OBS doesn't show what's on air
   let uncut = false;     // the last press never got its scene: OBS refused the cut, or wasn't there
@@ -257,6 +265,16 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
   // ── Changes ─────────────────────────────────────────────────────────────────
 
   const mirrorShut = (s) => mirrors?.isOpen(nickOf(s) ?? "") === false;
+  /** Its mirror is open with a game on, and OBS has no picture of it, though it was given a moment. */
+  async function dark(s, picture) {
+    for (let i = 0; i < DARK_TRIES; i++) {
+      if (!s.state.currentGameState) return false; // between games nothing says what it should show
+      if (i) await new Promise((ok) => setTimeout(ok, darkMs));
+      const r = await obs.lookAt(picture);
+      if (!r.ok || !r.showing || r.level >= DARK_LEVEL) return false;
+    }
+    return true;
+  }
   const theirs = (list) => list.map((s) => s.name).join(", ").replace(/, ([^,]*)$/, " and $1");
 
   async function change({ id, beside = [], camera: wanted = true, sure = false, cut = true }) {
@@ -272,7 +290,9 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
     const same = sameWiis && camera === setups.camera;
     const refuse = (error) => ({ ok: false, error: several || sameWiis ? `Nothing changed: ${error}` : `${s.name} isn't on: ${error}` });
     if (same && !problem && !(cut && uncut)) return { ok: true, already: true };
-    if (!several && !sure && !sameWiis && mirrorShut(s)) {
+    const ask = !several && !sure && !sameWiis;
+    if (ask) await Promise.race([mirrors?.look?.(), new Promise((ok) => setTimeout(ok, 1000))]);
+    if (ask && mirrorShut(s)) {
       return { ok: false, confirm: true, error: "its mirror isn't open, so its game would be black on stream" };
     }
 
@@ -291,12 +311,17 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
       const scene = several ? o.names?.multi.scene : o.names?.game;
       const at = o.names ? await obs.scenes() : null;
 
+      if (o.names) {
+        await point(o.names);
+        if (ask && await dark(s, o.names.wiis[id].picture)) {
+          return { ok: false, confirm: true, error: "its mirror is open, but its picture is still black in OBS" };
+        }
+      }
       if (was !== s && was.store.statsShot().shown) {
         was.setStats.command({ action: "hide" });
         await new Promise((ok) => setTimeout(ok, popupMs));
       }
       if (o.names) {
-        await point(o.names);
         // On air already: out of sight while they move.
         if (several && multi && before.length > 1 && at.ok && at.program === scene) {
           covered = true;

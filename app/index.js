@@ -190,10 +190,13 @@ const pictures      = createPictureWatch({
       .filter(([k, v]) => k.startsWith("cam") && typeof v === "string" && v)
       .map(([, name]) => [name, { name, role: "camera" }]));
     if (typeof names.game === "string" && names.game) out.set(names.game, { name: names.game, role: "game" });
-    // Every Wii's, each judged by its own game.
+    // Every Wii's, each judged by its own game; now and then for one that isn't on stream.
     let wiis = {};
     if (setups.all().length > 1) try { wiis = namesIn("side-setup-obs.json", collection).wiis ?? {}; } catch { /* on-air.js says so */ }
-    for (const [id, { picture }] of Object.entries(wiis)) if (setups.get(id)) out.set(picture, { name: picture, role: "game", wii: id });
+    for (const [id, { picture }] of Object.entries(wiis)) {
+      const s = setups.get(id);
+      if (s) out.set(picture, { name: picture, role: "game", wii: id, slow: !setups.onStream.includes(s) });
+    }
     return [...out.values()];
   },
 });
