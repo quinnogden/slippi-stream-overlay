@@ -12,7 +12,7 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 
 | Event | Direction | Payload |
 |---|---|---|
-| `state:full` | app → page | The store's snapshot: `{ v, rev, tournament, scoreboard, casters, view, bracket, bracketShot, statsConfig, setStats, statsShot, setRules }`. Sent on connect and on request |
+| `state:full` | app → page | The store's snapshot: `{ v, rev, tournament, scoreboard, casters, view, bracket, bracketShot, statsConfig, setStats, statsShot, setRules }`. Sent on connect and on request. On `/overlay` also `camera: false` while the Wii on stream has no player camera (absent otherwise; a patch sets it to `true` or `false`): `setups.camera`, no scoreboard's |
 | `state:patch` | app → page | `{ from, rev, ops: [{ path, value }] }` — whole top-level sections. One per tick, however many store commands ran in it |
 | `state:resync` | page → app | No payload. Asks for `state:full` |
 | `game:start` / `game:end` | app → both | The `slippi_game_start` / `slippi_game_end` payloads below |
@@ -297,6 +297,7 @@ Dock only, sticky; sent when it reads differently (`lib/setups/manage.js` `view(
 {
   onAir: "main", open: "side",      // what the overlays show; what the dock, the hotkeys and the deck change
   beside: ["side2"],                // on stream with it, small (several at once): only /o/multi shows them
+  camera: true,                     // false: the one on air is shown with no player camera
   room: 2,                          // how many more can be added
   blocked: null | "…",              // why no other Wii can run now (Bair, the app's own Wii link)
   aside: ["side"],                  // set aside while Bair is on
@@ -718,7 +719,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/api/status` | The `control_status` object above |
 | `GET` | `/api/setups` | The `setups` payload above. **A press on a set says whose it is** (`lib/server/which-setup.js`): `X-Tab: <id>` is the tab it was drawn for, refused (409) when another is open now; `X-Wii: <id>` answers that Wii's own question whichever tab is open; neither means the open tab. Reads answer for the open tab |
 | `POST` | `/api/setups/open` | `{ id }`: open that Wii's tab. Never changes what's on stream |
-| `POST` | `/api/setups/on-air` | `{ id, beside?, sure? }`: show viewers that Wii, in OBS and the overlays, and open its tab (`lib/setups/on-air.js`); with `beside` (ids), it's the big one and those are small beside it, in OBS's `Multi` scene. `{ ok: false, confirm: true, error }` when its mirror is closed, until `sure`. A refusal by OBS changes nothing; `warning` says what didn't follow. Presses run one at a time |
+| `POST` | `/api/setups/on-air` | `{ id, beside?, camera?, sure? }`: show viewers that Wii, in OBS and the overlays, and open its tab (`lib/setups/on-air.js`); with `beside` (ids), it's the big one and those are small beside it, in OBS's `Multi` scene; `camera: false` shows one without the player camera (ignored for Main and with `beside`). `{ ok: false, confirm: true, error }` when its mirror is closed, until `sure`. A refusal by OBS changes nothing; `warning` says what didn't follow. Presses run one at a time |
 | `POST` | `/api/setups/add` | `{ folder, name?, station? }`: another Wii, by the folder the Launcher writes its games to. Refused when another has that folder, nickname, name or station, with Bair or the app's own Wii link on, or with four already. `{ ok, id }` |
 | `POST` | `/api/setups/update` | `{ id, name?, folder?, station?: number \| null, tracking? }` |
 | `POST` | `/api/setups/remove` | `{ id, sure? }`. `{ ok: false, confirm: true, error }` when an unreported set is on its scoreboard, until `sure`. Never Main, nor the one on stream. Its replays stay |

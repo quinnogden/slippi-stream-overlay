@@ -154,7 +154,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
       log(`${was.sides.map((s) => s.name).join(", ")} not started: ${why}`);
     } else {
       for (const side of was.sides) addSide(side, shared);
-      if (setups.get(was.onAir)) setups.setOnAir(was.onAir, was.beside.filter((id) => setups.get(id)));
+      if (setups.get(was.onAir)) setups.setOnAir(was.onAir, was.beside.filter((id) => setups.get(id)), was.camera);
       if (setups.get(was.open)) setups.setOpen(was.open);
     }
     followMain();
@@ -201,7 +201,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
   }
 
   const view = () => ({
-    onAir: setups.onAir.id, beside: setups.beside.map((s) => s.id), ...(onAir ? { air: onAir.snapshot() } : {}), open: setups.open.id, room: SIDES.length - known().length + 1, blocked: blocked(),
+    onAir: setups.onAir.id, beside: setups.beside.map((s) => s.id), camera: setups.camera, ...(onAir ? { air: onAir.snapshot() } : {}), open: setups.open.id, room: SIDES.length - known().length + 1, blocked: blocked(),
     setups: setups.all().map(rowOf), aside: setups.aside.map((s) => s.name),
   });
 

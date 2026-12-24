@@ -101,7 +101,7 @@ async function rig({ dataDir = path.join(root, `data-${++n}`), capture = rewind(
     };
     client.mirror = createMirror({ requestResync: () => { client.resyncs++; socket.handlers["state:resync"](); } });
     client.shows = (setup) => {
-      const { rev: _a, ...have } = client.mirror.state;
+      const { rev: _a, camera: _c, ...have } = client.mirror.state; // the camera is no scoreboard's
       const { rev: _b, ...want } = wire(setup.store.snapshot());
       for (const k of new Set([...Object.keys(have), ...Object.keys(want)])) assert.deepStrictEqual(have[k], want[k], `the page shows ${setup.name}: ${k}`);
     };

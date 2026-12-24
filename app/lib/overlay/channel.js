@@ -140,12 +140,19 @@ function createOverlayChannel(deps) {
     let ahead = 0;                  // the feed's rev less the store's
     let sentRev = setup.store.rev;  // the rev every connected client has, once the next patch lands
     let pending = null;             // section keys changed since sentRev
+    // The overlays' one section that is no scoreboard's: whether the Wii on air has the camera.
+    const camera = () => name !== "overlay" || setups.camera;
+    let sentCamera = camera();
 
     function patch(rev, keys) {
       // Only the sections that changed are read: a whole snapshot would copy the
       // bracket's every view on each turn of its page tour.
-      nsp.emit("state:patch", { from: sentRev, rev, ops: keys.map((k) => ({ path: k, value: setup.store[k]() })) });
+      nsp.emit("state:patch", { from: sentRev, rev, ops: [
+        ...keys.map((k) => ({ path: k, value: setup.store[k]() })),
+        ...(camera() === sentCamera ? [] : [{ path: "camera", value: camera() }]),
+      ] });
       sentRev = rev;
+      sentCamera = camera();
     }
 
     function mark(keys) {
@@ -161,6 +168,11 @@ function createOverlayChannel(deps) {
       pending = null;
       const next = shown();
       if (next !== setup) turnTo(next, keys);
+      else if (camera() !== sentCamera) {
+        const rev = Math.max(sentRev, setup.store.rev + ahead) + 1;
+        ahead = rev - setup.store.rev;
+        patch(rev, keys);
+      }
       else if (setup.store.rev + ahead !== sentRev) patch(setup.store.rev + ahead, keys);
     }
 
@@ -183,7 +195,7 @@ function createOverlayChannel(deps) {
       get setup() { return setup; },
       full() {
         const snap = setup.store.snapshot();
-        return { ...snap, rev: snap.rev + ahead };
+        return { ...snap, ...(camera() ? {} : { camera: false }), rev: snap.rev + ahead };
       },
       changed(which, keys) {
         if (which === setup) mark(keys);

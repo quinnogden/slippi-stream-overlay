@@ -2331,7 +2331,7 @@
     "show-source": (f) => act("/api/obs/show-source", { scene: f.scene, source: f.input }, `"${f.input}" is showing again`, "Couldn't show it"),
     "bair-channel": (f) => act("/api/bair/channel", { channel: f.input }, null, "Couldn't change the channel"),
     "bair-on": () => act("/api/theme", { pack: "bair" }, "The app is on Bair Necessities", "Couldn't switch"),
-    "on-air": (f) => putOnAir(f.input, true),
+    "on-air": (f) => putOnAir(f.input, { sure: true, camera: wiis?.camera !== false }),
     "open-block": (f) => pages.openBlock(f.input),
   };
   async function obsFix(fix) {
@@ -6663,20 +6663,22 @@
   }
 
   // ── Which Wii is on stream ──
-  // A key each (lib/setups/on-air.js). One press at a time: while OBS is changing, they wait.
+  // A key each (lib/setups/on-air.js), and one more for a side without the player
+  // camera. One press at a time: while OBS is changing, they wait.
 
-  const airNodes = new Map(); // setup id → its key
+  const airNodes = new Map(); // setup id → { b, bare }: its key, and the one with no camera (null for Main)
   /** Every Wii viewers see, the big one first. */
   const onStream = () => (wiis ? [wiis.onAir, ...(wiis.beside || [])] : []);
 
-  async function putOnAir(id, sure = false) {
+  async function putOnAir(id, { sure = false, camera = true } = {}) {
     const w = wiiOf(id);
-    const r = await api("/api/setups/on-air", { id, sure });
-    if (r.ok) return toast(r.already ? `${w.name} is already on stream` : r.warning ? `${w.name} is on stream, but ${r.warning}` : `${w.name} is on stream`, !r.warning);
+    const r = await api("/api/setups/on-air", { id, sure, camera });
+    const on = `on stream${camera ? "" : " with no player camera"}`;
+    if (r.ok) return toast(r.already ? `${w.name} is already ${on}` : r.warning ? `${w.name} is ${on}, but ${r.warning}` : `${w.name} is ${on}`, !r.warning);
     if (!r.confirm) return toast(`Couldn't change it: ${r.error || "no answer from the app"}`, false);
     confirmIn($("air-confirm"), {
       html: rich({ b: w.name }, `: ${r.error}. Put it on anyway?`),
-      yes: "Put it on", onYes: () => putOnAir(id, true),
+      yes: "Put it on", onYes: () => putOnAir(id, { sure: true, camera }),
     });
   }
 
@@ -6689,24 +6691,39 @@
       for (const w of rows) {
         const b = button("key air-key");
         b.addEventListener("click", () => putOnAir(w.id));
-        airNodes.set(w.id, b);
-        row.append(b);
+        const bare = w.id === "main" ? null : button("key air-key air-bare", "No cam");
+        bare?.addEventListener("click", () => putOnAir(w.id, { camera: false }));
+        airNodes.set(w.id, { b, bare });
+        const pair = h("span", "air-one");
+        pair.append(b, ...(bare ? [bare] : []));
+        row.append(pair);
       }
       row.append(severalKey);
     }
     const { changing } = wiis.air || {};
     const many = onStream().length > 1;
     for (const w of rows) {
-      const b = airNodes.get(w.id);
-      const on = !many && w.id === wiis.onAir;
+      const { b, bare } = airNodes.get(w.id);
+      const up = !many && w.id === wiis.onAir;
+      const on = up && wiis.camera !== false;
+      const asks = w.mirror === false ? ". Its mirror is closed, so this asks first" : "";
       if (b.textContent !== w.name) b.textContent = w.name;
       light(b, on);
       b.classList.toggle("busy", changing === w.id);
       b.disabled = !!changing;
       setTitle(b, changing ? "OBS is changing which Wii is on stream"
         : on ? `Viewers see ${w.name}: its game, its sound and its set`
-        : many ? `Show viewers ${w.name} by itself${w.mirror === false ? ". Its mirror is closed, so this asks first" : ""}`
-        : `Show viewers ${w.name}: OBS goes to its game and its sound, the overlays to its set, and the dock to its tab${w.mirror === false ? ". Its mirror is closed, so this asks first" : ""}`);
+        : up ? `Bring the player camera back beside ${w.name}'s game`
+        : many ? `Show viewers ${w.name} by itself${asks}`
+        : `Show viewers ${w.name}: OBS goes to its game and its sound, the overlays to its set, and the dock to its tab${asks}`);
+      if (!bare) continue;
+      light(bare, up && !on);
+      bare.disabled = !!changing;
+      bare.setAttribute("aria-label", `${w.name}, no player camera`);
+      setTitle(bare, changing ? "OBS is changing which Wii is on stream"
+        : up && !on ? `Viewers see ${w.name} with no player camera: the side panel fills its place`
+        : up ? "Take the player camera off: the side panel fills its place"
+        : `Show viewers ${w.name} with no player camera, for a Wii in another room: the side panel fills its place${asks}`);
     }
   }
 

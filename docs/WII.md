@@ -72,6 +72,12 @@ Main and up to three more, each running its own sets ([the design](superpowers/s
 2. `node app/scripts/side-setup-obs.js --dry-run` lists every change; without `--dry-run` it makes them. Nothing is taken out, and running it again is safe.
 3. Listen to each Wii once, and to Main again: its sound moves off its picture onto an item of its own, "Slippi · Sound", with the same volume and filters. The other Wiis' sounds have no **Audio Monitor** filter, so only Main plays on the venue's TV.
 
+**No camera:** a side in another room has a **No cam** key beside its own. The app hides the player camera in `Game` and `Player` and the names bar in `Player`, the side panel closes over the gap with taller cards, and the stats popup plays from a source of its own ("Stats · No camera", which the script makes). Any On stream key puts the camera back, that Wii's own included. Main always has it.
+
+- The camera in `Game` goes about 2.5s after the press, once the panel has closed over it.
+- A clip saved then has black where the cameras would be, so the break scene shows it with black camera boxes.
+- **"OBS isn't set up to go without the camera yet"**: run the script again. It looks for `PlayerCamScene` and `PlayerTSH`; `--player`, `--camera` and `--players-bar` name others.
+
 **Several at once:** **Several**, the last On stream key, opens a line with every Wii on it. Tick the ones to show, press **Big** on the main one, then **Show them**: OBS cuts to the scene `Multi`, one big game with its sound and one to three small ones, each with its own names, characters, score and round (`/o/multi`). From then on a press on the line changes what's on stream there and then, behind a cover while the pictures move. An On stream key goes back to one Wii.
 
 - **A Wii with its mirror closed has a score card** in place of its game, so four sets can be shown while the PC draws one.

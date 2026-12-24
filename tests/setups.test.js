@@ -138,6 +138,22 @@ async function test(name, fn) {
     await tick();
     ov.shows(side); dock.shows(side);
 
+    // The camera is the overlays' alone, and never comes apart from the Wii it's of.
+    ov.patches.length = 0;
+    r.setups.setOnAir("side", [], false);
+    side.store.bump(0, 1);
+    await tick();
+    assert.deepStrictEqual([ov.patches.length, ov.mirror.state.camera, dock.mirror.state.camera, r.page("/overlay").mirror.state.camera], [1, false, undefined, false]);
+    r.setups.setOnAir("side", ["main"]);
+    assert.strictEqual(r.setups.camera, false, "several at once leave it");
+    r.setups.setOnAir(MAIN);
+    side.store.bump(0, 1);
+    await tick();
+    assert.deepStrictEqual([ov.patches.at(-1).ops.some((o) => o.path === "camera" && o.value === true), ov.mirror.state.camera], [true, true]);
+    ov.shows(main);
+    r.setups.setOnAir("side");
+    await tick();
+
     side.source.emit("game-start", PORTS, 31);
     ov.events.length = 0;
     r.setups.setOnAir(MAIN);
@@ -689,14 +705,16 @@ async function test(name, fn) {
     await load(side, r.open[1]);
     play(side, 1);
     r.setups.setOnAir("side", ["main"]);
+    r.setups.setOnAir("side", ["main"], false);
     r.setups.setOpen("side");
     for (const s of r.setups.all()) s.persist.saveNow();
     const saved = new Setups({ file: path.join(r.dataDir, "setups.json"), log: () => {} }).read();
-    assert.deepStrictEqual(saved, { main: { station: null, tracking: true }, sides: [{ id: "side", name: "side", folder: side.folder, station: null, tracking: true }], onAir: "side", beside: ["main"], open: "side" });
+    assert.deepStrictEqual(saved, { main: { station: null, tracking: true }, sides: [{ id: "side", name: "side", folder: side.folder, station: null, tracking: true }], onAir: "side", beside: ["main"], camera: false, open: "side" });
     const again = await rig({ dataDir: r.dataDir });
     createManage(again.shared, { log: () => {}, mirrors: { isOpen: () => null }, wiiNetwork: { wiis: () => [] } }).start(again.setups.read());
     const back = again.setups.get("side");
     assert.deepStrictEqual([again.setups.onStream.map((s) => s.id), again.setups.open.id], [["side", "main"], "side"]);
+    assert.strictEqual(again.setups.camera, false);
     assert.deepStrictEqual([again.store.scoreboard().setId, back.store.scoreboard().setId, score(back)], [r.open[0], r.open[1], [0, 1]]);
     r.done(); again.done();
   });

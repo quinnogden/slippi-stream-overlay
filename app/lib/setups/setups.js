@@ -48,6 +48,7 @@ class Setups extends SafeEmitter {
     this._watchers = [];
     this._onAir = MAIN;
     this._beside = [];
+    this._camera = true; // the one on air has the player camera
     this._open = MAIN;
     /** Saved settings of setups that aren't running for now. */
     this.aside = [];
@@ -64,6 +65,8 @@ class Setups extends SafeEmitter {
   get beside() { return this._beside.map((id) => this.get(id)).filter((s) => s && s !== this.onAir); }
   /** Everything on stream, the big one first. */
   get onStream() { return [this.onAir, ...this.beside]; }
+  /** Whether the one on air has the player camera. */
+  get camera() { return this._camera; }
   /** Whether viewers see this one, and nothing else. */
   alone(setup) { return this.onAir === setup && !this.beside.length; }
 
@@ -134,14 +137,18 @@ class Setups extends SafeEmitter {
     return { ok: true, setup };
   }
 
-  /** @param {string[]} [beside] — the others shown with it, small; none is on stream by itself */
-  setOnAir(id, beside = []) {
+  /**
+   * @param {string[]} [beside] — the others shown with it, small; none is on stream by itself
+   * @param {boolean} [camera] — whether its players are on the camera; several at once leave it as it was
+   */
+  setOnAir(id, beside = [], camera = beside.length ? this._camera : true) {
     const others = [...new Set(beside)].filter((x) => x !== id);
     if (![id, ...others].every((x) => this.get(x))) return { ok: false, error: "There's no such setup" };
     const was = this._onAir;
-    if (was === id && others.join() === this._beside.join()) return { ok: true, already: true };
+    if (was === id && others.join() === this._beside.join() && camera === this._camera) return { ok: true, already: true };
     this._onAir = id;
     this._beside = others;
+    this._camera = camera;
     this.save();
     this.emit("on-air", id, was);
     return { ok: true };
@@ -159,16 +166,16 @@ class Setups extends SafeEmitter {
 
   // ── Saving ──────────────────────────────────────────────────────────────────
 
-  /** What was saved: the setups' own settings (`main`: { station, tracking }; sides: [{ id, name, folder, station, tracking }]), on air, beside it, and the open tab. */
+  /** What was saved: the setups' own settings (`main`: { station, tracking }; sides: [{ id, name, folder, station, tracking }]), on air, beside it, whether it has the camera, and the open tab. */
   read() {
-    const none = { main: ownOf({}), sides: [], onAir: MAIN, beside: [], open: MAIN };
+    const none = { main: ownOf({}), sides: [], onAir: MAIN, beside: [], camera: true, open: MAIN };
     if (!this._file) return none;
     try {
       const v = JSON.parse(fs.readFileSync(this._file, "utf8"));
       if (v?.v !== FILE_VERSION) return none;
       const sides = (Array.isArray(v.sides) ? v.sides : []).filter((s) => SIDES.includes(s?.id) && typeof s.folder === "string" && s.folder)
         .map((s) => ({ id: s.id, name: String(s.name || s.id), folder: s.folder, ...ownOf(s) }));
-      return { main: ownOf(v.main ?? {}), sides, onAir: String(v.onAir ?? MAIN), beside: Array.isArray(v.beside) ? v.beside.map(String) : [], open: String(v.open ?? MAIN) };
+      return { main: ownOf(v.main ?? {}), sides, onAir: String(v.onAir ?? MAIN), beside: Array.isArray(v.beside) ? v.beside.map(String) : [], camera: v.camera !== false, open: String(v.open ?? MAIN) };
     } catch (err) {
       if (err.code !== "ENOENT") this._log(`Ignoring unreadable ${path.basename(this._file)}: ${err.message}`);
       return none;
@@ -181,7 +188,7 @@ class Setups extends SafeEmitter {
     // Main alone is the app with nothing added: no file to keep.
     if (!sides.length && !fs.existsSync(this._file)) return;
     try {
-      writeFileAtomic(this._file, JSON.stringify({ v: FILE_VERSION, main: ownOf(this.main), sides, onAir: this._onAir, ...(this._beside.length ? { beside: this._beside } : {}), open: this._open }, null, 2));
+      writeFileAtomic(this._file, JSON.stringify({ v: FILE_VERSION, main: ownOf(this.main), sides, onAir: this._onAir, ...(this._beside.length ? { beside: this._beside } : {}), ...(this._camera ? {} : { camera: false }), open: this._open }, null, 2));
     } catch (err) {
       this._log(`Couldn't save ${path.basename(this._file)}: ${err.message}`);
     }

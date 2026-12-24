@@ -7,6 +7,7 @@
  *   node scripts/side-setup-obs.js --dry-run
  *       every change it would make, in order (changes nothing)
  *   node scripts/side-setup-obs.js [--picture "Slippi"] [--also "MeleeAudio"] [--game-scene "GameScene"] [--game "Game"]
+ *                                  [--player "Player"] [--camera "PlayerCamScene"] [--players-bar "PlayerTSH"]
  *
  * Run it once with the Hundred Acres collection open, and again after adding a
  * Wii in the dock (Settings, Wii, Side setups). It knows the Wiis from there.
@@ -15,6 +16,10 @@
  *   --also        Main's other sound inputs there, comma-separated ("" for none)
  *   --game-scene  the scene with only the game in it, which --game and the player scene nest
  *   --game        the scene the app cuts to when a Wii goes on stream
+ *
+ *   --player      the scene of the players between games, and in it and --game:
+ *   --camera      the player camera, and
+ *   --players-bar the bar with the players' names (the app hides both for a Wii shown without the camera)
  *
  * For each Wii beside Main, all of it off until the app turns it on:
  *
@@ -26,6 +31,9 @@
  * Then a scene of its own, "Multi", for two to four of them at once: every Wii's picture and
  * sound, off until the app puts several on stream and places them; the microphones --game has,
  * as they are there; and over it all the page /o/multi ("Multi · Page").
+ *
+ * And for a Wii with no camera, the stats popup as a source of its own in --player, off
+ * ("Stats · No camera", /o/set-stats): the players bar, which draws it otherwise, is hidden then.
  *
  * And Main's sound is taken off its picture onto an item of its own, "<picture> · Sound", at the
  * same volume and with the same sound filters: a picture that brings its sound can't be shown
@@ -54,10 +62,11 @@ const PICTURE = "game_capture";
 const SOUND = "wasapi_process_output_capture";
 const MULTI = "Multi";
 const MULTI_PAGE = "Multi · Page";
+const STATS_PAGE = "Stats · No camera";
 /** The sides a mirror's picture has beyond the game, when the clip feed can't say. */
 const CROP = { cropLeft: 307, cropRight: 299, cropTop: 0, cropBottom: 0 };
 const MIC = /^(wasapi_input_capture|asio_input_capture|audio_line)$/;
-const DEFAULTS = { gameScene: "GameScene", game: "Game", picture: "Slippi", also: ["MeleeAudio"] };
+const DEFAULTS = { gameScene: "GameScene", game: "Game", picture: "Slippi", also: ["MeleeAudio"], player: "Player", camera: "PlayerCamScene", playersBar: "PlayerTSH" };
 /** Filters that work on a source's sound: they follow it to its new input. */
 const SOUND_FILTERS = /audio|noise|compressor|limiter|expander|gain|polarity|eq_filter|vst/;
 
@@ -205,6 +214,26 @@ async function plan(obs, { sides, mainNick, onAir = MAIN, opts = {}, feedAudio =
     must(await obs.sceneItemIndex(MULTI, sceneItemId, now.length - 1), `putting "${MULTI_PAGE}" on top`);
   });
 
+  // ── One Wii with no camera ──
+  if (layout.scenes.includes(o.player)) {
+    const inPlayer = must(await obs.sceneItems(o.player), `reading "${o.player}"`).items;
+    const inGame = must(await obs.sceneItems(o.game), `reading "${o.game}"`).items;
+    const lost = [[o.game, inGame, o.camera], [o.player, inPlayer, o.camera], [o.player, inPlayer, o.playersBar]].filter(([, list, source]) => !list.some((i) => i.source === source));
+    if (lost.length) warnings.push(`${lost.map(([scene, , source]) => `"${source}" isn't in "${scene}"`).join(", ")}, so no Wii can be shown without the camera yet (--camera, --players-bar)`);
+    else {
+      names.noCam = {
+        hide: [{ scene: o.game, source: o.camera }, { scene: o.player, source: o.camera }, { scene: o.player, source: o.playersBar }],
+        show: [{ scene: o.player, source: STATS_PAGE }],
+      };
+      if (!inPlayer.some((i) => i.source === STATS_PAGE)) {
+        step(`Put the stats popup in "${o.player}" as a source of its own, "${STATS_PAGE}" (/o/set-stats), off`, async () => {
+          if (inputs.has(STATS_PAGE)) must(await obs.addItemOff(o.player, STATS_PAGE), `adding "${STATS_PAGE}"`);
+          else must(await obs.addInputOff(o.player, STATS_PAGE, "browser_source", { url: `http://localhost:${port}/o/set-stats`, width: 1920, height: 1080 }), `making "${STATS_PAGE}"`);
+        });
+      }
+    }
+  } else warnings.push(`OBS has no scene "${o.player}", so no Wii can be shown without the camera yet (--player)`);
+
   return { collection: layout.collection, steps, names, warnings: [...new Set(warnings)] };
 }
 
@@ -222,7 +251,7 @@ function args(argv) {
     const a = argv[i];
     if (a === "--list") out.list = true;
     else if (a === "--dry-run") out.dryRun = true;
-    else if (["--picture", "--game-scene", "--game"].includes(a)) out.opts[a.slice(2).replace(/-(\w)/g, (_, ch) => ch.toUpperCase())] = argv[++i];
+    else if (["--picture", "--game-scene", "--game", "--player", "--camera", "--players-bar"].includes(a)) out.opts[a.slice(2).replace(/-(\w)/g, (_, ch) => ch.toUpperCase())] = argv[++i];
     else if (a === "--also") out.opts.also = String(argv[++i] ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     else throw new Error(`unknown argument: ${a}`);
   }
@@ -253,7 +282,8 @@ async function main() {
     const { collection } = must(await obs.sceneLayout(), "reading OBS");
     const before = readSaved(SAVED, collection);
     const feed = readSaved(FEED_SAVED, collection);
-    const kept = before.wiis ? { gameScene: before.gameScene, game: before.game, picture: before.wiis[MAIN].picture, also: before.wiis[MAIN].also } : {};
+    const kept = before.wiis ? { gameScene: before.gameScene, game: before.game, picture: before.wiis[MAIN].picture, also: before.wiis[MAIN].also,
+      ...(before.noCam ? { camera: before.noCam.hide[1].source, player: before.noCam.hide[1].scene, playersBar: before.noCam.hide[2].source } : {}) } : {};
     const p = await plan(obs, {
       sides: saved.sides.map((s) => ({ id: s.id, nick: nickOf(s.folder) })), mainNick: nickOf(config.SLP_FOLDER),
       onAir: saved.onAir, opts: { ...kept, ...opts }, feedAudio: feed.audio ?? null, port: config.BRIDGE_PORT,

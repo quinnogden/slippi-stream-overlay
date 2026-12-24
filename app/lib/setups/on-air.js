@@ -20,6 +20,12 @@
  * is on air already, the page covers the pictures while OBS moves them (multi.js).
  * A Wii with its mirror closed has a score card there, so nothing asks first.
  *
+ * **Without the camera** (`camera: false`; one Wii, not Main): the side panel is
+ * tall instead of open for it. What OBS hides and shows for that is the script's
+ * `noCam`; what it shows (the popup's own source) being on is how this knows OBS
+ * was left that way, so nothing of the camera's is touched otherwise. In the
+ * scene on stream the camera goes last, once the panel has closed over it.
+ *
  * Presses run one at a time, in the order they came.
  *
  * It also keeps two things right in OBS, for every Wii:
@@ -47,6 +53,8 @@ const CLIP_WAIT_MS = SECONDS * 1000;
 const POPUP_MS = 700;
 /** The page's covers coming down over the pictures (multi.css), before OBS moves them. */
 const COVER_MS = 450;
+/** The side panel closing over the camera (side-panel.css), before OBS turns it off under it. */
+const PANEL_MS = 2500;
 /** "Window title must match" (libobs' WINDOW_PRIORITY_TITLE): no window, rather than another Wii's. */
 const TITLE_MUST_MATCH = 1;
 const SCRIPT = "app/scripts/side-setup-obs.js";
@@ -73,14 +81,14 @@ const itemsOf = (wii) => [wii.picture, ...soundsOf(wii)];
  * @param {import("./setups").Setups} o.setups
  * @param {object} o.obs — obs-client.js
  * @param {(collection: string) => object} o.names — side-setup-obs.js's, for a scene collection:
- *   { gameScene, game, multi?: { scene, crop }, wiis: { <id>: { picture, sound, also?, clipSound? } } }, {} when it hasn't run there
+ *   { gameScene, game, multi?: { scene, crop }, noCam?: { hide, show: [{ scene, source }] }, wiis: { <id>: { picture, sound, also?, clipSound? } } }, {} when it hasn't run there
  * @param {(setup: object) => string|null} o.nickOf
  * @param {{ isOpen: (nick: string) => boolean|null }} [o.mirrors]
  * @param {{ cover: (on: boolean) => void }} [o.multi] — multi.js
  * @param {() => object} [o.bracketOps]
  * @param {() => void} [o.changed] — something the dock shows about this has
  */
-function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null, bracketOps = () => null, changed = () => {}, now = Date.now, popupMs = POPUP_MS, coverMs = COVER_MS, log = (m) => console.log(`[on-air] ${m}`) }) {
+function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null, bracketOps = () => null, changed = () => {}, now = Date.now, popupMs = POPUP_MS, coverMs = COVER_MS, panelMs = PANEL_MS, log = (m) => console.log(`[on-air] ${m}`) }) {
   let changing = null;   // the Wii being put on
   let problem = null;    // OBS doesn't show what's on air
   let lastWarn = null;
@@ -143,6 +151,17 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
       out.push(...soundsOf(its).map((source) => ({ scene, source, on: wii === big })));
     }
     return out;
+  }
+
+  /** What the camera being there or not changes: [{ scene, source, on }]. Nothing, when OBS is as it always was and should be. */
+  async function camItems(n, camera) {
+    if (!n.noCam) return [];
+    const { hide, show } = n.noCam;
+    if (camera) {
+      const r = await obs.sceneItems(show[0].scene);
+      if (!r.ok || !r.items.some((i) => i.source === show[0].source && i.enabled)) return [];
+    }
+    return [...show.map((i) => ({ ...i, on: !camera })), ...hide.map((i) => ({ ...i, on: camera }))];
   }
 
   /**
@@ -208,7 +227,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
     }
   }
 
-  /** The clip feed on `id`'s game, with its sound. */
+  /** The clip feed on `id`'s game, with its sound, and the cameras when it has one. */
   async function feed(n, id) {
     const items = await obs.sceneItems(FEED_NAMES.feed);
     if (!items.ok) return warn(`The clip feed still shows the last Wii: ${items.error}`);
@@ -219,6 +238,13 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
       }
       const r = await obs.moveSceneItem(FEED_NAMES.feed, picture, { positionX: wii === id ? FEED.game.x : FEED.w });
       if (!r.ok) return warn(`The clip feed may show the wrong Wii: ${r.error}`);
+    }
+    // The feed is the games and the cameras, nothing else.
+    const games = Object.values(n.wiis).map((w) => w.picture);
+    const cams = items.items.filter((i) => !games.includes(i.source) && i.enabled !== setups.camera);
+    if (cams.length && (n.noCam || setups.camera)) {
+      const r = await obs.setSceneItemsEnabled(FEED_NAMES.feed, Object.fromEntries(cams.map((i) => [i.source, setups.camera])));
+      if (!r.ok) return warn(`The clip feed's cameras: ${r.error}`);
     }
     const sound = n.wiis[id]?.clipSound ?? n.wiis[id]?.sound;
     const r = sound ? await obs.setFeedAudio(sound) : { ok: true };
@@ -231,18 +257,20 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
   const mirrorShut = (s) => mirrors?.isOpen(nickOf(s) ?? "") === false;
   const theirs = (list) => list.map((s) => s.name).join(", ").replace(/, ([^,]*)$/, " and $1");
 
-  async function change({ id, beside = [], sure = false, cut = true }) {
+  async function change({ id, beside = [], camera: wanted = true, sure = false, cut = true }) {
     const ids = [...new Set([id, ...beside])];
     const list = ids.map((x) => setups.get(x));
     if (!list.every(Boolean)) return { ok: false, error: "There's no such Wii" };
     const [s] = list;
     const several = list.length > 1;
+    const camera = several ? setups.camera : wanted || id === MAIN;
     const before = setups.onStream;
     const was = before[0];
-    const same = before.map((x) => x.id).join() === ids.join();
-    const refuse = (error) => ({ ok: false, error: several ? `Nothing changed: ${error}` : `${s.name} isn't on: ${error}` });
+    const sameWiis = before.map((x) => x.id).join() === ids.join();
+    const same = sameWiis && camera === setups.camera;
+    const refuse = (error) => ({ ok: false, error: several || sameWiis ? `Nothing changed: ${error}` : `${s.name} isn't on: ${error}` });
     if (same && !problem) return { ok: true, already: true };
-    if (!several && !sure && mirrorShut(s)) {
+    if (!several && !sure && !sameWiis && mirrorShut(s)) {
       return { ok: false, confirm: true, error: "its mirror isn't open, so its game would be black on stream" };
     }
 
@@ -257,6 +285,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
       // Main needs nothing from a collection the script never ran on: it's all there is in it.
       if (!o.offline && !o.names && (several || id !== MAIN)) return refuse(`the scene collection open in OBS isn't set up for it (run ${SCRIPT})`);
       if (several && o.names && !o.names.multi) return refuse(`OBS has no scene for several yet (run ${SCRIPT} again)`);
+      if (!camera && !several && o.names && !o.names.noCam) return refuse(`OBS isn't set up to go without the camera yet (run ${SCRIPT} again)`);
       const scene = several ? o.names?.multi.scene : o.names?.game;
       const at = o.names ? await obs.scenes() : null;
 
@@ -272,19 +301,23 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
           multi.cover(true);
           await new Promise((ok) => setTimeout(ok, coverMs));
         }
-        const r = await setItems(itemsFor(o.names, ids));
+        const cam = several ? [] : await camItems(o.names, camera);
+        const r = await setItems([...itemsFor(o.names, ids), ...cam.filter((i) => i.on || i.scene !== o.names.game)]);
         if (!r.ok) {
           if (r.back === false) setProblem(`OBS stopped partway to ${theirs(list)}, so its picture may not match ${was.name}'s set: ${r.error}`);
-          return refuse(`${r.error}. ${same ? "Try again" : `${theirs(before)} ${before.length > 1 ? "are" : "is"} still up`}`);
+          return refuse(`${r.error}. ${sameWiis ? "Try again" : `${theirs(before)} ${before.length > 1 ? "are" : "is"} still up`}`);
         }
       }
 
       problem = null;
       if (!same) {
-        holdUntil = now() + CLIP_WAIT_MS;
-        setTimeout(changed, CLIP_WAIT_MS + 50).unref?.();
-        setups.setOnAir(id, ids.slice(1));
-        log(several ? `${theirs(list)} are on stream, ${s.name} the big one` : `${s.name} is on stream`);
+        if (!sameWiis) {
+          holdUntil = now() + CLIP_WAIT_MS;
+          setTimeout(changed, CLIP_WAIT_MS + 50).unref?.();
+        }
+        setups.setOnAir(id, ids.slice(1), camera);
+        if (!camera && !several) setTimeout(() => inTurn(camOff), panelMs).unref?.();
+        log(several ? `${theirs(list)} are on stream, ${s.name} the big one` : `${s.name} is on stream${camera ? "" : ", without the camera"}`);
       }
       // The big one's tab, but nobody's is taken from them for a change among the small ones.
       if (was !== s || !several) setups.setOpen(id);
@@ -309,6 +342,15 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
     }
   }
 
+  /** The camera off under the tall side panel, if that's still what's on. The panel hides it either way. */
+  async function camOff() {
+    if (setups.camera || setups.beside.length) return;
+    const o = await inObs();
+    if (!o.names) return;
+    const r = await setItems((await camItems(o.names, false)).filter((i) => i.scene === o.names.game));
+    if (!r.ok) warn(`The camera is still on behind the side panel: ${r.error}`);
+  }
+
   /** OBS as it should be for what's on air: on a connect, another scene collection, a Wii added. Never the scene. */
   async function match() {
     const o = await inObs();
@@ -322,7 +364,8 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
     const bare = list.find((x) => !o.names.wiis[x.id]);
     if (bare) return setProblem(`${bare.name} is on stream, but OBS has no picture of it (run ${SCRIPT} again)`);
     if (list.length > 1 && !o.names.multi) return setProblem(`Several Wiis are on stream, but OBS has no scene for them (run ${SCRIPT} again)`);
-    const r = await setItems(itemsFor(o.names, list.map((x) => x.id)));
+    if (!setups.camera && list.length < 2 && !o.names.noCam) return setProblem(`${s.name} is on stream without the camera, but OBS isn't set up for that (run ${SCRIPT} again)`);
+    const r = await setItems([...itemsFor(o.names, list.map((x) => x.id)), ...(list.length > 1 ? [] : await camItems(o.names, setups.camera))]);
     setProblem(r.ok ? null : `OBS isn't showing ${theirs(list)} right: ${r.error}`);
     await feed(o.names, s.id);
   }
@@ -341,7 +384,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
   return {
     /**
      * Put a Wii on stream, by itself or with others beside it.
-     * @param {{ id: string, beside?: string[], sure?: boolean, cut?: boolean }} o — sure: the operator knows its mirror is closed; cut: to the Game scene
+     * @param {{ id: string, beside?: string[], camera?: boolean, sure?: boolean, cut?: boolean }} o — camera: false for none (one Wii, not Main); sure: the operator knows its mirror is closed; cut: to the Game scene
      * @returns {Promise<{ ok: boolean, already?: boolean, warning?: string, confirm?: boolean, error?: string }>}
      */
     put: (o) => inTurn(() => change(o)),

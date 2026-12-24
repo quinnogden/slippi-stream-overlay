@@ -152,6 +152,7 @@ A script, `app/scripts/side-setup-obs.js`, in the style of the existing two (it 
 - **The side panel**: the top section goes, and the card area runs from under the tournament name to the bottom, about 980px tall instead of 650. Every card gets a layout that uses the height, bigger type first and then more rows. The camera choice travels in the overlay state, so the source's address never changes. The operator sees every card as a picture before this goes further.
 - **In OBS**, the app hides `PlayerCamScene` in `Game`. In `Player` it hides `PlayerCamScene` and the players bar, and turns `/o/set-stats` on. What's left in `Player` is the Game layout, so when the scene switcher goes to Player between games, viewers see no change, and the stats popup still has somewhere to draw.
 - Main, or Side with the camera, puts all of it back.
+- **As built (2026-12-24):** 11 finished sets and 6 run rows on the tall cards, the rest is bigger type. In `Game` the camera is turned off 2.5s after the press, once the panel has closed over it. The clip feed's cameras go off too, so those clips have black there.
 
 ### The dock
 
