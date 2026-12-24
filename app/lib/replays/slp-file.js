@@ -58,6 +58,12 @@ function isFinished(file) {
   }
 }
 
+/** A Slippi player's name tag, as { tag }, or {} for none. */
+function tagOf(p) {
+  const tag = String(p?.nametag ?? "").trim();
+  return tag ? { tag } : {};
+}
+
 /**
  * A finished replay's facts. slippi-js is required lazily (it's heavy, and the
  * tests that never read a file needn't load it).
@@ -68,7 +74,7 @@ function isFinished(file) {
  * never closed) is parsed through for its last frame.
  * @param {string} file
  * @returns {{ ok: true, startMs: number|null, lastFrame: number|null, stageId: number|null,
- *             players: Array<{ port: number, characterId: number, costume: number, teamId: number|null }>,
+ *             players: Array<{ port: number, characterId: number, costume: number, teamId: number|null, tag?: string }>,
  *             isTeams: boolean } | { ok: false, error: string }}
  */
 function readReplay(file) {
@@ -80,7 +86,7 @@ function readReplay(file) {
     const meta = game.getMetadata() ?? {};
     const players = settings.players
       .filter((p) => p && p.characterId != null)
-      .map((p) => ({ port: p.playerIndex, characterId: p.characterId, costume: p.characterColor ?? 0, teamId: p.teamId ?? null }))
+      .map((p) => ({ port: p.playerIndex, characterId: p.characterId, costume: p.characterColor ?? 0, teamId: p.teamId ?? null, ...tagOf(p) }))
       .sort((a, b) => a.port - b.port);
     const started = meta.startAt ? Date.parse(meta.startAt) : NaN;
     // The file was created on this PC when the game started (Slippi writes it live).
@@ -122,4 +128,4 @@ function recentFiles(dir, limit = 40) {
   return out.sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, limit);
 }
 
-module.exports = { isFinished, readReplay, recentFiles, trustedStart, CLOCK_SLACK_MS };
+module.exports = { isFinished, readReplay, recentFiles, tagOf, trustedStart, CLOCK_SLACK_MS };

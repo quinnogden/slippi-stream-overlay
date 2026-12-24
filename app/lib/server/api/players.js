@@ -1,8 +1,8 @@
 /**
  * The player DB (local_players.json), for the dock's Player list and the
  * casters' autocomplete: find a player, correct their prefix / pronoun /
- * twitter, set the main their sets open on until Slippi learns one — one at a
- * time, or down the loaded event's roster before anyone is on stream.
+ * twitter, and the characters they play — one at a time, or down the loaded
+ * event's roster before anyone is on stream.
  *
  * A record is addressed by `ref` (its position, PlayerDb.refOf) plus its tag,
  * sent back together: the tag is the check that the ref still means the
@@ -26,13 +26,14 @@ const asCharacter = (m) => (m ? characterByName(m.name, m.skin) : null);
 function register(app, { setups = null, store, playerDb, event = null, fillMains = null, iconsDir, refreshControlStatus }) {
   const characters = characterList(iconsDir);
 
-  // describe() with each main as an icon-ready { codename, name, skin }.
+  // describe() with each character icon-ready: { codename, name, skin }.
+  const known = (list) => list.map((c) => { const ch = asCharacter(c); return ch && { ...ch, sets: c.sets, pinned: c.pinned }; }).filter(Boolean);
   const entry = (rec, onAir) => {
     const d = playerDb.describe(rec);
     return {
       ...d,
       main: asCharacter(d.main),
-      learnedMains: d.learnedMains.map(asCharacter).filter(Boolean),
+      characters: known(d.characters),
       onAir: onAir.has(rec),
     };
   };
@@ -106,7 +107,7 @@ function register(app, { setups = null, store, playerDb, event = null, fillMains
         pronoun: d ? d.pronoun : "",
         startggPlayerId: p.playerId,
         main: d ? d.main : null,
-        learnedMains: d ? d.learnedMains : [],
+        characters: d ? d.characters : [],
         onAir: d ? d.onAir : false,
         team: p.team,
         seed: p.seed,
@@ -228,12 +229,20 @@ function register(app, { setups = null, store, playerDb, event = null, fillMains
     res.json({ ok: true, player: entry(rec, onAirRecords(req)) });
   });
 
-  // { ref, tag, codename, skin } sets the main a player's sets open on — the
-  // first of their stored mains, until the next set Slippi learns from. The roster
-  // sends { playerId } (an entrant of the loaded event) for { ref, tag },
-  // adding them to the player list if they're new.
-  app.post("/api/players/main", (req, res) => {
-    const { codename, skin = 0 } = req.body ?? {};
+  // { ref, tag, op, codename, skin } changes the characters a player is known on:
+  // "pin" (their sets open on it, whatever they play), "unpin", "add" (they
+  // play it too) and "remove" (its counts go as well). The roster sends
+  // { playerId } (an entrant of the loaded event) for { ref, tag }, adding them
+  // to the player list if they're new.
+  const CHARACTER_OPS = {
+    pin: (rec, main) => playerDb.setMain(rec, main),
+    unpin: (rec) => playerDb.unpin(rec),
+    add: (rec, main) => playerDb.addCharacter(rec, main),
+    remove: (rec, main) => playerDb.removeCharacter(rec, main.name),
+  };
+  app.post("/api/players/character", (req, res) => {
+    const { op, codename, skin = 0 } = req.body ?? {};
+    if (!Object.hasOwn(CHARACTER_OPS, op ?? "")) return bad(res, `op must be one of ${Object.keys(CHARACTER_OPS).join(", ")}`);
     const { ch, error } = pickCharacter(characters, codename, skin);
     if (error) return bad(res, error);
     let rec;
@@ -245,7 +254,7 @@ function register(app, { setups = null, store, playerDb, event = null, fillMains
       rec = recordFor(req.body, res);
     }
     if (!rec) return;
-    playerDb.setMain(rec, { name: ch.name, skin });
+    CHARACTER_OPS[op](rec, { name: ch.name, skin });
     res.json({ ok: true, player: entry(rec, onAirRecords(req)) });
   });
 

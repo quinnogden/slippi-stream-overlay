@@ -767,10 +767,10 @@ function createHandsOff(ctx, opts = {}) {
     publish();
   }
 
-  /** A set's two players' characters, before it teaches them anything. */
+  /** A set's players' characters, before it teaches them anything. */
   function rememberMains(sb) {
-    return sb.setId && !sb.isDoubles
-      ? { setId: sb.setId, players: sb.sides.map(({ players: [p] }) => ({ playerId: p.playerId, tag: p.tag, was: playerDb.mainsOf(playerDb.find(p)) })) }
+    return sb.setId
+      ? { setId: sb.setId, players: sb.sides.flatMap((s) => s.players).map((p) => ({ playerId: p.playerId, tag: p.tag, was: playerDb.mainsOf(playerDb.find(p)) })) }
       : null;
   }
 

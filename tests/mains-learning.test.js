@@ -12,8 +12,8 @@
  *   - what's learned is what each side played under the mapping the set
  *     *ended* with — a port swap made mid-game teaches the corrected players,
  *     not game 1's guess;
- *   - handwarmers and manual games teach nothing; nor do doubles, or a typed
- *     name with no record;
+ *   - handwarmers and manual games teach nothing; nor does a typed name with no
+ *     record, or a doubles team nobody can say which partner is which of;
  *   - report-then-load learns once;
  *   - and the loop closes: the next set opens on the learned main, and game
  *     1's ports are matched by character even with the players on "backwards"
@@ -148,8 +148,8 @@ test("the most-played character leads, with its latest costume", () => {
 test("report, then the next load: learned once", () => {
   const r = rig();
   let calls = 0;
-  const learnMain = r.playerDb.learnMain.bind(r.playerDb);
-  r.playerDb.learnMain = (...a) => { calls++; return learnMain(...a); };
+  const learnSet = r.playerDb.learnSet.bind(r.playerDb);
+  r.playerDb.learnSet = (...a) => { calls++; return learnSet(...a); };
   loadSingles(r, "1001", "Lefty", "Righty");
   r.modes.onGameStart([raw(0, "fox"), raw(1, "marth")]);
   win(r, 0);
@@ -158,6 +158,14 @@ test("report, then the next load: learned once", () => {
   loadSingles(r, "1002", "Lefty", "Other");
   assert.strictEqual(calls, 2, "loading the next set doesn't learn the reported one again");
   assert.strictEqual(r.learned.length, 1);
+
+  // The app restarts with a reported set still on the scoreboard, and the next one is loaded.
+  r.modes.onGameStart([raw(0, "fox"), raw(1, "peach")]);
+  win(r, 0);
+  r.learning.commit(undefined, "reported");
+  const again = createMainsLearning({ store: r.store, playerDb: r.playerDb, log() {} });
+  assert.deepStrictEqual(again.commit(), []);
+  assert.strictEqual(r.playerDb.charactersOf(r.playerDb.find({ playerId: "Lefty" }))[0].sets, 2, "one for each set");
 });
 
 test("nothing is learned from manual games, doubles, or a typed name with no record", () => {
@@ -180,7 +188,7 @@ test("nothing is learned from manual games, doubles, or a typed name with no rec
   win(r, 0);
   r.store.clearSet();
   assert.ok(["D1", "D2", "D3", "D4"].every((p) => !r.playerDb.find({ playerId: p })),
-    "doubles teaches no one (which teammate a port is can be a guess)");
+    "four people nobody knows: which partner a port is would be a guess");
 
   // A manual set: names typed into the strip.
   r.store.setPlayer(0, 0, { tag: "Known" });
@@ -191,6 +199,25 @@ test("nothing is learned from manual games, doubles, or a typed name with no rec
   r.store.clearSet();
   assert.deepStrictEqual(r.playerDb.find({ tag: "Known" }).learnedMains, [["Peach", 0]], "a typed name in the list learns");
   assert.strictEqual(r.playerDb.size, size, "a typed name that isn't doesn't become a player");
+});
+
+test("doubles teaches a team once it's clear which partner is which, and each under their own name tag", () => {
+  const known = (tag, name) => ({ gamerTag: tag, prefix: "", startggPlayerId: tag, mains: { ssbm: [] }, learnedMains: name ? [[name, 0]] : [],
+    ...(name && { played: { chars: { [name]: { sets: 6, skins: { 0: 6 } } }, tags: {} } }) });
+  const r = rig([known("D1", "Fox"), known("D2", "Peach"), known("D3", "Fox"), known("D4", "Fox")]);
+  r.store.loadSet({ setId: "2002", sides: [
+    { entrantId: "E1", players: [{ playerId: "D1", tag: "D1" }, { playerId: "D2", tag: "D2" }] },
+    { entrantId: "E2", players: [{ playerId: "D3", tag: "D3" }, { playerId: "D4", tag: "D4" }] },
+  ] });
+  // D2's Peach is on the team's lower port, D1's Fox under a tag; the other two are both Fox players.
+  const replay = { file: "C:/x.slp" };
+  r.modes.onGameStart([raw(0, "peach", 0, 0), { ...raw(1, "fox", 2, 0), nametag: "DEE" }, raw(2, "fox", 0, 1), raw(3, "marth", 0, 1)]);
+  r.modes.onGameEnd({ winnerPlayerIndex: 0, isHandwarmer: false, replay });
+  r.store.clearSet();
+  const played = (tag) => r.playerDb.find({ playerId: tag }).played;
+  assert.deepStrictEqual(played("D1"), { chars: { Fox: { sets: 7, skins: { 0: 6, 2: 1 } } }, tags: { DEE: 1 }, ids: ["2002"] });
+  assert.deepStrictEqual(played("D2"), { chars: { Peach: { sets: 7, skins: { 0: 7 } } }, tags: {}, ids: ["2002"] });
+  for (const p of ["D3", "D4"]) assert.deepStrictEqual(Object.keys(played(p).chars), ["Fox"], "either could have been the Marth");
 });
 
 test("the loop closes: the next set opens on the learned main and game 1 matches by character", () => {
@@ -260,8 +287,8 @@ test("fill in characters: each answer lands on its own player, and nobody who ha
   assert.deepStrictEqual(r.asked.sort(), ["911", "922"], "only the ones with no character are looked up");
   assert.strictEqual(r.playerDb.find({ tag: "Ann" }).startggPlayerId, "11", "and the start.gg id is kept with it");
   assert.deepStrictEqual(result.notFound, ["Ed"]);
-  r.playerDb.learnMain(r.playerDb.find({ tag: "Ann" }), { name: "Sheik", skin: 0 });
-  assert.strictEqual(r.mainOf("Ann"), "Sheik", "a set played on stream replaces it");
+  r.playerDb.learnSet(r.playerDb.find({ tag: "Ann" }), { chars: [{ name: "Sheik", skin: 0 }] });
+  assert.strictEqual(r.mainOf("Ann"), "Sheik", "a set played on stream comes before it: it isn't a pin");
 });
 
 test("fill in characters: a tag two people share is never used", async () => {

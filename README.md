@@ -280,7 +280,7 @@ The winner is read **at the end of the game**. So if you fix the ports or load t
 
 ### Mains are learned
 
-When a singles set ends, the characters each player used are saved to the player database, most-played first. Their next set opens on the right character, and game 1's ports match the first time. A main set by hand in the Player list is only used until Slippi has seen that player play.
+When a set ends, the characters each player used are counted in the player database, so somebody who switches between two is known on both. Their next set opens on the one they play most, or the one you pinned in the Player list, and game 1's ports match the first time.
 
 ### Warm-ups and rage quits
 
@@ -289,7 +289,7 @@ When a singles set ends, the characters each player used are saved to the player
 
 ### Doubles
 
-Doubles is detected automatically when a game has four players on Slippi teams. Each side shows its team colour (red, blue or green), and the side panel skips the per-player cards. Clips, learned mains and [set stats](#set-stats) are singles only.
+Doubles is detected automatically when a game has four players on Slippi teams. Each side shows its team colour (red, blue or green), and the side panel skips the per-player cards. Clips and [set stats](#set-stats) are singles only, and a team's characters are learned only when it's clear which partner was on which.
 
 ---
 

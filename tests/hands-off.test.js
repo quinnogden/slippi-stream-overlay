@@ -944,6 +944,11 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     await r.game(game, 0);
     assert.strictEqual(r.view().state, "friendly");
     assert.deepStrictEqual([r.reports().length, r.store.scoreboard().games.length], [1, 0]);
+    // What it taught, each partner their own, is taken back with it.
+    const sets = () => [fox, marth].map((tag) => r.playerDb.charactersOf(r.playerDb.find({ tag }))[0]).map((c) => `${c.name} ${c.sets}`);
+    assert.deepStrictEqual(sets(), ["Fox 1", "Marth 1"]);
+    assert.ok((await r.handsOff.wrongSet(set.setId)).ok);
+    assert.deepStrictEqual(sets(), ["Fox 0", "Marth 0"]);
   });
 
   await test("doubles: what a team played earlier tonight counts, not the player list", async () => {

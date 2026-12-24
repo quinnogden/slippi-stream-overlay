@@ -194,7 +194,7 @@ async function until(cond, what, ms = 1000) {
     const { svc, store, playerDb: db } = setup("hundred-acres-51", { records: [
       { prefix: "Team1", gamerTag: "Player1", name: "", mains: { ssbm: [["Captain Falcon", 3, ""]] } },
     ] });
-    store.on("set-closing", () => db.learnMain(db.find({ tag: "Player1" }), { name: "Fox", skin: 1 }));
+    store.on("set-closing", () => db.learnSet(db.find({ tag: "Player1" }), { chars: [{ name: "Fox", skin: 1 }] }));
     await svc.switchEvent("singles");
     const row = svc.openSets().find((s) => s.names.includes("Player1"));
     await svc.loadSet(row.setId);

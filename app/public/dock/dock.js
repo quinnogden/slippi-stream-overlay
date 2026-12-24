@@ -4149,17 +4149,7 @@
       renderPlayers();
     });
 
-    const learned = h("div", "pl-learned");
-    learned.title = "Learned from Slippi, most recent first";
-    (p.learnedMains || []).forEach((c) => {
-      const i = h("img");
-      i.alt = c.name;
-      i.title = `${c.name} (learned)`;
-      i.src = icon(c);
-      learned.append(i);
-    });
-
-    row.append(charBtn, name, learned);
+    row.append(charBtn, name, otherCharacters(p));
     if (open) row.append(playerEditor(p));
     return row;
   }
@@ -4208,15 +4198,29 @@
     replaceRosterEntry(entry);
   }
 
-  /**
-   * A player's main as a character button: what their sets open on, learned
-   * from Slippi or set here since.
-   */
+  const setsText = (n) => `${n} set${n === 1 ? "" : "s"}`;
+  /** How a player is known on a character: "Fox, 12 sets, pinned". */
+  const knownAs = (c) => [c.name, c.sets ? setsText(c.sets) : "not seen yet", c.pinned && "pinned"].filter(Boolean).join(", ");
+
+  /** The other characters a player is known on, with their sets. */
+  function otherCharacters(p) {
+    const box = h("div", "pl-chars");
+    for (const c of (p.characters || []).slice(1, 5)) {
+      const one = h("span");
+      one.title = knownAs(c);
+      const i = h("img");
+      i.alt = c.name;
+      i.src = icon(c);
+      one.append(i, String(c.sets || ""));
+      box.append(one);
+    }
+    return box;
+  }
+
+  /** The character a player's sets open on, as a button: the pinned one, else the one they've played most. */
   function mainButton(p) {
     const b = button("char" + (p.main ? "" : " empty"));
-    const learned = (p.learnedMains || [])[0];
-    b.title = learned && p.main?.name === learned.name ? `${learned.name}, learned from Slippi — change`
-      : p.main ? `${p.main.name} — change` : "Set the main their sets open on";
+    b.title = p.main ? `${knownAs(p.characters[0])} — their characters` : "Set the character their sets open on";
     const img = h("img");
     img.alt = "";
     if (p.main) img.src = icon(p.main);
@@ -4224,15 +4228,11 @@
     return b;
   }
 
-  /** p from either list: a roster row says how to find it (findAs), a list entry is { ref, tag }. */
-  async function setMain(p, codename, skin) {
-    const r = await api("/api/players/main", { ...(p.findAs || { ref: p.ref, tag: p.tag }), codename, skin });
-    if (!r.ok) {
-      toast(`Couldn't set that: ${r.error}`, false);
-      return r;
-    }
-    toast(`${p.tag}'s sets open on ${r.player.main ? r.player.main.name : "?"}`, true);
-    replacePlayer(r.player);
+  /** Pin, unpin, add or remove a character. p from either list: a roster row says how to find it (findAs), a list entry is { ref, tag }. */
+  async function changeCharacter(p, op, c) {
+    const r = await act("/api/players/character", { ...(p.findAs || { ref: p.ref, tag: p.tag }), op, codename: c.codename, skin: c.skin },
+      ({ player }) => (player.main ? `${p.tag}'s sets open on ${player.main.name}` : `${p.tag} has no character now`), "Couldn't change that");
+    if (r.ok) replacePlayer(r.player);
     return r;
   }
 
@@ -4298,7 +4298,7 @@
     const same = (x) => (x.startggPlayerId && x.startggPlayerId === entry.startggPlayerId) || (x.ref != null && x.ref === entry.ref);
     if (!roster.some(same)) return;
     roster = roster.map((x) => (same(x)
-      ? { ...x, ref: entry.ref, main: entry.main, learnedMains: entry.learnedMains }
+      ? { ...x, ref: entry.ref, main: entry.main, characters: entry.characters }
       : x));
     renderRoster();
   }
@@ -4338,7 +4338,7 @@
       charBtn.title = name.title = "No start.gg id and not in the player list — set their main once their set has loaded";
     }
 
-    row.append(charBtn, name, h("span", "pl-seed", p.seed != null ? `#${p.seed}` : ""));
+    row.append(charBtn, name, otherCharacters(p), h("span", "pl-seed", p.seed != null ? `#${p.seed}` : ""));
     return row;
   }
 
@@ -5695,7 +5695,7 @@
   /**
    * Who the picker is choosing for, and which character's costumes it shows:
    * a player on the scoreboard ({ side, index }), or a player-list or roster entry
-   * whose main is being set ({ main: entry }).
+   * whose characters are being changed ({ main: entry }).
    */
   let picking = null; // { side, index, main, costumesFor: codename|null }
 
@@ -5763,11 +5763,13 @@
 
   const renderPicker = guard("picker", () => {
     if (!picking) return;
-    // A main is only ever replaced, not cleared: no "No character".
+    // Theirs are taken off in the list above the grid: no "No character".
     $("picker-none").style.display = picking.main ? "none" : "";
+    $("picker-pin-row").style.display = picking.main ? "" : "none";
+    redraw($("picker-known"), ...(picking.main ? picking.main.characters.map(knownRow) : []));
     if (picking.main) {
-      $("picker-title").textContent = "Main";
-      $("picker-who").textContent = `${playerName(picking.main) || "?"} — their sets open on this until Slippi learns what they play`;
+      $("picker-title").textContent = "Characters";
+      $("picker-who").textContent = `${playerName(picking.main) || "?"} — their sets open on the first`;
     } else {
       const p = sb ? sb.sides[picking.side].players[picking.index] : null;
       const where = `${picking.side === 0 ? "Left" : "Right"}${sb && sb.isDoubles ? ` · player ${picking.index + 1}` : ""}`;
@@ -5794,6 +5796,41 @@
     $("picker-costumes").replaceChildren(...row);
   });
 
+  /** One of a player's characters in the picker: how many sets, Pin and Remove. */
+  function knownRow(c) {
+    const row = h("div", "known-row");
+    const i = h("img");
+    i.alt = "";
+    i.src = icon(c);
+    const pin = key(c.pinned ? "Unpin" : "Pin", "mini");
+    pin.title = c.pinned ? "Open their sets on the one they've played most" : "Always open their sets on this one";
+    pin.dataset.key = `pin-${c.codename}`;
+    light(pin, c.pinned);
+    pin.addEventListener("click", () => change(c.pinned ? "unpin" : "pin", c));
+    const off = iconKey("off", `Take ${c.name} off ${picking.main.tag}`);
+    off.addEventListener("click", () => {
+      if (!c.sets) return change("remove", c);
+      confirmIn($("picker-ask"), {
+        html: rich("Take ", { b: c.name }, ` off ${picking.main.tag}? The ${setsText(c.sets)} counted on it ${c.sets === 1 ? "goes" : "go"} too.`),
+        yes: "Take it off",
+        onYes: () => change("remove", c),
+      });
+    });
+    row.append(i, h("span", "", c.name), h("span", "sets", c.sets ? setsText(c.sets) : "not seen yet"), pin, off);
+    return row;
+  }
+
+  /** Change the picker's player, who stays open in it. */
+  async function change(op, c) {
+    const who = picking.main;
+    const r = await changeCharacter(who, op, c);
+    if (r.ok && picking && picking.main === who) {
+      picking.main = { ...who, main: r.player.main, characters: r.player.characters };
+      renderPicker();
+    }
+    return r;
+  }
+
   let pickerFrom = null; // what had the focus before it opened
 
   function showPicker(who) {
@@ -5809,24 +5846,29 @@
     if (sb) showPicker({ side, index, main: null, costumesFor: null });
   }
 
-  /** The picker, choosing a player-list or roster entry's main. */
-  const openMainPicker = (entry) => showPicker({ main: entry, costumesFor: null });
+  /** The picker, on a player-list or roster entry's characters. */
+  function openMainPicker(entry) {
+    $("picker-pin").checked = true;
+    showPicker({ main: entry, costumesFor: null });
+  }
 
   function closePicker() {
     if (!picking) return;
     picking = null;
+    $("picker-ask").replaceChildren();
     $("picker").classList.remove("open");
     $("block-sheet").inert = false;
     $("dock").inert = $("block-sheet").classList.contains("open");
     if (pickerFrom) pickerFrom.focus();
   }
 
-  /** Set the character (null = none) or the main, and close. */
+  /** Set the character (null = none) or pin it to the player, and close. One only added leaves it open for the next. */
   async function pick(codename, skin) {
     if (!picking) return;
     if (picking.main) {
-      const r = await setMain(picking.main, codename, skin);
-      if (r.ok) closePicker();
+      const pin = $("picker-pin").checked;
+      const r = await change(pin ? "pin" : "add", { codename, skin });
+      if (r.ok && pin) closePicker();
       return;
     }
     const { side, index } = picking;

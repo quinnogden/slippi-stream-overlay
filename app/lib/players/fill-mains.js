@@ -17,8 +17,8 @@
  *      player is already on the list under another name;
  *   3. LuckyStats' main for each, ASK at a time, every answer placed by the
  *      user id it came back with, never by its position;
- *   4. saved as the first of the stored mains (PlayerDb.setMain), so the next
- *      set Slippi learns from replaces it.
+ *   4. saved as a listed character (PlayerDb.addCharacter), not a pin, so the
+ *      first set Slippi learns from comes before it.
  *
  * Nobody who has a character is touched: checked when they're picked and again
  * as it's saved, since a set can be learned while this runs.
@@ -187,7 +187,7 @@ function createFillMains({ playerDb, event, store, startgg, lucky, emit, log = (
     }
     if (!bare(rec)) return undefined;
     playerDb.upsert({ playerId, tag: rec.gamerTag, prefix: rec.prefix });
-    playerDb.setMain(rec, { name: ch.name, skin: 0 });
+    playerDb.addCharacter(rec, { name: ch.name, skin: 0 });
     return result.filled.push({ tag: rec.gamerTag, codename: ch.codename, name: ch.name });
   }
 

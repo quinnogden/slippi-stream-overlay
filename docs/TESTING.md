@@ -241,7 +241,7 @@ Run these after touching `game-source.js`, `lib/modes/`, `lib/ports/port-map.js`
 - [ ] Switch Sides mid-set → names, scores and characters cross together; **Report** afterwards names the right winner (`tests/scoreboard-store.test.js` pins this; check the dock's confirm text too)
 - [ ] Load a set while game 1 is running → the ports re-detect on their own (toast) against the new players' mains
 - [ ] Kill the app mid-set and restart → the scoreboard, score and game list come back (`data/live-state.json`)
-- [ ] Report a set → the two players' learned mains appear in the Player list; their next set opens on them
+- [ ] Report a set → each player's character goes up by one set in the Player list; their next set opens on their most played (or the pinned one)
 - [ ] Doubles game → no false handwarmer (null dead-player entries must count as 0 stocks, or every doubles game reads as "everyone still has multiple stocks")
 
 ---
