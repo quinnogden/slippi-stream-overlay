@@ -14,19 +14,22 @@ const fs = require("fs");
 const path = require("path");
 const { resolveCharacter } = require("../char_map");
 const { isFinished, readReplay, recentFiles } = require("../replays/slp-file");
+const { sidesOf } = require("./match");
 
 const GAP_MS = 3 * 60000;
 
 /**
- * A finished singles replay, as the store keeps a game once `sideOf` says whose
- * each port is.
+ * A finished replay, singles or doubles, as the store keeps a game once
+ * `seatOf` says where each port sits.
  * @returns {{ ok: true, file, startMs, endMs, handwarmer: boolean, winnerPort: number|null,
- *             ports: Array<{ port, name, skin }>, game: (sideOf: (port: number) => 0|1) => object } | { ok: false, error: string }}
+ *             ports: Array (match.js), game: (seatOf: (port: number) => { side: 0|1, slot: number }) => object } | { ok: false, error: string }}
  */
 function readGame(file) {
   const info = readReplay(file);
   if (!info.ok) return info;
-  if (info.players.length !== 2) return { ok: false, error: "it isn't a singles game" };
+  const characterOf = (p) => resolveCharacter(p.characterId, p.costume);
+  const ports = sidesOf(info.players.map((p) => ({ port: p.port, name: characterOf(p)?.display ?? null, skin: p.costume, teamId: p.teamId })));
+  if (!ports) return { ok: false, error: "it isn't a singles or doubles game" };
   try {
     const { SlippiGame } = require("../slippi").slippi();
     const { pickWinner } = require("../game-source");
@@ -36,20 +39,21 @@ function readGame(file) {
     if (!end) return { ok: false, error: "it has no end" };
     const handwarmer = wasHandwarmer(slp);
     const winnerPort = pickWinner(end, slp.getSettings(), handwarmer, () => slp.getLatestFrame(), () => {});
-    const characterOf = (p) => resolveCharacter(p.characterId, p.costume);
     return {
-      ok: true, file, startMs: info.startMs, endMs: fs.statSync(file).mtimeMs, handwarmer, winnerPort,
-      ports: info.players.map((p) => ({ port: p.port, name: characterOf(p)?.display ?? null, skin: p.costume })),
-      game(sideOf) {
+      ok: true, file, startMs: info.startMs, endMs: fs.statSync(file).mtimeMs, handwarmer, winnerPort, ports,
+      game(seatOf) {
         const characters = [[], []];
         const players = [[], []];
+        const teamIds = [null, null];
         for (const p of info.players) {
           const c = characterOf(p);
-          characters[sideOf(p.port)][0] = c ? { codename: c.codename, name: c.display, skin: p.costume } : null;
-          players[sideOf(p.port)][0] = { port: p.port, characterId: p.characterId, costume: p.costume };
+          const { side, slot } = seatOf(p.port);
+          characters[side][slot] = { codename: c.codename, name: c.display, skin: p.costume };
+          players[side][slot] = { port: p.port, characterId: p.characterId, costume: p.costume };
+          teamIds[side] = p.teamId;
         }
-        return { winnerSide: sideOf(winnerPort), characters,
-          replay: { file, startMs: info.startMs, lastFrame: info.lastFrame, stageId: info.stageId, players, teamIds: [null, null] } };
+        return { winnerSide: seatOf(winnerPort).side, characters,
+          replay: { file, startMs: info.startMs, lastFrame: info.lastFrame, stageId: info.stageId, players, teamIds } };
       },
     };
   } catch (err) {

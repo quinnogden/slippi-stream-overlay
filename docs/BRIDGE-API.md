@@ -366,8 +366,8 @@ Dock only (`hands-off`), sticky; sent when it reads differently (`lib/hands-off/
 ```js
 {
   on: false,
-  blocked: null,        // why it can't be turned on (no start.gg token, not a singles event), else null
-  down: null,           // on, but standing down: a crew battle, doubles
+  blocked: null,        // why it can't be turned on (no start.gg token, not a singles or doubles event), else null
+  down: null,           // on, but standing down: a crew battle, the scoreboard on doubles in a singles event
   state: "off",         // off | down | idle | naming | unsure | named | yours | asking | done | friendly
   question: null        // unsure:  { kind: "which", why, early, score: [l, r], over, chars: [l, r], options: [{ setId, round, names, done }] }
                         // asking:  { kind: "still", names, score }
@@ -382,6 +382,7 @@ Dock only (`hands-off`), sticky; sent when it reads differently (`lib/hands-off/
 }
 ```
 
+- **In doubles** each of `chars` is a list of the team's two, a name is `"A / B"`, and `named: true` with `hold` is also a winners or losers final won 2–x as a Bo3.
 - **`early`**: the games started before the bracket did on start.gg. The sets they could be are worked out again once it has.
 - **`yours` is a set loaded or typed by hand**, which it never renames, questions or clears until it's reported.
 - **`scoreboard.byApp`** is true only for a set the app named itself; `named` covers one named by a tap too.
@@ -756,7 +757,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/auto-report/cancel` | Call the auto-report's countdown off. `{ ok: false }` when nothing is counting down |
 | `POST` | `/api/auto-report/now` | Report now, without waiting out the countdown. The `/api/report` answer |
 | `POST` | `/api/hands-off` | `{ on }`: hands-off sets on or off. Refused with the reason when `hands_off.blocked` |
-| `POST` | `/api/hands-off/name` | `{ setId, id?, left? }`: which set the scoreboard's nameless games are, or a waiting one's (`id`). `{ ok: false, need: "left", ask: { port, character, players } }` when the characters don't say who was who: send it again with `left`, the entrant on the left |
+| `POST` | `/api/hands-off/name` | `{ setId, id?, left? }`: which set the scoreboard's nameless games are, or a waiting one's (`id`). `{ ok: false, need: "left", ask: { port, character, players } }` when the characters don't say who was who (`character` is `"Fox + Marth"` for a team, `port` its lower one): send it again with `left`, the entrant on the left |
 | `POST` | `/api/hands-off/friendlies` | `{ id? }`: not a set. The scoreboard's nameless games, or a waiting one's, are dropped |
 | `POST` | `/api/hands-off/its-a-set` | What it took for friendlies is a set: the games it skipped are scored |
 | `POST` | `/api/hands-off/still` | `{ yes }`: two others started before the set was won. Yes keeps the games since; no sends the set to the waiting list, unreported |

@@ -184,7 +184,7 @@ async function handsOffOn({ store, channel, db }) {
   const modes = createModes(ctx);
   assert.ok((await ctx.event.switchEvent("singles")).ok);
   ctx.event.stop();
-  handsOff.start({ reset: async () => ({ ok: true }), replays: { uploads: { enabled: true, cancel: async () => ({ ok: true }) }, sets: { get: () => null, remove() {} } } });
+  handsOff.start({ reset: async () => ({ ok: true }), replays: { uploads: { enabled: true, cancel: async () => ({ ok: true }) }, sets: { get: () => null, remove() {}, list: () => [], on() {} } } });
   const start = async (chars) => {
     modes.onGameStart(chars.map((name, playerIndex) => ({ playerIndex, characterId: Number(Object.keys(CHAR_MAP).find((k) => CHAR_MAP[k].display === name)), characterColor: 0 })));
     await handsOff.settled();

@@ -63,15 +63,19 @@ What to check before doors, and what to press when something breaks. Written for
 
 ### Hands-off
 
+**On a doubles night, set the best-of first** (Settings → Best-of rules, Doubles): from which sets on it's Bo5. Hands-off reports a set the moment it's won by that rule. If it says Bo3 for the winners and losers finals, those two wait for **Report** at 2–0 or 2–1, since about half of them have been Bo5.
+
 | What you see | Do this |
 |---|---|
 | **"Which set is this?"** | Tap the set. Not there: **Another set…**. Not a set at all: **Friendlies**. It keeps scoring either way. |
-| **"Is it still …?"** | **Yes, same set** if those two just changed characters or ports, **No, a new one** if two others sat down. |
+| **"Who played Fox + Marth on port 1?"** | Doubles: tap the team that was on that port. |
+| **"Is it still …?"** | **Yes, same set** if they just changed characters or ports, **No, a new one** if others sat down. |
 | **It named or reported the wrong set** | **Wrong set**, on the Scoreboard or in Stream sets, before the next round is played on that result. Then tap the right one. |
 | **It says friendlies, but it's a set** | **It's a set**. The games it skipped are scored too. Too late for that: look under Waiting for a name. |
 | **Sets under Waiting for a name** | Tap the set each one was. It's reported then, not before. |
 | **"Not reported by itself"** | The line says why. Check the score and press **Report**. |
 | **"Not reported yet"** | start.gg didn't take it. It tries again every minute. |
+| **Games aren't being scored at all** | Four people are playing on a singles night, or two on a doubles one: those are left alone. Load the event being played, or load the set by hand. |
 | **You want it to stop** | Press **Hands-off**. The scoreboard stays as it is. |
 
 ### More than one Wii

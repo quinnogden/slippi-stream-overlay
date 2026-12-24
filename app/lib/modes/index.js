@@ -245,7 +245,7 @@ function createModes(ctx) {
     if (keepPorts) {
       // The game being played got a name: each port still plays for its side.
       portMap.settle("character");
-      if (state.currentGameState && !state.currentGameState.isDoubles) singles.apply(state.currentRawPlayers);
+      if (state.currentGameState) (state.currentGameState.isDoubles ? doubles : singles).apply(state.currentRawPlayers);
       return;
     }
     portMap.reset("A new set was loaded");

@@ -6357,7 +6357,7 @@
     return box;
   }
 
-  /** Both were on the same character: who had which port? */
+  /** The characters don't say who (or which team) had which port. */
   function whoAsk() {
     const { id, wii, setId, ask } = whoWas;
     const box = h("div", "choosing");
@@ -6393,9 +6393,10 @@
     return b;
   }
 
+  /** Each side's character (a team's two) either side of the score. */
   function charPair(chars, score) {
     const at = h("span", "chars hands-chars");
-    const pic = (c) => {
+    const one = (c) => {
       if (!c) return h("span", "vs", "?");
       const img = h("img", "win");
       img.src = icon(c);
@@ -6403,7 +6404,8 @@
       img.title = c.name || "";
       return img;
     };
-    at.append(pic(chars && chars[0]), h("b", "hands-score", `${score[0]}–${score[1]}`), pic(chars && chars[1]));
+    const pics = (x) => (Array.isArray(x) ? x : [x]).map(one);
+    at.append(...pics(chars && chars[0]), h("b", "hands-score", `${score[0]}–${score[1]}`), ...pics(chars && chars[1]));
     return at;
   }
 

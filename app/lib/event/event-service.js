@@ -867,7 +867,7 @@ class EventService extends EventEmitter {
       ({ id, label, phaseName, state, bracketType, graph }));
   }
 
-  /** The loaded event: { id, slug, name, singles, tournamentName }, or null. */
+  /** The loaded event: { id, slug, name, singles, doubles, tournamentName }, or null. */
   eventInfo() {
     if (!this._event) return null;
     return {
@@ -875,6 +875,7 @@ class EventService extends EventEmitter {
       slug: this._store.tournament().eventSlug,
       name: this._event.name ?? "",
       singles: Number(this._event.type) === 1,
+      doubles: Number(this._event.type) === 5, // start.gg's word for any team event
       tournamentName: this._event.tournament?.name ?? "",
     };
   }
@@ -924,7 +925,7 @@ class EventService extends EventEmitter {
    *   into     the scoreboard it goes on; Main's unless said (deskFor)
    *
    * @param {string|number} setId
-   * @param {{ left?: string, refuse?: (set: object) => string|null, into?: object, games?: Array|"keep", keepPorts?: boolean, byApp?: boolean, quiet?: boolean }} [opts]
+   * @param {{ left?: string, refuse?: (set: object) => string|null, into?: object, games?: Array|"keep", keepPorts?: boolean, byApp?: boolean, quiet?: boolean, arrange?: (payload: object) => void }} [opts]
    * @returns {Promise<{ ok: boolean, setId?: string, roundName?: string, names?: string[], warning?: string, error?: string }>}
    */
   async loadSet(setId, opts = {}) {
@@ -945,7 +946,7 @@ class EventService extends EventEmitter {
     }
   }
 
-  async _loadSet(id, group, { left, refuse, into = this._store, ...load }) {
+  async _loadSet(id, group, { left, refuse, arrange, into = this._store, ...load }) {
     let warning;
     if (!id.startsWith("preview")) {
       const fresh = await this._startgg.getSet(id);
@@ -965,6 +966,7 @@ class EventService extends EventEmitter {
     // it opens this one on what they played.
     if (!load.quiet) into.closeSet();
     const payload = this.payload(id, left);
+    arrange?.(payload);
     const undo = into.loadSet(payload, load);
     this.emit("change");
     return {

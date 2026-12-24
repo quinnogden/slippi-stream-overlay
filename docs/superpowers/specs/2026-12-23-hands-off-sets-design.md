@@ -17,7 +17,7 @@ The operator isn't always at the desk. The stream setup should keep running sets
 
 ## Non-goals
 
-- Crew battles. Hands-off mode stands down for them, and for doubles until [the check below](#doubles-checked-on-2026-12-24) is acted on.
+- Crew battles. Hands-off mode stands down for them. Doubles came later: [below](#doubles-checked-on-2026-12-24).
 - Choosing which setup or scene is on air. The scene switcher already moves between Game and Player.
 - Calling players, or deciding what is played next.
 - Notifications on the phone. The open dock is where it asks.
@@ -124,7 +124,7 @@ The Auto-report path that exists, with its 5 second countdown, Cancel and Report
 - **Naming a finished one** also asks who was who when both played the same character. It then reports with every game and uploads, without going on the scoreboard. If the set already has a result, it only attaches the games.
 - **Friendlies** drops the games. Their replay files stay where Slippi wrote them.
 - The switch is on the Scoreboard and under Auto-report in Settings. It stays on across a restart, and every device shows it.
-- **It won't turn on** without a loaded singles event and a start.gg token, and says which is missing. With no LuckyStats login it turns on with a warning that nothing will upload.
+- **It won't turn on** without a loaded singles or doubles event and a start.gg token, and says which is missing. With no LuckyStats login it turns on with a warning that nothing will upload.
 
 ## Filling in missing characters
 
@@ -175,7 +175,14 @@ The idea: match each **team's pair of characters** to the two players of each te
 
 - A swapped pair of teams is the worst mistake: the right set, reported for the wrong winner. It's what the last rule stops.
 - **It passes the bar (half named, none wrong), only just.** The last condition was added after seeing the mistake it stops, so it was never tested on nights it hadn't seen, and none wrong in 43 doesn't rule out a few in a hundred. The player list was today's, not that night's.
-- So if it's built, it logs for an event with reporting off first, and the operator reads that log before it reports.
+- So it logs for an event with reporting off first, and the operator reads that log before it reports.
+
+**Built on 2026-12-24** with the last rule (`app/lib/hands-off/match.js`). The same 85 sets through the app's own code: 43 named, none wrong, none with the teams swapped. It runs whichever is loaded, a singles or a doubles event; the rest of this document holds for both, with a team where it says a player.
+
+- **Friendlies and "is it still them?"** go by the ports and both teams' characters: nobody changed is the same four, one of the four on something else could still be them, two changed asks.
+- **A winners or losers final won as a Bo3 isn't reported by itself.** 14 of 24 of those were played as a Bo5, and a report at 2–0 would lose the rest of its games. It goes at three wins, or when Report is pressed, or at once if the best-of was picked by hand. Setting the doubles rule to the night's own format settles it.
+- **Which partner is on which port** follows their characters when those say, else the order start.gg has them. A report needs only the team. Nothing is learned about anybody's characters from doubles.
+- **Four people on a singles night, or two on a doubles one,** aren't scored on anything hands-off is running.
 
 ## Left to the builder
 
@@ -185,7 +192,7 @@ The idea: match each **team's pair of characters** to the two players of each te
 
 ## Calls made here, not by the operator
 
-- Singles only, at first.
+- Doubles goes by the pair of characters each team played earlier tonight, then by the player list.
 - The friendlies rule, and asking again when both characters change.
 - Only a tap names a set once its games are over.
 - Never reporting over a result start.gg already has.

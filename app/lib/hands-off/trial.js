@@ -1,5 +1,5 @@
 /**
- * What hands-off sets would have named each singles game, beside what the
+ * What hands-off sets would have named each game, beside what the
  * operator had on the scoreboard: two lines a game in
  * data/hands-off-trial.jsonl, summed up by app/scripts/hands-off-report.js.
  * Written whether or not hands-off is on; `on` says which, since with it on
@@ -23,7 +23,7 @@ function createTrial({ store, portMap, file, log, now }) {
     const sb = store.scoreboard();
     const byPort = {};
     for (const { port, side } of portMap.info().ports) byPort[port] = sb.sides[side]?.entrantId ?? null;
-    return { setId: sb.setId, names: sb.sides.map((s) => s.players.map((p) => p.tag).join(" + ")), games: sb.games.length, reported: !!sb.reported, byPort };
+    return { setId: sb.setId, names: sb.sides.map((s) => s.players.map((p) => p.tag).join(" / ")), games: sb.games.length, reported: !!sb.reported, byPort };
   }
 
   const describe = (s) => `${s.players.map((p) => p.tag).join(" vs ")} (${s.roundName})`;
@@ -33,7 +33,7 @@ function createTrial({ store, portMap, file, log, now }) {
     /** @param {Array} ports @param {ReturnType<import("./match").nameSet>} guess @param {boolean} on */
     started(ports, guess, on) {
       game = { ports, on, reportedBefore: !!store.scoreboard().reported };
-      const chars = ports.map((p) => `${p.name} (P${p.port + 1})`).join(" vs ");
+      const chars = ports.map((p) => `${p.name} (${(p.ports ?? [p.port]).map((x) => `P${x + 1}`).join(", ")})`).join(" vs ");
       const said = guess.verdict === "friendly" ? "a friendly" : guess.set ? describe(guess.set) : "no name";
       log(`${chars}: ${on ? said : `would say ${said}`}, ${guess.why}`);
       write({
@@ -49,7 +49,7 @@ function createTrial({ store, portMap, file, log, now }) {
         reportedBefore: game.reportedBefore, board: board() });
       game = null;
     },
-    /** A game nobody can name (doubles, a crew battle): its end isn't the last one's. */
+    /** A game nobody can name (not the event's kind, a crew battle): its end isn't the last one's. */
     none() { game = null; },
   };
 }

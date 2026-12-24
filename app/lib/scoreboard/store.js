@@ -330,9 +330,18 @@ class ScoreboardStore extends SafeEmitter {
       }
     }
     if (opts.games) next.games = clone(opts.games === "keep" ? this._set.games : opts.games);
+    // No names, but the games (or the one going on) are doubles.
+    if (!payload && ((opts.keepPorts && this._set.doubles) || next.games.some((g) => g.characters?.[0]?.length > 1))) {
+      next.doubles = true;
+      for (const side of next.sides) side.players.push(emptyPlayer());
+    }
     // The same game goes on: what Slippi has put up stays up.
     if (opts.keepPorts) {
-      next.sides.forEach((side, i) => { side.players[0].character = clone(this._set.sides[i].players[0]?.character) ?? side.players[0].character; });
+      next.sides.forEach((side, i) => {
+        const was = this._set.sides[i];
+        side.players.forEach((p, slot) => { p.character = clone(was.players[slot]?.character) ?? p.character; });
+        if (next.doubles) side.color = was.color;
+      });
     }
     return this._replace(next, opts);
   }

@@ -45,7 +45,7 @@ So **more than 3 minutes is a new group, and less says nothing**. A group is one
 
 **It never names a set that would then be reported**: on its own, time fits more than one set too often, and a wrong name reaches the live bracket. At most it puts the likeliest set first in the question.
 
-**The stages are now:** 1 the list of setups inside, with only Main on · 2 every Wii runs its own sets · 3 one Wii on stream · 4 two to four on stream · 5 one Wii with no camera · 6 the Stream Deck, preflight, the docs and the rehearsal · 7 hands-off doubles, if the operator goes for it ([the check](2026-12-23-hands-off-sets-design.md#doubles-checked-on-2026-12-24)).
+**The stages are now:** 1 the list of setups inside, with only Main on · 2 every Wii runs its own sets · 3 one Wii on stream · 4 two to four on stream · 5 one Wii with no camera · 6 the Stream Deck, preflight, the docs and the rehearsal · 7 hands-off doubles ([the check, and what was built](2026-12-23-hands-off-sets-design.md#doubles-checked-on-2026-12-24)).
 
 Words used here: a **setup** is one Wii with its set, score, ports and game folder. **Main** is today's stream Wii and **Side** is the new one. **On air** is the setup the overlays and the game picture show. The **open tab** is the setup the dock is changing. The two can differ.
 
