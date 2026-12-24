@@ -300,6 +300,17 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .lines > .wii-asks:not(:has(> :not(:empty))) { display: none; }
 .wii-asks > :empty { display: none; }
 
+/* Which Wii viewers see: a key each, the lit one red like a camera's tally. */
+.air-row { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 var(--pad) 7px; }
+.air-label { flex: none; font: 700 13px/1.2 var(--d-sign); letter-spacing: .03em; text-transform: uppercase; color: var(--d-ink-dim); }
+.air-key { flex: 1 1 64px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.key.air-key.lit { color: #fff; background: #b3261e; border-color: var(--d-red); }
+.key.air-key.busy { opacity: 1; animation: air-busy 1s ease-in-out infinite alternate; }
+/* On a phone the label has its own line, so four Wiis stay on one row. */
+@container dock (width < 520px) { .air-label { flex-basis: 100%; } }
+@keyframes air-busy { from { background: var(--d-panel); } to { background: #6d2420; } }
+@media (prefers-reduced-motion: reduce) { .key.air-key.busy { animation: none; background: #6d2420; } }
+
 /* The open tab's Wii isn't on stream. Blue, which nothing on the scoreboard means anything else by. */
 .strip.off-air { border-color: var(--d-blue); }
 .off-air-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 5px 10px; font-size: 13px; border: 1px solid rgba(90, 176, 255, .45); border-radius: 6px; background: rgba(90, 176, 255, .14); }

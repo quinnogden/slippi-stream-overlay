@@ -299,6 +299,7 @@ Dock only, sticky; sent when it reads differently (`lib/setups/manage.js` `view(
   room: 2,                          // how many more can be added
   blocked: null | "…",              // why no other Wii can run now (Bair, the app's own Wii link)
   aside: ["side"],                  // set aside while Bair is on
+  air: { changing, problem, clipHold }, // the Wii OBS is changing to (or null), what OBS isn't showing right, no clips yet after a change
   setups: [{                        // Main first
     id: "side", name, folder, nick, // nick: the folder's name, which is the Wii's nickname
     station: 2 | null, tracking,    // tracking false: its games are ignored
@@ -700,6 +701,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/api/status` | The `control_status` object above |
 | `GET` | `/api/setups` | The `setups` payload above. **A press on a set says whose it is** (`lib/server/which-setup.js`): `X-Tab: <id>` is the tab it was drawn for, refused (409) when another is open now; `X-Wii: <id>` answers that Wii's own question whichever tab is open; neither means the open tab. Reads answer for the open tab |
 | `POST` | `/api/setups/open` | `{ id }`: open that Wii's tab. Never changes what's on stream |
+| `POST` | `/api/setups/on-air` | `{ id, sure? }`: show viewers that Wii, in OBS and the overlays, and open its tab (`lib/setups/on-air.js`). `{ ok: false, confirm: true, error }` when its mirror is closed, until `sure`. A refusal by OBS changes nothing; `warning` says what didn't follow. Presses run one at a time |
 | `POST` | `/api/setups/add` | `{ folder, name?, station? }`: another Wii, by the folder the Launcher writes its games to. Refused when another has that folder, nickname, name or station, with Bair or the app's own Wii link on, or with four already. `{ ok, id }` |
 | `POST` | `/api/setups/update` | `{ id, name?, folder?, station?: number \| null, tracking? }` |
 | `POST` | `/api/setups/remove` | `{ id, sure? }`. `{ ok: false, confirm: true, error }` when an unreported set is on its scoreboard, until `sure`. Never Main, nor the one on stream. Its replays stay |

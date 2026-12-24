@@ -82,11 +82,11 @@ scripts/                   preflight.js  capture-startgg.js  spoof-stats.js  scr
                            headless.js (closes bair-bake's and screenshots' headless browser, deletes its profile)
                            fake-wii.js (a Wii stand-in)  clip-score.js (ranks a replay folder by the combo score)
                            clip-rate.js + clip-rate.html (rate clips good/bad, each played in Dolphin)
-                           clip-feed-obs.js (the clip feed's OBS scene)  obs-saved.js (the two OBS scripts' input names, per scene collection)
+                           clip-feed-obs.js (the clip feed's OBS scene)  side-setup-obs.js (the other Wiis in OBS)  obs-saved.js (the OBS scripts' input names, per scene collection)
                            bair-bake.js (the Bair plates)  bair-obs.js (the Bair OBS scenes)
                            bair-showcase/ (every Bair page played by hand, offline)
 lib/
-  setups/                  setups.js  create-setup.js  side-store.js  manage.js
+  setups/                  setups.js  create-setup.js  side-store.js  manage.js  on-air.js
   scoreboard/              store.js  persist.js  set-text.js
   ports/                   port-map.js
   players/                 player-db.js  mains-learning.js  fill-mains.js
@@ -126,6 +126,8 @@ A **setup** is one Wii with its own scoreboard, ports, live game, game folder, s
 - **A route that touches a set works on `req.setup`** (`server/which-setup.js`), never on Main's store: the open tab, checked against the press's `X-Tab`, or the Wii whose question it answers (`X-Wii`).
 - **No set, and no player, is on two Wiis** (`claims()` in `hands-off/index.js`): hands-off passes over what another has, and a set that fits games on two is named on neither.
 - **Over 3 minutes between games is a new group; less says nothing** (`hands-off/files.js` `GAP_MS`). Time never names a set that would then be reported.
+- **`on-air.js` is the one way a Wii goes on stream** (`put()`): popup down, OBS's items (on before off, all put back when OBS refuses one), the overlays in one patch, then the cut; one press at a time. Items never mutes. It also points each capture at the window whose title ends in exactly its Wii's nickname, and matches OBS to what's on air at every connect. What things are called in OBS is `scripts/side-setup-obs.js`'s, per collection; without its names only Main can be on.
+- **Clips follow the Wii on stream**, and none is saved for 15s after a change (`clipHold()`: the buffer still holds the other game).
 - `stopSide()` has to undo whatever a new per-setup module starts.
 
 **`lib/state.js`** holds what isn't the scoreboard: the live game (`currentGameState`, `currentRawPlayers`), the clipper's counters, `lastControlStatus`, `source`. **The file documents which module writes which field — keep that current.**
@@ -268,7 +270,7 @@ one set, re-read fresh → enriched from the player DB → the store  loadSet(se
 
 ### Hotkeys — `lib/hotkey.js`
 
-Global via `uiohook-napi` (native, required lazily). Defaults: `Ctrl+Shift+S` swap ports, `Ctrl+Shift+X` switch sides, `Ctrl+Shift+1`/`2` a game to left/right, `+Alt` takes one away, `Ctrl+Shift+0` clears the score, `Ctrl+Shift+G` puts the stats popup up or down, `Ctrl+Shift+C` saves a clip, and the clips playing: `Ctrl+Shift+,`/`.` back and on through the queue, `Ctrl+Shift+-`/`=` slower and faster, `Ctrl+Shift+/` normal speed; `Ctrl+Alt+3`/`4`/`5`/`6`/`1`/`2`/`0` change the Bair channel (Gameplay, Player TV, Bracket, Casters, Replay, Starting Soon, Den), `Ctrl+Alt+7`/`8`/`9` the player TV's cameras (both, left, right), `Ctrl+Alt+R` the room camera. Three rules, each a way a global key goes wrong at a desk: **modifiers match exactly** (`Ctrl+Shift+Alt+1` isn't also `Ctrl+Shift+1`); **a held key fires once** (Windows auto-repeats keydown with no keyup); **no chord without Ctrl, Alt or Win** (the hook sees every keystroke on the machine and still passes it to the focused app). A bad or clashing `HOTKEYS` entry is reported and left unbound, never thrown. If the module won't load, single keys in the app's own terminal (`s x 1 2 q w 0 g c`, `, . - = /` for the clips playing, `3 4 5 6 r b d` for the Bair channels, `7 8 9` for the player TV's cameras and `o` for the room). Each press logs `[hotkey] …` with the resulting score — the operator is looking at OBS, not the dock. In a crew battle ± is a stock for that side's player in (the log names them) and clear-score does nothing. `installHotkeys` returns `{ mode, bindings, errors }` for the dock's Hotkeys block and its key hints.
+Global via `uiohook-napi` (native, required lazily). Defaults: `Ctrl+Shift+S` swap ports, `Ctrl+Shift+X` switch sides, `Ctrl+Shift+1`/`2` a game to left/right, `+Alt` takes one away, `Ctrl+Shift+0` clears the score, `Ctrl+Shift+G` puts the stats popup up or down, `Ctrl+Shift+C` saves a clip, and the clips playing: `Ctrl+Shift+,`/`.` back and on through the queue, `Ctrl+Shift+-`/`=` slower and faster, `Ctrl+Shift+/` normal speed; `Ctrl+Alt+3`/`4`/`5`/`6`/`1`/`2`/`0` change the Bair channel (Gameplay, Player TV, Bracket, Casters, Replay, Starting Soon, Den), `Ctrl+Alt+7`/`8`/`9` the player TV's cameras (both, left, right), `Ctrl+Alt+R` the room camera. `airMain`, `airSide`, `airSide2` and `airSide3` put a Wii on stream and have no chord until one is set. Three rules, each a way a global key goes wrong at a desk: **modifiers match exactly** (`Ctrl+Shift+Alt+1` isn't also `Ctrl+Shift+1`); **a held key fires once** (Windows auto-repeats keydown with no keyup); **no chord without Ctrl, Alt or Win** (the hook sees every keystroke on the machine and still passes it to the focused app). A bad or clashing `HOTKEYS` entry is reported and left unbound, never thrown. If the module won't load, single keys in the app's own terminal (`s x 1 2 q w 0 g c`, `, . - = /` for the clips playing, `3 4 5 6 r b d` for the Bair channels, `7 8 9` for the player TV's cameras and `o` for the room). Each press logs `[hotkey] …` with the resulting score — the operator is looking at OBS, not the dock. In a crew battle ± is a stock for that side's player in (the log names them) and clear-score does nothing. `installHotkeys` returns `{ mode, bindings, errors }` for the dock's Hotkeys block and its key hints.
 
 ### Control status — `lib/server/control-status.js`
 

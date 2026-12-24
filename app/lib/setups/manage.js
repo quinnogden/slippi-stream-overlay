@@ -28,9 +28,9 @@ const nickOf = (folder) => path.basename(path.resolve(folder));
 
 /**
  * @param {object} shared — create-setup.js's, with `setups`, `config`, `channel`, `series` and `refresh`
- * @param {{ wiiLink?: object, wiiNetwork?: object, mirrors?: object, log?: Function }} [deps]
+ * @param {{ wiiLink?: object, wiiNetwork?: object, mirrors?: object, onAir?: object, log?: Function }} [deps] — onAir: on-air.js
  */
-function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = null, log = (m) => console.log(`[setups] ${m}`) } = {}) {
+function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = null, onAir = null, log = (m) => console.log(`[setups] ${m}`) } = {}) {
   const { setups, config, series, channel } = shared;
   const folderOf = (s) => s.folder ?? config.SLP_FOLDER;
   /** Every Wii there is, running or set aside. */
@@ -123,6 +123,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
     if (!s) return no("There's no such Wii");
     if (id === MAIN) return no("Main can't be removed");
     if (setups.onAir === s) return no(`${s.name} is on stream: put another on first`);
+    if (onAir?.snapshot().changing === id) return no(`${s.name} is going on stream`);
     const sb = s.store.scoreboard();
     const names = namesOf(sb).filter(Boolean);
     if (!sure && !sb.reported && (names.length || sb.games.length)) {
@@ -200,7 +201,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
   }
 
   const view = () => ({
-    onAir: setups.onAir.id, open: setups.open.id, room: SIDES.length - known().length + 1, blocked: blocked(),
+    onAir: setups.onAir.id, ...(onAir ? { air: onAir.snapshot() } : {}), open: setups.open.id, room: SIDES.length - known().length + 1, blocked: blocked(),
     setups: setups.all().map(rowOf), aside: setups.aside.map((s) => s.name),
   });
 
@@ -228,6 +229,8 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
 
   return {
     view, add, update, remove, open, start, publish,
+    /** The nickname of a Wii: what the Launcher called its folder, and its mirror's window. */
+    nickOf: (s) => (folderOf(s) ? nickOf(folderOf(s)) : null),
     /** Why the app's own Wii link can't be turned on, or null. */
     linkBlocked: () => (known().length > 1 ? `${known().slice(1).map((s) => s.name).join(" and ")} ${known().length > 2 ? "are" : "is"} set up through the Slippi Launcher: remove ${known().length > 2 ? "them" : "it"} from Side setups first` : null),
     /** The other Wii that reads this folder, or is called the same: Main can't have it. */

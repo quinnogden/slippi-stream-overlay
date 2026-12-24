@@ -8,15 +8,21 @@ const answer = (res, r) => res.status(r.ok ? 200 : 409).json(r);
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { manage? }
+ * @param {object} deps — { manage?, onAir? }
  */
-function register(app, { manage = null }) {
+function register(app, { manage = null, onAir = null }) {
   if (!manage) return;
 
   app.get("/api/setups", (req, res) => res.json({ ok: true, ...manage.view() }));
 
   // { id }: the tab the dock, the hotkeys and the Stream Deck change from here on.
   app.post("/api/setups/open", (req, res) => answer(res, manage.open(String(req.body?.id))));
+
+  // { id, sure? }: this Wii on stream (lib/setups/on-air.js). { confirm: true } while its mirror is closed, until `sure`.
+  app.post("/api/setups/on-air", async (req, res) => {
+    if (!onAir) return res.status(503).json({ ok: false, error: "OBS isn't being driven" });
+    return answer(res, await onAir.put({ id: String(req.body?.id), sure: req.body?.sure === true }));
+  });
 
   // { folder, name?, station? }
   app.post("/api/setups/add", (req, res) => answer(res, manage.add(req.body ?? {})));

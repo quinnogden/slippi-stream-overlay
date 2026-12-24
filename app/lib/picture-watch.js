@@ -26,7 +26,7 @@ const DARK_LEVEL = 2;   // of 255: a lit room or any stage is far above it
 const BAIR_PAGE = /^Bair · .+ page$/;
 
 /**
- * @param {{ obs, inputs: (collection: string|null) => Array<{ name: string, role: "game"|"camera" }>,
+ * @param {{ obs, inputs: (collection: string|null) => Array<{ name: string, role: "game"|"camera", wii?: string }>,
  *           program?: () => string|null, enabled?: () => boolean, now?: () => number }} opts
  */
 function createPictureWatch({ obs, inputs, program = () => null, enabled = () => true, now = Date.now }) {
@@ -41,7 +41,7 @@ function createPictureWatch({ obs, inputs, program = () => null, enabled = () =>
     try {
       const list = inputs(collection);
       for (const name of [...seen.keys()]) if (!list.some((i) => i.name === name)) seen.delete(name);
-      for (const { name, role } of list) {
+      for (const { name, role, wii } of list) {
         const r = await obs.lookAt(name);
         // Not shown anywhere, or no answer: nothing is known about it.
         if (!r.ok || !r.showing) { seen.delete(name); continue; }
@@ -49,7 +49,7 @@ function createPictureWatch({ obs, inputs, program = () => null, enabled = () =>
         const t = now();
         const same = was && r.print !== null && was.print === r.print;
         seen.set(name, {
-          role,
+          role, wii,
           print: r.print,
           darkSince: r.level < DARK_LEVEL ? was?.darkSince ?? t : null,
           stillSince: same ? was.stillSince ?? t : null,
@@ -75,8 +75,8 @@ function createPictureWatch({ obs, inputs, program = () => null, enabled = () =>
       setInterval(() => { look().catch((e) => console.warn(`[obs] Couldn't check the cameras: ${e.message}`)); }, LOOK_MS).unref?.();
     },
     look,
-    /** [{ name, role, darkSince, stillSince }], each time null while the picture is fine. */
-    snapshot: () => [...seen].map(([name, { role, darkSince, stillSince }]) => ({ name, role, darkSince, stillSince })),
+    /** [{ name, role, wii?, darkSince, stillSince }], each time null while the picture is fine. */
+    snapshot: () => [...seen].map(([name, { role, wii, darkSince, stillSince }]) => ({ name, role, ...(wii ? { wii } : {}), darkSince, stillSince })),
     hiddenPage: () => hidden,
   };
 }

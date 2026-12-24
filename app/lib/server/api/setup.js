@@ -95,11 +95,11 @@ function setThemePack(overlaysDir, pack) {
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { setupInfo: () => object, overlaysDir, emit, artPacks? }:
+ * @param {object} deps — { setupInfo: () => object, overlaysDir, emit, artPacks?, series, setups?, onAir? }:
  *   setupInfo is built in index.js from what only the composition root knows
  *   (config, the hotkeys it installed); emit is the overlay channel's.
  */
-function register(app, { setupInfo, overlaysDir, emit, artPacks = null, series }) {
+function register(app, { setupInfo, overlaysDir, emit, artPacks = null, series, setups = null, onAir = null }) {
   app.get("/api/setup", (req, res) => {
     res.json({ ok: true, overlays: OVERLAYS, ...setupInfo() });
   });
@@ -126,10 +126,15 @@ function register(app, { setupInfo, overlaysDir, emit, artPacks = null, series }
   // `pack: "bair"` is the Bair Necessities series (lib/series.js), not a pack:
   // overlays/theme.css stays as it is, for the Hundred Acres pages. A pack
   // switches back to Hundred Acres as well.
-  app.post("/api/theme", (req, res) => {
+  app.post("/api/theme", async (req, res) => {
     const pack = String(req.body?.pack ?? "");
     if (pack === "bair") {
       if (!series) return res.status(503).json({ ok: false, error: "No series switch" });
+      // Bair runs Main alone: another Wii's game mustn't be left on stream behind it.
+      if (!series.isBair() && setups && onAir && setups.onAir.id !== "main") {
+        const main = await onAir.put({ id: "main", sure: true, cut: false });
+        if (!main.ok) return res.status(409).json({ ok: false, error: `Bair runs Main alone, and Main couldn't be put on stream first: ${main.error}` });
+      }
       const s = series.set("bair");
       if (s.changed) console.log("[theme] Series: Bair Necessities");
       return res.json({ ok: true, pack: activeThemePack(overlaysDir), series: s.series, changed: s.changed, warning: s.warning });

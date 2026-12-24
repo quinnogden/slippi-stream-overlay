@@ -28,9 +28,10 @@ const emptyCurrentSet = (reason) => ({ setId: null, canReport: false, reason, ca
  * @param {() => object} portInfo — modes.portInfo: the port map and the
  *   heuristic that chose it, with each port's player name (a lone setup's;
  *   with `setups`, each brings its own)
- * @param {{ bairChannels?, obsScene?, pictures?, gameSwitch? }} [air] — what's on air, for OBS's health
+ * @param {{ bairChannels?, obsScene?, pictures?, gameSwitch?, wiiOnAir? }} [air] — what's on air, for OBS's
+ *   health; wiiOnAir: { problem(), audioInput(), mirrorShut(setup) } of lib/setups/on-air.js
  */
-function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = null, pictures = null, gameSwitch = null } = {}) {
+function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = null, pictures = null, gameSwitch = null, wiiOnAir = null } = {}) {
   const { store, event, startgg, clipperSettings, obs, io, state } = ctx; // store, state: Main's
   const alone = { store, state, portInfo };
   const open = () => ctx.setups?.open ?? alone;
@@ -42,14 +43,31 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
       settings: clipperSettings.get(),
       obs: obs.getStatus(),
       recentClips: state.recentClips,
-      clipsThisGame: state.clipsThisGame,
+      clipsThisGame: onAir().state.clipsThisGame,
     };
   }
 
-  // When the game on now started, as this tick first saw it (state.js keeps no
-  // start time): the game-audio check waits out its first seconds.
-  let gameSince = null;
-  let gameOf = null; // whose game it is: another put on air is a game just come on
+  // When each Wii's game on now started, as this tick first saw it (state.js keeps
+  // no start time), or came on air: the game's checks wait out its first seconds.
+  const since = new Map();
+  let airWas = null;
+
+  function gameSinceOf(setup, now) {
+    if (!setup.state.currentGameState) since.delete(setup);
+    else if (!since.has(setup)) since.set(setup, now);
+    return since.get(setup) ?? null;
+  }
+
+  /** Each picture, with whether its own Wii is in a game: `game` and `since` (picture-watch.js gives which Wii). */
+  function picturesNow(now, air) {
+    return (pictures?.snapshot() ?? []).flatMap((p) => {
+      const s = p.wii ? ctx.setups?.get(p.wii) : air;
+      if (p.role !== "game" || !s) return p.role === "game" ? [] : [p];
+      // Nothing is wrong with the picture of a Wii in the background whose mirror is closed.
+      if (s !== air && wiiOnAir?.mirrorShut(s)) return [];
+      return [{ ...p, live: Boolean(s.state.currentGameState), since: gameSinceOf(s, now), onAir: s === air, of: s.name }];
+    });
+  }
 
   /**
    * OBS's lights and problems (lib/obs-health.js), with what the dock's
@@ -58,18 +76,19 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
   function obsHealthBlock(now) {
     const air = onAir();
     const gameLive = Boolean(air.state.currentGameState);
-    if (!gameLive || gameOf !== air) gameSince = null;
-    if (gameLive && gameSince == null) gameSince = now;
-    gameOf = air;
+    if (airWas !== air) since.delete(air);
+    airWas = air;
+    const gameSince = gameSinceOf(air, now);
     const sb = air.store.scoreboard();
     const setLoaded = Boolean(sb.setId) || sb.sides.some((s) => (s.players || []).some((p) => (p.tag || "").trim()));
     const f = obs.health ? obs.health(now) : null;
     const pages = io.pages ? io.pages() : [];
     const j = judgeObs(f, {
       setLoaded, gameLive, gameSince, pages,
-      pictures: pictures?.snapshot() ?? [], hiddenPage: pictures?.hiddenPage() ?? null,
+      pictures: picturesNow(now, air), hiddenPage: pictures?.hiddenPage() ?? null,
       program: obsScene?.snapshot().program ?? null, bair: bairChannels?.facts() ?? null,
-      gameInput: gameSwitch?.audioInput() ?? null,
+      gameInput: gameSwitch?.audioInput() ?? wiiOnAir?.audioInput(f?.gameAudio) ?? null,
+      airProblem: wiiOnAir?.problem() ?? null, air: air.id,
     }, now);
     const inputs = (f?.inputs || [])
       .map((i) => ({

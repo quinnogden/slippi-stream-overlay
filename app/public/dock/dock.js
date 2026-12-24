@@ -2331,6 +2331,7 @@
     "show-source": (f) => act("/api/obs/show-source", { scene: f.scene, source: f.input }, `"${f.input}" is showing again`, "Couldn't show it"),
     "bair-channel": (f) => act("/api/bair/channel", { channel: f.input }, null, "Couldn't change the channel"),
     "bair-on": () => act("/api/theme", { pack: "bair" }, "The app is on Bair Necessities", "Couldn't switch"),
+    "on-air": (f) => putOnAir(f.input, true),
     "open-block": (f) => pages.openBlock(f.input),
   };
   async function obsFix(fix) {
@@ -6661,6 +6662,51 @@
     return ui;
   }
 
+  // ── Which Wii is on stream ──
+  // A key each (lib/setups/on-air.js). One press at a time: while OBS is changing, they wait.
+
+  const airNodes = new Map(); // setup id → its key
+
+  async function putOnAir(id, sure = false) {
+    const w = wiiOf(id);
+    const r = await api("/api/setups/on-air", { id, sure });
+    if (r.ok) return toast(r.already ? `${w.name} is already on stream` : r.warning ? `${w.name} is on stream, but ${r.warning}` : `${w.name} is on stream`, !r.warning);
+    if (!r.confirm) return toast(`Couldn't change it: ${r.error || "no answer from the app"}`, false);
+    confirmIn($("air-confirm"), {
+      html: rich({ b: w.name }, `: ${r.error}. Put it on anyway?`),
+      yes: "Put it on", onYes: () => putOnAir(id, true),
+    });
+  }
+
+  function renderAir(rows) {
+    const row = $("air-row");
+    row.hidden = !rows.length;
+    if ([...airNodes.keys()].join() !== rows.map((w) => w.id).join()) {
+      airNodes.clear();
+      row.replaceChildren(h("span", "air-label", "On stream"));
+      for (const w of rows) {
+        const b = button("key air-key");
+        b.addEventListener("click", () => putOnAir(w.id));
+        airNodes.set(w.id, b);
+        row.append(b);
+      }
+    }
+    const { changing } = wiis.air || {};
+    for (const w of rows) {
+      const b = airNodes.get(w.id);
+      const on = w.id === wiis.onAir;
+      if (b.textContent !== w.name) b.textContent = w.name;
+      light(b, on);
+      b.classList.toggle("busy", changing === w.id);
+      b.disabled = !!changing;
+      setTitle(b, changing ? "OBS is changing which Wii is on stream"
+        : on ? `Viewers see ${w.name}: its game, its sound and its set`
+        : `Show viewers ${w.name}: OBS goes to its game and its sound, the overlays to its set, and the dock to its tab${w.mirror === false ? ". Its mirror is closed, so this asks first" : ""}`);
+    }
+  }
+
+  $("btn-air-this").addEventListener("click", () => putOnAir(tab));
+
   /** What a tab says beside its name: the one thing worth knowing about that Wii now. */
   function tabSays(w) {
     if (!w.tracking) return ["Not tracked", "Its games are ignored until Tracking is back on"];
@@ -6698,6 +6744,7 @@
       setTitle(ui.b, `${w.name}${w.live ? ", in a game" : ""}. ${why ? `${why}. ` : ""}${w.id === tab ? "The dock, the hotkeys and the Stream Deck change this one" : "Press to change this one from the dock, the hotkeys and the Stream Deck"}`);
     }
 
+    renderAir(rows);
     const open = rows.find((w) => w.id === tab);
     const off = !!open && open.id !== wiis.onAir;
     $("strip").classList.toggle("off-air", off);
@@ -6705,6 +6752,8 @@
     $("score-off").hidden = !off;
     if (off) {
       $("off-air-text").textContent = `${open.name} isn't on stream: this is its own set.`;
+      $("btn-air-this").disabled = !!(wiis.air && wiis.air.changing);
+      setTitle($("btn-air-this"), `Show viewers ${open.name}'s game and this set`);
       $("score-off").textContent = `${open.name}, off air`;
       $("wii-tracking").checked = open.tracking;
     }

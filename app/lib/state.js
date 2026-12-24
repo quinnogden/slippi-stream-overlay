@@ -31,7 +31,8 @@ function createState() {
 
     // ── Combo clipper rate limiting ────────────────────────────────────────────
     // Owned by clip-recorder.js; clipsThisGame is also reset by modes/index.js
-    // on each game start. recentClips is newest-first and capped — kept on the
+    // on each game start, and is each Wii's own (lib/setups/): the other two are
+    // only Main's, for all of them. recentClips is newest-first and capped — kept on the
     // bridge so a panel reopened mid-set shows what has been banked rather than
     // starting blank.
     clipsThisGame: 0,

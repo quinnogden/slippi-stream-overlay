@@ -69,6 +69,7 @@ const { lanDockUrls }        = require("./lib/lan-urls");
 const { createWiiNetwork }   = require("./lib/console/wii-network");
 const { createWiiLink }      = require("./lib/console/wii-link");
 const { createMirrors }      = require("./lib/console/mirrors");
+const { createOnAir }        = require("./lib/setups/on-air");
 const netProbe               = require("./lib/console/net-probe");
 const { launcherConsoles }   = require("./lib/slippi-launcher");
 const { createFillMains }    = require("./lib/players/fill-mains");
@@ -132,7 +133,8 @@ const shared = {
   playerDb:        new PlayerDb(playersFile),
   startgg:         new StartggClient(config),
   clipperSettings,
-  comboDetector:   new ComboDetector(() => clipperSettings.get()),
+  // Each Wii finds its own game's combos, while it's on stream.
+  newDetector:     () => new ComboDetector(() => clipperSettings.get()),
   // The port: OBS's browser sources showing this app's overlays are checked.
   obs:             new ObsClient(() => clipperSettings.get(), { port: config.BRIDGE_PORT }),
   // The keys and folders saved in the dock's Settings (data/settings.json), already
@@ -168,10 +170,11 @@ const obsScene      = createObsScene({ obs: ctx.obs, io: ctx.io, breakScene: () 
 // The dock's Close OBS: the clip buffer stopped first, or Source Record can freeze OBS on its way out.
 const obsClose      = createObsClose({ obs: ctx.obs, url: () => clipperSettings.get().obsUrl });
 // The input names the OBS scripts were given for this scene collection.
+const namesIn = (file, collection) => readSaved(path.join(dataDir, file), collection);
 const obsInputs = (collection) => {
   const names = {};
   for (const file of ["clip-feed-obs.json", "bair-obs.json"]) {
-    try { Object.assign(names, readSaved(path.join(__dirname, "data", file), collection)); } catch { /* unreadable: the scripts say so */ }
+    try { Object.assign(names, namesIn(file, collection)); } catch { /* unreadable: the scripts say so */ }
   }
   return names;
 };
@@ -186,6 +189,10 @@ const pictures      = createPictureWatch({
       .filter(([k, v]) => k.startsWith("cam") && typeof v === "string" && v)
       .map(([, name]) => [name, { name, role: "camera" }]));
     if (typeof names.game === "string" && names.game) out.set(names.game, { name: names.game, role: "game" });
+    // Every Wii's, each judged by its own game.
+    let wiis = {};
+    if (setups.all().length > 1) try { wiis = namesIn("side-setup-obs.json", collection).wiis ?? {}; } catch { /* on-air.js says so */ }
+    for (const [id, { picture }] of Object.entries(wiis)) if (setups.get(id)) out.set(picture, { name: picture, role: "game", wii: id });
     return [...out.values()];
   },
 });
@@ -198,12 +205,20 @@ const gameSwitch    = createGameSwitch({
 const autoChannel   = createAutoChannel({
   channels: bairChannels, gameSwitch, io: ctx.io, series, file: path.join(__dirname, "data", "bair-auto.json"),
 });
-const controlStatus = createControlStatus(ctx, main.portInfo, { bairChannels, obsScene, pictures, gameSwitch });
+// Which Wii is on stream: OBS's picture and sound, and the overlays, together (their mirrors
+// tell which can be). `manage`, below, is the operator's side of the Wiis.
+const mirrors       = createMirrors({ wanted: () => onAir.inUse(), onChange: () => { manage.publish(); onAir.mirrorsChanged(); } });
+const onAir         = createOnAir({
+  setups, obs: ctx.obs, mirrors, nickOf: (s) => manage.nickOf(s),
+  names: (collection) => namesIn("side-setup-obs.json", collection),
+  bracketOps: () => shared.bracketOps, changed: () => manage.publish(),
+});
+const controlStatus = createControlStatus(ctx, main.portInfo, { bairChannels, obsScene, pictures, gameSwitch, wiiOnAir: onAir });
 // Presses Refresh for an overlay in OBS that didn't load.
 const overlayRescue = createOverlayRescue({ obs: ctx.obs });
 // Every clip saved from the clip feed (Source Record's buffer in OBS), with the scoreboard at the save.
 const clipLibrary   = createClipLibrary({ store, file: path.join(__dirname, "data", "clips.json") });
-const clipRecorder  = createClipRecorder(ctx, controlStatus.refresh, clipLibrary);
+const clipRecorder  = shared.clipRecorder = createClipRecorder(ctx, controlStatus.refresh, clipLibrary, { hold: onAir.clipHold, onAir: () => setups.onAir });
 // Which layout's cameras OBS's "Bair Gameplay" draws (singles or doubles), when that scene exists.
 const gameplayCams  = createGameplayCams(ctx);
 // Which cameras OBS's "Bair Player TV" shows: both, or one player's on the whole glass.
@@ -249,8 +264,7 @@ const wiiLink       = createWiiLink({
   root: config.WII_FOLDER, source: main.source, wiiNetwork, launcherConsoles, emit: channel.emit,
 });
 // Adding, changing and taking off the Wiis beside Main, and the dock's tabs.
-const mirrors       = createMirrors({ wanted: () => setups.all().length > 1, onChange: () => manage.publish() });
-const manage        = createManage(shared, { wiiLink, wiiNetwork, mirrors });
+const manage        = createManage(shared, { wiiLink, wiiNetwork, mirrors, onAir });
 // Run the bracket's presses (call, start, stream, report, reset) on any set,
 // and the stream mark on each set loaded.
 const bracketOps    = shared.bracketOps = createBracketOps(ctx, {
@@ -339,7 +353,16 @@ const hotkeys = installHotkeys(config.HOTKEYS, {
     const up = id === "playerTv" ? r.view === "room" : id === "casters" ? r.room : r.glass === "room";
     console.log(`[hotkey] Bair room ${!r.ok ? `— ${r.error}` : up ? "on" : "off"} (${CHANNELS.find((c) => c.id === id).label})`);
   },
+  ...Object.fromEntries([["airMain", "main"], ["airSide", "side"], ["airSide2", "side2"], ["airSide3", "side3"]].map(([action, id]) => [action, () => hotkeyOnAir(id)])),
 });
+/** A Wii on stream, from a key: nobody is there to answer, so a closed mirror is a no. */
+function hotkeyOnAir(id) {
+  const name = setups.get(id)?.name ?? id;
+  onAir.put({ id }).then((r) => {
+    console.log(`[hotkey] On stream: ${name}${!r.ok ? ` — ${r.error}` : r.already ? " (already)" : r.warning ? ` (${r.warning})` : ""}`);
+    controlStatus.refresh();
+  }).catch((e) => console.warn(`[hotkey] On stream: ${name} — ${e.message}`));
+}
 for (const err of hotkeys.errors) console.warn(`[hotkey] ${err} — left unbound`);
 
 const overlaysDir = path.resolve(__dirname, "..", "overlays");
@@ -362,6 +385,7 @@ registerRoutes(app, {
   iconsDir: path.join(overlaysDir, "assets", "icons"),
   setups,
   manage,
+  onAir,
   store,
   event: ctx.event,
   startgg: ctx.startgg,
@@ -480,9 +504,6 @@ console.log(`[bridge] Keyboard:       ${hotkeys.mode === "global"
     : "no hotkeys (uiohook-napi unavailable, not a TTY)"}`);
 console.log();
 
-// Clips are of Main's game only: the clip feed is its picture (docs/CLIP-FEED.md).
-main.source.on("highlight", clipRecorder.onHighlight);
-
 // Connect to OBS up front (Watch OBS or the clipper on), so the dock's lights
 // are real before the first set rather than after it.
 ctx.io.emit("series_changed", { series: series.get() });
@@ -497,6 +518,7 @@ bairSoon.start();
 clipTv.start();
 obsScene.start();
 pictures.start();
+onAir.start();
 ctx.obs.applySettings();
 
 ctx.event.start();

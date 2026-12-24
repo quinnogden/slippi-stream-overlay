@@ -57,6 +57,7 @@ const APP = path.resolve(__dirname, "..");
 const { FEED, NAMES, SOURCE_RECORD, SECONDS, KEYFRAME_SEC, cropsInto, highlightsHoles } = require(path.join(APP, "lib", "clips", "feed.js"));
 const { PLAYER } = require(path.join(APP, "lib", "clips", "clip-tv.js"));
 const { holeTransform, exactTransform, cropScene, buildScene, describe } = require(path.join(APP, "scripts", "bair-obs.js"));
+const { Setups, MAIN } = require(path.join(APP, "lib", "setups", "setups"));
 const { readSaved, writeSaved } = require(path.join(APP, "scripts", "obs-saved.js"));
 
 const SAVED = path.join(APP, "data", "clip-feed-obs.json");
@@ -133,6 +134,10 @@ function args(argv) {
 
 async function main() {
   const opts = args(process.argv.slice(2));
+  // The app keeps every Wii's game in the feed, the ones off stream past its edge (lib/setups/on-air.js). This
+  // puts Main's in its place, so another Wii on stream would be under it in every clip.
+  const { onAir } = new Setups({ file: path.join(APP, "data", "setups.json") }).read();
+  if (onAir !== MAIN && !opts.list && !opts.dryRun) throw new Error("another Wii is on stream: put Main on stream first (the dock's keys under the tabs)");
   const config = require(path.join(APP, "config.js"));
   const { ClipperSettings } = require(path.join(APP, "lib", "clipper-settings"));
   const { ObsClient } = require(path.join(APP, "lib", "obs-client"));

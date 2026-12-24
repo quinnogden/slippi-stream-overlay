@@ -1,0 +1,367 @@
+/**
+ * Which Wii is on stream (app/lib/setups/on-air.js), and what the setup script
+ * makes for it in OBS (app/scripts/side-setup-obs.js).
+ *
+ * Every failure here is in front of viewers:
+ *
+ *   - **One Wii's game under another's names.** OBS can refuse, stall or vanish at
+ *     any step of a change; whichever it is, the picture, the sound and the overlays
+ *     must be of the same Wii after it, and again once OBS is back.
+ *   - **The wrong mirror.** `side2`'s window ends in something that starts like
+ *     `side`'s, and a capture left to itself takes any mirror it finds.
+ *   - **A black picture put on stream by accident**: a mirror that isn't open.
+ *   - **A clip of the wrong game**, or under the wrong names, just after a change.
+ *   - **Main alone** having anything changed in OBS.
+ *   - **The script** turning something on, or up, in a collection that's live.
+ *
+ * OBS is helpers/fake-obs.js, under the real ObsClient; the setups are the real ones.
+ */
+
+const assert = require("assert");
+const path   = require("path");
+
+const { createOnAir, windowOf } = require("../app/lib/setups/on-air");
+const { plan, build } = require("../app/scripts/side-setup-obs");
+const { createClipRecorder } = require("../app/lib/clip-recorder");
+const { createClipLibrary } = require("../app/lib/clips/library");
+const { createSeries } = require("../app/lib/series");
+const { hundredAcres, connected, mirrorWindow } = require("./helpers/fake-obs");
+const sandbox = require("./helpers/overlay-sandbox");
+const { rig, routes, dock, until, load, play, tick, wait, cleanUp } = require("./helpers/setups-rig");
+
+let failed = 0;
+const say = console.log;
+console.log = console.warn = console.error = () => {};
+async function test(name, fn) {
+  try {
+    await fn();
+    say(`  ok   ${name}`);
+  } catch (err) {
+    failed++;
+    say(`  FAIL ${name}\n       ${err.stack.split("\n").slice(0, 5).join("\n       ")}`);
+  }
+}
+
+const HA = "MeleeTournament(HundredAcres)";
+const SIDES = [{ id: "side", nick: "side" }];
+
+/** The app with Main and `sides`, and OBS as the script leaves it. */
+async function stage({ sides = SIDES, scripted = true, isOpen = () => true, w = hundredAcres(), now } = {}) {
+  let names = {};
+  if (scripted) {
+    const s = await connected(w, { script: true });
+    const p = await plan(s, { sides, mainNick: "main", feedAudio: "MeleeAudio" });
+    await build(s, p, () => {});
+    names = { [HA]: p.names };
+    s.close();
+  }
+  w.did.length = 0;
+  const r = await rig();
+  for (const s of sides) r.side(s.id);
+  const obs = await connected(w);
+  const said = [];
+  const air = createOnAir({
+    setups: r.setups, obs, names: (c) => names[c] ?? {}, nickOf: (s) => s.id, mirrors: { isOpen },
+    bracketOps: () => r.bracketOps, popupMs: 0, log: (m) => said.push(m), ...(now ? { now } : {}),
+  });
+  air.start();
+  return { ...r, w, obs, air, said, names, done() { obs.close(); r.done(); } };
+}
+const GAME = ["Slippi", "MeleeAudio", "Slippi · Sound"];
+const SIDE = ["Slippi side", "Slippi side · Sound"];
+const inGame = (w) => w.on("GameScene").sort();
+const inFeed = (w) => w.scenes["Clip Feed"].filter((i) => i.source.startsWith("Slippi") && i.at.positionX === 0).map((i) => i.source);
+const clipSound = (w) => w.filters["Clip Feed"]["Clip Feed · Buffer"].settings.audio_source;
+/** The picture, the sound and the overlays are of the same Wii. */
+function whole(s, ov) {
+  const id = s.setups.onAir.id;
+  assert.deepStrictEqual(inGame(s.w), (id === "main" ? GAME : SIDE).slice().sort(), `OBS shows ${id} and nothing else`);
+  ov?.shows(s.setups.onAir);
+}
+
+(async () => {
+  say("on-air");
+
+  await test("putting a Wii on stream changes its picture, its sound, the overlays, the tab and the scene, and Main comes back the same way", async () => {
+    const s = await stage();
+    const { main } = s.setups;
+    const side = s.setups.get("side");
+    await load(main, s.open[0]);
+    await load(side, s.open[1]);
+    const ov = s.page("/overlay");
+    await tick();
+    const marked = [];
+    s.bracketOps.markLoaded = async (id) => { marked.push(id); };
+    // What viewers have as OBS is told each thing: the overlays turn only once the game has.
+    const seen = [];
+    s.w.before = (request, d) => { if (request === "SetSceneItemEnabled" || request === "SetCurrentProgramScene") seen.push([request === "SetCurrentProgramScene" ? d.sceneName : d.sceneItemEnabled, s.setups.onAir.id]); };
+    assert.deepStrictEqual(await s.air.put({ id: "side" }), { ok: true });
+    await tick();
+    whole(s, ov);
+    assert.deepStrictEqual(seen, [[true, "main"], [true, "main"], [false, "main"], [false, "main"], [false, "main"], ["Game", "side"]], "on before off, the overlays after, the scene last");
+    assert.deepStrictEqual([s.w.program, s.setups.open.id, marked], ["Game", "side", [s.open[1]]]);
+    await until(() => clipSound(s.w) === "Slippi side · Sound", "the clip feed's sound");
+    assert.deepStrictEqual(inFeed(s.w), ["Slippi side"]);
+    assert.ok(s.w.item("Clip Feed", "Slippi").enabled, "Main's is still drawn, past the edge, so it stays hooked");
+
+    s.w.did.length = 0;
+    assert.deepStrictEqual(await s.air.put({ id: "side" }), { ok: true, already: true });
+    assert.deepStrictEqual(s.w.did, [], "the one on stream already: nothing");
+    s.w.program = "Player";
+    assert.ok((await s.air.put({ id: "main" })).ok);
+    await tick();
+    whole(s, ov);
+    assert.deepStrictEqual([s.w.program, s.setups.open.id], ["Game", "main"]);
+    await until(() => clipSound(s.w) === "MeleeAudio", "the clips' sound for Main, as it was");
+    assert.deepStrictEqual(inFeed(s.w), ["Slippi"]);
+    s.done();
+  });
+
+  await test("OBS refusing, stalling or going away at any step leaves one Wii up, whole", async () => {
+    // How many changes a good one makes in the scene.
+    const { w: count, ...good } = await stage();
+    await good.air.put({ id: "side" });
+    const steps = count.did.filter(([q]) => q === "SetSceneItemEnabled").length;
+    good.done();
+    assert.ok(steps >= 5);
+    const trouble = {
+      refuses: () => { throw new Error("no"); },
+      stalls: () => new Promise(() => {}),
+      "goes away": (w) => { w.drop(); },
+    };
+    for (const [what, act] of Object.entries(trouble)) {
+      for (let k = 1; k <= steps; k++) {
+        const s = await stage();
+        const ov = s.page("/overlay");
+        let n = 0;
+        s.w.before = (request) => (request === "SetSceneItemEnabled" && ++n === k ? act(s.w) : undefined);
+        const r = await s.air.put({ id: "side" });
+        s.w.before = null;
+        await tick();
+        const at = `${what} at change ${k}`;
+        assert.strictEqual(r.ok, false, at);
+        assert.match(r.error, /Main is still up/, at);
+        assert.deepStrictEqual([s.setups.onAir.id, s.setups.open.id, s.w.program], ["main", "main", "Player"], at);
+        ov.shows(s.setups.main);
+        if (what === "goes away") {
+          assert.match(s.air.problem(), /partway/, `${at}: the dock says so`);
+          await s.obs._connect(); // OBS is back
+          await until(() => s.air.problem() === null, `${at}: matched again`);
+        }
+        whole(s, ov);
+        assert.ok((await s.air.put({ id: "side" })).ok, `${at}: and the next press works`);
+        whole(s);
+        s.done();
+      }
+    }
+  });
+
+  await test("something missing in OBS is found before anything has moved", async () => {
+    const s = await stage({ sides: [...SIDES, { id: "side2", nick: "side2" }] });
+    s.w.scenes.GameScene = s.w.scenes.GameScene.filter((i) => i.source !== "Slippi side · Sound");
+    const r = await s.air.put({ id: "side" });
+    assert.match(r.error, /no "Slippi side · Sound" in "GameScene"/);
+    assert.deepStrictEqual(s.w.did.filter(([q]) => /Enabled|Program/.test(q)), []);
+    assert.ok((await s.air.put({ id: "side2" })).ok, "another Wii's missing item is no matter");
+    s.w.collection = "Another";
+    assert.match((await s.air.put({ id: "side" })).error, /isn't set up/);
+    assert.ok((await s.air.put({ id: "main" })).ok, "Main can always come back");
+    s.done();
+  });
+
+  await test("with OBS not connected the overlays change and it says so; OBS is matched when it's back, its scene left alone", async () => {
+    const s = await stage();
+    const ov = s.page("/overlay");
+    s.w.drop();
+    const r = await s.air.put({ id: "side" });
+    assert.ok(r.ok);
+    assert.match(r.warning, /OBS isn't connected/);
+    await tick();
+    ov.shows(s.setups.get("side"));
+    await s.obs._connect();
+    await until(() => inGame(s.w).join() === SIDE.join(), "OBS shows side");
+    await until(() => inFeed(s.w).join() === "Slippi side", "so does the clip feed");
+    assert.strictEqual(s.w.program, "Player");
+    s.done();
+  });
+
+  await test("each capture takes its own Wii's mirror, never one that's called nearly the same, and none rather than another's", async () => {
+    const windows = [mirrorWindow("side2"), mirrorWindow("FPS#3A 60 - 100%")];
+    assert.strictEqual(windowOf([{ title: "a | side2" }, { title: "Slippi (3) - Playback" }], "side"), undefined);
+    const s = await stage({ sides: [...SIDES, { id: "side2", nick: "side2" }], w: hundredAcres({ windows }) });
+    await s.air.sync();
+    const of = (name) => s.w.inputs[name].settings;
+    const nicks = () => ["Slippi", "Slippi · Sound", "Slippi side", "Slippi side · Sound", "Slippi side2", "Slippi side2 · Sound"].map((n) => /\| (\w+):/.exec(of(n).window ?? "")?.[1] ?? null);
+    assert.deepStrictEqual(nicks().slice(2), [null, null, "side2", "side2"]);
+    assert.ok(Object.entries(s.w.inputs).filter(([n]) => n.startsWith("Slippi") && n !== "SlippiWindow").every(([, i]) => i.settings.priority === 1), "its title has to match, Main's too");
+    // The others open, and Slippi has been updated since.
+    s.w.windows.push(mirrorWindow("Side", "3.8.0"), mirrorWindow("main", "3.8.0"));
+    await s.air.mirrorsChanged();
+    assert.deepStrictEqual(nicks(), ["main", "main", "Side", "Side", "side2", "side2"]);
+    s.w.did.length = 0;
+    await s.air.mirrorsChanged();
+    assert.deepStrictEqual(s.w.did, [], "a capture that's right is left alone: setting it again would hook the game again");
+    s.done();
+  });
+
+  await test("a closed mirror isn't put on stream without an answer", async () => {
+    let open = false;
+    const s = await stage({ isOpen: (nick) => nick !== "side" || open });
+    const r = await s.air.put({ id: "side" });
+    assert.deepStrictEqual([r.ok, r.confirm, s.setups.onAir.id, s.w.did.length], [false, true, "main", 0]);
+    assert.ok((await s.air.put({ id: "side", sure: true })).ok);
+    assert.ok((await s.air.put({ id: "main" })).ok);
+    open = true;
+    assert.ok((await s.air.put({ id: "side" })).ok);
+    s.done();
+  });
+
+  await test("presses made together end on the last one", async () => {
+    const s = await stage({ sides: [...SIDES, { id: "side2", nick: "side2" }] });
+    s.w.before = () => wait(1);
+    const all = await Promise.all(["side", "side2", "main", "side"].map((id) => s.air.put({ id })));
+    assert.ok(all.every((r) => r.ok));
+    assert.strictEqual(s.setups.onAir.id, "side");
+    whole(s);
+    s.done();
+  });
+
+  await test("a popup that's up comes down first, and a change of Wii never reaches a page in halves", async () => {
+    const s = await stage();
+    await load(s.setups.main, s.open[0]);
+    await load(s.setups.get("side"), s.open[1]);
+    s.store.setStatsShot({ shown: true, mode: "game" });
+    let shownAt = null;
+    s.w.before = (request) => { if (request === "SetSceneItemEnabled") shownAt ??= s.store.statsShot().shown; };
+    assert.ok(s.store.statsShot().shown);
+    await s.air.put({ id: "side" });
+    assert.strictEqual(shownAt, false);
+    s.done();
+  });
+
+  await test("clips are of the Wii on stream, under its names, and none is saved while the buffer still holds the last one's game", async () => {
+    let t = 1e6;
+    const s = await stage({ now: () => t });
+    const side = s.setups.get("side");
+    await load(s.setups.main, s.open[0]);
+    await load(side, s.open[1]);
+    const library = createClipLibrary({ store: s.store, file: path.join(s.dataDir, "clips.json"), exists: () => true });
+    let saves = 0;
+    const clipObs = { saveClip: async () => ({ ok: true, path: `C:\\clips\\${++saves}.mp4` }) };
+    const sent = [];
+    const recorder = createClipRecorder({ ...s.setups.main.ctx, io: { emit: (e, p) => sent.push([e, p]) }, obs: clipObs,
+      clipperSettings: { get: () => ({ enabled: true, maxClipsPerGame: 0, cooldownSec: 0, saveDelayMs: 0, notifySidePanel: true }) } },
+    () => {}, library, { hold: s.air.clipHold, onAir: () => s.setups.onAir });
+    s.shared.clipRecorder = recorder;
+    const combo = { playerIndex: 0, moveCount: 5, damage: 60, durationSec: 3, didKill: true };
+
+    await s.air.put({ id: "side" });
+    play(side, 0);
+    side.source.emit("game-start", [{ playerIndex: 0, characterId: 2, characterColor: 0 }, { playerIndex: 1, characterId: 9, characterColor: 0 }], 31);
+    side.source.emit("highlight", combo);
+    const refused = await recorder.saveNow();
+    await wait(10);
+    assert.deepStrictEqual([saves, refused.ok], [0, false]);
+    assert.match(refused.error, /still holds the last Wii's game: 15 seconds/);
+    t += 15000;
+    side.source.emit("highlight", combo);
+    await until(() => library.list().length === 1, "a clip");
+    const [clip] = library.list();
+    const on = side.store.scoreboard();
+    assert.deepStrictEqual([clip.setId, clip.sides.map((x) => x.tag)], [s.open[1], on.sides.map((x) => x.players[0].tag)]);
+    assert.strictEqual(sent.find(([e]) => e === "slippi_clip_saved")[1].playerName, on.sides[side.ctx.portMap.sideOf(0)].players[0].tag);
+    s.done();
+  });
+
+  await test("with Main alone, or a collection the script never saw, nothing is changed in OBS", async () => {
+    const alone = await stage({ sides: [], scripted: false });
+    await alone.air.sync();
+    await alone.air.mirrorsChanged();
+    assert.deepStrictEqual(alone.w.did, []);
+    alone.done();
+    const s = await stage({ scripted: false });
+    await s.air.sync();
+    assert.strictEqual(s.air.problem(), null);
+    assert.match((await s.air.put({ id: "side" })).error, /isn't set up/);
+    assert.deepStrictEqual([s.w.did, s.setups.onAir.id], [[], "main"]);
+    s.done();
+    // Where it did run, Main's captures only take the window they're given, so they're kept right with no other Wii left.
+    const left = await stage({ sides: [] });
+    left.w.windows.splice(0, 9, mirrorWindow("main", "3.9.0"));
+    await left.air.sync();
+    assert.match(left.w.inputs.Slippi.settings.window, /3\.9\.0/);
+    left.done();
+  });
+
+  await test("Bair puts Main back on stream first, and waits when OBS won't", async () => {
+    const s = await stage();
+    const series = createSeries({ file: path.join(s.dataDir, "series.json") });
+    const web = await routes(s, { onAir: s.air, series });
+    await s.air.put({ id: "side" });
+    s.w.program = "Player";
+    s.w.before = (q) => { if (q === "SetSceneItemEnabled") throw new Error("no"); };
+    const no = await web.press("/api/theme", { pack: "bair" });
+    assert.deepStrictEqual([no.status, series.isBair(), s.setups.onAir.id], [409, false, "side"]);
+    s.w.before = null;
+    assert.ok((await web.press("/api/theme", { pack: "bair" })).ok);
+    assert.deepStrictEqual([series.isBair(), s.setups.onAir.id, s.w.program], [true, "main", "Player"], "its scene is left alone");
+    whole(s);
+    web.close();
+    s.done();
+  });
+
+  await test("the dock's keys put a Wii on stream, and ask about a closed mirror", async () => {
+    const s = await stage({ isOpen: (nick) => nick !== "side" });
+    const d = await dock(s, { onAir: s.air });
+    await until(() => d.$("#air-row").querySelectorAll("button").length === 2, "a key each");
+    const lit = () => d.$("#air-row").querySelectorAll("button").filter((b) => b.classList.contains("lit")).map((b) => b.textContent);
+    assert.deepStrictEqual(lit(), ["Main"]);
+    d.click(d.$("#air-row"), "side");
+    await until(() => /mirror isn't open/.test(d.$("#air-confirm").textContent), "the question");
+    assert.strictEqual(s.setups.onAir.id, "main");
+    d.click(d.$("#air-confirm"), "Put it on");
+    await until(() => { d.manage.publish(); return lit().join() === "side"; }, "side's key lit");
+    assert.ok(d.$("#off-air").hidden, "its tab came with it");
+    whole(s);
+    d.close();
+    s.done();
+  });
+
+  await test("the script says what it will do, does only that, and turns nothing on or up", async () => {
+    const w = hundredAcres();
+    const obs = await connected(w, { script: true });
+    const on = w.on("GameScene");
+    const o = { sides: SIDES, mainNick: "main", feedAudio: "MeleeAudio" };
+    const p = await plan(obs, o);
+    assert.deepStrictEqual(w.did, [], "nothing changes while it looks");
+    // Watched through every step: side never seen or heard, Main never lost.
+    w.before = () => {
+      const now = w.on("GameScene");
+      assert.ok(!now.some((n) => n.startsWith("Slippi side")) && now.includes("Slippi"), now.join());
+      assert.ok(w.inputs.Slippi.settings.capture_audio || now.includes("Slippi · Sound"), "Main is always heard");
+    };
+    await build(obs, p, () => {});
+    w.before = null;
+    assert.deepStrictEqual(w.on("GameScene"), [...on, "Slippi · Sound"]);
+    assert.deepStrictEqual([w.inputs["Slippi · Sound"].volume, w.inputs["Slippi side · Sound"].volume, w.inputs.Slippi.settings.capture_audio], [0.778, 0.778, false]);
+    const at = (scene, n) => { const { positionX, cropLeft, cropRight, boundsWidth } = w.item(scene, n).at; return { positionX, cropLeft, cropRight, boundsWidth }; };
+    assert.deepStrictEqual(at("GameScene", "Slippi side"), at("GameScene", "Slippi"));
+    assert.deepStrictEqual(at("Clip Feed", "Slippi side"), { ...at("Clip Feed", "Slippi"), positionX: 1920 });
+
+    // Again, with one more Wii and side on stream: what's on stays on.
+    w.item("GameScene", "Slippi side").enabled = w.item("GameScene", "Slippi side · Sound").enabled = true;
+    for (const n of GAME) w.item("GameScene", n).enabled = false;
+    w.item("Clip Feed", "Slippi side").at.positionX = 0;
+    const before = w.on("GameScene");
+    const count = Object.keys(w.inputs).length;
+    await build(obs, await plan(obs, { ...o, sides: [...SIDES, { id: "side2", nick: "side2" }], onAir: "side" }), () => {});
+    assert.deepStrictEqual([w.on("GameScene"), Object.keys(w.inputs).length, w.item("Clip Feed", "Slippi side").at.positionX], [before, count + 2, 0]);
+    await assert.rejects(plan(obs, { ...o, opts: { gameScene: "Nope" } }), /no scene "Nope"/);
+    obs.close();
+  });
+
+  await wait(20);
+  cleanUp();
+  say(failed ? `\n${failed} failed.` : "\nAll passed.");
+  process.exit(failed ? 1 : 0);
+})();

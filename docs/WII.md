@@ -61,6 +61,22 @@ Main and up to three more, each running its own sets ([the design](superpowers/s
 - **`mirrors.js`** reads the open mirror windows' titles with Windows' `tasklist`, every 5s and only with more than one Wii.
 - **"On the network and nothing is connected"**: a Wii only broadcasts while it has no client, so hearing one that's set up means its games aren't being saved. Press Connect in the Launcher.
 - **Before a Wii becomes a friendlies TV**, turn off **Tracking** on its tab, or disconnect it in the Launcher.
+
+### Putting one on stream
+
+**The dock's On stream keys** (`lib/setups/on-air.js`): one press takes the stats popup down, turns that Wii's picture and sound on in `GameScene` and the others' off, turns every overlay to its set, opens its tab, and cuts to `Game`. If OBS refuses, the Wii that was on stays up whole. A Wii whose mirror is closed asks first.
+
+**Set OBS up once** (Hundred Acres' collection open, and again after adding a Wii):
+
+1. OBS → **Scene Collection → Export**: the way back.
+2. `node app/scripts/side-setup-obs.js --dry-run` lists every change; without `--dry-run` it makes them. Nothing is taken out, and running it again is safe.
+3. Listen to each Wii once, and to Main again: its sound moves off its picture onto an item of its own, "Slippi · Sound", with the same volume and filters. The other Wiis' sounds have no **Audio Monitor** filter, so only Main plays on the venue's TV.
+
+- **Each capture takes its own Wii's window only**: the one whose title ends in exactly that nickname (`side` never takes `side2`'s). Main's needs its nickname right too, once the script has run.
+- **Names are kept per scene collection** in `app/data/side-setup-obs.json`; in a collection the script never ran on, only Main can be on stream.
+- **Stats and clips are for the Wii on stream.** No clip is saved for 15s after a change: the buffer still holds the other game.
+- **Turning on Bair Necessities puts Main on first**, and is refused if OBS won't.
+
 - **Not confirmed:** the Launcher holding four real Wiis. Its source shows no limit; two were tried here.
 
 ## Not confirmed yet

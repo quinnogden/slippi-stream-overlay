@@ -37,6 +37,8 @@
     <!-- With more than one Wii (Settings, Wii, Side setups): each one's set and score, and
          which one this dock, the hotkeys and the Stream Deck change. -->
     <div class="wii-tabs" id="wii-tabs" role="group" aria-label="Wiis" hidden></div>
+    <!-- …and which one viewers see: OBS's picture and sound, and the overlays. -->
+    <div class="air-row" id="air-row" role="group" aria-label="On stream" hidden></div>
 
     <!-- What needs an answer, on every page: OBS's problems, one line each with its fix
          (✕ hides one until it clears and comes back), then the questions Report,
@@ -49,6 +51,7 @@
       <div id="hands-off-ask" aria-live="polite"></div>
       <!-- The same from the Wiis whose tabs aren't open, one line each. -->
       <div class="wii-asks" id="wii-asks" aria-live="polite"></div>
+      <div id="air-confirm"></div>
       <div id="clear-confirm"></div>
       <div id="name-confirm"></div>
       <div id="earlier-games" aria-live="polite"></div>
@@ -139,6 +142,7 @@
         <div class="off-air-line" id="off-air" hidden>
           <b>Off air</b>
           <span id="off-air-text"></span>
+          <button class="key mini" id="btn-air-this" type="button">Put it on stream</button>
           <label class="switch" title="Off, this Wii's games are ignored: for a friendlies TV"><input type="checkbox" id="wii-tracking" /> <span>Tracking</span></label>
         </div>
         <div class="side s0" id="side-0"></div>

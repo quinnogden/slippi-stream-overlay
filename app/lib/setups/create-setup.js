@@ -81,8 +81,8 @@ function beginSetup({ id, name, folder = null, station = null, tracking = true, 
  * the popup and clips are for the one on stream by itself: `onStream`.
  *
  * @param {object} setup — beginSetup()'s, already in the list
- * @param {object} shared — { config, dataDir, setups, channel, event, playerDb, startgg, comboDetector, lucky,
- *   histories, statsParts, … } and three made after Main, so read when used: refresh() (the dock's status), replays, bracketOps
+ * @param {object} shared — { config, dataDir, setups, channel, event, playerDb, startgg, newDetector(), lucky,
+ *   histories, statsParts, … } and four made after Main, so read when used: refresh() (the dock's status), replays, bracketOps, clipRecorder
  */
 function finishSetup(setup, shared) {
   const { id, store, state, portMap } = setup;
@@ -105,11 +105,9 @@ function finishSetup(setup, shared) {
   const modes = createModes(ctx);
 
   // The live games. Main's folder is SLP_FOLDER, whatever the dock's Settings
-  // makes it (or the app's own Wii link's, once that's on). Its games are the
-  // only ones clipped so far: the clip feed has no other Wii's picture yet.
-  const source = state.source = main
-    ? createFolderSource(config, clipsWhile(onStream, shared.comboDetector))
-    : createFolderSource({ get SLP_FOLDER() { return setup.folder; } });
+  // makes it (or the app's own Wii link's, once that's on). Combos are looked for
+  // in whichever is on stream, which is the one the clip feed shows (on-air.js).
+  const source = state.source = createFolderSource(main ? config : { get SLP_FOLDER() { return setup.folder; } }, clipsWhile(onStream, shared.newDetector()));
 
   if (!setup.tracking) source.setPaused(true);
 
@@ -163,6 +161,7 @@ function finishSetup(setup, shared) {
   source.on("game-start", modes.onGameStart);
   source.on("game-start", setStats.onGameStart);
   source.on("game-end", modes.onGameEnd);
+  source.on("highlight", (h) => shared.clipRecorder?.onHighlight(h, setup));
 
   return Object.assign(setup, {
     ctx, source, modes, portInfo: modes.portInfo, handsOff, playerStats, setStats, autoReport, report, startSet,
