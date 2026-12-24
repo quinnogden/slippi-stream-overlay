@@ -2,6 +2,7 @@
  * profiles.cjs — lays out the two stream profiles' keys (docs/STREAM-DECK.md).
  *
  *   node streamdeck/scripts/profiles.cjs           (with the Stream Deck app closed)
+ *   node streamdeck/scripts/profiles.cjs --wiis    (the same; for a deck that's in use)
  *
  * Finds the profiles "Hundred Acres" and "Bair Necessities" in Stream Deck's
  * own profile folder (ProfilesV3: make them first in the app, with their pages
@@ -12,7 +13,9 @@
  *
  * This is the profiles' starting layout. Once they're bundled with the plugin
  * and installed, the operator's edits in the Stream Deck app are the live copy:
- * don't run this over them.
+ * don't run this over them. --wiis is for them: it changes no key that's there,
+ * and adds Hundred Acres' Several page as its fifth and the Wiis' keys in the
+ * empty places of its More folders.
  */
 "use strict";
 
@@ -50,6 +53,10 @@ const LAYOUTS = {
     { name: "Talk", keys: [HA_TOP,
       ["d:statsToggle", "d:saveClip", "—", "—", "copy:Videos"],
       ["—", "—", "—", "—", "—"]] },
+    // Two to four Wiis on stream (docs/SEVERAL-WIIS.md): a column each, the big one over the small ones.
+    { name: "Several", keys: [HA_TOP,
+      ["d:bigMain", "d:bigSide", "d:bigSide2", "d:bigSide3", "d:several"],
+      ["d:smallMain", "d:smallSide", "d:smallSide2", "d:smallSide3", "d:autoOverlay"]] },
   ],
   "Bair Necessities": [
     { name: "Gameplay", keys: [BAIR_TOP,
@@ -76,11 +83,11 @@ const LAYOUTS = {
   ],
 };
 
-/** Hundred Acres' More folder: the scenes off the top row, and the memes. */
+/** Hundred Acres' More folder: the scenes off the top row, the memes, and which Wii is on stream. */
 const FOLDERS = {
   More: [["back", "scene:Bracket|Bracket", "scene:Starting Soon Stages|Starting\nSoon", "scene:Sponsor|Sponsor", "scene:PlayerRoom|Room"],
-    ["scene:DesktopView|Desktop", "copy:Videos", "—", "—", "—"],
-    ["—", "—", "—", "—", "—"]],
+    ["scene:DesktopView|Desktop", "copy:Videos", "—", "d:autoCam", "d:autoOverlay"],
+    ["d:airMain", "d:airSide", "d:airSide2", "d:airSide3", "d:several"]],
 };
 
 // ── Writing ──────────────────────────────────────────────────────────────────
@@ -136,21 +143,17 @@ function folderKey(child, title, pageDir) {
 const backKey = (pageDir) => ({ ActionID: randomUUID(), LinkedTitle: false, Name: "Parent Folder", Plugin: { Name: "Open Parent Folder", UUID: "com.elgato.streamdeck.profile.backtoparent", Version: "1.0" },
   Resources: null, Settings: {}, State: 0, States: [{ ...NO_TITLE, Image: picture(pageDir, keyArt({ tone: "nav", title: "◀\nBack" })) }], UUID: "com.elgato.streamdeck.profile.backtoparent" });
 
-function build(profileName, root = ROOT) {
+function open(profileName, root) {
   const dir = findProfile(profileName, root);
   if (!dir) throw new Error(`No profile named "${profileName}": make it in the Stream Deck app first`);
-  const manifest = readJson(path.join(dir, "manifest.json"));
-  const layout = LAYOUTS[profileName];
-  const pages = manifest.Pages.Pages;
-  if (pages.length !== layout.length) throw new Error(`"${profileName}" has ${pages.length} pages; it needs ${layout.length}`);
+  return { dir, manifest: readJson(path.join(dir, "manifest.json")), layout: LAYOUTS[profileName] };
+}
 
+/** What writes a page's keys into the profile at `dir`, each folder key with a folder of its own. */
+function writer(dir, root) {
   const melee = findProfile("MeleeTournament", root);
   const meleeHome = melee && path.join(melee, "Profiles", readJson(path.join(melee, "manifest.json")).Pages.Pages[0].toUpperCase());
   const meleeTop = meleeHome ? readJson(path.join(meleeHome, "manifest.json")).Controllers[0].Actions : {};
-
-  // Folders are regenerated each run: remove any page folder that isn't a page or the pinned page.
-  const keep = new Set([...pages, manifest.Pages.Default].map((p) => p.toUpperCase()));
-  for (const d of fs.readdirSync(path.join(dir, "Profiles"))) if (!keep.has(d.toUpperCase())) fs.rmSync(path.join(dir, "Profiles", d), { recursive: true });
 
   // Every folder key gets a folder of its own: Stream Deck keeps a folder's key
   // only on the first page that links to it and drops the others on install.
@@ -203,14 +206,66 @@ function build(profileName, root = ROOT) {
     writeJson(path.join(pageDir, "manifest.json"), { Controllers: [{ Actions, Type: "Keypad" }], Icon: "", Name: name });
   }
 
+  return { writePage };
+}
+
+function build(profileName, root = ROOT) {
+  const { dir, manifest, layout } = open(profileName, root);
+  const pages = manifest.Pages.Pages;
+  if (pages.length !== layout.length) throw new Error(`"${profileName}" has ${pages.length} pages; it needs ${layout.length}`);
+
+  // Folders are regenerated each run: remove any page folder that isn't a page or the pinned page.
+  const keep = new Set([...pages, manifest.Pages.Default].map((p) => p.toUpperCase()));
+  for (const d of fs.readdirSync(path.join(dir, "Profiles"))) if (!keep.has(d.toUpperCase())) fs.rmSync(path.join(dir, "Profiles", d), { recursive: true });
+
+  const { writePage } = writer(dir, root);
   layout.forEach((page, i) => writePage(path.join(dir, "Profiles", pages[i].toUpperCase()), page.name, page.keys));
   manifest.Pages.Current = pages[0];
   writeJson(path.join(dir, "manifest.json"), manifest);
   console.log(`${profileName}: ${layout.length} pages written (${dir})`);
 }
 
-if (require.main === module) {
-  for (const name of process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(LAYOUTS)) build(name);
+/**
+ * The Wiis' keys on a deck that's laid out already: the Several page after its
+ * four, and the More folders' Wii keys where they have nothing. No key that's
+ * there is changed, and a second run adds nothing.
+ */
+function addWiis(profileName = "Hundred Acres", root = ROOT) {
+  const { dir, manifest, layout } = open(profileName, root);
+  const pages = manifest.Pages.Pages;
+  const pageDir = (id) => path.join(dir, "Profiles", id.toUpperCase());
+  const at = layout.findIndex((p) => p.name === "Several");
+  const nameOf = (id) => { try { return readJson(path.join(pageDir(id), "manifest.json")).Name; } catch { return null; } };
+  if (pages[at] && nameOf(pages[at]) === layout[at].name) return { already: true, pages: pages.length, keys: 0 };
+  if (pages.length !== at) throw new Error(`"${profileName}" has ${pages.length} pages, not the ${at} it came with: add the Several page by hand, and its number to the page table (docs/STREAM-DECK.md)`);
+
+  // The More folders first, before the new page brings one of its own.
+  let keys = 0;
+  for (const id of fs.readdirSync(path.join(dir, "Profiles"))) {
+    const file = path.join(pageDir(id), "manifest.json");
+    const page = readJson(file);
+    const Actions = (page.Controllers[0] && page.Controllers[0].Actions) || {};
+    const has = (what) => Object.values(Actions).some(what);
+    if (!has((a) => a.UUID === "com.elgato.streamdeck.profile.backtoparent") || !has((a) => a.UUID === "com.elgato.obsstudio.scene" && a.Settings.scene === "PlayerRoom")) continue;
+    FOLDERS.More.forEach((row, r) => row.forEach((spec, c) => {
+      if (!spec.startsWith("d:") || Actions[`${c},${r}`]) return;
+      Actions[`${c},${r}`] = dockKey(spec.slice(2));
+      keys++;
+    }));
+    writeJson(file, page);
+  }
+
+  const id = randomUUID();
+  writer(dir, root).writePage(pageDir(id), layout[at].name, layout[at].keys);
+  pages.push(id);
+  writeJson(path.join(dir, "manifest.json"), manifest);
+  console.log(`${profileName}: the Several page added as page ${pages.length}, and ${keys} keys in the More folders (${dir})`);
+  return { pages: pages.length, keys };
 }
 
-module.exports = { LAYOUTS, FOLDERS, build };
+if (require.main === module) {
+  if (process.argv.includes("--wiis")) addWiis();
+  else for (const name of process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(LAYOUTS)) build(name);
+}
+
+module.exports = { LAYOUTS, FOLDERS, build, addWiis };

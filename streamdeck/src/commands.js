@@ -57,7 +57,9 @@ const wiiOf = (s, id) => ((s && s.setups && s.setups.setups) || []).find((w) => 
 /** Every Wii viewers see, the big one first. */
 const onStream = (s) => (s && s.setups ? [s.setups.onAir, ...(s.setups.beside || [])] : []);
 const alone = (s, id) => onStream(s).length === 1 && onStream(s)[0] === id;
-const wiiScore = (w) => (w.set && w.set.names.some(Boolean) ? w.set.score.join("–") : "no set");
+const hasNames = (w) => !!w.set && w.set.names.some(Boolean);
+const wiiScore = (w) => (hasNames(w) ? w.set.score.join("–") : "no set");
+const placed = (w, where) => `${w.name}\n${where}${hasNames(w) ? `\n${wiiScore(w)}` : ""}`;
 
 /** `ids` on stream, the big one first; `sure` once the operator has been told its mirror is closed. */
 const show = (s, ids, more = {}) => ({ path: "/api/setups/on-air", body: { id: ids[0], beside: ids.slice(1), ...more, ...(shut(s, ids) ? { sure: true } : {}) } });
@@ -71,6 +73,20 @@ const withSmall = (s, id) => {
   return now[0] === id ? [] : now.includes(id) ? now.filter((x) => x !== id) : [...now, id];
 };
 
+/** The big one alone when several are on; else every Wii with a set beside it, but not a friendlies setup. */
+const allOrOne = (s) => {
+  const now = onStream(s);
+  if (now.length !== 1) return now.slice(0, 1);
+  return [now[0], ...s.setups.setups.filter((w) => w.id !== now[0] && w.tracking !== false && hasNames(w)).map((w) => w.id)];
+};
+
+/** One of the app's own switches (app/lib/setups/scene-switcher.js). Bair has its own, on its Channel block. */
+const autoKey = (id, what, label, title, lit) => ({
+  id, group: "Wiis", label, send: (s) => ({ path: "/api/setups/auto", body: { [what]: !s.setups.auto[what] } }),
+  title: () => title, lit: (s) => !!(s && s.setups && s.setups.auto && lit(s.setups.auto)),
+  enabled: (s) => !!(s && s.setups && s.setups.auto) && s.series !== "bair",
+});
+
 const wiiKeys = ([key, id, label]) => {
   const cmd = (what, c) => ({ id: `${what}${key}`, group: "Wiis", ...c, title: (s) => (wiiOf(s, id) ? c.title(s, wiiOf(s, id)) : `${label}\nnot set up`), lit: (s) => !!wiiOf(s, id) && c.lit(s), enabled: (s) => !!wiiOf(s, id) && (!c.enabled || c.enabled(s)) });
   return [
@@ -80,9 +96,9 @@ const wiiKeys = ([key, id, label]) => {
     ...(id === "main" ? [] : [cmd("bare", { label: `On stream, no player camera: ${label}`, send: (s) => show(s, [id], { camera: false }), confirm: (s) => asks(s, [id]),
       title: (s, w) => `${w.name}\nno cam`, lit: (s) => alone(s, id) && s.setups.camera === false })]),
     cmd("big", { label: `Several, big: ${label}`, send: (s) => show(s, [id, ...onStream(s).filter((x) => x !== id)]),
-      title: (s, w) => `${w.name}\nbig`, lit: (s) => onStream(s).length > 1 && onStream(s)[0] === id, enabled: (s) => !alone(s, id) }),
+      title: (s, w) => placed(w, "big"), lit: (s) => onStream(s).length > 1 && onStream(s)[0] === id, enabled: (s) => !alone(s, id) }),
     cmd("small", { label: `Several, small: ${label} (on / off)`, send: (s) => show(s, withSmall(s, id), { camera: s.setups.camera !== false }), confirm: (s) => asks(s, withSmall(s, id)),
-      title: (s, w) => `${w.name}\nsmall`, lit: (s) => onStream(s).slice(1).includes(id), enabled: (s) => onStream(s)[0] !== id }),
+      title: (s, w) => placed(w, "small"), lit: (s) => onStream(s).slice(1).includes(id), enabled: (s) => onStream(s)[0] !== id }),
     cmd("tab", { label: `Dock tab: ${label}`, send: () => ({ path: "/api/setups/open", body: { id } }),
       title: (s, w) => `${w.name}\ntab`, lit: (s) => s.setups.open === id }),
   ];
@@ -140,6 +156,14 @@ export const COMMANDS = [
 
   // Wiis
   ...WIIS.flatMap(wiiKeys),
+  { id: "several", group: "Wiis", label: "Several: every Wii with a set / just the big one", confirm: (s) => asks(s, allOrOne(s)),
+    send: (s) => show(s, allOrOne(s), { camera: s.setups.camera !== false }),
+    title: (s) => (onStream(s).length > 1 ? `Just\n${(wiiOf(s, onStream(s)[0]) || {}).name || "one"}` : "All\nWiis"),
+    // Never lit: "Just Main" lit would read as what's on. The big and small keys say that.
+    enabled: (s) => onStream(s).length > 1 || (onStream(s).length === 1 && allOrOne(s).length > 1) },
+  autoKey("autoOverlay", "overlay", "Auto overlay: the Wiis with a set go on by themselves (on / off)", "Auto\noverlay", (a) => a.overlay),
+  // While Advanced Scene Switcher is loaded in OBS the app leaves the player camera to it.
+  autoKey("autoCam", "playerCam", "Player camera between games (on / off)", "Auto\ncam", (a) => a.playerCam && !a.plugin),
 
   // Bair channel
   ...CHANNELS.map(([id, channel, label = id]) => ({

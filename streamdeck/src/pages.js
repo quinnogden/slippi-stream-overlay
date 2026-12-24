@@ -5,10 +5,11 @@
  * else Hundred Acres. The page is the scene on air:
  *
  *   Hundred Acres, by OBS's program scene (the app's `obs-scene`):
- *     game     ← Game, Player, PlayerRoom, Multi (several Wiis at once)
+ *     game     ← Game, Player, PlayerRoom
  *     replay   ← the dock's break scene (`breakScene`; "ReplayScene" unset)
  *     bracket  ← Bracket
  *     talk     ← Commentators, Starting Soon Stages, Sponsor
+ *     multi    ← Multi (several Wiis at once); the last page, added after the others
  *   Bair, by channel (the app's `bair-channel`): where the camera is going
  *   while it moves, so the keys are there when it arrives; else the one on air.
  *
@@ -20,18 +21,18 @@
 export const PROFILES = { hundredAcres: "Hundred Acres", bair: "Bair Necessities" };
 
 export const DEFAULT_PAGES = {
-  hundredAcres: { game: 0, replay: 1, bracket: 2, talk: 3 },
+  hundredAcres: { game: 0, replay: 1, bracket: 2, talk: 3, multi: 4 },
   bair: { gameplay: 0, playerTv: 1, bracket: 2, casters: 3, replay: 4, soon: 5, den: 6 },
 };
 
 /** The page names in order, with the dock's words for them (the settings panel). */
 export const PAGE_NAMES = {
-  hundredAcres: [["game", "Game · Player · PlayerRoom · Multi"], ["replay", "Replay (the break scene)"], ["bracket", "Bracket"], ["talk", "Commentators · Starting Soon · Sponsor"]],
+  hundredAcres: [["game", "Game · Player · PlayerRoom"], ["replay", "Replay (the break scene)"], ["bracket", "Bracket"], ["talk", "Commentators · Starting Soon · Sponsor"], ["multi", "Multi (several Wiis)"]],
   bair: [["gameplay", "Gameplay"], ["playerTv", "Player TV"], ["bracket", "Bracket"], ["casters", "Casters"], ["replay", "Replay"], ["soon", "Starting Soon"], ["den", "Den"]],
 };
 
 const HA_SCENES = {
-  Game: "game", Player: "game", PlayerRoom: "game", Multi: "game",
+  Game: "game", Player: "game", PlayerRoom: "game", Multi: "multi",
   Bracket: "bracket",
   Commentators: "talk", "Starting Soon Stages": "talk", Sponsor: "talk",
 };

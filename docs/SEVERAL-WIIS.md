@@ -106,7 +106,7 @@ While it's up, each press on that line changes the stream straight away. An **On
 
 ### From the Stream Deck and hotkeys
 
-The Slippi Dock plugin has keys for each Wii: on stream, no camera, big, small and its tab ([STREAM-DECK.md](STREAM-DECK.md#more-than-one-wii)). The hotkeys `airMain`, `airSide`, `airSide2` and `airSide3` have no keys until you set them in `HOTKEYS` (`app/config.local.js`).
+With several on stream the deck goes to its **Several** page: each Wii's big and small key with its score, **All Wiis** / **Just** the big one, and **Auto overlay**. From any other page, **More ▸** puts one Wii on, or all of them. There are keys for no camera and for each tab too, to place yourself ([STREAM-DECK.md](STREAM-DECK.md#more-than-one-wii)). The hotkeys `airMain`, `airSide`, `airSide2` and `airSide3` have no keys until you set them in `HOTKEYS` (`app/config.local.js`).
 
 ## What changes by itself
 

@@ -4,6 +4,7 @@
  * the .streamDeckProfile files the manifest's Profiles bundle (docs/STREAM-DECK.md).
  *
  *   node streamdeck/scripts/export-profiles.cjs      (the Stream Deck app may be running)
+ *   …export-profiles.cjs --from <folder> "Hundred Acres"   from a folder of unpacked profiles, only the one named
  *
  * The same format as Stream Deck's own exports (its DefaultProfiles): a zip of
  * package.json and Profiles/<id>.sdProfile/…, the device's own id left blank so
@@ -16,9 +17,11 @@ const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
 
-const ROOT = path.join(process.env.APPDATA || "", "Elgato", "StreamDeck", "ProfilesV3");
+const args = process.argv.slice(2);
+const FROM = args[0] === "--from" ? args.splice(0, 2)[1] : null;
+const ROOT = FROM || path.join(process.env.APPDATA || "", "Elgato", "StreamDeck", "ProfilesV3");
 const OUT = path.join(__dirname, "..", "com.hundredacres.slippidock.sdPlugin");
-const NAMES = ["Hundred Acres", "Bair Necessities"];
+const NAMES = args.length ? args : ["Hundred Acres", "Bair Necessities"];
 
 // ── A small zip writer (deflate, no extras): Node has none of its own. ───────
 const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -65,7 +68,7 @@ function exportProfile(name) {
     const m = path.join(d, "manifest.json");
     return fs.existsSync(m) && JSON.parse(fs.readFileSync(m, "utf8")).Name === name;
   });
-  if (!dir) throw new Error(`No profile named "${name}" on this PC`);
+  if (!dir) throw new Error(`No profile named "${name}" in ${ROOT}`);
   const id = path.basename(dir);
   const entries = walk(dir, `Profiles/${id}/`, [{ name: "Profiles/" }, { name: `Profiles/${id}/` }]);
   const plugins = new Set();
