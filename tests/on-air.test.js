@@ -210,6 +210,28 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     await until(() => inGame(s.w).join() === SIDE.join(), "OBS shows side");
     await until(() => inFeed(s.w).join() === "Slippi side", "so does the clip feed");
     assert.strictEqual(s.w.program, "Player");
+    // Pressed again, now there's an OBS to cut.
+    assert.ok((await s.air.put({ id: "side" })).ok);
+    assert.strictEqual(s.w.program, "Game");
+    s.done();
+  });
+
+  await test("a cut OBS refuses is said, and the same press again makes it, once", async () => {
+    const s = await stage({ sides: FOUR });
+    assert.ok((await s.air.put({ id: "main", beside: ["side"] })).ok);
+    for (const [to, scene] of [[{ id: "main" }, "Game"], [{ id: "side", beside: ["main"] }, "Multi"]]) {
+      const from = s.w.program;
+      s.w.before = (q) => { if (q === "SetCurrentProgramScene") throw new Error("no"); };
+      for (let i = 0; i < 2; i++) assert.match((await s.air.put(to)).warning, /didn't cut to .*press it again/, `${scene}, press ${i}`);
+      assert.strictEqual(s.w.program, from);
+      s.w.before = null;
+      assert.doesNotMatch((await s.air.put(to)).warning ?? "", /cut/);
+      assert.strictEqual(s.w.program, scene);
+      // Elsewhere by hand since: the scene is the operator's again.
+      s.w.program = "Player";
+      assert.deepStrictEqual([await s.air.put(to), s.w.program], [{ ok: true, already: true }, "Player"]);
+      s.w.program = scene;
+    }
     s.done();
   });
 

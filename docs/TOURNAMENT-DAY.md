@@ -87,6 +87,7 @@ What to check before doors, and what to press when something breaks. Written for
 | **"… mirror isn't open, so its game would be black on stream"** | Slippi Launcher → Console Mirror → **Mirror** on that Wii, then press its On stream key again. |
 | **"OBS stopped partway to …"**, **"OBS isn't showing … right"** | Press **Try again** on its line. Still bad: in OBS's `GameScene`, show that Wii's picture and sound and hide the others'. |
 | **"… isn't ready to go on stream"** | That Wii's picture is black or frozen while it's playing: close its mirror and open it again before you put it on. |
+| **"OBS didn't cut to …"** | The Wii is on, but OBS stayed on the scene it had. Press the same key again, or pick the scene in OBS. |
 | **The player camera is gone**, and the side panel is tall | That Wii is on with **No cam**. Press its own On stream key. |
 | **"OBS has no picture of it"**, **"no scene for several yet"**, **"isn't set up to go without the camera yet"**, **"isn't set up for it"** | Between sets: `node app/scripts/side-setup-obs.js` with the Hundred Acres collection open. |
 | **A Stream Deck key says "No mirror. Sure?"** | That Wii's mirror is closed, so its game would be black. Open the mirror first, or press again within 3 seconds to put it on anyway. |

@@ -10,7 +10,8 @@
  *   4. OBS cuts to the Game scene
  *
  * **If OBS refuses 2, what changed goes back and nothing else happens**: the Wii
- * that was on stays up whole. With OBS not connected the overlays still change,
+ * that was on stays up whole. When it refuses only 4, that's said, and the same
+ * press again makes the cut. With OBS not connected the overlays still change,
  * and the answer says the picture didn't. On a connect, and when a Wii is added,
  * OBS is set to match what's on air (sync()); the scene is left alone then.
  *
@@ -91,6 +92,7 @@ const itemsOf = (wii) => [wii.picture, ...soundsOf(wii)];
 function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null, bracketOps = () => null, changed = () => {}, now = Date.now, popupMs = POPUP_MS, coverMs = COVER_MS, panelMs = PANEL_MS, log = (m) => console.log(`[on-air] ${m}`) }) {
   let changing = null;   // the Wii being put on
   let problem = null;    // OBS doesn't show what's on air
+  let uncut = false;     // the last press never got its scene: OBS refused the cut, or wasn't there
   let lastWarn = null;
   let holdUntil = 0;     // no clips until then
   let known = null;      // the names, for the collection OBS has open
@@ -269,7 +271,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
     const sameWiis = before.map((x) => x.id).join() === ids.join();
     const same = sameWiis && camera === setups.camera;
     const refuse = (error) => ({ ok: false, error: several || sameWiis ? `Nothing changed: ${error}` : `${s.name} isn't on: ${error}` });
-    if (same && !problem) return { ok: true, already: true };
+    if (same && !problem && !(cut && uncut)) return { ok: true, already: true };
     if (!several && !sure && !sameWiis && mirrorShut(s)) {
       return { ok: false, confirm: true, error: "its mirror isn't open, so its game would be black on stream" };
     }
@@ -310,6 +312,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
       }
 
       problem = null;
+      uncut = cut && Boolean(o.offline);
       if (!same) {
         if (!sameWiis) {
           holdUntil = now() + CLIP_WAIT_MS;
@@ -327,7 +330,8 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
       else if (o.names) {
         if (cut) {
           const r = at.ok && at.program === scene ? at : await obs.switchScene(scene);
-          if (!r.ok) warnings.push(`OBS didn't cut to "${scene}": ${r.error}`);
+          if (!r.ok) warnings.push(`OBS didn't cut to "${scene}" (${r.error}): press it again`);
+          uncut = !r.ok;
         }
         feed(o.names, id).catch((err) => warn(`The clip feed: ${err.message}`));
       }
