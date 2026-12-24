@@ -193,9 +193,19 @@ The app serves every page, so there is nothing to stub: open `http://localhost:5
 - **Two docks at once:** edit pages in both and save both (the second is asked whose to keep); type a name in one while the other saves; delete a page the other is on (it goes to the first page).
 - **A broken layout file:** put rubbish in `app/data/dock-layout.json` in a test copy and start it. The dock opens on the shipped pages and the file is now `.bad`.
 
+### Past nights
+
+`app/scripts/match-check.js` takes every replay on this PC, matches the ones it can to a start.gg set by finish time and score alone, and works on those:
+
+- `--measure` names each past set through the app's own matching code, with what it knew before that set, and prints named, reported and wrong, next to the rule before 2026-12-24. **Run it before and after any change to `lib/hands-off/evidence.js` or `match.js`.** It starts from a copy of the player list with everything learned taken off, so the answers aren't in it.
+- `--learn` lists the characters, costumes and tags each player would gain from those sets. `--learn --write` backs up the player list beside itself and saves them. The app has to be closed, and a second run adds nothing. Sets the clues say were somebody else's are left out and listed.
+- `--replays <folder>` is where to look (every folder in it), `--tournament <slug>` adds one it didn't find, `--refresh` reads start.gg and LuckyStats again.
+
+It only reads start.gg. The first run takes minutes; after that everything is in `app/data/match-check/` (gitignored) and a run takes seconds.
+
 ### Hands-off sets
 
-`data/hands-off-trial.jsonl` gets two lines per game, singles or doubles (what the app would have named it at the start, what was on the scoreboard at the end), and `node app/scripts/hands-off-report.js` sums up the last event: `--all` for every one, or a path to another log. **It judges against what the operator loaded**, so an event run without loading sets says nothing.
+`data/hands-off-trial.jsonl` gets two lines per game, singles or doubles (what the app would have named it at the start, what was on the scoreboard at the end), and `node app/scripts/hands-off-report.js` sums up the last event, beside the rule before 2026-12-24: `--all` for every one, or a path to another log. **It judges against what the operator loaded**, so an event run without loading sets says nothing.
 
 **With hands-off on**, `tests/hands-off.test.js` runs the real engine, event service, modes and store over a captured bracket wound back to its middle, with a stand-in start.gg. What only a playback shows: a whole event with nobody answering. Each set reported must be one really played, once, with the right winner for every game; the rest must be in Waiting for a name. Hundred Acres #60 (13 sets): 7 reported with the player list as it is, 4 with characters from LuckyStats only, none wrong, none twice, in both runs, one of them with the app killed in the middle of a set. Four doubles nights (Hundred Acres #40, #53 and #58, and the MDVA Arcadian; 22 sets on up to four Wiis at once): 11 reported, none wrong, none twice, the rest waiting. **Give a doubles night the best-of it was played with** (`POST /api/set-rules`), or a Bo5 is reported as the Bo3 the rule says. **Never on the live app**: a copy with its own data, port and replay folder, and start.gg's mutations stubbed.
 

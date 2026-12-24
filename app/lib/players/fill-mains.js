@@ -15,8 +15,7 @@
  *      owner's last PAST tournaments. A tag two people share is never used —
  *      the wrong Sam's character is worse than none — and neither is one whose
  *      player is already on the list under another name;
- *   3. LuckyStats' main for each, ASK at a time, every answer placed by the
- *      user id it came back with, never by its position;
+ *   3. LuckyStats' main for each (lucky-mains.js);
  *   4. saved as a listed character (PlayerDb.addCharacter), not a pin, so the
  *      first set Slippi learns from comes before it.
  *
@@ -27,17 +26,14 @@
  * up. The dock follows it on `players_fill`; pressing it again is safe.
  */
 
-const { characterByName } = require("../char_map");
-const { PAST_TOURNAMENTS_QUERY, TOURNAMENT_OWNER_QUERY, ENTRANTS_QUERY, playerUsersQuery } = require("../event/queries");
+const { PAST_TOURNAMENTS_QUERY, TOURNAMENT_OWNER_QUERY, ENTRANTS_QUERY } = require("../event/queries");
+const { usersOf, charactersOf } = require("./lucky-mains");
 
 const PAST = 20;            // how many of the owner's past tournaments are searched for tags
 const ENTRANTS_PAGE = 60;   // per event; a singles entrant is 4 objects, a doubles one 7
-const USERS_PAGE = 100;     // players per start.gg read: 2 objects each
-const ASK = 10;             // players per LuckyStats request
 
 const fold = (tag) => String(tag ?? "").trim().toLowerCase();
 const bareSlug = (slug) => String(slug ?? "").replace(/^tournament\//, "");
-const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 
 /**
  * @param {{ playerDb: import("./player-db").PlayerDb,
@@ -144,15 +140,9 @@ function createFillMains({ playerDb, event, store, startgg, lucky, emit, log = (
       }
 
       // The ones found by a saved id alone haven't been read yet.
-      const unread = found.filter((f) => !people.has(f.playerId) && /^[1-9]\d*$/.test(f.playerId));
-      for (const part of chunks(unread, USERS_PAGE)) {
-        publish({ step: "Finding start.gg accounts" });
-        const data = await read(playerUsersQuery(part.map((f) => f.playerId)), {});
-        part.forEach((f, i) => {
-          const user = data?.[`p${i}`]?.user?.id;
-          people.set(f.playerId, { userId: user != null ? String(user) : null, tags: new Set() });
-        });
-      }
+      const unread = found.map((f) => f.playerId).filter((id) => !people.has(id));
+      if (unread.length) publish({ step: "Finding start.gg accounts" });
+      for (const [id, userId] of await usersOf(read, unread)) people.set(id, { userId, tags: new Set() });
 
       const withUser = [];
       for (const f of found) {
@@ -161,15 +151,16 @@ function createFillMains({ playerDb, event, store, startgg, lucky, emit, log = (
         else result.noMain.push(f.rec.gamerTag); // no start.gg account, so nothing on LuckyStats
       }
 
-      let asked = 0;
-      for (const part of chunks(withUser, ASK)) {
-        publish({ step: `Asking LuckyStats (${asked + part.length} of ${withUser.length})` });
-        const res = await lucky.players(part.map((f) => f.userId));
-        if (!res.ok) throw new Error(`LuckyStats: ${res.error}`);
-        const mains = new Map(res.data.players.map((p) => [String(p?.startggUserId), p?.characterName]));
-        for (const f of part) fill(f, mains.get(f.userId), result);
-        asked += part.length;
+      const step = (asked, of) => publish({ step: `Asking LuckyStats (${asked} of ${of})` });
+      const left = new Map(withUser.map((f) => [f.userId, f]));
+      for await (const mains of charactersOf(lucky, [...left.keys()], { step })) {
+        for (const [userId, played] of mains) {
+          if (!left.has(userId)) continue;
+          fill(left.get(userId), played, result);
+          left.delete(userId);
+        }
       }
+      for (const f of left.values()) result.noMain.push(f.rec.gamerTag);
     } catch (err) {
       result.ok = false;
       result.error = err?.message ?? String(err);
@@ -178,11 +169,10 @@ function createFillMains({ playerDb, event, store, startgg, lucky, emit, log = (
   }
 
   /** One player's answer, saved unless they've got a character since. */
-  function fill({ rec, playerId }, name, result) {
-    if (!name) return result.noMain.push(rec.gamerTag);
-    const ch = characterByName(name);
+  function fill({ rec, playerId }, { names, chars: [ch] }, result) {
+    if (!names.length) return result.noMain.push(rec.gamerTag);
     if (!ch) {
-      log(`Fill in characters: LuckyStats has ${rec.gamerTag} on "${name}", which isn't a character here`);
+      log(`Fill in characters: LuckyStats has ${rec.gamerTag} on "${names[0]}", which isn't a character here`);
       return result.unknown.push(rec.gamerTag);
     }
     if (!bare(rec)) return undefined;
