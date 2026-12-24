@@ -79,13 +79,13 @@ And five for each Wii ([SEVERAL-WIIS.md](SEVERAL-WIIS.md)), all under **Wiis** i
 
 ## Installing
 
-**On the stream PC, for development** (where it is now: linked, developer mode on):
+**On the stream PC, for development** (where it is now: linked):
 
 ```powershell
 cd streamdeck; npm install; npm run build; streamdeck link com.hundredacres.slippidock.sdPlugin
 ```
 
-`npm run build` bundles `src/` into `…sdPlugin/bin/` (gitignored) and makes `logs/`, which the SDK's logger needs and can't make through a link. After a build, `streamdeck restart com.hundredacres.slippidock`.
+`npm run build` bundles `src/` into `…sdPlugin/bin/` (gitignored) and makes `logs/`, which the SDK's logger needs and can't make through a link. After a build, quit Stream Deck from its tray icon and open it again. `streamdeck restart com.hundredacres.slippidock` is quicker but needs developer mode (`streamdeck dev`), which was off on 2026-12-24: without it the command says it restarted and does nothing, and only Stream Deck's own log says so.
 
 **On another machine**: `streamdeck pack com.hundredacres.slippidock.sdPlugin` (from `streamdeck/`, after a build) writes `com.hundredacres.slippidock.streamDeckPlugin` (gitignored); double-click it.
 
