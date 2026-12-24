@@ -35,6 +35,7 @@ const path = require("path");
 const config        = require("../config");
 const StartggClient = require("../lib/startgg-client");
 const { MELEE_VIDEOGAME_ID } = require("../lib/stats/queries");
+const { PAST_TOURNAMENTS_QUERY } = require("../lib/event/queries");
 
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
 const OUT_DIR   = path.join(REPO_ROOT, "tests", "fixtures", "startgg");
@@ -54,14 +55,6 @@ query capTournament($slug: String!) {
         }
       }
     }
-  }
-}`.trim();
-
-const PAST_TOURNAMENTS_QUERY = `
-query capPast($ownerId: ID!, $perPage: Int!) {
-  tournaments(query: { perPage: $perPage, page: 1, sortBy: "startAt desc",
-                       filter: { ownerId: $ownerId, past: true } }) {
-    nodes { slug name startAt }
   }
 }`.trim();
 

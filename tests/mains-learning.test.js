@@ -19,6 +19,11 @@
  *     1's ports are matched by character even with the players on "backwards"
  *     ports.
  *
+ * And the Player list's Fill in characters (app/lib/players/fill-mains.js),
+ * which writes the same field from LuckyStats: a player with a character is
+ * never changed, a tag two people share is never used, and an answer goes to
+ * the player it's about, whatever order it came in.
+ *
  * Usage: node tests/mains-learning.test.js
  */
 
@@ -33,6 +38,7 @@ const { createState } = require("../app/lib/state");
 const { createModes } = require("../app/lib/modes");
 const { PlayerDb } = require("../app/lib/players/player-db");
 const { createMainsLearning, mainsPlayed } = require("../app/lib/players/mains-learning");
+const { createFillMains } = require("../app/lib/players/fill-mains");
 const { CHAR_MAP, characterByName } = require("../app/lib/char_map");
 
 const log = console.log.bind(console);
@@ -40,9 +46,11 @@ console.log = () => {};   // the modes' own logging; failures still print
 console.warn = () => {};
 
 let failed = 0;
-function test(name, fn) {
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+async function run([name, fn]) {
   try {
-    fn();
+    await fn();
     log(`  ok   ${name}`);
   } catch (err) {
     failed++;
@@ -205,6 +213,76 @@ test("the loop closes: the next set opens on the learned main and game 1 matches
   assert.deepStrictEqual(r.store.scoreboard().sides.map((s) => s.score), [0, 1], "Lefty's win goes to Lefty's side");
 });
 
-fs.rmSync(TMP, { recursive: true, force: true });
-log(failed === 0 ? "mains-learning: all passed" : `mains-learning: ${failed} failed`);
-process.exit(failed === 0 ? 0 : 1);
+/** start.gg and LuckyStats as Fill in characters asks them: two events' entrants, and mains by user id. */
+function fillRig(records, { entrants, mains, reverse = false }) {
+  const r = rig(records);
+  r.store.setTournament({ slug: "tournament/now", eventSlug: "tournament/now/event/singles" });
+  const asked = [];
+  const fill = createFillMains({
+    playerDb: r.playerDb, store: r.store, event: { players: () => [] }, emit() {}, log() {},
+    startgg: { backgroundQuery: async (q, v) => {
+      if (/tournamentOwner/.test(q)) return { ok: true, data: { tournament: { owner: { id: 1 } } } };
+      if (/pastTournaments/.test(q)) return { ok: true, data: { tournaments: { nodes: [{ slug: "tournament/now" }, { slug: "tournament/before" }] } } };
+      if (/playerUsers/.test(q)) return { ok: true, data: Object.fromEntries([...q.matchAll(/(p\d+): player\(id: (\d+)\)/g)].map(([, a, pid]) => [a, { id: pid, user: { id: `9${pid}` } }])) };
+      const nodes = (entrants[v.slug] ?? []).map(([pid, tag]) => ({ participants: [{ gamerTag: tag, player: { id: pid, gamerTag: tag, user: { id: `9${pid}` } } }] }));
+      return { ok: true, data: { tournament: { events: [{ entrants: { pageInfo: { totalPages: 1 }, nodes } }] } } };
+    } },
+    lucky: { enabled: true, players: async (ids) => {
+      asked.push(...ids);
+      const players = ids.map((u) => ({ startggUserId: u, characterName: mains[u] ?? null }));
+      return { ok: true, data: { players: reverse ? players.reverse() : players } };
+    } },
+  });
+  const done = async () => {
+    fill.start();
+    while (fill.snapshot().running) await new Promise((go) => setTimeout(go, 2));
+    return fill.snapshot().result;
+  };
+  const mainOf = (tag) => r.playerDb.preferredMain(r.playerDb.find({ tag }))?.name ?? null;
+  return { ...r, done, mainOf, asked };
+}
+
+test("fill in characters: each answer lands on its own player, and nobody who has a character is changed", async () => {
+  const r = fillRig([
+    { gamerTag: "Ann", prefix: "", mains: { ssbm: [] } },
+    { gamerTag: "Bo", prefix: "", mains: { ssbm: [] }, startggPlayerId: "22" },
+    { gamerTag: "Cy", prefix: "", mains: { ssbm: [["Marth", 2, ""]] }, startggPlayerId: "33" },
+    { gamerTag: "Di", prefix: "", mains: { ssbm: [] }, learnedMains: [["Falco", 1]], startggPlayerId: "44" },
+    { gamerTag: "Ed", prefix: "", mains: { ssbm: [] } },
+  ], {
+    entrants: { before: [["11", "ann"], ["33", "Cy"], ["44", "Di"]] },
+    mains: { 911: "Fox", 922: "Game & Watch", 933: "Peach", 944: "Peach" },
+    reverse: true,
+  });
+  const result = await r.done();
+  assert.strictEqual(result.error, null);
+  assert.deepStrictEqual(["Ann", "Bo", "Cy", "Di", "Ed"].map(r.mainOf), ["Fox", "Mr. Game & Watch", "Marth", "Falco", null]);
+  assert.deepStrictEqual(r.asked.sort(), ["911", "922"], "only the ones with no character are looked up");
+  assert.strictEqual(r.playerDb.find({ tag: "Ann" }).startggPlayerId, "11", "and the start.gg id is kept with it");
+  assert.deepStrictEqual(result.notFound, ["Ed"]);
+  r.playerDb.learnMain(r.playerDb.find({ tag: "Ann" }), { name: "Sheik", skin: 0 });
+  assert.strictEqual(r.mainOf("Ann"), "Sheik", "a set played on stream replaces it");
+});
+
+test("fill in characters: a tag two people share is never used", async () => {
+  const none = { prefix: "", mains: { ssbm: [] } };
+  const r = fillRig([
+    { ...none, gamerTag: "Sam" },                                             // two Sams have entered
+    { ...none, gamerTag: "Kit" }, { ...none, gamerTag: "Kit", prefix: "X" },  // two Kits on the list
+    { ...none, gamerTag: "Old" }, { gamerTag: "New", prefix: "", mains: { ssbm: [["Fox", 0, ""]] }, startggPlayerId: "77" }, // Old's player is on the list as New
+  ], {
+    entrants: { now: [["55", "Sam"], ["66", "Kit"], ["77", "Old"]], before: [["56", "Sam"]] },
+    mains: { 955: "Fox", 956: "Marth", 966: "Peach", 977: "Yoshi" },
+  });
+  const result = await r.done();
+  assert.deepStrictEqual(result.filled, []);
+  assert.deepStrictEqual([...result.shared].sort(), ["Kit", "Kit", "Old", "Sam"]);
+  assert.deepStrictEqual(["Sam", "Kit", "Old", "New"].map(r.mainOf), [null, null, null, "Fox"]);
+});
+
+(async () => {
+  for (const t of tests) await run(t);
+  fs.rmSync(TMP, { recursive: true, force: true });
+  log(failed === 0 ? "mains-learning: all passed" : `mains-learning: ${failed} failed`);
+  process.exit(failed === 0 ? 0 : 1);
+})();

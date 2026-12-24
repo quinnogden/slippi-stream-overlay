@@ -73,6 +73,7 @@ const { createWiiLink }      = require("./lib/console/wii-link");
 const netProbe               = require("./lib/console/net-probe");
 const { launcherConsoles }   = require("./lib/slippi-launcher");
 const { createMainsLearning } = require("./lib/players/mains-learning");
+const { createFillMains }    = require("./lib/players/fill-mains");
 const { SavedCrews }          = require("./lib/crew/saved-crews");
 const { DockLayout }          = require("./lib/dock-layout");
 const { OVERLAYS, activeThemePack, themePacks } = require("./lib/server/api/setup");
@@ -87,7 +88,7 @@ const { registerOverlays }    = require("./lib/server/overlays");
 const { createPlayerStats }   = require("./lib/stats");
 const { createReplays }       = require("./lib/replays");
 const { createSetStats }      = require("./lib/set-stats");
-const { IMAGE_DIR: luckyImageDir } = require("./lib/stats/luckystats");
+const { LuckyStatsClient, IMAGE_DIR: luckyImageDir } = require("./lib/stats/luckystats");
 const { Settings }            = require("./lib/settings");
 const { LuckyStatsAccount }   = require("./lib/luckystats-account");
 
@@ -225,7 +226,10 @@ const sayBairState = () => {
   clipTv.sync();
 };
 series.onChange(sayBairState);
-const playerStats   = createPlayerStats(ctx);
+// One LuckyStats reader for the side panel's ratings and the Player list's Fill in characters.
+const lucky         = new LuckyStatsClient({ apiKey: config.LUCKYSTATS_KEY });
+const playerStats   = createPlayerStats(ctx, { lucky });
+const fillMains     = createFillMains({ playerDb: ctx.playerDb, event: ctx.event, store, startgg: ctx.startgg, lucky, emit: channel.emit });
 // Each stream set's replays + context.json: archived, and uploaded to LuckyStats.
 const replays       = createReplays(ctx);
 // The stats popup: each game's replay read into the set's stats, and when it's up.
@@ -398,6 +402,7 @@ registerRoutes(app, {
   startgg: ctx.startgg,
   bracketDirector,
   playerDb: ctx.playerDb,
+  fillMains,
   // The dock's saved crews (its Crew battle), beside the scoreboard's save.
   savedCrews: new SavedCrews(path.join(__dirname, "data", "crews.json")),
   dockLayout,

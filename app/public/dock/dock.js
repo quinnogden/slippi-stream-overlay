@@ -4203,6 +4203,36 @@
     return r;
   }
 
+  // Fill in characters (lib/players/fill-mains.js): the app does it, and says how it goes.
+  let filling = null;        // the `players-fill` event: { running, step, result, at }
+  let filledAt = null;       // null until the first one: a run from before this page isn't news
+
+  const FILL_WHAT = "Look up everyone with no character on LuckyStats, and set the one they main. Nobody who has one is changed";
+  const renderFill = guard("players-fill", () => {
+    const b = $("btn-players-fill");
+    const field = settingsState && settingsState.fields && settingsState.fields.LUCKYSTATS_KEY;
+    const keyless = !!field && !field.set;
+    const running = !!(filling && filling.running);
+    b.disabled = running || keyless;
+    b.title = keyless ? "It needs the LuckyStats ratings key: Settings, Accounts and folders" : running ? "It's running" : FILL_WHAT;
+    const box = $("players-fill");
+    if (running) return box.replaceChildren(document.createTextNode(`${filling.step}…`));
+    const r = filling && filling.result;
+    if (!r) return box.replaceChildren();
+    const lines = [];
+    const say = (...parts) => { const d = h("div"); d.append(...rich(...parts)); lines.push(d); };
+    if (r.error) say({ b: "It stopped early: " }, `${r.error}. Press it again to carry on.`);
+    if (!r.asked) say("Everyone on the list has a character.");
+    else say({ b: `${r.filled.length} of ${r.asked}` }, " filled in", r.filled.length ? `: ${r.filled.map((f) => `${f.tag} (${f.name})`).join(", ")}.` : ".");
+    if (r.shared.length) say({ b: `${r.shared.length} skipped` }, `, their tag fits more than one player: ${r.shared.join(", ")}.`);
+    const none = r.noMain.length + r.unknown.length;
+    if (none) say(`${none} with no main on LuckyStats.`);
+    if (r.notFound.length) say(`${r.notFound.length} not in the loaded event's tournament or the 20 before it.`);
+    box.replaceChildren(...lines);
+  });
+
+  $("btn-players-fill").addEventListener("click", () => act("/api/players/fill", {}, null, "Couldn't fill them in"));
+
   // ── Event roster ──
 
   let roster = [];           // the last /api/players/event answer's players
@@ -6321,12 +6351,21 @@
   ov.on("clip:error", (c) => toast(`Clip failed: ${(c && c.error) || "OBS didn't save it"}`, false));
   // A crew game that changed no stocks, or started with a side nobody sent in for.
   ov.on("crew:notice", (n) => toast((n && n.text) || "Crew battle: check the stocks", !!(n && n.ok)));
-  ov.on("settings", (st) => { settingsState = st; renderSettings(); });
+  ov.on("settings", (st) => { settingsState = st; renderSettings(); renderFill(); });
   ov.on("wii-network", (v) => { wiiNet = v; renderWiiNet(); });
   ov.on("wii-link", (v) => { wiiLink = v; renderWiiLink(); renderWiiLed(); });
   ov.on("replays", (r) => { replays = r; renderReplays(); });
   ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); renderActions(); });
   ov.on("auto-report", renderAutoReport);
+  ov.on("players-fill", (f) => {
+    const news = filledAt !== null && !f.running && f.at !== filledAt;
+    filling = f;
+    filledAt = f.at || 0;
+    renderFill();
+    if (!news) return;
+    if (playersFetched) fetchPlayers();
+    if (rosterFetched) fetchRoster();
+  });
   ov.on("bair-channel", (b) => { bair = b; renderBair(); renderSoon(); });
   ov.on("bair-auto", (a) => { bairAuto = a; renderBair(); });
   ov.on("bair-replay", (r) => { bairReplay = r; renderBair(); });

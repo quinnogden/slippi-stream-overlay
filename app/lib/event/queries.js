@@ -148,4 +148,45 @@ query setResult($id: ID!) {
   }
 }`.trim();
 
-module.exports = { SET_FIELDS, PAGE_SIZES, CHANGED_PAGE, changedSetsQuery, EVENT_QUERY, PHASE_GROUP_SETS_QUERY, SET_QUERY, SET_CONTEXT_QUERY, SET_RESULT_QUERY };
+// Who runs a tournament, and what else they've run: the series, for the test
+// captures and the Player list's Fill in characters.
+const TOURNAMENT_OWNER_QUERY = `
+query tournamentOwner($slug: String!) {
+  tournament(slug: $slug) { id owner { id } }
+}`.trim();
+
+const PAST_TOURNAMENTS_QUERY = `
+query pastTournaments($ownerId: ID!, $perPage: Int!) {
+  tournaments(query: { perPage: $perPage, page: 1, sortBy: "startAt desc",
+                       filter: { ownerId: $ownerId, past: true } }) {
+    nodes { slug name startAt }
+  }
+}`.trim();
+
+// A page of every Melee event's entrants, with the start.gg user each player
+// is (LuckyStats is asked by it): 4 objects a singles entrant, 7 a doubles one.
+const ENTRANTS_QUERY = `
+query meleeEntrants($slug: String!, $page: Int!, $perPage: Int!) {
+  tournament(slug: $slug) {
+    id
+    events(filter: { videogameId: [1] }) {
+      id
+      entrants(query: { page: $page, perPage: $perPage }) {
+        pageInfo { totalPages }
+        nodes { id participants { gamerTag player { id gamerTag user { id } } } }
+      }
+    }
+  }
+}`.trim();
+
+/** The start.gg user behind each player id, aliased p0, p1, …; ids are checked before they're interpolated. */
+function playerUsersQuery(playerIds) {
+  const parts = playerIds.map((id, i) => {
+    if (!/^[1-9]\d*$/.test(String(id))) throw new Error(`playerUsersQuery: bad id ${JSON.stringify(id)}`);
+    return `p${i}: player(id: ${id}) { id user { id } }`;
+  });
+  return `query playerUsers { ${parts.join(" ")} }`;
+}
+
+module.exports = { SET_FIELDS, PAGE_SIZES, CHANGED_PAGE, changedSetsQuery, EVENT_QUERY, PHASE_GROUP_SETS_QUERY, SET_QUERY, SET_CONTEXT_QUERY, SET_RESULT_QUERY,
+  TOURNAMENT_OWNER_QUERY, PAST_TOURNAMENTS_QUERY, ENTRANTS_QUERY, playerUsersQuery };

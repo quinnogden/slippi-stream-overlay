@@ -50,6 +50,8 @@ const RELAY = {
   // The dock's Accounts and folders (lib/server/api/settings.js):
   // never a secret, only whether each is set.
   settings_state:    {                        dock: "settings",   sticky: true },
+  // The Player list's Fill in characters (lib/players/fill-mains.js): how far it is, then what it did.
+  players_fill:      {                        dock: "players-fill", sticky: true },
   // The set picker changed (lib/server/api/event.js): Up next fetches it again.
   event_sets:        {                        dock: "sets:changed" },
   // The dock's Channel (lib/bair/channels.js): what's on air, what's missing.

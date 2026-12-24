@@ -87,7 +87,7 @@ scripts/                   preflight.js  capture-startgg.js  spoof-stats.js  scr
 lib/
   scoreboard/              store.js  persist.js  set-text.js
   ports/                   port-map.js
-  players/                 player-db.js  mains-learning.js
+  players/                 player-db.js  mains-learning.js  fill-mains.js
   crew/                    crew-model.js  saved-crews.js
   event/                   event-service.js  event-target.js  bracket-model.js  bracket-feed.js
                            bracket-director.js  bracket-ops.js  set-model.js  queries.js
@@ -145,6 +145,7 @@ Two decisions remove whole classes of bugs:
 
 - **`player-db.js` (`PlayerDb`)** — TSH's `local_players.json` format, edited in place, so it can always be handed back. Unknown fields round-trip; the app's additions are keys TSH ignores (`startggPlayerId`, `learnedMains`, `mainSetByHand`), and a main set in the dock is TSH's own `mains.ssbm`, first entry (`setMain`) — it beats what Slippi learned until the next set learned, which clears `mainSetByHand` (a `pinnedMain` from before is folded into it on load); the `{}` stub and TSH's odd shapes (`mains: "{}"`, null prefix) are tolerated, not fixed. Writes are debounced, atomic, and **byte-identical to TSH's own** for unchanged records (Python's `ensure_ascii` `\uXXXX` escapes, the file's CRLF) — checked against the real 208-player file. Mains are `[displayName, skin]` (display names from `char_map`). `search` / `refOf` / `at` back the dock's Player list: a record is addressed by `ref` (its index, stable for the process) **plus its tag**, and a mismatch is a 409, so a stale search can't edit someone else.
 - **`mains-learning.js`** — what each singles player played, from the set's game list, into the DB **when the set is over**: on a successful report, and on `set-closing`. Least-played first into `learnMain`, so the most-played ends up first. Committing the same set twice is skipped (report-then-load learns once). Never learned: handwarmers and manual games (no characters), doubles (which player of a side a port is is a guess), a typed name with no DB record. start.gg players are upserted; typed names are only found. What's learned beats a main set by hand before it; one set since wins until the next set learned.
+- **`fill-mains.js`** — the Player list's **Fill in characters**: LuckyStats' main (by start.gg *user* id) for everyone with none, through `setMain`, so the next set learned replaces it. Never a player with a character, never a tag two people share.
 - **Order matters in the event service:** `loadSet` calls `store.closeSet()` *before* it reads the incoming players' mains, so back-to-back players open on what they just played. `tests/event-service.test.js` pins it.
 
 ### Crew battles — `lib/crew/`

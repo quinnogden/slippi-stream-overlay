@@ -21,9 +21,9 @@ const asCharacter = (m) => (m ? characterByName(m.name, m.skin) : null);
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { store, playerDb, event, iconsDir, refreshControlStatus, gameLive }
+ * @param {object} deps — { store, playerDb, event, fillMains, iconsDir, refreshControlStatus, gameLive }
  */
-function register(app, { store, playerDb, event = null, iconsDir, refreshControlStatus, gameLive = () => false }) {
+function register(app, { store, playerDb, event = null, fillMains = null, iconsDir, refreshControlStatus, gameLive = () => false }) {
   const characters = characterList(iconsDir);
 
   // describe() with each main as an icon-ready { codename, name, skin }.
@@ -244,6 +244,15 @@ function register(app, { store, playerDb, event = null, iconsDir, refreshControl
     if (!rec) return;
     playerDb.setMain(rec, { name: ch.name, skin });
     res.json({ ok: true, player: entry(rec, onAirRecords()) });
+  });
+
+  // A character from LuckyStats for everyone on the list with none
+  // (lib/players/fill-mains.js). Answers at once: it takes a minute, and the
+  // dock follows it on `players-fill`.
+  app.post("/api/players/fill", (req, res) => {
+    if (!fillMains) return bad(res, "Not running", 503);
+    const r = fillMains.start();
+    res.status(r.ok ? 200 : 409).json(r);
   });
 }
 

@@ -68,6 +68,15 @@ function resolveCharacter(charId, costumeIndex) {
   };
 }
 
+// Other spellings of a display name: LuckyStats and start.gg write some their own way.
+const ALIASES = {
+  "game & watch": "Mr. Game & Watch", "game and watch": "Mr. Game & Watch", "mr. game and watch": "Mr. Game & Watch",
+  "mr game & watch": "Mr. Game & Watch", "mr game and watch": "Mr. Game & Watch",
+  "dr mario": "Dr. Mario", "doctor mario": "Dr. Mario",
+  "ganon": "Ganondorf", "falcon": "Captain Falcon", "dk": "Donkey Kong", "puff": "Jigglypuff",
+  "ice climber": "Ice Climbers", "popo": "Ice Climbers", "nana": "Ice Climbers",
+};
+
 /**
  * The scoreboard character for a display name — how the player DB records mains
  * (TSH's `mains.ssbm` entries are `[displayName, skin]`). Case-insensitive.
@@ -77,7 +86,8 @@ function resolveCharacter(charId, costumeIndex) {
  * @returns {{ codename: string, name: string, skin: number } | null}
  */
 function characterByName(name, skin = 0) {
-  const want = String(name ?? "").trim().toLowerCase();
+  const given = String(name ?? "").trim().toLowerCase();
+  const want = (ALIASES[given] ?? given).toLowerCase();
   const char = Object.values(CHAR_MAP).find((c) => c.display.toLowerCase() === want);
   return char ? { codename: char.codename, name: char.display, skin: Number(skin) || 0 } : null;
 }
