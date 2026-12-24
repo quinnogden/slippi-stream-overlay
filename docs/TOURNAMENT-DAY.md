@@ -20,6 +20,12 @@ What to check before doors, and what to press when something breaks. Written for
 7. **Press Save clip** and see it listed under the key.
 8. **Clear the dock's problem lines.** "Not streaming" is the only one that should be left.
 
+**With more than one Wii** (Hundred Acres):
+
+1. In the Slippi Launcher's Console Mirror, press **Connect** on every Wii, and **Mirror** on the ones you'll show.
+2. Play a game on each: its tab at the top of the dock shows the game live, then the score.
+3. Put each one you'll show on stream once, listen to it, and put Main back.
+
 ## If it breaks
 
 ### The picture
@@ -54,6 +60,41 @@ What to check before doors, and what to press when something breaks. Written for
 | **Names are on the wrong sides** | Press **Swap sides**. The score moves with them. |
 | **You loaded or cleared the wrong set** | **Undo**, at the bottom of the dock for 8 seconds. Too late for that: load the right set and put its score back with **+**. Neither one reports by itself: if the set was won, press **Report**. |
 | **No game is ever counted** | The **Slippi** light is dark during a game: the mirror isn't running, or it saves to another folder than the one in the dock's Settings → Accounts. Score with **+** and **−** meanwhile. |
+
+### Hands-off
+
+**On a doubles night, set the best-of first** (Settings → Best-of rules, Doubles): from which sets on it's Bo5. Hands-off reports a set the moment it's won by that rule. If it says Bo3 for the winners and losers finals, those two wait for **Report** at 2–0 or 2–1, since about half of them have been Bo5.
+
+| What you see | Do this |
+|---|---|
+| **"Which set is this?"** | Tap the set. Not there: **Another set…**. Not a set at all: **Friendlies**. It keeps scoring either way. |
+| **"Who played Fox + Marth on port 1?"** | Doubles: tap the team that was on that port. |
+| **"Is it still …?"** | **Yes, same set** if they just changed characters or ports, **No, a new one** if others sat down. |
+| **It named or reported the wrong set** | **Wrong set**, on the Scoreboard or in Stream sets, before the next round is played on that result. Then tap the right one. |
+| **It says friendlies, but it's a set** | **It's a set**. The games it skipped are scored too. Too late for that: look under Waiting for a name. |
+| **Sets under Waiting for a name** | Tap the set each one was. It's reported then, not before. |
+| **"Not reported by itself"** | The line says why. Check the score and press **Report**. |
+| **"Not reported yet"** | start.gg didn't take it. It tries again every minute. |
+| **Games aren't being scored at all** | Four people are playing on a singles night, or two on a doubles one: those are left alone. Load the event being played, or load the set by hand. |
+| **You want it to stop** | Press **Hands-off**. The scoreboard stays as it is. |
+
+### More than one Wii
+
+| What you see | Do this |
+|---|---|
+| **"… is on the network and nothing is connected to it"** | Slippi Launcher → Console Mirror → **Connect** on that Wii. |
+| **OFF AIR on the Scoreboard** | You're changing a Wii that isn't on stream. Tap the tab marked **On air** to change the one that is. |
+| **"… mirror isn't open, so its game would be black on stream"** | Slippi Launcher → Console Mirror → **Mirror** on that Wii, then press its On stream key again. |
+| **"OBS stopped partway to …"**, **"OBS isn't showing … right"** | Press **Try again** on its line. Still bad: in OBS's `GameScene`, show that Wii's picture and sound and hide the others'. |
+| **"… isn't ready to go on stream"** | That Wii's picture is black or frozen while it's playing: close its mirror and open it again before you put it on. |
+| **"OBS didn't cut to …"** | The Wii is on, but OBS stayed on the scene it had. Press the same key again, or pick the scene in OBS. |
+| **The player camera is gone**, and the side panel is tall | That Wii is on with **No cam**. Press its own On stream key. |
+| **"OBS has no picture of it"**, **"no scene for several yet"**, **"isn't set up to go without the camera yet"**, **"isn't set up for it"** | Between sets: `node app/scripts/side-setup-obs.js` with the Hundred Acres collection open. |
+| **A Stream Deck key says "No mirror. Sure?"** | That Wii's mirror is closed, so its game would be black. Open the mirror first, or press again within 3 seconds to put it on anyway. |
+| **"The dock is on … now, so nothing was changed"** | Somebody changed the tab as you pressed. Check which tab is open and press again. |
+| **A question with another Wii's name on it** | Answer it there: it goes to that Wii, and your tab stays. |
+| **Friendlies are about to be played on a tracked Wii** | Its tab → untick **Tracking**. Tick it again before its next set. |
+| **"That set is on side"** | It's already on that Wii's scoreboard. Clear it there first if it's the wrong one. |
 
 ### OBS and the app
 

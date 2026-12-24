@@ -208,7 +208,10 @@ function createFolderSource(config, detector) {
     return true;
   }
 
-  setInterval(() => {
+  let paused = false;
+
+  const clock = setInterval(() => {
+    if (paused) return;
     try {
       // If no active game file, scan the folder for a new one
       if (!currentFile) {
@@ -350,6 +353,28 @@ function createFolderSource(config, detector) {
     if (!currentFile) follow();
   };
   emitter.folder = folder;
+
+  /**
+   * Leave the folder alone for a while (a Wii that's a friendlies TV for now:
+   * lib/setups/). The game on is let go; whatever is played meanwhile is
+   * ignored, as if it had been there before the app started.
+   */
+  emitter.setPaused = (on) => {
+    if (on === paused) return;
+    paused = on;
+    if (on && currentFile) {
+      knownFiles.add(currentFile);
+      currentFile = null;
+      game        = null;
+    }
+    if (!on) {
+      watching = null;
+      follow();
+    }
+  };
+
+  /** Watch no more (a setup taken off: lib/setups/). */
+  emitter.stop = () => clearInterval(clock);
 
   /**
    * How long the live game's file has gone without growing: a game writes every

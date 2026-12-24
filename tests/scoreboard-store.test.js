@@ -139,10 +139,33 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-store-"));
     const { reportCurrentSet } = createReportSet({ store, startgg }, () => {});
     const res = await reportCurrentSet();
     assert.ok(res.ok, res.error);
-    assert.strictEqual(res.score, "0-2");
+    assert.strictEqual(res.score, "2-0", "the winner's first, beside their name");
     const sb = store.scoreboard();
     assert.deepStrictEqual(calls[0].slice(0, 2), [sb.setId, sb.sides[1].entrantId]);
     assert.strictEqual(calls[0][2].length, 2);
+  });
+
+  await test("a set put under games already played keeps them, replay and all, and what Slippi has up; quiet says nothing was over", async () => {
+    const store = new ScoreboardStore();
+    const closed = [], loaded = [];
+    store.on("set-closing", (sb) => closed.push(sb.setId));
+    store.on("set-loaded", (e) => loaded.push(!!e.keepPorts));
+    const game = { winnerSide: 1, characters: [[{ codename: "fox", skin: 2 }], [{ codename: "marth", skin: 0 }]], replay: { file: "a.slp" } };
+    store.recordGame(game);
+    store.setCharacter(0, 0, { codename: "fox", skin: 2 });
+    const p = payloadOf("Losers Final"); // start.gg already has a score for it
+    store.loadSet(p, { games: "keep", keepPorts: true, byApp: true });
+    let sb = store.scoreboard();
+    assert.deepStrictEqual([sb.setId, sb.byApp, sb.sides.map((s) => s.score), sb.games.length], [p.setId, true, [0, 1], 1]);
+    assert.strictEqual(sb.games[0].replay.file, "a.slp");
+    assert.strictEqual(sb.sides[0].players[0].character.codename, "fox");
+    store.addGames([game]);
+    assert.strictEqual(store.reportable().winnerEntrantId, sb.sides[1].entrantId);
+    closed.length = 0;
+    store.loadSet(null, { games: sb.games, quiet: true });
+    sb = store.scoreboard();
+    assert.deepStrictEqual([closed, sb.setId, sb.byApp, sb.games.length], [[], null, false, 1]);
+    assert.deepStrictEqual(loaded, [true, false]);
   });
 
   await test("every change bumps rev and says which section changed", async () => {
@@ -342,7 +365,7 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-store-"));
       reportSet: async (...a) => { reports.push(a); return { ok: true, sets: [] }; },
       getSetState: async () => ({ ok: true, state }),
     };
-    evaluateStartability({ startgg }, store.scoreboard().setId);
+    evaluateStartability({ startgg, store }, store.scoreboard().setId);
     await new Promise((r) => setImmediate(r));
     const { reportCurrentSet } = createReportSet({ store, startgg }, () => {});
     const auto = createAutoReport({

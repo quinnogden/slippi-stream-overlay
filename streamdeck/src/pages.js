@@ -5,7 +5,7 @@
  * else Hundred Acres. The page is the scene on air:
  *
  *   Hundred Acres, by OBS's program scene (the app's `obs-scene`):
- *     game     ← Game, Player, PlayerRoom
+ *     game     ← Game, Player, PlayerRoom, Multi (several Wiis at once)
  *     replay   ← the dock's break scene (`breakScene`; "ReplayScene" unset)
  *     bracket  ← Bracket
  *     talk     ← Commentators, Starting Soon Stages, Sponsor
@@ -26,12 +26,12 @@ export const DEFAULT_PAGES = {
 
 /** The page names in order, with the dock's words for them (the settings panel). */
 export const PAGE_NAMES = {
-  hundredAcres: [["game", "Game · Player · PlayerRoom"], ["replay", "Replay (the break scene)"], ["bracket", "Bracket"], ["talk", "Commentators · Starting Soon · Sponsor"]],
+  hundredAcres: [["game", "Game · Player · PlayerRoom · Multi"], ["replay", "Replay (the break scene)"], ["bracket", "Bracket"], ["talk", "Commentators · Starting Soon · Sponsor"]],
   bair: [["gameplay", "Gameplay"], ["playerTv", "Player TV"], ["bracket", "Bracket"], ["casters", "Casters"], ["replay", "Replay"], ["soon", "Starting Soon"], ["den", "Den"]],
 };
 
 const HA_SCENES = {
-  Game: "game", Player: "game", PlayerRoom: "game",
+  Game: "game", Player: "game", PlayerRoom: "game", Multi: "game",
   Bracket: "bracket",
   Commentators: "talk", "Starting Soon Stages": "talk", Sponsor: "talk",
 };

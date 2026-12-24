@@ -1728,3 +1728,91 @@ body {
   overflow:    hidden;
   padding:     0 6px;
 }
+
+
+/* ── No player camera (body.tall) ─────────────────────────────
+   The surface closes over the cutout and the bottom card takes the camera's
+   place too: 980px instead of 650. Same cards, bigger; side-panel.js gives
+   some of them more rows, and the stats cards a larger --k. */
+.cam-fill {
+  position:   absolute;
+  top:        var(--cam-top);
+  left:       0;
+  right:      0;
+  height:     var(--cam-h);
+  background: var(--bg-color);
+  z-index:    1;
+  opacity:    0;
+  transition: opacity calc(260ms * var(--motion-tempo)) var(--ease-out);
+}
+.tall .cam-fill    { opacity: 1; }
+.tall .bottom-card { top: var(--cam-top); }
+
+.tall .info-panel  { padding: 28px 20px 24px; gap: 12px; }
+.tall .stats-panel { gap: calc(7px * var(--k)); }
+.tall .history-list,
+.tall .run-list,
+.tall .sets-list,
+.tall .completed-list { gap: 11px; }
+.tall .panel-header { font-size: 27px; }
+.tall .panel-pill   { max-height: 170px; }
+.tall .slot-logo    { padding: 40px; }
+
+/* Player cards */
+.tall .player-identity                   { padding-bottom: 12px; }
+.tall .player-identity .player-tag       { font-size: 66px; }
+.tall .player-identity .player-char-name { font-size: 26px; margin-top: 8px; }
+.tall .player-rank                       { margin-top: 12px; }
+.tall .lucky-rank                        { font-size: 32px; }
+.tall .lucky-rank::before                { width: 27px; height: 27px; }
+.tall .lucky-icon                        { width: 46px; height: 46px; }
+.tall .lucky-icon.region.none            { mask-size: 36px; }
+.tall .lucky-text .lucky-label           { font-size: 13px; }
+.tall .lucky-value,
+.tall .lucky-place                       { font-size: 23px; }
+.tall .player-skill                      { font-size: 24px; padding-bottom: 8px; }
+.tall .lucky-credit                      { font-size: 15px; margin-bottom: -16px; }
+.tall .run-list                          { flex-grow: 1.2; }
+.tall .run-list:has(> :only-child)       { flex: 0 0 150px; } /* a run of one set: no hole under it */
+.tall .run-list .pill-name,
+.tall .run-list .pill-run-score          { font-size: clamp(26px, 34cqh, 46px); }
+.tall .run-list .pill-round              { font-size: clamp(16px, 22cqh, 28px); }
+.tall .history-list .pill-name           { font-size: clamp(22px, 36cqh, 46px); }
+.tall .history-list .pill-placement      { font-size: clamp(28px, 42cqh, 54px); }
+
+/* Head to head */
+.tall .h2h-name      { font-size: 58px; }
+.tall .h2h-score     { font-size: 72px; }
+.tall .h2h-subtitle  { font-size: 15px; }
+.tall .h2h-note      { font-size: 23px; margin-top: 12px; }
+.tall .h2h-header    { padding-bottom: 14px; }
+.tall .h2h-projection { margin-top: 18px; }
+.tall .prob-pct      { font-size: 46px; }
+.tall .prob-bar      { height: 18px; }
+.tall .prob-elo-val  { font-size: 25px; }
+.tall #panel-recent-sets .pill-score-val { font-size: clamp(40px, 60cqh, 84px); }
+.tall #panel-recent-sets .pill-line-2    { font-size: clamp(18px, 26cqh, 32px); }
+.tall #panel-recent-sets .pill-round      { font-size: clamp(17px, 22cqh, 26px); }
+
+/* Just Finished */
+.tall #panel-completed-sets .pill-name   { font-size: clamp(26px, 44cqh, 48px); }
+.tall #panel-completed-sets .set-score   { font-size: clamp(28px, 42cqh, 52px); }
+.tall #panel-completed-sets .pill-line-2 { font-size: clamp(14px, 19cqh, 24px); }
+
+/* The stats cards: --k grows with the height, but the card is no wider, so
+   what shares a row stops growing before it pushes its label out. */
+.tall .st-ledger.recap .st-row { grid-template-columns: 96px 84px minmax(0, 1fr) 84px 96px; }
+.tall .st-ledger.recap .st-spark { width: 78px; }
+.tall .st-reel-item           { grid-template-columns: calc(148px * min(var(--k), 1.3)) minmax(0, 1fr); gap: 14px; }
+.tall .st-reel-item .st-big   { font-size: calc(84px * min(var(--k), 1.15)); }
+.tall .st-reel-item .st-tag   { font-size: calc(17px * min(var(--k), 1.4)); letter-spacing: 0.08em; }
+
+/* Crew battle */
+.tall .crew-name            { font-size: 56px; }
+.tall .crew-total-num       { font-size: 56px; }
+.tall .crew-total-label     { font-size: 13px; }
+.tall .crew-list            { gap: 10px; }
+.tall .crew-member          { max-height: 118px; }
+.tall .crew-icon            { width: 52px; height: 52px; }
+.tall .crew-member .pill-name { font-size: 38px; }
+.tall .crew-stocks          { font-size: 42px; }

@@ -39,7 +39,9 @@
  * Events (beyond `change`), for the modules that react to the scoreboard:
  *   `set-closing`    (scoreboard) the set about to be replaced, as it ended —
  *                    mains learning commits it (lib/players/mains-learning.js)
- *   `set-loaded`     a different set (or a cleared one) is now on the scoreboard
+ *   `set-loaded`     a different set (or a cleared one) is now on the scoreboard;
+ *                    `keepPorts` when it's the game being played that got a name
+ *                    (hands-off sets), so each port still plays for its side
  *   `sides-switched` the two sides traded columns
  *
  * Every listener runs on its own (lib/safe-emitter.js): one that throws is
@@ -82,6 +84,8 @@ function emptySet() {
     games: [],
     // The result start.gg took from this app, { [entrantId]: score }, or null.
     reported: null,
+    // Named by hands-off sets (lib/hands-off/), not loaded by the operator.
+    byApp: false,
     // A crew battle (lib/crew/crew-model.js), or null for a normal set.
     crew: null,
   };
@@ -148,6 +152,7 @@ class ScoreboardStore extends SafeEmitter {
    */
   constructor(opts = {}) {
     super("store");
+    this.setMaxListeners(30); // most features listen to it: Node's leak warning starts at 11
     this._setRules = normalizeSetRules(opts.setText ?? {});
     this._rev = 0;
     this._set = emptySet();
@@ -204,6 +209,7 @@ class ScoreboardStore extends SafeEmitter {
       })),
       games: clone(s.games),
       reported: s.reported && s.sides.map((side) => s.reported[side.entrantId] ?? null),
+      byApp: !!s.byApp,
       overrides: clone(s.overrides),
       crew: crew ? Crew.crewView(crew) : null,
     };
@@ -269,10 +275,22 @@ class ScoreboardStore extends SafeEmitter {
    *
    * A set loaded mid-way (score already on start.gg) keeps its score, as
    * manual games — the order of games already played isn't known.
+   *
+   * The options are hands-off sets' (lib/hands-off/), which finds out whose
+   * games these are after some have been played:
+   *   games      the games it opens with, already on their sides, in place of
+   *              start.gg's score; "keep" = the ones on the scoreboard
+   *   keepPorts  the ports go on playing for the sides they play for now
+   *   byApp      the app named it, not the operator
+   *   quiet      what's on the scoreboard isn't the set it says, so nothing is
+   *              learned or kept from it (no `set-closing`)
+   * @param {object|null} payload
+   * @param {{ games?: Array|"keep", keepPorts?: boolean, byApp?: boolean, quiet?: boolean }} [opts]
    * @returns {string|null} the id undo() takes
    */
-  loadSet(payload) {
+  loadSet(payload, opts = {}) {
     const next = emptySet();
+    next.byApp = !!(payload && opts.byApp);
     if (payload) {
       Object.assign(next, {
         setId: payload.setId ?? null,
@@ -305,20 +323,34 @@ class ScoreboardStore extends SafeEmitter {
         };
       });
       next.doubles = next.sides.some((x) => x.players.length > 1);
-      for (const i of [0, 1]) {
+      for (const i of opts.games ? [] : [0, 1]) {
         for (let n = 0; n < (payload.sides?.[i]?.score ?? 0); n++) {
           next.games.push({ winnerSide: i, characters: null, manual: true, replay: null });
         }
       }
     }
-    return this._replace(next);
+    if (opts.games) next.games = clone(opts.games === "keep" ? this._set.games : opts.games);
+    // No names, but the games (or the one going on) are doubles.
+    if (!payload && ((opts.keepPorts && this._set.doubles) || next.games.some((g) => g.characters?.[0]?.length > 1))) {
+      next.doubles = true;
+      for (const side of next.sides) side.players.push(emptyPlayer());
+    }
+    // The same game goes on: what Slippi has put up stays up.
+    if (opts.keepPorts) {
+      next.sides.forEach((side, i) => {
+        const was = this._set.sides[i];
+        side.players.forEach((p, slot) => { p.character = clone(was.players[slot]?.character) ?? p.character; });
+        if (next.doubles) side.color = was.color;
+      });
+    }
+    return this._replace(next, opts);
   }
 
-  _replace(next) {
-    this.closeSet();
+  _replace(next, { quiet = false, keepPorts = false } = {}) {
+    if (!quiet) this.closeSet();
     const undo = this.undoable(() => { this._set = next; });
     this._changed(["scoreboard"]);
-    this.emit("set-loaded", { setId: next.setId });
+    this.emit("set-loaded", { setId: next.setId, keepPorts });
     return undo;
   }
 
@@ -353,6 +385,11 @@ class ScoreboardStore extends SafeEmitter {
     this._changed(["scoreboard"]);
     if (u.replaced) this.emit("set-loaded", { setId: u.before.setId });
     return { ok: true, replaced: u.replaced, setId: u.before.setId };
+  }
+
+  /** The set undo(id) would bring back in place of another, or null. */
+  undoSet(id) {
+    return this._undo?.id === id && this._undo.replaced ? this._undo.before.setId ?? null : null;
   }
 
   /**
@@ -432,6 +469,16 @@ class ScoreboardStore extends SafeEmitter {
     const took = [this._set, this._undo?.before].filter((s) => s?.setId != null && String(s.setId) === String(setId));
     for (const set of took) set.reported = { ...scores };
     if (took.includes(this._set)) this._changed(["scoreboard"]);
+  }
+
+  /**
+   * Games played while the app was asking whether this was still the same set
+   * (lib/hands-off/): it was, so they go on it, already on their sides.
+   */
+  addGames(games) {
+    if (!games.length || this._set.crew) return;
+    this._set.games.push(...clone(games));
+    this._changed(["scoreboard"]);
   }
 
   // ── Crew battles ────────────────────────────────────────────────────────────
@@ -755,8 +802,7 @@ class ScoreboardStore extends SafeEmitter {
    * different-version save — a stale shape is worse than an empty scoreboard.
    */
   restore(saved) {
-    if (!saved || saved.v !== STATE_VERSION || !saved.set) return false;
-    this._set = { ...emptySet(), ...clone(saved.set) };
+    if (!this._restoreSet(saved)) return false;
     this._tournament = { ...emptyTournament(), ...(saved.tournament ?? {}) };
     this._casters = Array.isArray(saved.casters) ? clone(saved.casters) : [];
     this._view = { ...this._view, ...(saved.view ?? {}) };
@@ -767,6 +813,12 @@ class ScoreboardStore extends SafeEmitter {
   }
 
   // ── Internals ───────────────────────────────────────────────────────────────
+
+  _restoreSet(saved) {
+    if (!saved || saved.v !== STATE_VERSION || !saved.set) return false;
+    this._set = { ...emptySet(), ...clone(saved.set) };
+    return true;
+  }
 
   _side(side) {
     if (side !== 0 && side !== 1) throw new Error(`side must be 0 or 1, got ${side}`);

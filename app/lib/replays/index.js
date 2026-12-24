@@ -38,6 +38,7 @@ const { archiveBundle } = require("./archive");
 const { LuckyStatsUploads, APP_ID, LOGIN_APP_ID } = require("./uploader");
 const { readReplay, recentFiles, isFinished } = require("./slp-file");
 const { CHAR_MAP } = require("../char_map");
+const { setupsOf } = require("../setups/setups");
 
 const COMPLETED = 3;                          // start.gg's set state
 const COMPLETION_POLL_MS = 2 * 60 * 1000;     // a closed, unreported set: ask start.gg this often
@@ -50,11 +51,12 @@ const KEEP_OTHER_MS = 30 * 24 * 3600 * 1000; // another tournament's records, th
 const MOVING = ["queued", "uploading", "retry"];
 
 /**
- * @param {{ config: object, store: object, startgg: object, io: { emit: Function }, settings?: object }} ctx
+ * @param {{ config: object, store: object, setups?: object, startgg: object, io: { emit: Function }, settings?: object }} ctx
  * @param {{ file?: string, uploads?: object }} [opts] — for tests: the data file, a stand-in uploader
  */
 function createReplays(ctx, opts = {}) {
-  const { config, store, startgg, io } = ctx;
+  const { config, store, startgg, io } = ctx; // store: Main's, for the tournament
+  const setups = setupsOf(ctx);
   const sets = new StreamSets(opts.file ?? path.join(__dirname, "..", "..", "data", "stream-sets.json"));
   // Read when used: both can change in the dock's Settings while the app runs.
   const archiveRoot = () => config.REPLAY_ARCHIVE_FOLDER || null;
@@ -166,7 +168,7 @@ function createReplays(ctx, opts = {}) {
     return res;
   }
 
-  store.on("set-closing", (sb) => {
+  setups.onEach("set-closing", (_setup, sb) => {
     const res = capture(sb);
     // Not reported from here: maybe a TO reported it on start.gg. Ask now,
     // and keep asking until it shows as completed (watchCompletion).
@@ -246,11 +248,17 @@ function createReplays(ctx, opts = {}) {
     }
   }
 
+  /** A set that isn't on the scoreboard and wasn't reported here (lib/hands-off/): keep it, and upload it if start.gg agrees. */
+  function keep(sb) {
+    const res = capture(sb);
+    if (res.ok && !res.record.reported) checkCompletion(res.record.setId);
+  }
+
   /**
-   * The set on the scoreboard was just reported: keep it, and queue its upload.
+   * A set was just reported, the one on the scoreboard or one it's given: keep
+   * it, and queue its upload.
    */
-  function onSetReported() {
-    const sb = store.scoreboard();
+  function onSetReported(sb = store.scoreboard()) {
     const res = capture(sb, { reported: true });
     if (!res.ok || !uploads.enabled) return;
     const u = res.record.upload;
@@ -260,7 +268,7 @@ function createReplays(ctx, opts = {}) {
 
   // ── The dock's Stream sets ─────────────────────────────────────────────────────────
 
-  const onScoreboard = (setId) => String(store.scoreboard().setId ?? "") === String(setId);
+  const onScoreboard = (setId) => !!setups.withSet(setId);
 
   /** A game of a closed set, corrected. The set on the scoreboard is corrected there. */
   function editGame(setId, index, edit) {
@@ -285,9 +293,10 @@ function createReplays(ctx, opts = {}) {
    * the app missed): read it, and put its ports on the sides the set's other
    * games had them — else the lower port on the left.
    */
-  function attachFile(setId, index, file) {
-    if (!slpFolder()) return { ok: false, error: "No SLP_FOLDER" };
-    const full = path.resolve(slpFolder(), path.basename(String(file ?? "")));
+  function attachFile(setId, index, file, wii = null) {
+    const folder = wii ? folderOf(wii) : folderFor(setId);
+    if (!folder) return { ok: false, error: "No SLP_FOLDER" };
+    const full = path.resolve(folder, path.basename(String(file ?? "")));
     if (!isFinished(full)) return { ok: false, error: "That replay isn't finished (or isn't there)" };
     const info = readReplay(full);
     if (!info.ok) return info;
@@ -325,16 +334,29 @@ function createReplays(ctx, opts = {}) {
     return editGame(setId, index, { op: "attach", replay, characters });
   }
 
-  /** The folder's newest replays, marked with the set each is already in. */
-  function files() {
+  /** A Wii's folder, by its setup's id. */
+  const folderOf = (id) => { const s = setups.get(id); return s ? s.folder ?? slpFolder() : null; };
+  /** The folder a set's games came from: its Wii's. A set with no file yet has Main's. */
+  const folderFor = (setId) => {
+    const file = sets.get(setId)?.games.find((g) => g.replay?.file)?.replay.file;
+    return file ? path.dirname(file) : slpFolder();
+  };
+
+  /**
+   * The newest replays, marked with the set each is already in: of the Wii the
+   * set was played on, or, while it has no file to tell by, of every Wii, each
+   * with whose it is (`wii`, `on`).
+   */
+  function files(setId = null) {
     const used = new Map();
     for (const r of sets.list()) {
       r.games.forEach((g, i) => { if (g.replay?.file) used.set(path.resolve(g.replay.file), `${r.roundName || r.setId} game ${i + 1}`); });
     }
-    return recentFiles(slpFolder() ?? "").map((f) => ({
-      name: f.name, mtimeMs: f.mtimeMs, size: f.size,
-      usedBy: used.get(path.resolve(f.file)) ?? null,
-    }));
+    const row = (f) => ({ name: f.name, mtimeMs: f.mtimeMs, size: f.size, usedBy: used.get(path.resolve(f.file)) ?? null });
+    const told = !setId || setups.all().length < 2 || sets.get(setId)?.games.some((g) => g.replay?.file);
+    if (told) return recentFiles((setId ? folderFor(setId) : slpFolder()) ?? "").map(row);
+    return setups.all().flatMap((s) => recentFiles(folderOf(s.id) ?? "").map((f) => ({ ...row(f), wii: s.id, on: s.name })))
+      .sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 40);
   }
 
   /**
@@ -420,7 +442,7 @@ function createReplays(ctx, opts = {}) {
   }
   sets.on("change", emitSoon);
   // The scoreboard moving changes which set is "on the scoreboard".
-  store.on("set-loaded", emitSoon);
+  setups.onEach("set-loaded", emitSoon);
   // Another tournament loaded: another list.
   store.on("change", ({ keys }) => { if (keys?.includes("tournament")) emitSoon(); });
 
@@ -438,7 +460,7 @@ function createReplays(ctx, opts = {}) {
   }
 
   return {
-    sets, uploads, snapshot, start, onSetReported, editGame, attachFile, files, forget, collection,
+    sets, uploads, snapshot, start, onSetReported, keep, editGame, attachFile, files, forget, collection,
     watchCompletion,
     upload: (setId) => uploads.enqueue(setId),
     /** The archive folder changed in the dock's Settings: copy every set not yet in it. */

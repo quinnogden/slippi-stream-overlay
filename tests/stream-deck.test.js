@@ -111,6 +111,7 @@ test("pages: Hundred Acres scenes", () => {
   assert.deepStrictEqual(ha("Player"), { profile: HA, page: 0 });
   assert.deepStrictEqual(ha("Game"), { profile: HA, page: 0 });
   assert.deepStrictEqual(ha("PlayerRoom"), { profile: HA, page: 0 });
+  assert.deepStrictEqual(ha("Multi"), { profile: HA, page: 0 });
   assert.deepStrictEqual(ha("ReplayScene"), { profile: HA, page: 1 });
   assert.deepStrictEqual(ha("Bracket"), { profile: HA, page: 2 });
   assert.deepStrictEqual(ha("Sponsor"), { profile: HA, page: 3 });
@@ -183,6 +184,34 @@ test("app link: a key waits longer than the app's own slowest answer", () => {
   assert.ok(POST_TIMEOUT_MS > 10000 + 2000, "start.gg's report");
 });
 
+test("app link: the plugin hears of the Wiis and the open tab, and a press names that tab", async () => {
+  const fs = require("fs");
+  const path = require("path");
+  if (!fs.existsSync(path.join(__dirname, "..", "streamdeck", "node_modules", "socket.io-client"))) return console.log("       (skipped: streamdeck/node_modules not installed)");
+  const { createAppLink } = require("../streamdeck/src/app-link.js");
+  const { Server } = require("../app/node_modules/socket.io");
+  const pressed = [];
+  const http = require("http").createServer((req, res) => { pressed.push([req.url, req.headers["x-tab"]]); res.end("{}"); });
+  const io = new Server(http);
+  io.of("/dock").on("connection", (c) => {
+    c.emit("state:full", { rev: 1, scoreboard: {} });
+    c.emit("tab", { id: "side" });
+    c.emit("setups", { onAir: "main", open: "side", setups: [] });
+  });
+  await new Promise((ok) => http.listen(0, "127.0.0.1", ok));
+  const link = createAppLink({ port: http.address().port, log: { info() {}, warn() {}, error() {} } });
+  try {
+    const end = Date.now() + 2000;
+    while (!link.state.setups && Date.now() < end) await new Promise((r) => setTimeout(r, 5));
+    assert.deepStrictEqual(link.state.setups, { onAir: "main", open: "side", setups: [] });
+    await link.post("/api/score", {});
+    assert.deepStrictEqual(pressed.filter(([u]) => u === "/api/score"), [["/api/score", "side"]]);
+  } finally {
+    io.close();
+    http.closeAllConnections();
+  }
+});
+
 test("dock key: every call on a Stream Deck action is one the SDK's actions have", () => {
   // A method the SDK doesn't have throws in the plugin process and kills it:
   // sendToPropertyInspector is streamDeck.ui's, not the action's, and opening a
@@ -226,7 +255,7 @@ test("commands: the score keys send the side and show the tag and score", () => 
 });
 
 test("commands: only Report, Clear score and Clear queue need a second press", () => {
-  assert.deepStrictEqual(COMMANDS.filter((c) => c.confirm).map((c) => c.id).sort(), ["clearScore", "clipsClear", "report"]);
+  assert.deepStrictEqual(COMMANDS.filter((c) => c.confirm === true).map((c) => c.id).sort(), ["clearScore", "clipsClear", "report"]);
 });
 
 test("commands: Bair keys do nothing in Hundred Acres", () => {
@@ -256,6 +285,82 @@ test("commands: the Bair channel keys show names only, no channel numbers", () =
   assert.strictEqual(look(byId("bairPlayerTv"), bair).title, "Player\nTV");
 });
 
+// ── The Wiis' keys. What they do to the app is on-air.test.js's; here, what's sent. ──
+
+const wii = (id, over = {}) => ({ id, name: id === "main" ? "Main" : "Back room", mirror: true, set: { names: ["ZODD", "NAV"], score: [2, 1] }, ...over });
+const wiis = (onAir, beside = [], over = {}, sides = {}) => state({ setups: { onAir, beside, camera: true, open: "main", setups: ["main", "side", "side2"].map((id) => wii(id, sides[id])), ...over } });
+const sent = (id, s) => { const { path, body } = byId(id).send(s); assert.strictEqual(path, "/api/setups/on-air"); return body; };
+
+test("wiis: a key says whose it is by the Wii's own name, and one that isn't set up does nothing", () => {
+  assert.strictEqual(look(byId("airSide"), wiis("main")).title, "Back room\n2–1");
+  assert.strictEqual(look(byId("airSide"), wiis("main", [], {}, { side: { set: null } })).title, "Back room\nno set");
+  for (const what of ["air", "bare", "big", "small", "tab"]) {
+    const l = look(byId(`${what}Side3`), wiis("main"));
+    assert.deepStrictEqual([l.enabled, l.title], [false, "Side 3\nnot set up"], what);
+    // An app from before there were several, or one that hasn't said yet.
+    assert.strictEqual(look(byId(`${what}Side`), state()).enabled, false, what);
+  }
+  assert.strictEqual(byId("bareMain"), null, "Main always has the camera");
+});
+
+test("wiis: lit is what viewers have, and which tab is open", () => {
+  const lit = (s) => COMMANDS.filter((c) => c.group === "Wiis" && look(c, s).lit).map((c) => c.id);
+  assert.deepStrictEqual(lit(wiis("main")), ["airMain", "tabMain"]);
+  assert.deepStrictEqual(lit(wiis("side", [], { camera: false, open: "side2" })), ["bareSide", "tabSide2"]);
+  assert.deepStrictEqual(lit(wiis("side", ["main"])), ["smallMain", "tabMain", "bigSide"]);
+});
+
+test("wiis: big and small change who is on stream and leave the rest there", () => {
+  assert.deepStrictEqual(sent("bigSide", wiis("main")), { id: "side", beside: ["main"] });
+  assert.deepStrictEqual(sent("bigSide2", wiis("main", ["side", "side2"])), { id: "side2", beside: ["main", "side"] });
+  assert.deepStrictEqual(sent("smallSide2", wiis("main", ["side"])), { id: "main", beside: ["side", "side2"], camera: true });
+  assert.deepStrictEqual(sent("smallSide", wiis("side2", ["side"], { camera: false })), { id: "side2", beside: [], camera: false }, "the camera as it was");
+  assert.strictEqual(look(byId("bigMain"), wiis("main")).enabled, false, "alone it's already big");
+  assert.strictEqual(look(byId("smallMain"), wiis("main", ["side"])).enabled, false, "the big one can't go small: another goes big");
+});
+
+test("wiis: a closed mirror asks before it's a black picture on stream, and only then", () => {
+  const { question } = require("../streamdeck/src/commands.js");
+  const shut = { side: { mirror: false } };
+  for (const id of ["airSide", "bareSide"]) {
+    assert.match(question(byId(id), wiis("main", [], {}, shut)), /Sure\?/, id);
+    assert.strictEqual(sent(id, wiis("main", [], {}, shut)).sure, true);
+    assert.strictEqual(question(byId(id), wiis("main")), null, id);
+    assert.strictEqual(sent(id, wiis("main")).sure, undefined);
+    assert.strictEqual(question(byId(id), wiis("side", [], {}, shut)), null, "on stream already");
+  }
+  assert.strictEqual(question(byId("bigSide"), wiis("main", [], {}, shut)), null, "several: it has a score card");
+  const big = wiis("side", ["main"], {}, shut);
+  assert.deepStrictEqual([question(byId("smallSide2"), big), sent("smallSide2", big).sure], [null, undefined], "one more beside a score card");
+  assert.match(question(byId("smallMain"), wiis("side", ["main"], {}, shut)), /Sure\?/, "taking the last small one off leaves it alone");
+  assert.strictEqual(question(byId("airSide"), wiis("main", [], {}, { side: { mirror: null } })), null, "not known isn't closed");
+  assert.strictEqual(question(byId("report"), state()), "Sure?");
+});
+
+test("dock key: a first press asks, the second sends, and a key that doesn't ask sends at once", async () => {
+  const fs = require("fs");
+  const path = require("path");
+  if (!fs.existsSync(path.join(__dirname, "..", "streamdeck", "node_modules", "@elgato", "streamdeck"))) return console.log("       (skipped: streamdeck/node_modules not installed)");
+  const { DockKey } = await import("../streamdeck/src/dock-key.js");
+  const posted = [];
+  const link = { connected: true, state: wiis("main", [], {}, { side: { mirror: false } }), onChange() {}, post: async (p, body) => { posted.push(body); return { ok: true }; } };
+  const key = new DockKey({ link, log: console });
+  const images = [];
+  const done = async () => {};
+  const action = { id: "k", isKey: () => true, setState: done, setTitle: done, showAlert: done, showOk: done, setImage: async (i) => { images.push(decodeURIComponent(i)); } };
+  const press = () => key.onKeyDown({ action, payload: {} });
+  key.onWillAppear({ action, payload: { settings: { command: "airSide" } } });
+  await press();
+  assert.deepStrictEqual(posted, []);
+  assert.ok(images.at(-1).includes("Sure?") && images.at(-1).includes("mirror"), "it says why it asks");
+  await press();
+  assert.deepStrictEqual(posted, [{ id: "side", beside: [], sure: true }]);
+  key.onDidReceiveSettings({ action, payload: { settings: { command: "airMain" } } });
+  await press();
+  assert.strictEqual(posted.length, 2, "Main's mirror is open");
+  key.onWillDisappear({ action });
+});
+
 // ── The plugin: drawing a key ─────────────────────────────────────────────────
 
 const { keyArt, TONES, fitLines } = require("../streamdeck/src/key-art.js");
@@ -272,7 +377,7 @@ test("key art: every command has a tone, one per kind of key", () => {
   assert.strictEqual(tone("statsToggle"), tone("statsAuto"));
   assert.strictEqual(tone("bairGameplay"), "scene");
   // …and different kinds don't.
-  const kinds = ["leftPlus", "swapSides", "start", "statsToggle", "saveClip", "camAuto", "tvBoth", "soonModeBrb"].map(tone);
+  const kinds = ["leftPlus", "swapSides", "start", "statsToggle", "saveClip", "camAuto", "airSide", "tvBoth", "soonModeBrb"].map(tone);
   assert.strictEqual(new Set(kinds).size, kinds.length, kinds.join(" "));
   const colours = Object.values(TONES).filter(Boolean);
   assert.strictEqual(new Set(colours).size, colours.length, "two tones share a colour");

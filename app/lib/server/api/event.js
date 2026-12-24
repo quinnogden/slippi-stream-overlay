@@ -5,12 +5,13 @@
 
 const { BRACKET_VIEWS: VIEWS } = require("../../event/bracket-feed");
 const { upcomingAndRecent } = require("../../event/event-target");
+const { onStream } = require("./scoreboard");
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { store, event, startgg, bracketDirector, bracketOps, refreshControlStatus, emit }
+ * @param {object} deps — { setups?, store, event, startgg, bracketDirector, bracketOps, refreshControlStatus, emit }
  */
-function register(app, { store, event, startgg, bracketDirector, bracketOps, refreshControlStatus, emit }) {
+function register(app, { setups = null, store, event, startgg, bracketDirector, bracketOps, refreshControlStatus, emit }) {
   // The set picker: playable sets first. Answered from the event service's
   // last read (its timer, and the re-reads after a press); ?refresh=1 is the
   // dock's ↻ and re-reads start.gg first.
@@ -45,12 +46,15 @@ function register(app, { store, event, startgg, bracketDirector, bracketOps, ref
   app.post("/api/load-set", async (req, res) => {
     const setId = req.body?.setId;
     if (setId == null) return res.status(400).json({ ok: false, error: "setId required" });
-    const result = await event.loadSet(setId);
+    const { setup } = req;
+    const on = setups?.withSet(setId);
+    if (on && on !== setup) return res.status(409).json({ ok: false, error: `That set is on ${on.name}'s scoreboard` });
+    const result = await setup.ctx.event.loadSet(setId);
     // Push the report/start state out now rather than on the next tick.
     if (result.ok) refreshControlStatus();
-    // On our start.gg stream too — after the answer: the scoreboard is
-    // already up, and the Scoreboard's chip says how the mark went.
-    if (result.ok && bracketOps) bracketOps.markLoaded(result.setId).catch(() => {});
+    // On our start.gg stream too, when it's the Wii on stream — after the answer:
+    // the scoreboard is already up, and the Scoreboard's chip says how the mark went.
+    if (result.ok && bracketOps && onStream(setups, setup)) bracketOps.markLoaded(result.setId).catch(() => {});
     res.json(result);
   });
 

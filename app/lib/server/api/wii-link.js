@@ -4,7 +4,7 @@
  * the relay. Every answer is the block's whole view.
  */
 
-function register(app, { wiiLink }) {
+function register(app, { wiiLink, manage = null }) {
   if (!wiiLink) {
     app.use("/api/wii-link", (req, res) => res.status(503).json({ ok: false, error: "The Wii link isn't running" }));
     return;
@@ -15,7 +15,11 @@ function register(app, { wiiLink }) {
   const key = (req) => String(req.body?.key ?? "");
 
   app.get("/api/wii-link", (req, res) => view(res));
-  app.post("/api/wii-link/enabled", (req, res) => view(res, wiiLink.setEnabled(req.body?.on === true)));
+  app.post("/api/wii-link/enabled", (req, res) => {
+    const on = req.body?.on === true;
+    const error = on ? manage?.linkBlocked() : null;
+    view(res, error ? { ok: false, error } : wiiLink.setEnabled(on));
+  });
   app.post("/api/wii-link/connect", (req, res) => {
     const b = req.body ?? {};
     view(res, wiiLink.connect({ key: b.key || null, mac: b.mac || null, ip: b.ip || null, port: b.port }));

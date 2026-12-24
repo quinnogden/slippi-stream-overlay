@@ -14,6 +14,9 @@
  * with their context afterwards (lib/replays/). Read from the port map at
  * game end, the same moment that decides the winner.
  *
+ * Hands-off sets (lib/hands-off/) can keep a game off the scoreboard: a
+ * friendly after a set, or one whose set it's asking about.
+ *
  * In a crew battle the same checks decide the winner, and the result moves
  * stocks instead (store.crewApplyGame). Whatever isn't applied — a handwarmer,
  * a side with nobody sent in — is said in the dock (`crew_notice`), since the
@@ -110,7 +113,13 @@ function createGameEnd(ctx) {
       return;
     }
 
-    store.recordGame({ winnerSide, characters: charactersBySide(game), replay: replayOf(replay) });
+    const played = { winnerSide, characters: charactersBySide(game), replay: replayOf(replay) };
+    // A friendly, or a game played while the app is asking whose it is: hands-off sets keep it.
+    if (ctx.handsOff?.takeGame(played)) {
+      io.emit("slippi_game_end", { winner: winnerSide + 1 });
+      return;
+    }
+    store.recordGame(played);
     console.log(`[bridge] Game over — ${winnerSide === 0 ? "left" : "right"} side wins (port ${winnerPlayerIndex + 1})`);
     io.emit("slippi_game_end", { winner: winnerSide + 1 });
   }

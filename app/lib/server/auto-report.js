@@ -12,8 +12,13 @@
  * and a set is auto-reported once: games played on it after that (a friendly
  * before the next set is loaded) report nothing, until it's loaded again.
  *
- * The report itself is index.js's reportCurrentSet, the Scoreboard's own, so mains
+ * The report itself is create-setup.js's report() (lib/setups/), the Scoreboard's own, so mains
  * are learned and the set's replays go to LuckyStats exactly as by hand.
+ *
+ * Hands-off sets (lib/hands-off/) turn all of this on for every set while
+ * they're on, and with nobody watching the countdown it's stricter: each game
+ * has to be a Slippi game, nothing may be in doubt (`handsOff.holds`), and
+ * start.gg is asked first — a result it already has is never reported over.
  *
  * The same switch starts the set: the first Slippi game recorded on a set
  * start.gg still has waiting (created or called) marks it in progress, as the
@@ -27,15 +32,19 @@ const { evaluateReportability } = require("./report-set");
 const { evaluateStartability, CHECKING } = require("./start-set");
 
 const COUNTDOWN_MS = 5000;
+const COMPLETED = 3;
 
 /**
  * @param {{ store, startgg, reportCurrentSet: () => Promise<object>, startCurrentSet: () => Promise<object>,
- *   emit: Function, countdownMs?: number }} deps
+ *   emit: Function, countdownMs?: number, handsOff?: object }} deps
  */
-function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, emit, countdownMs = COUNTDOWN_MS }) {
+function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, emit, countdownMs = COUNTDOWN_MS, handsOff = null }) {
   let pending = null;            // { key, setId, winner, score, at, timer }
   let last = null;               // { ok, text, at }: the last outcome, for the dock's toast
+  let calledOff = null;          // the result (keyOf) the operator pressed Cancel on
   const startTried = new Set();  // set ids a game has tried to start: once a set
+  const alone = () => !!handsOff?.isOn();
+  const on = () => store.setRules().autoReport || alone();
 
   const scoreOf = (sb) => sb.sides.map((s) => s.score);
   // The result, by who won each game: Switch Sides moves the sides, not this.
@@ -58,9 +67,14 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
   }
 
   function arm(sb) {
-    if (!store.setRules().autoReport || !wonNow(sb) || sb.reported) return;
+    if (!on() || !wonNow(sb) || sb.reported) return;
     const key = keyOf(sb);
     if (pending?.key === key) return;
+    const hold = alone() ? handsOff.holds(sb) : null;
+    if (hold) {
+      outcome(false, `Not reported by itself: ${hold}`);
+      return publish();
+    }
     const [a, b] = scoreOf(sb);
     const w = sb.sides[a > b ? 0 : 1];
     const winner = w.teamName || w.players.map((p) => p.tag).filter(Boolean).join(" / ") || "the winner";
@@ -79,8 +93,8 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
 
   async function start(sb) {
     const setId = String(sb.setId);
-    if (!store.setRules().autoReport || sb.crew || !sb.setId || startTried.has(setId)) return;
-    const { canStart, reason } = evaluateStartability({ startgg }, sb.setId);
+    if (!on() || sb.crew || !sb.setId || startTried.has(setId)) return;
+    const { canStart, reason } = evaluateStartability({ startgg, store }, sb.setId);
     // Loaded moments before its first game ended: start.gg hasn't answered
     // yet (its lookup times out in 10s, so this ends).
     if (reason === CHECKING) {
@@ -102,11 +116,30 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
     clearTimeout(p.timer);
     pending = null;
     publish();
+    if (alone()) {
+      const res = await startgg.getSetResult(p.setId);
+      const sb = store.scoreboard();
+      if (keyOf(sb) !== p.key || sb.reported) return { ok: false, error: "The scoreboard changed" };
+      if (res.ok && res.state === COMPLETED) {
+        outcome(true, `start.gg already has a result for ${p.winner}'s set, so nothing was reported`);
+        handsOff.onElsewhere(p.setId);
+        publish();
+        return { ok: true, elsewhere: true };
+      }
+      if (!res.ok) return missed(p, res.error);
+    }
     const r = await reportCurrentSet();
-    if (r.ok) outcome(true, `Reported: ${r.winnerName} ${r.score}`);
-    else outcome(false, `Auto-report failed: ${r.error} — press Report on the scoreboard`);
+    if (!r.ok) return missed(p, r.error);
+    outcome(true, `Reported: ${r.winnerName} ${r.score}`);
     publish();
     return r;
+  }
+
+  function missed(p, error) {
+    outcome(false, `Auto-report failed: ${error} — ${alone() ? "trying again in a minute" : "press Report on the scoreboard"}`);
+    if (alone()) handsOff.onFailed(p.setId, error);
+    publish();
+    return { ok: false, error };
   }
 
   /** Calls the countdown off. Returns whether one was running. */
@@ -127,7 +160,7 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
     if (!keys.includes("scoreboard")) return; // a rules change touches the scoreboard too
     const sb = store.scoreboard();
     if (pending && (keyOf(sb) !== pending.key || !wonNow(sb))) cancel("the result changed");
-    else if (pending && !store.setRules().autoReport) cancel("Auto-report turned off");
+    else if (pending && !on()) cancel("Auto-report turned off");
     if (recorded) {
       start(sb).catch(failed("start"));
       arm(sb);
@@ -135,7 +168,27 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
   });
 
   return {
-    cancel,
+    /** Called off by the operator (the dock's Cancel): this result isn't reported by itself any more. */
+    cancel(why) {
+      const key = pending?.key;
+      const was = cancel(why);
+      if (was) calledOff = key;
+      return was;
+    },
+    /** The set on the scoreboard was named after some of its games were played: they count like any others. */
+    consider() {
+      const sb = store.scoreboard();
+      if (!sb.games.length) return;
+      start(sb).catch(failed("start"));
+      arm(sb);
+    },
+    /** Whether the set on the scoreboard is won, and would be reported by itself with nobody here. */
+    willReport: (sb) => alone() && wonNow(sb) && !sb.isPreview && !sb.reported && calledOff !== keyOf(sb) && !handsOff.holds(sb),
+    /** A report that failed, sent again. */
+    retry() {
+      const sb = store.scoreboard();
+      if (!pending && alone() && wonNow(sb) && !sb.reported && calledOff !== keyOf(sb) && !handsOff.holds(sb)) arm(sb);
+    },
     /** Report now, without waiting out the countdown. */
     now: fire,
     /** The Scoreboard's Report, pressed by hand: it replaces any countdown, and the set is done. */

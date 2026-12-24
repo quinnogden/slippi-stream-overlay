@@ -26,7 +26,8 @@ const RETRY_AFTER_MS = 15000;
 const CHECKING = "Checking start.gg…";
 
 /**
- * The last state we fetched, keyed by set id.
+ * The last state we fetched for each scoreboard, with the set id it's for.
+ * (`null` is the one of a caller with no store: the tests.)
  *
  * Module-level: one bridge per process, and threading a two-field cache through ctx buys nothing. Keying on
  * the set id is what makes it self-invalidating — loading another set simply
@@ -35,7 +36,10 @@ const CHECKING = "Checking start.gg…";
  * @type {{ setId: string|null, state: number|null, error: string|null, pending: boolean, at: number }}
  *   at: when the answer landed (Date.now()), for retrying an error
  */
-let cache = { setId: null, state: null, error: null, pending: false, at: 0 };
+const none = () => ({ setId: null, state: null, error: null, pending: false, at: 0 });
+/** @type {Map<object|null, ReturnType<typeof none>>} */
+const caches = new Map();
+const cacheOf = (store) => caches.get(store ?? null) ?? none();
 
 /**
  * Fetch the set's state once, in the background — and again once a failed
@@ -47,23 +51,25 @@ let cache = { setId: null, state: null, error: null, pending: false, at: 0 };
  * cache is claimed synchronously before the await so the next tick sees
  * `pending` rather than firing a second query.
  */
-function ensureState(startgg, setId) {
-  const retry = cache.error && Date.now() - cache.at >= RETRY_AFTER_MS;
-  if (cache.setId === setId && !retry) return;
-  cache = { setId, state: null, error: null, pending: true, at: 0 };
+function ensureState(startgg, setId, store) {
+  const was = cacheOf(store);
+  const retry = was.error && Date.now() - was.at >= RETRY_AFTER_MS;
+  if (was.setId === setId && !retry) return;
+  const put = (cache) => caches.set(store ?? null, cache);
+  put({ setId, state: null, error: null, pending: true, at: 0 });
 
   startgg.getSetState(setId).then((r) => {
-    if (cache.setId !== setId) return;   // a different set loaded while in flight
-    cache = {
+    if (cacheOf(store).setId !== setId) return;   // a different set loaded while in flight
+    put({
       setId,
       state: r.ok ? r.state : null,
       error: r.ok ? null : r.error,
       pending: false,
       at: Date.now(),
-    };
+    });
   }).catch((err) => {
-    if (cache.setId !== setId) return;
-    cache = { setId, state: null, error: err.message, pending: false, at: Date.now() };
+    if (cacheOf(store).setId !== setId) return;
+    put({ setId, state: null, error: err.message, pending: false, at: Date.now() });
   });
 }
 
@@ -74,16 +80,17 @@ function ensureState(startgg, setId) {
  * The first call for a new set schedules the lookup and reports "checking";
  * the answer lands on a later tick.
  *
- * @param {object} deps — { startgg }
+ * @param {object} deps — { startgg, store }
  * @param {string|number|null} setId
  * @returns {{ canStart: boolean, reason: string|null }}
  */
-function evaluateStartability({ startgg }, setId) {
+function evaluateStartability({ startgg, store = null }, setId) {
   const gated = startggSetGate(startgg, setId);
   if (gated) return { canStart: false, reason: gated };
 
   const key = String(setId);
-  ensureState(startgg, key);
+  ensureState(startgg, key, store);
+  const cache = cacheOf(store);
 
   if (cache.pending)      return { canStart: false, reason: CHECKING };
   if (cache.error)        return { canStart: false, reason: cache.error };
@@ -102,7 +109,7 @@ function evaluateStartability({ startgg }, setId) {
  * what's cached about it is stale, so the next tick reads it again.
  */
 function forgetStartState(setId) {
-  if (cache.setId === String(setId)) cache = { setId: null, state: null, error: null, pending: false, at: 0 };
+  for (const [store, cache] of caches) if (cache.setId === String(setId)) caches.delete(store);
 }
 
 function createStartSet(ctx, refreshControlStatus) {
@@ -122,11 +129,11 @@ function createStartSet(ctx, refreshControlStatus) {
       // Whatever we believed about this set was wrong, or start.gg is unhappy.
       // Drop the cached state so the next tick re-reads it rather than leaving
       // the button enabled against a set that can't be started.
-      cache = { setId: null, state: null, error: null, pending: false, at: 0 };
+      caches.delete(store);
       return result;
     }
 
-    cache = { setId: String(setId), state: result.state ?? 2, error: null, pending: false, at: Date.now() };
+    caches.set(store, { setId: String(setId), state: result.state ?? 2, error: null, pending: false, at: Date.now() });
     refreshControlStatus();
     return { ...result, setId: String(setId) };
   }

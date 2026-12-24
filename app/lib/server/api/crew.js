@@ -21,9 +21,9 @@ const text = (v) => (typeof v === "string" ? v.trim().slice(0, FIELD_MAX) : "");
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { store, playerDb, savedCrews?, refreshControlStatus, gameLive }
+ * @param {object} deps — { playerDb, savedCrews?, refreshControlStatus }
  */
-function register(app, { store, playerDb, savedCrews = null, refreshControlStatus, gameLive = () => false }) {
+function register(app, { playerDb, savedCrews = null, refreshControlStatus }) {
   /**
    * A member as the dock sent it — { id?, tag, prefix?, pronoun?, ref? } — with
    * what the player DB knows filled in: a blank prefix or pronoun, and their
@@ -81,13 +81,14 @@ function register(app, { store, playerDb, savedCrews = null, refreshControlStatu
       if (r.error) return bad(res, r.error);
       parsed.push(r.team);
     }
-    const undo = store.startCrew({ teams: parsed, stocksEach });
+    const undo = req.setup.store.startCrew({ teams: parsed, stocksEach });
     refreshControlStatus();
     res.json({ ok: true, undo });
   });
 
   // The battle off the scoreboard, leaving it blank.
   app.post("/api/crew/end", (req, res) => {
+    const { store } = req.setup;
     if (!store.isCrew()) return bad(res, NO_CREW, 409);
     const undo = store.clearSet();
     refreshControlStatus();
@@ -99,7 +100,7 @@ function register(app, { store, playerDb, savedCrews = null, refreshControlStatu
   app.post("/api/crew/pick", (req, res) => {
     const { side, id } = req.body ?? {};
     if (!isSide(side) || !(id === null || Number.isInteger(id))) return bad(res, "side (0|1) and id (a member's, or null) required");
-    answer(res, store.crewPick(side, id, { keepCharacter: gameLive() }));
+    answer(res, req.setup.store.crewPick(side, id, { keepCharacter: !!req.setup.state.currentGameState }));
   });
 
   // ± one stock for any member: { side, id, delta: 1 | -1 }.
@@ -108,7 +109,7 @@ function register(app, { store, playerDb, savedCrews = null, refreshControlStatu
     if (!isSide(side) || !Number.isInteger(id) || (delta !== 1 && delta !== -1)) {
       return bad(res, "side (0|1), id and delta (1 or -1) required");
     }
-    answer(res, store.crewStock(side, id, delta));
+    answer(res, req.setup.store.crewStock(side, id, delta));
   });
 
   // A live roster edit: { side, name, members: [member…] } in the new order.
@@ -118,7 +119,7 @@ function register(app, { store, playerDb, savedCrews = null, refreshControlStatu
     if (!isSide(side)) return bad(res, "side must be 0 or 1");
     const r = teamFrom({ name, members });
     if (r.error) return bad(res, r.error);
-    answer(res, store.crewRoster(side, r.team));
+    answer(res, req.setup.store.crewRoster(side, r.team));
   });
 
   // The saved crews, A–Z. Saving and deleting answer with the new list.

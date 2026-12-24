@@ -212,6 +212,16 @@ function ctxFor() {
     }
   });
 
+  await test("with more than one Wii, each picture is judged by its own game, and OBS out of step with what's on stream says so", () => {
+    const t = T0 + 60000, facts = obsAt().health(T0);
+    const black = (o) => ({ name: "Slippi side", role: "game", darkSince: t - 20000, stillSince: null, live: true, since: t - 20000, onAir: false, of: "Side", ...o });
+    const of = (app) => evaluate(facts, app, t).issues.filter((i) => /^(black|on-air)/.test(i.id)).map((i) => [i.id, i.level, i.fix?.action]);
+    assert.deepStrictEqual(of({ gameLive: false, pictures: [black()] }), [["black:Slippi side", "warn", "restart-input"]], "in the background, during its own game: a warning");
+    assert.deepStrictEqual(of({ gameLive: true, gameSince: T0, pictures: [black({ live: false })] }), [], "no game on it: nothing says what it should show");
+    assert.deepStrictEqual(of({ gameLive: true, gameSince: T0, pictures: [black({ onAir: true })] }), [["black:Slippi side", "error", "restart-input"]]);
+    assert.deepStrictEqual(evaluate(facts, { airProblem: "OBS isn't showing Side's game", air: "side" }, t).issues.find((i) => i.id === "on-air").fix, { label: "Try again", action: "on-air", input: "side" });
+  });
+
   await test("a black or frozen picture: the game's only in a game, a camera's always, each with a Restart; nothing while hidden", async () => {
     const { createPictureWatch } = require("../app/lib/picture-watch");
     const looks = { Slippi: { showing: true, level: 90, print: "a" }, Cam: { showing: true, level: 80, print: "x" } };

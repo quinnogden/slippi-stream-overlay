@@ -32,6 +32,7 @@ const { matches } = require("../../public/dock/blocks");
 
 const GAME = "ssbm";
 const LEARNED_KEEP = 5;
+const MAIN_KEYS = ["mains", "learnedMains", "mainSetByHand"];
 const SAVE_DEBOUNCE_MS = 500;
 
 const keyOf = (prefix, tag) => `${(prefix ?? "").trim()} ${(tag ?? "").trim()}`.trim().toLowerCase();
@@ -253,6 +254,22 @@ class PlayerDb {
     if (!rec || !main?.name) return;
     this._putMain(rec, main);
     if (pickMain(rec.learnedMains?.[0])) rec.mainSetByHand = true;
+    this._scheduleSave();
+  }
+
+  /** A record's characters as they are, for putMains() (a set reported by mistake taught them something). */
+  mainsOf(rec) {
+    return JSON.stringify(Object.fromEntries(MAIN_KEYS.filter((k) => rec?.[k] !== undefined).map((k) => [k, rec[k]])));
+  }
+
+  /** …and put back. @param {string} saved — mainsOf()'s */
+  putMains(rec, saved) {
+    if (!rec) return;
+    const was = JSON.parse(saved);
+    for (const k of MAIN_KEYS) {
+      if (was[k] === undefined) delete rec[k];
+      else rec[k] = was[k];
+    }
     this._scheduleSave();
   }
 

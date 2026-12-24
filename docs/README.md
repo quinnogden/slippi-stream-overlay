@@ -34,7 +34,7 @@ The [main README](../README.md) covers what the app does and how to run a stream
 > [!NOTE]
 > These four rules hold across the codebase. The guides lean on them without repeating them.
 
-1. **`app/index.js` only wires things together.** Behaviour lives in `lib/`; `index.js` just builds the services and connects them.
+1. **`app/index.js` only wires things together.** Behaviour lives in `lib/`; `index.js` just builds the services and connects them (one Wii's own half is built in `lib/setups/create-setup.js`).
 2. **The scoreboard store owns all live state.** Every change is a store command. The overlays, the dock and the save file all follow the store's `change` event.
 3. **Client modules return `{ ok, error?, … }` instead of throwing.** Every caller is either an Express handler or a fire-and-forget game event, and an unreachable start.gg or OBS must never take the app down.
 4. **Nothing may block scoring.** Clip saving, stats, bracket reads and status refreshes are all best-effort and kept apart from the code that awards a point.

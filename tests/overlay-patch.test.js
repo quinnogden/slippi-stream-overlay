@@ -208,7 +208,7 @@ const assertInSync = (client, store, msg) =>
 
     const names = (c) => c.events.map(([e]) => e);
     assert.deepStrictEqual(names(ov), ["game:start", "stats"], "overlays: no operator status or clip errors");
-    assert.deepStrictEqual(names(dock), ["game:start", "status", "clip:error"]);
+    assert.deepStrictEqual(names(dock), ["tab", "game:start", "status", "clip:error"], "which tab it's on comes first");
     assert.deepStrictEqual(wire.io.emitted, [], "nothing goes to the default namespace — no client listens there");
 
     const late = connectClient(wire);

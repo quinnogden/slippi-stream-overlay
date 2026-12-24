@@ -64,11 +64,12 @@ function createClipLibrary({ store, file, exists = fs.existsSync, now = Date.now
 
   /**
    * A clip OBS saved: kept with the scoreboard as it is now, and told to every listener.
-   * @param {{ path: string, by?: "clipper" | "hand", combo?: 0 | 1 | null }} saved
+   * @param {{ path: string, by?: "clipper" | "hand", combo?: 0 | 1 | null, of?: object }} saved — of: the scoreboard
+   *   it's a clip of, when that isn't Main's (lib/setups/)
    */
-  function add({ path: file_, by = "hand", combo = null }) {
+  function add({ path: file_, by = "hand", combo = null, of = store }) {
     if (!file_) return null;
-    const sb = store.scoreboard();
+    const sb = of.scoreboard();
     const clip = {
       id: `${now()}-${path.basename(file_)}`,
       file: file_,

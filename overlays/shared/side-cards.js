@@ -169,10 +169,10 @@
       return null;
     }
 
-    /** Just finished in this event: [{ names: [a, b], scores: [a, b], winner: 0|1, round }]. */
-    function completedView() {
+    /** Just finished in this event, the newest `n`: [{ names: [a, b], scores: [a, b], winner: 0|1, round }]. */
+    function completedView(n = 8) {
       const c = state.stats?.completedSets;
-      return c && Array.isArray(c.sets) ? c.sets.slice(0, 8) : [];
+      return c && Array.isArray(c.sets) ? c.sets.slice(0, n) : [];
     }
 
     /**

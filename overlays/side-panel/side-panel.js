@@ -27,6 +27,10 @@
  * the two crews' rosters, each after a logo: every member with what they last
  * played and their stocks left, the one playing now lit, the eliminated greyed.
  *
+ * With no player camera (the state's `camera` is false: a Wii in another room),
+ * the surface closes over the cutout and the bottom card runs the full height:
+ * everything on it bigger, and more rows where there are more to show.
+ *
  *   ?panel=<id>       hold one panel instead of rotating (for styling)
  *   ?look=<id>        with ?panel=last-game: hold one look (story, reel, box)
  *   ?animate=false    still the theme pack's background flair
@@ -435,7 +439,7 @@
     // Rows are fitted together once the card is complete — see fitGroup.
     const fit = { opp: [], round: [], hist: [] };
     const runList = panel.querySelector(".run-list");
-    const run = runView(i).slice(0, 5);
+    const run = runView(i).slice(0, tall ? 6 : 5);
     runList.replaceChildren();
     showList(runList, run.length > 0);
     for (const s of run) {
@@ -572,7 +576,7 @@
     if (!list) return;
     list.replaceChildren();
     const names = [], rounds = [];
-    for (const s of completedView()) {
+    for (const s of completedView(completedShown())) {
       const sc = scoreLabels(s.scores, s.winner);
       const row = pill("completed-set-pill " + (s.winner === 0 ? "p1win" : "p2win"));
       const a = h("span", "pill-name", s.names?.[0] || "");
@@ -873,6 +877,7 @@
     col.append(h("div", "st-tag", x.tag), h("div", "st-txt", x.text));
     if (x.who) col.appendChild(h("div", "st-who", x.who));
     fitText(node.querySelector(".st-big"), 30);
+    for (const sel of [".st-tag", ".st-who"]) fitText(node.querySelector(sel), 9);
     fitBlock(node.querySelector(".st-txt"));
   }
   function reelBox(ins) {
@@ -948,14 +953,14 @@
    * as before — its sentences still step down.
    */
   const K_MIN = 0.8;
-  const K_MAX = 1.4;
+  const K_MAX = () => (tall ? 2 : 1.4);
   function scaleCard(panel) {
     const fits = (k) => {
       panel.style.setProperty("--k", k.toFixed(3));
       return panel.scrollHeight <= panel.clientHeight + 1;
     };
-    if (!panel.clientHeight || fits(K_MAX)) return;
-    let lo = K_MIN, hi = K_MAX;
+    if (!panel.clientHeight || fits(K_MAX())) return;
+    let lo = K_MIN, hi = K_MAX();
     for (let i = 0; i < 7; i++) {
       const mid = (lo + hi) / 2;
       if (fits(mid)) lo = mid; else hi = mid;
@@ -1006,6 +1011,20 @@
     fitCard(panel);
   }
 
+  // ── No player camera ────────────────────────────────────────────────────────
+
+  let tall = false;
+  const completedShown = () => (tall ? 11 : 8);
+
+  /** The camera came or went: the surface closes or opens (CSS), and the card is drawn again for its new height while it's out. */
+  function setTall(on) {
+    swap(document.querySelector(".bottom-card"), on, () => {
+      tall = on;
+      document.body.classList.toggle("tall", on);
+      for (const [id, , render] of FEEDS) drawSafely(id, render);
+    });
+  }
+
   const identity = (i) => {
     const p = playerOf(i);
     return p && [p.tag, p.prefix, p.character?.name ?? null];
@@ -1016,7 +1035,7 @@
     ["player-1", () => [identity(0), historyView(0), runView(0), luckyLine(0)], () => renderPlayerCard(0)],
     ["player-2", () => [identity(1), historyView(1), runView(1), luckyLine(1)], () => renderPlayerCard(1)],
     ["recent-sets", () => [h2hCardView(), identity(0), identity(1)], renderRecentSets],
-    ["completed-sets", completedView, renderCompletedSets],
+    ["completed-sets", () => completedView(completedShown()), renderCompletedSets],
     ["crew-1", () => crewView(0), () => renderCrew(0), () => patchCrew(0)],
     ["crew-2", () => crewView(1), () => renderCrew(1), () => patchCrew(1)],
     ["last-game", () => statsView("game"), renderGameCard],
@@ -1095,6 +1114,7 @@
   // ── Wiring ──────────────────────────────────────────────────────────────────
 
   const ov = Overlay.connect({ tag: "side-panel" });
+  ov.select("camera", (on) => setTall(on === false));
   cards.connect(ov);
   ov.select("tournament", (t) => setTournamentName(t?.name));
   ov.on("clip:saved", showClipToast);

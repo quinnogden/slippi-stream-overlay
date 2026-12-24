@@ -53,6 +53,11 @@ const DEFAULTS = {
   bairTvRight:  "Ctrl+Alt+9",
   // The room camera on the TV on air (SHINEY, TOSHIBAIR or the player TV), and off it again.
   bairRoom:     "Ctrl+Alt+R",
+  // A Wii on stream (lib/setups/on-air.js). Unbound: pick your own in config.local.js.
+  airMain:      null,
+  airSide:      null,
+  airSide2:     null,
+  airSide3:     null,
 };
 
 const LABELS = {
@@ -81,6 +86,10 @@ const LABELS = {
   bairTvLeft:   "Bair TV: left cam",
   bairTvRight:  "Bair TV: right cam",
   bairRoom:     "Bair: room camera",
+  airMain:      "On stream: Main",
+  airSide:      "On stream: side",
+  airSide2:     "On stream: side2",
+  airSide3:     "On stream: side3",
 };
 
 // The fallback when the global listener can't load: keys typed into the app's

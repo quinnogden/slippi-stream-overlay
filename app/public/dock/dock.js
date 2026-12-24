@@ -104,20 +104,28 @@
     syncProxies();
   }
 
+  let tab = null; // which Wii's set this dock shows, as the app last said (`tab`)
+
   /**
    * One request to the app. Never rejects: a failure comes back as
    * { ok: false, error }, which is what every caller shows.
+   * A press names the tab it was drawn for, or the Wii whose question it answers,
+   * so it never lands on another's set (lib/server/which-setup.js).
    * @param {string} path
    * @param {object} [body] — given = POST
+   * @param {string|null} [wii] — that Wii, whichever tab is open
    */
-  async function api(path, body) {
+  async function api(path, body, wii) {
+    const to = wii || tab;
     try {
       const res = await fetch(path, body === undefined ? undefined : {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(to && { [wii ? "X-Wii" : "X-Tab"]: to }) },
         body: JSON.stringify(body),
       });
-      return await res.json();
+      const r = await res.json();
+      if (r.undo) r.on = to; // an Undo is for the scoreboard it changed
+      return r;
     } catch (err) {
       // fetch throws a TypeError when nothing answers.
       return { ok: false, error: err.name === "TypeError" ? "the app isn't answering" : err.message };
@@ -147,16 +155,17 @@
    * POST and toast the outcome — the shape every key here shares. An answer that
    * can be put back (`undo`) gets an Undo key.
    * @param {string|((r: object) => string)|null} okMsg — null: only a failure is toasted
+   * @param {string|null} [wii] — as api()'s
    */
-  async function act(path, body, okMsg, failLabel) {
-    const r = await api(path, body);
+  async function act(path, body, okMsg, failLabel, wii) {
+    const r = await api(path, body, wii);
     if (!r.ok) toast(`${failLabel}: ${r.error || "no answer from the app"}`, false);
     else if (okMsg != null) toast(typeof okMsg === "function" ? okMsg(r) : okMsg, true, putBack(r));
     return r;
   }
 
   /** What an answer's Undo key does. */
-  const putBack = (r) => (r.undo ? () => act("/api/undo", { id: r.undo }, "Put back as it was", "Couldn't undo that") : undefined);
+  const putBack = (r) => (r.undo ? () => act("/api/undo", { id: r.undo }, "Put back as it was", "Couldn't undo that", r.on) : undefined);
 
   function store(key, value) {
     try {
@@ -877,6 +886,13 @@
   let status = null;       // the last control status
   let statusAt = 0;
   let gameLive = false;
+  let followed = false;    // this game has had its turn to change the page
+  let wiis = null;         // every Wii (`setups`): its set, its score, which is on air
+  let asks = [];           // what the Wiis in the other tabs are asking (`asks`)
+  const several = () => !!wiis && wiis.setups.length > 1;
+  const wiiOf = (id) => wiis && wiis.setups.find((w) => w.id === id);
+  /** The Wii that has this set on its scoreboard, with more than one of them. */
+  const setAt = (setId) => (several() ? wiis.setups.find((w) => w.set && w.set.setId != null && String(w.set.setId) === String(setId)) : undefined);
   let characters = [];     // /api/characters, Melee's select-screen order
 
   // ── The Scoreboard ──────────────────────────────────────────────────────────
@@ -1468,6 +1484,7 @@
   // green (nextStep() in blocks.js). The line carries that key itself while it's
   // under More keys, or a key to the block it names while that isn't on the page.
 
+  let hands = null;        // hands-off sets, as the app last sent it
   const STEP_KEYS = { start: "btn-start", report: "btn-report" };
   let counting = false;    // Auto-report's countdown is up
 
@@ -1488,7 +1505,8 @@
       fromStartgg: !!sb.setId,
       canStart: !!cs.canStart,
       canReport: !!cs.canReport,
-      auto: !!(setRules && setRules.autoReport),
+      auto: !!(setRules && setRules.autoReport) || !!(hands && hands.on),
+      hands: hands && hands.on ? hands : null,
       counting,
       // start.gg's word over ours: a TO may have reported it, or taken ours back.
       reported: row ? row.status === "done" : !!sb.reported,
@@ -2313,6 +2331,7 @@
     "show-source": (f) => act("/api/obs/show-source", { scene: f.scene, source: f.input }, `"${f.input}" is showing again`, "Couldn't show it"),
     "bair-channel": (f) => act("/api/bair/channel", { channel: f.input }, null, "Couldn't change the channel"),
     "bair-on": () => act("/api/theme", { pack: "bair" }, "The app is on Bair Necessities", "Couldn't switch"),
+    "on-air": (f) => putOnAir(f.input, { sure: true, camera: wiis?.camera !== false }),
     "open-block": (f) => pages.openBlock(f.input),
   };
   async function obsFix(fix) {
@@ -2338,7 +2357,7 @@
   }
 
   const renderAlerts = guard("alerts", () => {
-    const all = (status && status.obsHealth && status.obsHealth.issues) || [];
+    const all = ((status && status.obsHealth && status.obsHealth.issues) || []).concat(wiiIssues());
     const now = new Set(all.map((i) => i.id));
     for (const id of hiddenAlerts) if (!now.has(id)) hiddenAlerts.delete(id);
     const shown = all.filter((i) => i.level !== "note" && !hiddenAlerts.has(i.id));
@@ -2417,7 +2436,7 @@
     for (const id of ["strip", "cols", "head", "block-slot"]) ro.observe($(id));
     new ResizeObserver(() => {
       const strip = $("strip");
-      strip.style.setProperty("--away", `${strip.classList.contains("folded") ? 0 : Math.max(0, $("side-0").offsetTop - 8)}px`);
+      strip.style.setProperty("--away", `${strip.classList.contains("folded") ? 0 : Math.max(0, $($("off-air").hidden ? "side-0" : "off-air").offsetTop - 8)}px`);
     }).observe($("strip"));
   }
 
@@ -2522,7 +2541,7 @@
   }
 
   let pendingLoad = null; // { set, from, says, slot }: the set waiting on "replace the set in progress?", asked under its row in that list
-  let drawnLiveId;        // the on-air set the list was last drawn with
+  let drawnLiveId;        // the set in the open tab the list was last drawn with
 
   const setWords = (s) => [s.names[0], s.names[1], s.roundName, s.phase].filter(Boolean).join(" ");
   const setsFind = finder($("set-filter"), { noun: "set", draw: () => renderSets() });
@@ -2532,7 +2551,7 @@
     drawnLiveId = sb ? sb.setId : null;
 
     // The on-air set stays even if start.gg has it waiting — it's the one being played.
-    const isOnAir = (s) => drawnLiveId != null && String(s.setId) === String(drawnLiveId);
+    const isOnAir = (s) => (drawnLiveId != null && String(s.setId) === String(drawnLiveId)) || !!setAt(s.setId);
     // A set a TO put on our stream on start.gg leads the ready sets.
     const ourStream = ops && ops.stream ? ops.stream.id : null;
     const queued = (s) => ourStream != null && s.streamId === ourStream;
@@ -2580,6 +2599,7 @@
   function loadLoses() {
     if (!sb || hasResult()) return null;
     const score = sb.sides.map((s) => s.score).join("–");
+    if (isUnnamed()) return rich("Hands-off is asking whose games these are (", { b: score }, "). Is it this set?");
     if (sb.crew) return rich("A crew battle is on the scoreboard (", { b: `${score} stocks` }, "). Loading this set ends it.");
     if (sb.sides.some((s) => s.score > 0)) return rich("The set on the scoreboard is at ", { b: score }, ". Loading this replaces it.");
     const names = sb.sides.map(sideName);
@@ -2601,9 +2621,9 @@
       p.slot = h("div");
       confirmIn(p.slot, {
         html: says,
-        yes: sb.crew ? "End it and load" : "Load anyway",
+        ...(isUnnamed() ? { yes: "Yes, this one", onYes: () => { pendingLoad = null; nameIt(p.set.setId); }, other: "No, start it at 0–0", onOther: () => loadSet(p.set) }
+          : { yes: sb.crew ? "End it and load" : "Load anyway", onYes: () => loadSet(p.set) }),
         tone: "",
-        onYes: () => loadSet(p.set),
         onNo: () => { pendingLoad = null; },
         quiet: true, // not in the page yet: requestLoad() takes the keyboard to it
       });
@@ -2615,7 +2635,8 @@
    * One set in Up next, where a tap loads it, or in Every set, a list to read
    * with a Load key on each; and the "replace the set in progress?" question
    * under it while it's waiting on one.
-   * @param {{ onAir: boolean, queued?: boolean, from: "sets"|"browse", phase?: boolean }} o — from: which list
+   * @param {{ onAir: boolean, queued?: boolean, from: "sets"|"browse", phase?: boolean }} o —
+   *   onAir: it's on a scoreboard, this tab's or another Wii's; from: which list
    */
   function setRow(set, o) {
     const cls = `set-row ${set.status}` + (o.onAir ? " air" : "");
@@ -2625,7 +2646,9 @@
     const meta = h("div", "set-meta");
     meta.append(h("span", "round-name", set.roundName || `Set ${set.identifier}`));
     if (set.phase && o.phase !== false) meta.append(h("span", "phase", set.phase));
-    if (o.onAir) meta.append(h("span", "chip air", "On air"));
+    const at = o.onAir && setAt(set.setId);
+    if (at && !onStream().includes(at.id)) meta.append(h("span", "chip called", `On ${at.name}`));
+    else if (o.onAir) meta.append(h("span", "chip air", "On air"));
     else if (set.status === "playable") meta.append(h("span", "chip ready", "Ready"));
     else if (set.status === "live") meta.append(h("span", "chip", "In progress"));
     else if (set.status === "waiting") meta.append(h("span", "chip", "Waiting"));
@@ -2660,6 +2683,15 @@
   function renderSetsMarks() {
     if ((sb ? sb.setId : null) !== drawnLiveId) renderSets();
     if ((sb ? sb.setId : null) !== browseLiveId) renderBrowse();
+  }
+  let drawnOn = "";
+  /** And the rows of the sets on the other Wiis. */
+  function renderSetsOn() {
+    const now = several() ? JSON.stringify([onStream(), wiis.setups.map((w) => [w.name, w.set && w.set.setId])]) : "";
+    if (now === drawnOn) return;
+    drawnOn = now;
+    renderSets();
+    renderBrowse();
   }
 
   /** One press loads, unless that loses something (loadLoses()). */
@@ -2965,7 +2997,7 @@
     const out = [];
     for (const id of order) {
       const rows = byGroup.get(id);
-      const live = rows.some((s) => browseLiveId != null && String(s.setId) === String(browseLiveId));
+      const live = rows.some((s) => (browseLiveId != null && String(s.setId) === String(browseLiveId)) || setAt(s.setId));
       // A search opens every pool with a match; one pool is always open.
       const open = searching || pools === 1 || browseOpen.has(id);
       const head = button("browse-group" + (open ? " open" : ""));
@@ -2985,7 +3017,7 @@
       const ourStream = ops && ops.stream ? ops.stream.id : null;
       for (const s of rows) {
         out.push(...setRow(s, {
-          onAir: browseLiveId != null && String(s.setId) === String(browseLiveId),
+          onAir: (browseLiveId != null && String(s.setId) === String(browseLiveId)) || !!setAt(s.setId),
           queued: ourStream != null && s.streamId === ourStream,
           from: "browse", phase: false,
         }));
@@ -4203,6 +4235,36 @@
     return r;
   }
 
+  // Fill in characters (lib/players/fill-mains.js): the app does it, and says how it goes.
+  let filling = null;        // the `players-fill` event: { running, step, result, at }
+  let filledAt = null;       // null until the first one: a run from before this page isn't news
+
+  const FILL_WHAT = "Look up everyone with no character on LuckyStats, and set the one they main. Nobody who has one is changed";
+  const renderFill = guard("players-fill", () => {
+    const b = $("btn-players-fill");
+    const field = settingsState && settingsState.fields && settingsState.fields.LUCKYSTATS_KEY;
+    const keyless = !!field && !field.set;
+    const running = !!(filling && filling.running);
+    b.disabled = running || keyless;
+    b.title = keyless ? "It needs the LuckyStats ratings key: Settings, Accounts and folders" : running ? "It's running" : FILL_WHAT;
+    const box = $("players-fill");
+    if (running) return box.replaceChildren(document.createTextNode(`${filling.step}…`));
+    const r = filling && filling.result;
+    if (!r) return box.replaceChildren();
+    const lines = [];
+    const say = (...parts) => { const d = h("div"); d.append(...rich(...parts)); lines.push(d); };
+    if (r.error) say({ b: "It stopped early: " }, `${r.error}. Press it again to carry on.`);
+    if (!r.asked) say("Everyone on the list has a character.");
+    else say({ b: `${r.filled.length} of ${r.asked}` }, " filled in", r.filled.length ? `: ${r.filled.map((f) => `${f.tag} (${f.name})`).join(", ")}.` : ".");
+    if (r.shared.length) say({ b: `${r.shared.length} skipped` }, `, their tag fits more than one player: ${r.shared.join(", ")}.`);
+    const none = r.noMain.length + r.unknown.length;
+    if (none) say(`${none} with no main on LuckyStats.`);
+    if (r.notFound.length) say(`${r.notFound.length} not in the loaded event's tournament or the 20 before it.`);
+    box.replaceChildren(...lines);
+  });
+
+  $("btn-players-fill").addEventListener("click", () => act("/api/players/fill", {}, null, "Couldn't fill them in"));
+
   // ── Event roster ──
 
   let roster = [];           // the last /api/players/event answer's players
@@ -4739,7 +4801,7 @@
     attachFor = { setId, index };
     replayFiles = null;
     renderReplays();
-    const r = await api("/api/replays/files");
+    const r = await api(`/api/replays/files?setId=${encodeURIComponent(setId)}`);
     replayFiles = r.ok ? r.files : [];
     renderReplays();
   }
@@ -4759,10 +4821,10 @@
     } else {
       replayFiles.forEach((f) => {
         const row = h("div", "clip-row" + (f.usedBy ? " used" : ""));
-        row.append(h("span", "what fit", f.name + (f.usedBy ? ` — in ${f.usedBy}` : "")), h("span", "when", shortTime(f.mtimeMs)));
+        row.append(h("span", "what fit", [f.on, f.name].filter(Boolean).join(" · ") + (f.usedBy ? ` — in ${f.usedBy}` : "")), h("span", "when", shortTime(f.mtimeMs)));
         row.title = f.usedBy ? "Already in another game" : "Use this replay for the game";
         row.addEventListener("click", async () => {
-          const r = await replayGame(set.setId, attachFor.index, { op: "attach", file: f.name }, "Replay attached");
+          const r = await replayGame(set.setId, attachFor.index, { op: "attach", file: f.name, wii: f.wii }, "Replay attached");
           if (r.ok) closeAttach();
         });
         box.append(row);
@@ -4856,6 +4918,13 @@
       keys.append(ref);
     }
     card.append(keys);
+    if (hands && hands.undo.includes(set.setId)) {
+      const slot = h("div");
+      const b = wrongKey(() => takeBack(set.setId, vs(set.sides.map((s) => s.name)), slot));
+      b.title = "The app named this set wrong: take the result back (asks first)";
+      keys.append(b);
+      card.append(slot);
+    }
     if (!set.onScoreboard) {
       const slot = h("div");
       const forget = key("Forget", "ghost mini");
@@ -6146,39 +6215,824 @@
 
   // The auto-report's countdown (lib/server/auto-report.js): under the header,
   // with Report now and Cancel. Its outcome is toasted when it lands.
-  let autoReportEndsAt = 0;
-  let autoReportLastAt = null;   // null until the first snapshot: an old outcome isn't news
-  let autoReportTimer = 0;
-  const renderAutoReport = guard("auto-report", (a) => {
-    const slot = $("auto-report");
-    clearInterval(autoReportTimer);
-    if (a && a.last && autoReportLastAt !== null && a.last.at !== autoReportLastAt) toast(a.last.text, a.last.ok);
-    autoReportLastAt = (a && a.last && a.last.at) || 0;
-    const p = a && a.pending;
-    counting = !!p;
-    renderNext();
-    if (!p) return slot.replaceChildren();
-    if (!slot.firstChild) { closePicker(); pages.closeSheet(); } // five seconds to stop it: nothing may be over it
-    autoReportEndsAt = Date.now() + p.ms;
-    const secs = h("b", "", "");
-    const tick = () => { secs.textContent = `${Math.max(0, Math.ceil((autoReportEndsAt - Date.now()) / 1000))}s`; };
-    tick();
-    autoReportTimer = setInterval(tick, 250);
+  const endsAt = {};             // each countdown's end: by the Wii it's for, "" for the open tab's
+  const heard = {};              // when each Wii's report and hands-off last said something
+
+  /** Whether that Wii has just said this. The first thing heard from one is old news. */
+  function isNews(wii, kind, said) {
+    const k = `${wii}:${kind}`;
+    const was = heard[k];
+    heard[k] = (said && said.at) || 0;
+    return was !== undefined && !!said && said.at !== was;
+  }
+
+  const tickAll = () => document.querySelectorAll("[data-ends]").forEach((el) => {
+    el.textContent = `${Math.max(0, Math.ceil((endsAt[el.dataset.ends] - Date.now()) / 1000))}s`;
+  });
+  setInterval(tickAll, 250);
+
+  /** The countdown's line. `w`: the other Wii it's for (wiis.setups' row), or null for the open tab's. */
+  function countdown(p, w = null) {
+    const id = w && w.id;
     const box = h("div", "confirm");
     const msg = h("div", "confirm-msg");
-    msg.append(...rich("Reporting ", { b: p.winner }, " wins ", { b: p.score }, " to start.gg in "), secs);
+    const secs = h("b", "", "");
+    secs.dataset.ends = id || "";
+    msg.append(...rich(...(w ? [{ b: w.name }, ": reporting "] : ["Reporting "]), { b: p.winner }, " wins ", { b: p.score }, " to start.gg in "), secs);
     const row = h("div", "key-row");
     const now = button("key arm", "Report now");
     const no = button("key", "Cancel");
     now.addEventListener("click", async () => {
       now.disabled = no.disabled = true;
-      const r = await act("/api/auto-report/now", {}, null, "Report failed");
+      const r = await act("/api/auto-report/now", {}, null, "Report failed", id);
       if (r.ok) fetchSets();
     });
-    no.addEventListener("click", () => act("/api/auto-report/cancel", {}, "Not reported", "Couldn't cancel"));
+    no.addEventListener("click", () => act("/api/auto-report/cancel", {}, "Not reported", "Couldn't cancel", id));
     row.append(now, no);
     box.append(msg, row);
-    slot.replaceChildren(box);
+    return box;
+  }
+
+  const renderAutoReport = guard("auto-report", (a) => {
+    const slot = $("auto-report");
+    if (isNews(tab, "report", a && a.last)) toast(a.last.text, a.last.ok);
+    const p = a && a.pending;
+    counting = !!p;
+    renderNext();
+    if (!p) return slot.replaceChildren();
+    if (!slot.firstChild) { closePicker(); pages.closeSheet(); } // five seconds to stop it: nothing may be over it
+    endsAt[""] = Date.now() + p.ms;
+    slot.replaceChildren(countdown(p));
+    tickAll();
+  });
+
+  // ── Hands-off sets ──────────────────────────────────────────────────────────
+  // The app naming, reporting and clearing sets by itself (lib/hands-off/). What it
+  // asks goes under the header, on every page; games still without a name are the
+  // Waiting for a name block's. Another Wii's question is there too, whichever tab
+  // is open: `wii` is whose it is, null for the open tab's.
+
+  let choosing = null;       // a set being picked by hand: { id: the waiting one's, or null for the scoreboard's, wii, sets, text }
+  let whoWas = null;         // the app needs to know who was who: { id, wii, setId, ask }
+
+  /** The scoreboard has games nobody has named yet. */
+  const isUnnamed = () => !!hands && hands.state === "unsure" && sb.sides.some((s) => s.score > 0);
+
+  const vs = (names) => names.map((n) => n || "?").join(" vs ");
+
+  const redrawAsks = () => { renderHands(); renderWiiLines(); };
+
+  /** Tell the app which set the games are. `id`: a waiting one's; `left`: who was on the left, once it's asked. */
+  async function nameIt(setId, id = null, left = null, wii = null) {
+    const r = await api("/api/hands-off/name", { setId, id, left }, wii);
+    choosing = null;
+    whoWas = r.need === "left" ? { id, wii, setId, ask: r.ask } : null;
+    if (r.ok) toast(r.text || "Named", true);
+    else if (!whoWas) toast(`Couldn't name it: ${r.error || "no answer from the app"}`, false);
+    redrawAsks();
+  }
+
+  async function openChooser(id, wii = null) {
+    whoWas = null;
+    const mine = choosing = { id, wii, sets: null, text: "" };
+    redrawAsks();
+    const r = await api("/api/sets?finished=1");
+    if (choosing !== mine) return;
+    choosing.sets = r.ok ? (r.data || []).filter((s) => s.status !== "waiting") : [];
+    redrawAsks();
+  }
+
+  function closeChooser() {
+    choosing = whoWas = null;
+    redrawAsks();
+  }
+
+  const backKey = () => {
+    const b = key("Back", "ghost mini");
+    b.title = "Back to the sets it could be";
+    b.addEventListener("click", closeChooser);
+    return b;
+  };
+
+  /** The keys for the sets it could be, and a way to any other. */
+  function setKeys(options, id, wii = null) {
+    const row = h("div", "hands-sets");
+    options.slice(0, LIST_MAX).forEach((o) => {
+      const b = key("", "hands-set");
+      b.dataset.key = `hands:${wii || ""}:${id || ""}:${o.setId}`;
+      b.title = o.done ? "start.gg already has this set's result: only the games are kept" : "These games are this set";
+      b.append(h("span", "fit", vs(o.names)), h("span", "hands-round", o.round + (o.done ? " · has a result" : "")));
+      b.addEventListener("click", () => nameIt(o.setId, id, null, wii));
+      row.append(b);
+    });
+    return row;
+  }
+
+  /** Any set in the event, to search: the ones already played last. */
+  function chooser() {
+    const box = h("div", "choosing");
+    if (!choosing.sets) {
+      box.append(h("div", "empty-note", "Loading…"), backKey());
+      return box;
+    }
+    const input = h("input", "");
+    input.type = "search";
+    input.placeholder = "Find a player or round…";
+    input.setAttribute("aria-label", "Find the set");
+    input.dataset.key = "hands-find"; // redrawn under someone typing, it keeps the keyboard
+    input.value = choosing.text;
+    const list = h("div", "");
+    const { id, wii } = choosing;
+    const draw = () => {
+      const found = choosing.sets.filter((s) => !choosing.text || Blocks.matches(setWords(s), choosing.text))
+        .sort((a, b) => Number(a.status === "done") - Number(b.status === "done"));
+      list.replaceChildren(found.length
+        ? setKeys(found.map((s) => ({ setId: s.setId, names: s.names, round: s.roundName, done: s.status === "done" })), id, wii)
+        : h("div", "empty-note", "No set matches."),
+        ...(found.length > LIST_MAX ? [h("div", "hint", `${found.length - LIST_MAX} more: type a name to find one.`)] : []));
+    };
+    input.addEventListener("input", () => { choosing.text = input.value.trim(); draw(); });
+    draw();
+    box.append(input, list, backKey());
+    return box;
+  }
+
+  /** The characters don't say who (or which team) had which port. */
+  function whoAsk() {
+    const { id, wii, setId, ask } = whoWas;
+    const box = h("div", "choosing");
+    box.append(h("div", "confirm-msg", `Who played ${ask.character} on port ${ask.port + 1}?`));
+    const row = h("div", "key-row");
+    ask.players.forEach((p) => {
+      const b = key(p.tag || "?");
+      b.title = `${p.tag} was on port ${ask.port + 1}`;
+      b.addEventListener("click", () => nameIt(setId, id, p.entrantId, wii));
+      row.append(b);
+    });
+    row.append(backKey());
+    box.append(row);
+    return box;
+  }
+
+  const isAt = (open, id, wii) => !!open && open.id === id && open.wii === wii;
+  const asksFor = (id, wii = null) => (isAt(whoWas, id, wii) ? whoAsk() : isAt(choosing, id, wii) ? chooser() : null);
+
+  /** A redraw only when it reads differently: a push mustn't take a half-typed search, or a key from under a thumb. */
+  function drawWhen(slot, says, build) {
+    const text = JSON.stringify(says);
+    if (slot.dataset.says === text) return;
+    slot.dataset.says = text;
+    redraw(slot, ...build());
+  }
+  const asking = (id, wii = null) => (isAt(whoWas, id, wii) ? ["who", whoWas.setId] : isAt(choosing, id, wii) ? ["choose", !!choosing.sets] : null);
+
+  function another(id, wii = null) {
+    const b = key("Another set…");
+    b.title = "Any set in the event, one with a result included";
+    b.addEventListener("click", () => openChooser(id, wii));
+    return b;
+  }
+
+  /** Each side's character (a team's two) either side of the score. */
+  function charPair(chars, score) {
+    const at = h("span", "chars hands-chars");
+    const one = (c) => {
+      if (!c) return h("span", "vs", "?");
+      const img = h("img", "win");
+      img.src = icon(c);
+      img.alt = c.name || "";
+      img.title = c.name || "";
+      return img;
+    };
+    const pics = (x) => (Array.isArray(x) ? x : [x]).map(one);
+    at.append(...pics(chars && chars[0]), h("b", "hands-score", `${score[0]}–${score[1]}`), ...pics(chars && chars[1]));
+    return at;
+  }
+
+  /**
+   * What hands-off is asking, or that it's skipping friendlies: `says`, which is
+   * null with nothing to ask, and `draw`.
+   * @param {object} x — a Wii's hands-off, as the app last sent it
+   * @param {object|null} [w] — the other Wii it is (wiis.setups' row); null: the open tab's
+   */
+  function askOf(x, w = null) {
+    const q = x.question;
+    const wii = w && w.id;
+    const skipping = x.state === "friendly";
+    const picking = q && q.kind === "which" && asking(null, wii);
+    const draw = () => {
+      const box = h("div", "confirm hands-ask");
+      const msg = h("div", "confirm-msg");
+      const row = h("div", "key-row");
+      if (w) msg.append(...rich({ b: w.name }, ": "));
+      const add = (label, title, path, body, failed, cls = "key") => {
+        const b = button(cls, label);
+        b.title = title;
+        b.addEventListener("click", () => act(path, body, null, failed, wii));
+        row.append(b);
+      };
+      if (skipping) {
+        const n = x.skipped;
+        msg.append(...rich("Friendlies: ", { b: n ? `${n} game${n === 1 ? "" : "s"} not scored` : "not scored" }, "."));
+        add("It's a set", "These games count after all, the ones not scored included", "/api/hands-off/its-a-set", {}, "Couldn't score them");
+        box.classList.add("quiet");
+      } else if (q.kind === "still") {
+        msg.append(...rich("Two others seem to be playing. Is it still ", { b: vs(q.names) }, "?"));
+        add("Yes, same set", "The games since count for this set", "/api/hands-off/still", { yes: true }, "Couldn't save that");
+        add("No, a new one", "This set waits under Waiting for a name, unreported, and the new games get their own", "/api/hands-off/still", { yes: false }, "Couldn't save that");
+      } else {
+        const inside = asksFor(null, wii);
+        if (inside) {
+          if (w) box.append(msg);
+          box.append(inside);
+          return [box];
+        }
+        msg.append("Which set is this? ", charPair(q.chars, q.score), q.over ? " The games are over." : "");
+        if (!q.options.length) msg.append(h("div", "hint", q.early ? "The bracket hasn't started on start.gg yet. The sets it could be show here once it has." : "No open set fits these characters."));
+        box.append(msg, setKeys(q.options, null, wii));
+        row.append(another(null, wii));
+        add("Friendlies", "Not a set: these games are dropped, and more from the same two aren't scored", "/api/hands-off/friendlies", {}, "Couldn't drop them");
+        box.append(row);
+        return [box];
+      }
+      box.append(msg, row);
+      return [box];
+    };
+    return { says: q || skipping ? picking || [q, skipping && x.skipped] : null, draw };
+  }
+
+  function renderAsk() {
+    const { says, draw } = askOf(hands);
+    drawWhen($("hands-off-ask"), says, () => (says ? draw() : []));
+  }
+
+  function takeBack(setId, names, slot) {
+    confirmIn(slot, {
+      html: rich("Take back ", { b: names }, "? The result comes off start.gg, its upload is canceled, and its games go to Waiting for a name."),
+      yes: "Take it back",
+      onYes: () => act("/api/hands-off/wrong-set", { setId }, null, "Couldn't take it back"),
+    });
+  }
+
+  function wrongKey(press) {
+    const b = key("Wrong set", "mini");
+    b.addEventListener("click", press);
+    return b;
+  }
+
+  function renderHandsLine() {
+    const line = $("hands-line");
+    const n = hands.waiting.length;
+    const away = n && !pages.isShown("waiting");
+    const { named } = hands;
+    const back = !!sb && !!sb.setId && hands.undo.includes(sb.setId);
+    const says = hands.retrying ? `Not reported yet: ${hands.retrying.error}`
+      : hands.hold ? `Not reported by itself: ${hands.hold}`
+      : back ? "Reported by hands-off" : named ? (sb && sb.byApp ? "Named by the app" : "Named by hand") : hands.on ? "Hands-off is on" : "";
+    line.hidden = !says && !away;
+    drawWhen(line, [says, named, back, away && n, sb && sb.setId], () => {
+      const out = [h("span", "", says)];
+      if (back) {
+        const b = wrongKey(() => takeBack(sb.setId, vs(sb.sides.map(sideName)), $("clear-confirm")));
+        b.title = "The app reported the wrong set: take the result back (asks first)";
+        out.push(b);
+      } else if (named) {
+        const b = wrongKey(() => act("/api/hands-off/wrong-set", { setId: sb.setId }, "The name is off. Say which set it is at the top", "Couldn't take the name off"));
+        b.title = "It isn't this set: the name comes off, and the games stay";
+        out.push(b);
+      }
+      if (away) out.push(openKey(`${n} waiting for a name`, "waiting"));
+      return out;
+    });
+  }
+
+  function waitingRow(w) {
+    const row = h("div", "waiting-row");
+    const head = h("div", "waiting-head");
+    head.append(charPair(w.chars, w.score), h("span", "fit waiting-who", w.names ? vs(w.names) : ""), h("span", "when", shortTime(w.at)));
+    row.append(head);
+    if (w.error) row.append(h("div", "replay-state" + (w.ready ? " err" : ""), w.ready ? `Not reported yet: ${w.error}` : w.error));
+    if (w.elsewhere) row.append(h("div", "replay-state", "From another event: load that one to name it."));
+    const inside = asksFor(w.id);
+    if (inside) {
+      row.append(inside);
+      return row;
+    }
+    if (!w.elsewhere) row.append(setKeys(w.options, w.id));
+    const slot = h("div");
+    const keys = h("div", "key-row");
+    if (!w.elsewhere) keys.append(another(w.id));
+    const drop = key("Drop it", "ghost mini");
+    drop.title = "Not a set: take these games off the list (asks first)";
+    drop.addEventListener("click", () => confirmIn(slot, {
+      html: rich("Drop these games? ", { b: "Nothing is reported" }, ", and the replays stay in the Slippi folder."),
+      yes: "Drop them",
+      onYes: () => act("/api/hands-off/friendlies", { id: w.id }, "Dropped", "Couldn't drop them"),
+    }));
+    keys.append(drop);
+    row.append(keys, slot);
+    return row;
+  }
+
+  function renderWaiting() {
+    const { waiting } = hands;
+    setSum("sum-waiting", waiting.length ? `${waiting.length} waiting` : "None");
+    drawWhen($("waiting-list"), waiting.map((w) => [w, asking(w.id)]), () => (waiting.length ? waiting.map(waitingRow)
+      : [h("div", "empty-note", hands.on ? "None. A set hands-off can't name lands here." : "None. Hands-off is off.")]));
+  }
+
+  const renderHands = guard("hands-off", () => {
+    if (!hands || !sb) return;
+    const { on, blocked, down, noUpload } = hands;
+    const k = $("btn-hands-off");
+    light(k, on);
+    k.disabled = !on && !!blocked;
+    setTitle(k, on ? "Hands-off is on: the app names, reports and clears sets by itself. Press to turn it off"
+      : blocked ? `Hands-off is off: ${blocked}` : "For when nobody is here: the app works out which set is being played, reports it and waits for the next");
+    const box = $("rule-hands-off");
+    box.checked = on;
+    box.disabled = k.disabled;
+    setTitle($("hands-off-field"), k.title || k.dataset.tip || "");
+    $("hands-off-note").textContent = !on && blocked ? `${blocked}.` : down ? `${down}.` : on && noUpload ? "Not logged in to LuckyStats, so nothing uploads." : "";
+    renderAsk();
+    renderHandsLine();
+    renderWaiting();
+    renderNext();
+  });
+
+  async function setHands(on) {
+    const r = await act("/api/hands-off", { on }, on ? (hands.noUpload ? "Hands-off on. Not logged in to LuckyStats, so nothing uploads" : "Hands-off on") : "Hands-off off", "Hands-off");
+    if (!r.ok) renderHands();
+  }
+  $("btn-hands-off").addEventListener("click", () => setHands(!hands.on));
+  $("rule-hands-off").addEventListener("change", (e) => setHands(e.target.checked));
+
+  // ── The Wiis ────────────────────────────────────────────────────────────────
+  // Each Wii has its own scoreboard (lib/setups/). The tabs under the header say what
+  // each is doing and pick the one this dock changes; what another one asks goes in the
+  // lines, answered from any tab. With Main alone there's none of it.
+
+  /** The other tab's countdown, question or unreported set, one line a Wii. */
+  const renderWiiLines = guard("other Wiis", () => {
+    const slot = $("wii-asks");
+    const others = several() ? wiis.setups.filter((w) => w.id !== tab) : [];
+    const had = new Map([...slot.children].map((n) => [n.dataset.wii, n]));
+    if ([...had.keys()].join() !== others.map((w) => w.id).join()) {
+      slot.replaceChildren(...others.map((w) => {
+        const line = had.get(w.id) || h("div");
+        line.dataset.wii = w.id;
+        return line;
+      }));
+    }
+    others.forEach((w, i) => {
+      const { says, draw } = wiiLine(w);
+      drawWhen(slot.children[i], says && [w.name, says], () => (says ? draw() : []));
+    });
+    tickAll();
+  });
+
+  const NOT_REPORTED_MS = 3000; // a report on its way isn't one that's missing
+  const wonAt = new Map();      // set id → when it was first seen won, with nothing reporting it
+
+  /** What a Wii that isn't open has to say: { says: null } for nothing. */
+  function wiiLine(w) {
+    const { handsOff: x, autoReport: a } = asks.find((s) => s.id === w.id) || {};
+    if (a && a.pending) {
+      const { ms, ...p } = a.pending;
+      return { says: p, draw: () => [countdown(p, w)] };
+    }
+    const ask = x ? askOf(x, w) : { says: null };
+    if (ask.says) return ask;
+
+    const s = w.set;
+    const row = s && s.setId && ops ? ops.sets.concat(ops.recent).find((r) => r.setId === String(s.setId)) : null;
+    if (!s || !s.won || s.reported || !s.reportable || (row && row.status === "done")) return { says: null };
+    if (!wonAt.has(s.setId)) {
+      wonAt.set(s.setId, Date.now());
+      setTimeout(renderWiiLines, NOT_REPORTED_MS + 50);
+    }
+    if (Date.now() - wonAt.get(s.setId) < NOT_REPORTED_MS) return { says: null };
+    const why = x && x.on ? (x.retrying && x.retrying.error) || x.hold || "" : "";
+    return {
+      says: ["won", s, why],
+      draw: () => {
+        const l = s.score[0] > s.score[1] ? 0 : 1;
+        const box = h("div", "confirm");
+        const msg = h("div", "confirm-msg");
+        msg.append(...rich({ b: w.name }, ": ", { b: `${s.names[l] || "?"} beat ${s.names[1 - l] || "?"} ${s.score[l]}–${s.score[1 - l]}` }, ` isn't reported yet${why ? ` (${why})` : ""}. Report it to start.gg?`));
+        const keys = h("div", "key-row");
+        const yes = button("key next", "Report it");
+        yes.addEventListener("click", async () => {
+          yes.disabled = true;
+          const r = await act("/api/report", { setId: s.setId }, (y) => `Reported: ${y.winnerName} ${y.score}`, "Report failed", w.id);
+          yes.disabled = false;
+          if (r.ok) fetchSets();
+        });
+        const see = button("key", `Open ${w.name}`);
+        see.title = `${w.name}'s tab, to look at its games first`;
+        see.addEventListener("click", () => openTab(w.id));
+        keys.append(yes, see);
+        box.append(msg, keys);
+        return [box];
+      },
+    };
+  }
+
+  /** A Wii that's on the network with nothing connected to it, for the lines under the header. */
+  function wiiIssues() {
+    if (!several()) return [];
+    return wiis.setups.filter((w) => w.tracking && w.unconnected)
+      .map((w) => ({ id: `wii:${w.id}`, level: "warn", text: `${w.name} is on the network and nothing is connected to it, so its games aren't followed. In the Slippi Launcher's console page, press Connect on ${w.nick}` }));
+  }
+
+  async function openTab(id) {
+    const r = await api("/api/setups/open", { id });
+    if (!r.ok) toast(`Couldn't open it: ${r.error || "no answer from the app"}`, false);
+  }
+
+  const tabNodes = new Map(); // setup id → its tab's nodes, changed in place: a push never takes one from under a thumb
+
+  function buildTab(w) {
+    const b = button("wii-tab");
+    const top = h("span", "wii-tab-top");
+    const ui = { b, name: h("span", "wii-tab-name fit"), air: h("span", "chip air", "On air"), say: h("span", "wii-tab-say"), left: h("span", "fit"), score: h("b", ""), right: h("span", "fit") };
+    top.append(h("i", "wii-dot"), ui.name, ui.air, ui.say);
+    const set = h("span", "wii-tab-set");
+    set.append(ui.left, ui.score, ui.right);
+    b.append(top, set);
+    b.addEventListener("click", () => { if (w.id !== tab) openTab(w.id); });
+    return ui;
+  }
+
+  // ── Which Wii is on stream ──
+  // A key each (lib/setups/on-air.js), and one more for a side without the player
+  // camera. One press at a time: while OBS is changing, they wait.
+
+  const airNodes = new Map(); // setup id → { b, bare }: its key, and the one with no camera (null for Main)
+  /** Every Wii viewers see, the big one first. */
+  const onStream = () => (wiis ? [wiis.onAir, ...(wiis.beside || [])] : []);
+
+  async function putOnAir(id, { sure = false, camera = true } = {}) {
+    const w = wiiOf(id);
+    const r = await api("/api/setups/on-air", { id, sure, camera });
+    const on = `on stream${camera ? "" : " with no player camera"}`;
+    if (r.ok) return toast(r.already ? `${w.name} is already ${on}` : r.warning ? `${w.name} is ${on}, but ${r.warning}` : `${w.name} is ${on}`, !r.warning);
+    if (!r.confirm) return toast(`Couldn't change it: ${r.error || "no answer from the app"}`, false);
+    confirmIn($("air-confirm"), {
+      html: rich({ b: w.name }, `: ${r.error}. Put it on anyway?`),
+      yes: "Put it on", onYes: () => putOnAir(id, { sure: true, camera }),
+    });
+  }
+
+  function renderAir(rows) {
+    const row = $("air-row");
+    row.hidden = !rows.length;
+    if ([...airNodes.keys()].join() !== rows.map((w) => w.id).join()) {
+      airNodes.clear();
+      row.replaceChildren(h("span", "air-label", "On stream"));
+      for (const w of rows) {
+        const b = button("key air-key");
+        b.addEventListener("click", () => putOnAir(w.id));
+        const bare = w.id === "main" ? null : button("key air-key air-bare", "No cam");
+        bare?.addEventListener("click", () => putOnAir(w.id, { camera: false }));
+        airNodes.set(w.id, { b, bare });
+        const pair = h("span", "air-one");
+        pair.append(b, ...(bare ? [bare] : []));
+        row.append(pair);
+      }
+      row.append(severalKey);
+    }
+    const { changing } = wiis.air || {};
+    const many = onStream().length > 1;
+    for (const w of rows) {
+      const { b, bare } = airNodes.get(w.id);
+      const up = !many && w.id === wiis.onAir;
+      const on = up && wiis.camera !== false;
+      const asks = w.mirror === false ? ". Its mirror is closed, so this asks first" : "";
+      if (b.textContent !== w.name) b.textContent = w.name;
+      light(b, on);
+      b.classList.toggle("busy", changing === w.id);
+      b.disabled = !!changing;
+      setTitle(b, changing ? "OBS is changing which Wii is on stream"
+        : on ? `Viewers see ${w.name}: its game, its sound and its set`
+        : up ? `Bring the player camera back beside ${w.name}'s game`
+        : many ? `Show viewers ${w.name} by itself${asks}`
+        : `Show viewers ${w.name}: OBS goes to its game and its sound, the overlays to its set, and the dock to its tab${asks}`);
+      if (!bare) continue;
+      light(bare, up && !on);
+      bare.disabled = !!changing;
+      bare.setAttribute("aria-label", `${w.name}, no player camera`);
+      setTitle(bare, changing ? "OBS is changing which Wii is on stream"
+        : up && !on ? `Viewers see ${w.name} with no player camera: the side panel fills its place`
+        : up ? "Take the player camera off: the side panel fills its place"
+        : `Show viewers ${w.name} with no player camera, for a Wii in another room: the side panel fills its place${asks}`);
+    }
+  }
+
+  $("btn-air-this").addEventListener("click", () => putOnAir(tab));
+
+  // Several at once: one big game with the others small beside it. Picked first and
+  // put on together; from then on a press changes what's on stream there and then.
+  let lineUp = null; // [big, ...small] being picked, or null
+  const severalKey = button("key air-key", "Several");
+  const airMany = new Map(); // setup id → { shown, big }
+  const airGo = button("key mini go", "Show them");
+  const airDrop = button("key mini", "Cancel");
+
+  async function putSeveral([id, ...beside]) {
+    const r = await api("/api/setups/on-air", { id, beside });
+    if (!r.ok) return toast(`Couldn't change it: ${r.error || "no answer from the app"}`, false);
+    lineUp = null;
+    renderWiis();
+    if (r.warning) return toast(`They're on stream, but ${r.warning}`, false);
+    toast(`${[id, ...beside].map((x) => wiiOf(x).name).join(", ")} on stream, ${wiiOf(id).name} big`);
+  }
+  /** A press on the line: what's being picked, or what's on stream. */
+  function pickSeveral(list) {
+    if (!lineUp) return putSeveral(list);
+    lineUp = list;
+    renderWiis();
+  }
+  severalKey.addEventListener("click", () => {
+    if (onStream().length > 1) return;
+    lineUp = lineUp ? null : [wiis.onAir, ...wiis.setups.map((w) => w.id).filter((id) => id !== wiis.onAir)];
+    renderWiis();
+  });
+  airGo.addEventListener("click", () => putSeveral(lineUp));
+  airDrop.addEventListener("click", () => { lineUp = null; renderWiis(); severalKey.focus(); });
+
+  function renderSeveral(rows) {
+    const line = $("air-several");
+    const many = onStream().length > 1;
+    if (many || !rows.length) lineUp = null;
+    if (lineUp) lineUp = lineUp.filter((id) => wiiOf(id));
+    if (lineUp && lineUp.length < 2) lineUp = null;
+    const { changing } = wiis.air || {};
+    light(severalKey, many);
+    severalKey.setAttribute("aria-expanded", String(many || !!lineUp));
+    severalKey.classList.toggle("open", !!lineUp);
+    severalKey.disabled = !!changing;
+    setTitle(severalKey, many ? "Several Wiis are on stream: change them on the line below, or press a Wii to show it by itself"
+      : lineUp ? "Close this without changing the stream"
+      : "Show viewers two to four Wiis at once: one big game with its sound, the others small beside it. Pick them first");
+    line.hidden = !many && !lineUp;
+    if ([...airMany.keys()].join() !== rows.map((w) => w.id).join()) {
+      airMany.clear();
+      line.replaceChildren();
+      for (const w of rows) {
+        const ui = { shown: button("key mini"), big: button("key mini air-big", "Big") };
+        const pair = h("span", "air-pair");
+        const now = () => lineUp || onStream();
+        ui.shown.addEventListener("click", () => pickSeveral(now().includes(w.id) ? now().filter((id) => id !== w.id) : [...now(), w.id]));
+        // The two trade places, so the rest stay where viewers last saw them.
+        ui.big.addEventListener("click", () => {
+          const list = now();
+          if (list[0] === w.id) return;
+          pickSeveral(list.includes(w.id) ? list.map((id) => (id === w.id ? list[0] : id === list[0] ? w.id : id)) : [w.id, ...list]);
+        });
+        pair.append(ui.shown, ui.big);
+        airMany.set(w.id, ui);
+        line.append(pair);
+      }
+      line.append(airGo, airDrop);
+    }
+    if (line.hidden) return;
+    const list = lineUp || onStream();
+    for (const w of rows) {
+      const { shown, big } = airMany.get(w.id);
+      const on = list.includes(w.id), isBig = list[0] === w.id;
+      const card = w.mirror === false ? " Its mirror is closed, so it has a score card in place of its game." : "";
+      if (shown.textContent !== w.name) shown.textContent = w.name;
+      light(shown, on);
+      light(big, isBig);
+      shown.disabled = !!changing || (on && (isBig || list.length < 3));
+      big.disabled = !!changing;
+      setTitle(shown, !on ? `Show ${w.name} as well, small.${card}`
+        : isBig ? `${w.name} is the big one: make another one big first to take it off.${card}`
+        : list.length < 3 ? "Several needs at least two: press a Wii above to show it by itself"
+        : `Take ${w.name} off.${card}`);
+      setTitle(big, isBig ? `${w.name} is the big one: its sound is heard, and the dock's other overlays follow it` : `Make ${w.name} the big one, with its sound`);
+    }
+    airGo.hidden = airDrop.hidden = !lineUp;
+    airGo.disabled = !!changing;
+    setTitle(airGo, "Put these on stream together");
+    setTitle(airDrop, "Close this without changing the stream");
+  }
+
+  /** What a tab says beside its name: the one thing worth knowing about that Wii now. */
+  function tabSays(w) {
+    if (!w.tracking) return ["Not tracked", "Its games are ignored until Tracking is back on"];
+    if (w.missing) return ["No folder", `Its folder isn't there: ${w.folder || "none set"}`];
+    if (w.unconnected) return ["Not connected", "It's on the network and nothing is connected to it: press Connect in the Slippi Launcher"];
+    if (w.waiting) return [`${w.waiting} to name`, "Sets waiting for a name, under Waiting for a name on its tab"];
+    if (w.mirror === true) return ["Mirror open", "The Slippi Launcher's mirror of it is open"];
+    if (w.mirror === false) return ["Mirror closed", "Its score is kept without a mirror. It needs one to go on stream"];
+    return ["", ""];
+  }
+
+  const renderWiis = guard("Wiis", () => {
+    const bar = $("wii-tabs");
+    const rows = several() ? wiis.setups : [];
+    bar.hidden = !rows.length;
+    if ([...tabNodes.keys()].join() !== rows.map((w) => w.id).join()) {
+      tabNodes.clear();
+      rows.forEach((w) => tabNodes.set(w.id, buildTab(w)));
+      bar.replaceChildren(...[...tabNodes.values()].map((ui) => ui.b));
+    }
+    for (const w of rows) {
+      const ui = tabNodes.get(w.id);
+      const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+      const [say, why] = tabSays(w);
+      const s = w.set;
+      const none = !s || !s.names.some(Boolean);
+      light(ui.b, w.id === tab);
+      ui.b.classList.toggle("live", w.live);
+      ui.air.classList.toggle("gone", !onStream().includes(w.id));
+      put(ui.name, w.name);
+      put(ui.say, say);
+      put(ui.left, none ? (s ? "No name yet" : "No set") : s.names[0] || "?");
+      put(ui.score, s ? `${s.score[0]}–${s.score[1]}` : "");
+      put(ui.right, none ? "" : s.names[1] || "?");
+      setTitle(ui.b, `${w.name}${w.live ? ", in a game" : ""}. ${why ? `${why}. ` : ""}${w.id === tab ? "The dock, the hotkeys and the Stream Deck change this one" : "Press to change this one from the dock, the hotkeys and the Stream Deck"}`);
+    }
+
+    renderAir(rows);
+    renderSeveral(rows);
+    const open = rows.find((w) => w.id === tab);
+    const off = !!open && !onStream().includes(open.id);
+    $("strip").classList.toggle("off-air", off);
+    $("off-air").hidden = !off;
+    $("score-off").hidden = !off;
+    if (off) {
+      $("off-air-text").textContent = `${open.name} isn't on stream: this is its own set.`;
+      $("btn-air-this").disabled = !!(wiis.air && wiis.air.changing);
+      setTitle($("btn-air-this"), `Show viewers ${open.name}'s game and this set`);
+      $("score-off").textContent = `${open.name}, off air`;
+      $("wii-tracking").checked = open.tracking;
+    }
+    renderSetsOn();
+    renderWiiLines();
+    renderAlerts();
+    renderSides();
+  });
+
+  $("wii-tracking").addEventListener("change", async (e) => {
+    const on = e.target.checked;
+    const w = wiiOf(tab);
+    const r = await act("/api/setups/update", { id: w.id, tracking: on }, on ? `Following ${w.name}'s games again` : `${w.name}'s games are ignored until this is back on`, "Couldn't change that");
+    if (!r.ok) renderWiis();
+  });
+
+  /**
+   * Another tab is open, from here or from another dock: what was half typed or half
+   * asked here was about the last one's set, and would land on this one's.
+   */
+  function turnTo(id) {
+    const was = tab;
+    tab = id;
+    if (!was || was === id) return;
+    for (const input of document.querySelectorAll("[data-saved]")) {
+      delete input.dataset.dirty;
+      delete input.dataset.sending;
+      if (document.activeElement === input) input.blur();
+    }
+    if (renaming) renaming.drop();
+    closePicker();
+    pendingLoad = choosing = whoWas = null;
+    for (const slot of ["report-confirm", "clear-confirm", "earlier-games"]) {
+      $(slot).replaceChildren();
+      delete $(slot).dataset.says;
+    }
+    renderAutoReport(null);
+    if (status) status = { ...status, currentSet: null, portMapping: null }; // the last tab's, until the app says this one's
+    followed = true; // a game already on over there isn't one starting
+    renderWiis();
+  }
+
+  // ── Side setups ──
+  // Settings, Wii: the Wiis beside Main (lib/setups/manage.js).
+
+  let folders = null; // the Launcher's, once asked for
+
+  async function sideAct(path, body, ok, failed) {
+    const r = await act(path, body, ok, failed);
+    if (r.ok) folders = null;
+    return r;
+  }
+
+  async function findFolders() {
+    const r = await api("/api/settings/launcher");
+    folders = r.ok ? r.folders || [] : [];
+    if (!r.ok) toast(r.error || "Couldn't read the Slippi Launcher's settings", false);
+    renderSides();
+  }
+
+  /** One field of a Wii's row: sent when it's left, put back by Escape or a refusal. */
+  function sideField(w, name, label, value, send, attrs = {}) {
+    const wrap = h("label", "field");
+    const input = h("input", "");
+    Object.assign(input, { type: "text", spellcheck: false, autocomplete: "off", ...attrs });
+    input.dataset.key = `side:${w.id}:${name}`;
+    input.value = value;
+    input.dataset.was = value;
+    const back = () => { input.value = input.dataset.was; };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") input.blur();
+      if (e.key === "Escape") { back(); input.blur(); }
+    });
+    input.addEventListener("change", async () => {
+      const v = input.value.trim();
+      if (v === input.dataset.was) return;
+      const r = await sideAct("/api/setups/update", { id: w.id, ...send(v) }, `${w.name}: ${label.toLowerCase()} saved`, `Couldn't save the ${label.toLowerCase()}`);
+      if (r.ok) input.dataset.was = v;
+      else back();
+    });
+    wrap.append(h("span", "", label), input);
+    return wrap;
+  }
+  const stationOf = (v) => ({ station: v === "" ? null : Number.isInteger(Number(v)) ? Number(v) : v }); // the app says what's wrong with the rest
+
+  function sideRow(w) {
+    const row = h("div", "side-row");
+    const main = w.id === "main";
+    const head = h("div", "side-row-head");
+    head.append(h("span", "wii-name fit", w.name));
+    if (onStream().includes(w.id)) head.append(h("span", "chip air", "On air"));
+    const track = h("label", "switch");
+    const box = Object.assign(h("input"), { type: "checkbox", checked: w.tracking, disabled: onStream().includes(w.id) || !several() });
+    box.dataset.key = `side:${w.id}:tracking`;
+    box.addEventListener("change", async () => {
+      const r = await sideAct("/api/setups/update", { id: w.id, tracking: box.checked }, null, "Couldn't change that");
+      if (!r.ok) box.checked = !box.checked;
+    });
+    track.append(box, h("span", "", "Tracking"));
+    track.title = box.disabled ? "The Wii on stream is always tracked" : "Off, its games are ignored: for a friendlies TV";
+    head.append(track);
+    row.append(head, h("div", "wii-line", [w.folder || "No folder", w.missing && "not there", w.nick && `nickname ${w.nick}`].filter(Boolean).join(" · ")));
+    const fields = h("div", "side-fields");
+    if (!main) fields.append(sideField(w, "name", "Name", w.name, (name) => ({ name }), { maxLength: 20 }));
+    const station = sideField(w, "station", "Station", w.station ? String(w.station) : "", stationOf, { inputMode: "numeric", maxLength: 3, placeholder: "None" });
+    station.title = "Its station number on start.gg, if you use them: a set assigned there is tried first";
+    fields.append(station);
+    if (!main) {
+      fields.append(sideField(w, "folder", "Folder", w.folder || "", (folder) => ({ folder })));
+      const slot = h("div");
+      const off = key("Remove", "ghost mini");
+      off.title = `Take ${w.name} off the app. Its replays stay in its folder`;
+      off.addEventListener("click", () => removeSide(w, slot));
+      row.append(fields, off, slot);
+    } else row.append(fields);
+    return row;
+  }
+
+  /** Always asks: with what's on its scoreboard, when something is. */
+  function removeSide(w, slot) {
+    const go = () => sideAct("/api/setups/remove", { id: w.id, sure: true }, `${w.name} removed. Its replays are still in its folder`, `Couldn't remove ${w.name}`);
+    const { set } = wiiOf(w.id) || w; // as it is now, not when the row was drawn
+    const s = set && !set.reported ? set : null;
+    const on = s && (s.names.some(Boolean) ? vs(s.names) : "Games with no name");
+    confirmIn(slot, {
+      html: on ? rich({ b: on }, ` ${s.names.some(Boolean) ? "is" : "are"} on its scoreboard, not reported. Remove `, { b: w.name }, " anyway? Its replays stay.")
+        : rich("Remove ", { b: w.name }, "? Its replays stay in its folder."),
+      yes: "Remove it",
+      onYes: go,
+    });
+  }
+
+  const renderSides = guard("side setups", () => {
+    if (!wiis) return;
+    const { blocked, room, aside } = wiis;
+    const n = wiis.setups.length;
+    setSum("sum-sides", aside.length ? `${aside.join(", ")} set aside` : n > 1 ? `${n} Wiis` : "Main only");
+    // The names and scores change all night; the rows only when what they hold does.
+    const kept = wiis.setups.map(({ id, name, folder, nick, station, tracking, missing }) => ({ id, name, folder, nick, station, tracking, missing }));
+    const list = $("sides-list");
+    if (!list.contains(document.activeElement) && !list.querySelector(".confirm")) drawWhen(list, [kept, onStream()], () => wiis.setups.map(sideRow));
+
+    const why = blocked || (room ? "" : "That's all four: Main and three more.");
+    $("sides-note").textContent = [aside.length ? `${aside.join(" and ")} ${aside.length > 1 ? "come" : "comes"} back when this is cleared.` : "", why].filter(Boolean).join(" ");
+    $("side-add").classList.toggle("gone", !!why);
+    const free = folders && folders.filter((f) => !wiis.setups.some((w) => w.folder && samePath(w.folder, f.path)));
+    drawWhen($("side-folders"), free, () => (!free ? [] : free.length ? free.slice(0, 8).map((f) => {
+      const b = key(f.label, "mini");
+      b.dataset.key = `side-folder:${f.path}`;
+      b.title = f.path + (f.newestMs ? `, newest replay ${new Date(f.newestMs).toLocaleString()}` : ", no replays yet");
+      b.addEventListener("click", () => { $("side-folder").value = f.path; $("side-name").focus(); });
+      return b;
+    }) : [h("span", "u-note", "The Slippi Launcher has no other Wii's folder on this PC. Connect the Wii there first.")]));
+  });
+
+  $("sides-list").addEventListener("focusout", () => setTimeout(renderSides)); // what changed while it was being typed in
+  $("btn-side-find").addEventListener("click", findFolders);
+  $("btn-side-add").addEventListener("click", async () => {
+    const folder = $("side-folder").value.trim();
+    if (!folder) return toast("Pick its folder first", false);
+    $("btn-side-add").disabled = true;
+    const name = $("side-name").value.trim();
+    const r = await sideAct("/api/setups/add", { folder, ...(name && { name }), ...stationOf($("side-station").value.trim()) }, "Added. It has a tab at the top now", "Couldn't add it");
+    $("btn-side-add").disabled = false;
+    if (r.ok) for (const id of ["side-folder", "side-name", "side-station"]) $(id).value = "";
+    renderSides();
   });
 
   // ── This device ─────────────────────────────────────────────────────────────
@@ -6231,6 +7085,7 @@
     art: () => fetchArt(),
     wiinet: () => fetchWiiNet(),
     wiis: () => fetchWiiLink(),
+    sides: () => renderSides(),
     theme: () => fetchSetup(),
     sources: () => fetchSetup(),
     hotkeys: () => fetchSetup(),
@@ -6238,12 +7093,29 @@
     machine: () => fetchSetup(),
   };
   const pages = window.DockPages({ guard, api, act, toast, confirmIn, store, button, finder, focusFirst, setFold, fitNames, onShown, device,
-    onPlaced: () => { renderNext(); renderBairTvGuarded(); }, // which keys and blocks are in sight
+    onPlaced: () => { renderNext(); renderHands(); renderBairTvGuarded(); }, // which keys and blocks are in sight
     isFolded: (card) => !!folds[card.dataset.foldKey] });
 
   // ── Wiring ──────────────────────────────────────────────────────────────────
 
   const ov = window.Overlay.connect({ tag: "dock", namespace: "/dock" });
+
+  // Said before anything of that tab's, so what follows is drawn for it.
+  ov.on("tab", (t) => turnTo(t.id));
+  ov.on("setups", (v) => { wiis = v; renderWiis(); });
+  ov.on("asks", (list) => {
+    asks = list;
+    for (const { id, name, handsOff, autoReport } of list) {
+      for (const [kind, said] of [["hands", handsOff && handsOff.said], ["report", autoReport && autoReport.last]]) {
+        if (isNews(id, kind, said)) toast(`${name}: ${said.text}`, said.ok);
+      }
+      if (autoReport && autoReport.pending) endsAt[id] = Date.now() + autoReport.pending.ms;
+    }
+    const open = choosing || whoWas;
+    const theirs = open && open.wii && list.find((s) => s.id === open.wii);
+    if (open && open.wii && !(theirs && theirs.handsOff && ["unsure", "naming"].includes(theirs.handsOff.state))) choosing = whoWas = null;
+    renderWiiLines();
+  });
 
   let onAirKey = null;
   ov.select("scoreboard", (now) => {
@@ -6256,6 +7128,7 @@
     renderRules();
     renderPicker();
     renderCrewTab();
+    renderHands();
     // The Player list with no search lists who's on the scoreboard; it follows
     // a new set, unless a player is open in the editor.
     const who = sb ? sb.sides.map((s) => s.players.map((p) => `${p.playerId}:${p.tag}`).join(",")).join("|") : "";
@@ -6302,7 +7175,6 @@
 
   // The app sends the running game again when the ports are swapped, and to a
   // dock whose connection came back: neither is a game starting.
-  let followed = false;
   ov.on("game:start", () => {
     gameLive = true;
     renderLamp();
@@ -6321,12 +7193,32 @@
   ov.on("clip:error", (c) => toast(`Clip failed: ${(c && c.error) || "OBS didn't save it"}`, false));
   // A crew game that changed no stocks, or started with a side nobody sent in for.
   ov.on("crew:notice", (n) => toast((n && n.text) || "Crew battle: check the stocks", !!(n && n.ok)));
-  ov.on("settings", (st) => { settingsState = st; renderSettings(); });
+  ov.on("settings", (st) => { settingsState = st; renderSettings(); renderFill(); });
   ov.on("wii-network", (v) => { wiiNet = v; renderWiiNet(); });
   ov.on("wii-link", (v) => { wiiLink = v; renderWiiLink(); renderWiiLed(); });
   ov.on("replays", (r) => { replays = r; renderReplays(); });
-  ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); renderActions(); });
+  ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); renderActions(); renderWiiLines(); });
   ov.on("auto-report", renderAutoReport);
+  ov.on("hands-off", (x) => {
+    const news = isNews(tab, "hands", x.said);
+    const undo = JSON.stringify(hands && hands.undo) !== JSON.stringify(x.undo);
+    hands = x;
+    // Answered on another dock, or dropped: what was being picked here is gone.
+    const open = choosing || whoWas;
+    if (open && !open.wii && (open.id ? !x.waiting.some((w) => w.id === open.id) : !["unsure", "naming"].includes(x.state))) choosing = whoWas = null;
+    renderHands();
+    if (undo) renderReplays(); // its Wrong set key
+    if (news) toast(x.said.text, x.said.ok);
+  });
+  ov.on("players-fill", (f) => {
+    const news = filledAt !== null && !f.running && f.at !== filledAt;
+    filling = f;
+    filledAt = f.at || 0;
+    renderFill();
+    if (!news) return;
+    if (playersFetched) fetchPlayers();
+    if (rosterFetched) fetchRoster();
+  });
   ov.on("bair-channel", (b) => { bair = b; renderBair(); renderSoon(); });
   ov.on("bair-auto", (a) => { bairAuto = a; renderBair(); });
   ov.on("bair-replay", (r) => { bairReplay = r; renderBair(); });
@@ -6394,6 +7286,8 @@
     get scoreboard() { return sb; },
     get status() { return status; },
     get gameLive() { return gameLive; },
+    get tab() { return tab; },
+    get wiis() { return wiis; },
     get picking() { return picking; },
     get sets() { return sets; },
     get players() { return players; },

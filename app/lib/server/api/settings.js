@@ -11,9 +11,9 @@ const { launcherFolders } = require("../../slippi-launcher");
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { settings, settingsView: () => object, replays, luckyAccount }
+ * @param {object} deps — { settings, settingsView: () => object, replays, luckyAccount, manage? }
  */
-function register(app, { settings, settingsView, replays, luckyAccount }) {
+function register(app, { settings, settingsView, replays, luckyAccount, manage = null }) {
   if (!settings) return;
 
   app.get("/api/settings", (req, res) => {
@@ -31,6 +31,8 @@ function register(app, { settings, settingsView, replays, luckyAccount }) {
     if ("LUCKYSTATS_UPLOAD_KEY" in values && !settings.account()?.key && replays?.uploadBusy?.()) {
       return res.status(409).json({ ok: false, error: "A set is still uploading with the current key — wait for it (or cancel it in LuckyStats uploads), then change the key" });
     }
+    const taken = manage?.mainFolderError(values.SLP_FOLDER);
+    if (taken) return res.status(409).json({ ok: false, error: taken });
     const r = settings.save(values);
     if (!r.ok) return res.status(400).json(r);
     if (r.changed.length) console.log(`[settings] Saved from the dock: ${r.changed.join(", ")}`);

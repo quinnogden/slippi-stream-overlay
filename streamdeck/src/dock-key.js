@@ -11,11 +11,11 @@
  * pressed (offline, Bair off, not startable…); a Bair channel on the
  * operator's scene picture (imgs/scene-idle.png, scene-live.png — their
  * MeleeTournament scene keys'). State 1 when lit, 0 otherwise, as before.
- * A press it can't send shows the alert; a confirm key's first press reads
- * "Sure?" for 3s and only a second press in that time sends it.
+ * A press it can't send shows the alert; a confirm key's first press asks
+ * ("Sure?") for 3s and only a second press in that time sends it.
  */
 import streamDeck, { SingletonAction } from "@elgato/streamdeck";
-import { COMMANDS, GROUPS, byId, look } from "./commands.js";
+import { COMMANDS, GROUPS, byId, look, question } from "./commands.js";
 import { PAGE_NAMES, DEFAULT_PAGES, PROFILES } from "./pages.js";
 import { keyArt } from "./key-art.js";
 import { readFileSync } from "node:fs";
@@ -39,7 +39,7 @@ export class DockKey extends SingletonAction {
     this.log = log;
     this.settings = new Map();   // action id → settings
     this.drawn = new Map();      // action id → the last look, so an unchanged key isn't redrawn
-    this.armed = new Map();      // action id → the timer of a confirm key's first press
+    this.armed = new Map();      // action id → a confirm key's first press: { timer, asks }
     this.busy = new Set();       // action ids with a request still out
     link.onChange(() => this.drawAll());
   }
@@ -51,8 +51,12 @@ export class DockKey extends SingletonAction {
   }
   onWillDisappear(ev) {
     this.drawn.delete(ev.action.id);
-    clearTimeout(this.armed.get(ev.action.id));
-    this.armed.delete(ev.action.id);
+    this.disarm(ev.action.id);
+  }
+  disarm(id) {
+    clearTimeout(this.armed.get(id)?.timer);
+    this.armed.delete(id);
+    this.drawn.delete(id);
   }
   onDidReceiveSettings(ev) {
     this.settings.set(ev.action.id, ev.payload.settings || {});
@@ -67,7 +71,7 @@ export class DockKey extends SingletonAction {
       streamDeck.ui.sendToPropertyInspector({
         event: "commands",
         pages: Object.keys(PAGE_NAMES).map((p) => ({ key: p, profile: PROFILES[p], pages: PAGE_NAMES[p].map(([name, label]) => ({ name, label, page: DEFAULT_PAGES[p][name] })) })),
-        groups: GROUPS.map((g) => ({ label: g, items: COMMANDS.filter((c) => c.group === g).map((c) => ({ value: c.id, label: c.label + (c.confirm ? " (press twice)" : "") })) })),
+        groups: GROUPS.map((g) => ({ label: g, items: COMMANDS.filter((c) => c.group === g).map((c) => ({ value: c.id, label: c.label + (c.confirm === true ? " (press twice)" : "") })) })),
       }).catch(() => {});
     }
   }
@@ -80,7 +84,7 @@ export class DockKey extends SingletonAction {
     const s = this.settings.get(action.id) || {};
     const l = look(byId(s.command), this.link.state, this.link.connected);
     const armed = this.armed.has(action.id);
-    const title = armed ? "Sure?" : l.title;
+    const title = armed ? this.armed.get(action.id).asks : l.title;
     const live = s.liveTitle !== false || armed || l.off === "offline" || l.off === "unset" || l.off === "series";
     const key = JSON.stringify([title, live, l.lit, l.off, armed]);
     if (this.drawn.get(action.id) === key) return;
@@ -98,12 +102,13 @@ export class DockKey extends SingletonAction {
     const cmd = byId(s.command);
     const l = look(cmd, this.link.state, this.link.connected);
     if (l.off) { ev.action.showAlert().catch(() => {}); return; }
-    if (cmd.confirm && !this.armed.has(id)) {
-      this.armed.set(id, setTimeout(() => { this.armed.delete(id); this.drawn.delete(id); this.draw(ev.action); }, CONFIRM_MS));
+    const asks = question(cmd, this.link.state);
+    if (asks && !this.armed.has(id)) {
+      this.armed.set(id, { asks, timer: setTimeout(() => { this.disarm(id); this.draw(ev.action); }, CONFIRM_MS) });
       this.draw(ev.action);
       return;
     }
-    if (this.armed.has(id)) { clearTimeout(this.armed.get(id)); this.armed.delete(id); this.drawn.delete(id); this.draw(ev.action); }
+    if (this.armed.has(id)) { this.disarm(id); this.draw(ev.action); }
     // One request per key at a time: a second press while the first is out
     // (a slow report) would send it twice.
     if (this.busy.has(id)) return;

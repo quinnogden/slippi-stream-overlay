@@ -68,9 +68,11 @@ const pct = (n) => `${Number(n).toFixed(n >= 10 ? 0 : 1)}%`;
  * @param {object|null} f — ObsClient.health()
  * @param {{ setLoaded?: boolean, gameLive?: boolean, gameSince?: number|null, pages?: string[],
  *           pictures?: object[], hiddenPage?: object|null, program?: string|null, bair?: object|null,
- *           gameInput?: string|null }} app —
- *   pictures and hiddenPage: picture-watch.js; program: the scene on air; bair: channels.js facts();
- *   gameInput: the input Bair has the game's sound on now (bair/game-switch.js), over the one picked
+ *           gameInput?: string|null, airProblem?: string|null, air?: string }} app —
+ *   pictures and hiddenPage: picture-watch.js, a game's with its own Wii's { live, since, onAir, of } when there's
+ *   more than one (control-status.js); program: the scene on air; bair: channels.js facts();
+ *   gameInput: the input the game's sound is on now (bair/game-switch.js, setups/on-air.js), over the one picked;
+ *   airProblem: why OBS doesn't show the Wii on stream, `air` its id (setups/on-air.js)
  * @param {number} now
  */
 function evaluate(f, app = {}, now = Date.now()) {
@@ -168,14 +170,19 @@ function evaluate(f, app = {}, now = Date.now()) {
     }
   }
 
+  if (app.airProblem) add("obs", "error", "on-air", app.airProblem, { label: "Try again", action: "on-air", input: app.air });
+
   // ── The pictures ────────────────────────────────────────────────────────────
   const restart = (name) => ({ label: "Restart", action: "restart-input", input: name });
   for (const p of app.pictures || []) {
     const game = p.role === "game";
-    if (game && !gameLive) continue;   // between games nothing says what it should show
-    const black = p.darkSince != null && now - (game ? Math.max(p.darkSince, app.gameSince ?? 0) : p.darkSince) >= GRACE.black;
-    const frozen = p.stillSince != null && now - (game ? Math.max(p.stillSince, app.gameSince ?? 0) : p.stillSince) >= GRACE.frozen;
-    if (black) add("obs", game ? "error" : "warn", `black:${p.name}`, game ? `The game's picture (${p.name}) is black` : `The camera "${p.name}" is black or unplugged`, restart(p.name));
+    const from = p.since ?? app.gameSince ?? 0;
+    if (game && !(p.live ?? gameLive)) continue;   // between games nothing says what it should show
+    const black = p.darkSince != null && now - (game ? Math.max(p.darkSince, from) : p.darkSince) >= GRACE.black;
+    const frozen = p.stillSince != null && now - (game ? Math.max(p.stillSince, from) : p.stillSince) >= GRACE.frozen;
+    if (game && p.onAir === false) {
+      if (black || frozen) add("obs", "warn", `black:${p.name}`, `${p.of}'s picture (${p.name}) is ${black ? "black" : "stuck"}: it isn't ready to go on stream`, restart(p.name));
+    } else if (black) add("obs", game ? "error" : "warn", `black:${p.name}`, game ? `The game's picture (${p.name}) is black` : `The camera "${p.name}" is black or unplugged`, restart(p.name));
     else if (frozen) add("obs", "warn", `frozen:${p.name}`, game ? `The game's picture (${p.name}) hasn't moved for ${Math.round(GRACE.frozen / 1000)} seconds` : `The camera "${p.name}" is frozen or unplugged`, restart(p.name));
   }
 

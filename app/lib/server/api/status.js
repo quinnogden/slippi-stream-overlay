@@ -7,9 +7,12 @@ const { APP_ID } = require("../../port-guard");
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { store, refreshControlStatus, playerStatsSnapshot }
+ * @param {object} deps — { setups?, refreshControlStatus }
  */
-function register(app, { store, refreshControlStatus, playerStatsSnapshot }) {
+function register(app, { setups = null, refreshControlStatus }) {
+  /** The Wii the overlays are showing. */
+  const shown = (req) => setups?.onAir ?? req.setup;
+
   // Lets an app that finds this port busy confirm the occupant is one of its
   // own — and which process to stop — instead of asking the operator for netstat.
   app.get("/api/identity", (req, res) => {
@@ -22,13 +25,13 @@ function register(app, { store, refreshControlStatus, playerStatsSnapshot }) {
 
   // Everything the overlays are drawing — the same object `state:full` sends.
   app.get("/api/state", (req, res) => {
-    res.json(store.snapshot());
+    res.json(shown(req).store.snapshot());
   });
 
   // The side panel's stats snapshot — the same object `player_stats` pushes.
   // For checking what the overlay is being fed, from a browser.
   app.get("/api/player-stats", (req, res) => {
-    res.json(playerStatsSnapshot());
+    res.json(shown(req).playerStats.snapshot());
   });
 }
 

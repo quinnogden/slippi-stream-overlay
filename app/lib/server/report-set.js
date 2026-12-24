@@ -39,14 +39,15 @@ function createReportSet(ctx, refreshControlStatus) {
 
   /**
    * Report the loaded set to start.gg with the scoreboard's result.
+   * @param {ScoreboardStore} [own] — a set that isn't on the scoreboard, in a store of its own (lib/hands-off/)
    * @returns {Promise<{ ok: boolean, winnerName?: string, score?: string, error?: string }>}
    */
-  async function reportCurrentSet() {
-    const { setId } = store.scoreboard();
-    const { canReport, reason } = evaluateReportability(ctx, setId);
+  async function reportCurrentSet(own = store) {
+    const { setId } = own.scoreboard();
+    const { canReport, reason } = evaluateReportability({ startgg, store: own }, setId);
     if (!canReport) return { ok: false, error: reason };
 
-    const r = store.reportable();
+    const r = own.reportable();
     const result = await startgg.reportSet(r.setId, r.winnerEntrantId, gameDataOf(r));
     if (!result.ok) return result;
 
@@ -57,8 +58,8 @@ function createReportSet(ctx, refreshControlStatus) {
     // setId / winnerId / scores: what the bracket shows until start.gg's lists catch up, and
     // sets: start.gg's own answer — the set and the ones it changed (event-service afterAction).
     const scores = Object.fromEntries(r.sides.map((s) => [String(s.entrantId), s.score]));
-    store.markReported(r.setId, scores);
-    return { ok: true, winnerName, score: `${r.sides[0].score}-${r.sides[1].score}`,
+    own.markReported(r.setId, scores);
+    return { ok: true, winnerName, score: r.sides.map((s) => s.score).sort((a, b) => b - a).join("-"),
              setId: String(r.setId), winnerId: String(r.winnerEntrantId), scores, sets: result.sets ?? [] };
   }
 

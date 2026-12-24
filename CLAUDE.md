@@ -72,44 +72,65 @@ LuckyStats ← replays/uploader.js (each stream set's .slp + context.json, after
 index.js                   composition root
 config.js                  committed defaults     config.local.js  gitignored (token, per-machine paths)
 clipper-settings.json      gitignored, written by the dock — must stay at this path
-data/                      gitignored: live-state.json, dock-layout.json, crews.json, stream-sets.json, and local_players.json by default
+data/                      gitignored: live-state.json (a side Wii's: live-state-<id>.json), dock-layout.json, crews.json, stream-sets.json, hands-off.json, setups.json, and local_players.json by default
 *.example.*                tracked samples of the per-machine files (config.local, clipper-settings,
                            data/local_players) — docs/FRESH-INSTALL.md "Starting from scratch"
 stats-cache/               gitignored, one start.gg set history per player
 public/dock/               the operator dock (index.html, blocks.js, pages.js, dock.js, dock.css, fonts/)
 scripts/                   preflight.js  capture-startgg.js  spoof-stats.js  screenshots/ (the README images)
+                           hands-off-report.js (how well hands-off sets named an event's sets)
                            headless.js (closes bair-bake's and screenshots' headless browser, deletes its profile)
                            fake-wii.js (a Wii stand-in)  clip-score.js (ranks a replay folder by the combo score)
                            clip-rate.js + clip-rate.html (rate clips good/bad, each played in Dolphin)
-                           clip-feed-obs.js (the clip feed's OBS scene)  obs-saved.js (the two OBS scripts' input names, per scene collection)
+                           clip-feed-obs.js (the clip feed's OBS scene)  side-setup-obs.js (the other Wiis in OBS)  side-setup-check.js (preflight's look at them)  obs-saved.js (the OBS scripts' input names, per scene collection)
                            bair-bake.js (the Bair plates)  bair-obs.js (the Bair OBS scenes)
                            bair-showcase/ (every Bair page played by hand, offline)
 lib/
+  setups/                  setups.js  create-setup.js  side-store.js  manage.js  on-air.js  multi.js
   scoreboard/              store.js  persist.js  set-text.js
   ports/                   port-map.js
-  players/                 player-db.js  mains-learning.js
+  players/                 player-db.js  mains-learning.js  fill-mains.js
+  hands-off/               index.js  match.js  files.js  trial.js
   crew/                    crew-model.js  saved-crews.js
   event/                   event-service.js  event-target.js  bracket-model.js  bracket-feed.js
                            bracket-director.js  bracket-ops.js  set-model.js  queries.js
   overlay/                 channel.js
   modes/                   index.js  singles.js  doubles.js  game-end.js
   server/                  app.js  routes.js  overlays.js  control-status.js  report-set.js
-                           start-set.js  auto-report.js  set-gate.js
-    api/                   status  scoreboard  crew  event  players  casters  clipper  replays  set-stats  setup  bair-soon  settings  dock-layout  wii-network  wii-link
+                           start-set.js  auto-report.js  set-gate.js  which-setup.js
+    api/                   status  hands-off  scoreboard  crew  event  players  casters  clipper  replays  set-stats  setup  bair-soon  settings  setups  dock-layout  wii-network  wii-link
   stats/                   index.js  set-history.js  normalize.js  queries.js  luckystats.js
   set-stats/               index.js  game-stats.js  worker.js  set-view.js  director.js  portraits.js
                            art-packs.js  catalog.js  stages.js  fun-stats.js  accolades.js  stories.js  history.js
   replays/                 index.js  stream-sets.js  context.js  bundle.js  archive.js  uploader.js  slp-file.js
   bair/                    scenes.js  gameplay-cams.js  player-tv-cams.js  casters-cam.js  channels.js  game-switch.js  auto-channel.js  soon.js  soon-rotation.js  obs-items.js
   clips/                   feed.js  library.js  clip-tv.js
-  console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-relay.js
+  console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-relay.js  mirrors.js
   game-source.js  combo-detector.js  combo-score.js  combo-finder.js  clip-recorder.js  obs-client.js  obs-health.js  obs-close.js  obs-scene.js  picture-watch.js  overlay-rescue.js  log-file.js  clipper-settings.js  dock-layout.js  safe-emitter.js  atomic-file.js  series.js  slippi.js
   startgg-client.js  luckystats-account.js  settings.js  hotkey.js  lan-urls.js  port-guard.js  handwarmer.js
   char_map.js  slippi-launcher.js
   players.js  state.js
 ```
 
-**`index.js` is a composition root, not a god object.** It builds the services and hands a single `ctx` to each feature factory: `{ config, io, state, store, portMap, playerDb, startgg, clipperSettings, comboDetector, obs, event, series, settings }`, where `io` is the overlay channel's `emit()`. Wiring is a DAG — store (+persist) → channel → event service → bracket feed, mains learning → modes → control status → clip recorder → stats → replays → set stats → report/start → hotkeys → routes — so nothing needs a late binding. `modes` subscribes to the store's events, which is why it comes before anything that shows its port map.
+**`index.js` is a composition root, not a god object.** It builds what the stream has one of (`shared`), and `setups/create-setup.js` adds one Wii's own half and hands a single `ctx` to each feature factory: `{ config, io, state, store, portMap, playerDb, startgg, clipperSettings, comboDetector, obs, event, series, settings, setups }`, where `io` is that setup's `emit()` on the overlay channel. Main's store (+persist) → channel → event service → bracket feed → the rest of Main (mains learning, hands-off, modes, source, stats, set stats, report/start, auto-report) → control status → clip recorder → replays → bracket ops → hotkeys → routes. The three things a setup needs that are built after it (`refresh`, `replays`, `bracketOps`) are read from `shared` when used. `modes` subscribes to the store's events, which is why it comes before anything that shows its port map.
+
+### The setups — `lib/setups/`
+
+A **setup** is one Wii with its own scoreboard, ports, live game, game folder, stats and hands-off ([the design](docs/superpowers/specs/2026-12-23-side-setup-design.md)). Main always; up to three more (`side`, `side2`, `side3`) in `data/setups.json`, added under Settings → Wii → Side setups (`manage.js`; steps in [docs/WII.md](docs/WII.md)). With Main alone the app does what it always did (compared message by message).
+
+- **On air** is what the overlays show, **the open tab** what the dock and the hotkeys change. `setups.js` owns both, and is the only thing that changes either.
+- **A module that follows the scoreboard follows every setup's**: `setupsOf(ctx)` with `onEach(event, fn)`, never `store.on`. Given a lone `store` (tests, scripts) it's Main's alone.
+- **`side-store.js`**: a side's store reads and writes Main's tournament, casters, bracket, view, rules and stats settings; its set is its own (`live-state-<id>.json`, `hands-off-<id>.json`; Main's have no suffix).
+- **Only the setup on air is looked up**: player stats, the popup's replay reading and combo detection are off for a Wii in the background (`playerStats.setShown`, `setStats.setShown`, `clipsWhile`). It has its games, score, naming, report and upload, nothing more. Anything new that costs start.gg requests or processing takes the same gate.
+- **`event.deskFor(store)`** is the event service as a side's modules see it: set loads go to its scoreboard, `loadingSet` answers for it.
+- **A route that touches a set works on `req.setup`** (`server/which-setup.js`), never on Main's store: the open tab, checked against the press's `X-Tab`, or the Wii whose question it answers (`X-Wii`).
+- **No set, and no player, is on two Wiis** (`claims()` in `hands-off/index.js`): hands-off passes over what another has, and a set that fits games on two is named on neither.
+- **Over 3 minutes between games is a new group; less says nothing** (`hands-off/files.js` `GAP_MS`). Time never names a set that would then be reported.
+- **`on-air.js` is the one way a Wii goes on stream** (`put()`): popup down, OBS's items (on before off, all put back when OBS refuses one), the overlays in one patch, then the cut; one press at a time. Items never mutes. It also points each capture at the window whose title ends in exactly its Wii's nickname, and matches OBS to what's on air at every connect. What things are called in OBS is `scripts/side-setup-obs.js`'s, per collection; without its names only Main can be on.
+- **Several on stream** (`setups.beside`, small beside the big one on air): every overlay but `/o/multi` and all the sound follow the big one, and stats, combos and clips need a Wii on stream **alone** (`setups.alone()`). A check for "can viewers see it" is `setups.onStream`, not `onAir`. Places are `overlays/multi/geometry.js`'s, for the page and OBS alike; with that scene on program, `multi.js` covers the page before anything moves.
+- **A side can go on without the player camera** (`setups.camera`, the overlays' own `camera` section; never Main): `on-air.js` hides and shows what the script's `noCam` names, and touches nothing of the camera's unless it had taken it off.
+- **Clips follow the Wii on stream**, and none is saved for 15s after a change (`clipHold()`: the buffer still holds the other game).
+- `stopSide()` has to undo whatever a new per-setup module starts.
 
 **`lib/state.js`** holds what isn't the scoreboard: the live game (`currentGameState`, `currentRawPlayers`), the clipper's counters, `lastControlStatus`, `source`. **The file documents which module writes which field — keep that current.**
 
@@ -145,6 +166,7 @@ Two decisions remove whole classes of bugs:
 
 - **`player-db.js` (`PlayerDb`)** — TSH's `local_players.json` format, edited in place, so it can always be handed back. Unknown fields round-trip; the app's additions are keys TSH ignores (`startggPlayerId`, `learnedMains`, `mainSetByHand`), and a main set in the dock is TSH's own `mains.ssbm`, first entry (`setMain`) — it beats what Slippi learned until the next set learned, which clears `mainSetByHand` (a `pinnedMain` from before is folded into it on load); the `{}` stub and TSH's odd shapes (`mains: "{}"`, null prefix) are tolerated, not fixed. Writes are debounced, atomic, and **byte-identical to TSH's own** for unchanged records (Python's `ensure_ascii` `\uXXXX` escapes, the file's CRLF) — checked against the real 208-player file. Mains are `[displayName, skin]` (display names from `char_map`). `search` / `refOf` / `at` back the dock's Player list: a record is addressed by `ref` (its index, stable for the process) **plus its tag**, and a mismatch is a 409, so a stale search can't edit someone else.
 - **`mains-learning.js`** — what each singles player played, from the set's game list, into the DB **when the set is over**: on a successful report, and on `set-closing`. Least-played first into `learnMain`, so the most-played ends up first. Committing the same set twice is skipped (report-then-load learns once). Never learned: handwarmers and manual games (no characters), doubles (which player of a side a port is is a guess), a typed name with no DB record. start.gg players are upserted; typed names are only found. What's learned beats a main set by hand before it; one set since wins until the next set learned.
+- **`fill-mains.js`** — the Player list's **Fill in characters**: LuckyStats' main (by start.gg *user* id) for everyone with none, through `setMain`, so the next set learned replaces it. Never a player with a character, never a tag two people share.
 - **Order matters in the event service:** `loadSet` calls `store.closeSet()` *before* it reads the incoming players' mains, so back-to-back players open on what they just played. `tests/event-service.test.js` pins it.
 
 ### Crew battles — `lib/crew/`
@@ -158,6 +180,19 @@ Two crews of 1–10 play 1v1 games; each player starts on `stocksEach` (default 
 - **No stats and no learning**: `playerId` is null, `stats/index.js` reads no target and `mains-learning.js` learns nothing from a crew battle.
 - **`saved-crews.js`** — `app/data/crews.json`, written only on the Crew battle block's Save (atomic; keyed by name in any case; tag/prefix/pronoun only — mains are looked up at start). An unreadable file is moved to `crews.json.bad`, not overwritten.
 - **Roster edits are live** (`crewRoster`: rename, reorder, add, remove), but someone who has played, lost a stock or is in can't be taken off.
+
+### Hands-off sets — `lib/hands-off/`
+
+Sets run with nobody at the desk ([the design](docs/superpowers/specs/2026-12-23-hands-off-sets-design.md)): `index.js` works out which set is being played from the characters (singles or doubles, whichever event is loaded), puts it on the scoreboard on the right ports, lets `auto-report.js` report it, clears, and does it again. **Off by default (the dock's Hands-off), and off, it changes nothing**: only `trial.js` runs, on or off, logging what it would have named beside what the operator loaded (`data/hands-off-trial.jsonl`; `node app/scripts/hands-off-report.js` sums up an event). `index.js`'s header has the states; the dock's side is in DOCK.md.
+
+- **A set loaded or typed by hand is the operator's**: never renamed, questioned or cleared until it's reported. `store` marks a set the app named `byApp`; one named by a tap is `saved.named`, and two others starting on it is asked about too.
+- **Never reported on a guess**: with no name the games are scored without one, and a run that ends waits (`data/hands-off.json`). A ± game, a game missed while the app was off, changed ports or an open question holds the report (`holds()`), and start.gg is re-read first: a result already there is never reported over.
+- **`modes` asks it before a game is recorded** (`beforeGame`, `takeGame`), so friendlies and games played while a question is open never reach the scoreboard. Each entry point catches its own errors: it can't stop a game being scored.
+- **`match.js`** is pure: exactly one open set fits, both its players known, or it asks. **A player with no character fits anything**, so they never make a set certain; a likelihood score is out on purpose (a wrong name reaches the live bracket).
+- **Doubles goes by each team's pair of characters** (what they last played tonight, else their mains): one of the four may be off, three must be known, no other open set may be within one, and the teams must fit the right way round by two more than swapped. All four conditions were measured on 85 past sets (the design's "Doubles"): loosen none without measuring again. A side in `match.js` is then a team (`ports`, `chars`), and `port` its lower one. A winners or losers final won as a Bo3 waits for Report (`maybeLonger()`): half of them were Bo5.
+- **A game the event can't have** (four people on a singles night) is `taking: "other"`: not scored on anything the app runs.
+- **A set on our start.gg stream settles two that fit only when somebody put it there** (`bracketOps.markedByHand`): loading a set marks it too, and that would be the app reading its own answer.
+- **The same two characters on the same ports after a report are friendlies**, unless the bracket has those two meeting again (a grand final reset). Another pair can look just the same, so ones that would have won an open set wait for a name (`endFriendlies()`).
 
 ### The event — `lib/event/`
 
@@ -205,7 +240,7 @@ one set, re-read fresh → enriched from the player DB → the store  loadSet(se
 
 ### Reporting and starting — `lib/server/`
 
-- **`report-set.js`** — `store.reportable()` → the winner's `entrantId` plus every game's winner as `gameData` (winners only — no stages or characters; start.gg has no score field without game data). Refuses with no token, no set, a preview set, or a tie. By hand the dock confirms first, and warns when the set isn't won yet; Auto-report (below) sends it after its countdown. A success (in `index.js`) learns mains, reloads stats, and shows the set reported in the bracket at once (`event.afterAction`).
+- **`report-set.js`** — `store.reportable()` → the winner's `entrantId` plus every game's winner as `gameData` (winners only — no stages or characters; start.gg has no score field without game data). Refuses with no token, no set, a preview set, or a tie. By hand the dock confirms first, and warns when the set isn't won yet; Auto-report (below) sends it after its countdown. A success (`setups/create-setup.js` `report()`) learns mains, reloads stats, and shows the set reported in the bracket at once (`event.afterAction`).
 - **`auto-report.js`**: the dock's **Auto-report** switch (DOCK.md). The first Slippi game recorded on a start.gg set starts it, and a Slippi game that wins it by its best-of (`setIsWon`) reports it after a **5s countdown**, through `reportCurrentSet` like the Scoreboard's Report, so learning and the upload follow. Only a Slippi game being recorded sets it off, never a ± or an Undo; anything that changes the result calls it off; once per load (`scoreboard.reported`, saved with the set). Pinned in `tests/scoreboard-store.test.js`.
 - **`start-set.js`** — start.gg's `markSetInProgress`. `canStart` only for states **1** (created) / **6** (called). **`evaluateStartability()` is synchronous by contract**: it answers from a per-set-id cache and schedules the one lookup in the background — a query per 2s tick would spend 30 of start.gg's 80-per-60s on a value that changes twice a set, and reporting would be the first thing to break. The first tick after a load reads "Checking start.gg…". A failed lookup is asked again after 15s — a reload of the same set is the same id, so it would never miss the cache. Not fired from game 1 unless the operator turns Auto-report on (`auto-report.js`): a mis-loaded set would be marked; handwarmers record nothing, so never start one. `tests/start-set.test.js` pins the caching.
 - **`set-gate.js`** — the refusals both share (no token / no set / preview set), so the two buttons can't disagree about what a real set is.
@@ -239,7 +274,7 @@ one set, re-read fresh → enriched from the player DB → the store  loadSet(se
 
 ### Hotkeys — `lib/hotkey.js`
 
-Global via `uiohook-napi` (native, required lazily). Defaults: `Ctrl+Shift+S` swap ports, `Ctrl+Shift+X` switch sides, `Ctrl+Shift+1`/`2` a game to left/right, `+Alt` takes one away, `Ctrl+Shift+0` clears the score, `Ctrl+Shift+G` puts the stats popup up or down, `Ctrl+Shift+C` saves a clip, and the clips playing: `Ctrl+Shift+,`/`.` back and on through the queue, `Ctrl+Shift+-`/`=` slower and faster, `Ctrl+Shift+/` normal speed; `Ctrl+Alt+3`/`4`/`5`/`6`/`1`/`2`/`0` change the Bair channel (Gameplay, Player TV, Bracket, Casters, Replay, Starting Soon, Den), `Ctrl+Alt+7`/`8`/`9` the player TV's cameras (both, left, right), `Ctrl+Alt+R` the room camera. Three rules, each a way a global key goes wrong at a desk: **modifiers match exactly** (`Ctrl+Shift+Alt+1` isn't also `Ctrl+Shift+1`); **a held key fires once** (Windows auto-repeats keydown with no keyup); **no chord without Ctrl, Alt or Win** (the hook sees every keystroke on the machine and still passes it to the focused app). A bad or clashing `HOTKEYS` entry is reported and left unbound, never thrown. If the module won't load, single keys in the app's own terminal (`s x 1 2 q w 0 g c`, `, . - = /` for the clips playing, `3 4 5 6 r b d` for the Bair channels, `7 8 9` for the player TV's cameras and `o` for the room). Each press logs `[hotkey] …` with the resulting score — the operator is looking at OBS, not the dock. In a crew battle ± is a stock for that side's player in (the log names them) and clear-score does nothing. `installHotkeys` returns `{ mode, bindings, errors }` for the dock's Hotkeys block and its key hints.
+Global via `uiohook-napi` (native, required lazily). Defaults: `Ctrl+Shift+S` swap ports, `Ctrl+Shift+X` switch sides, `Ctrl+Shift+1`/`2` a game to left/right, `+Alt` takes one away, `Ctrl+Shift+0` clears the score, `Ctrl+Shift+G` puts the stats popup up or down, `Ctrl+Shift+C` saves a clip, and the clips playing: `Ctrl+Shift+,`/`.` back and on through the queue, `Ctrl+Shift+-`/`=` slower and faster, `Ctrl+Shift+/` normal speed; `Ctrl+Alt+3`/`4`/`5`/`6`/`1`/`2`/`0` change the Bair channel (Gameplay, Player TV, Bracket, Casters, Replay, Starting Soon, Den), `Ctrl+Alt+7`/`8`/`9` the player TV's cameras (both, left, right), `Ctrl+Alt+R` the room camera. `airMain`, `airSide`, `airSide2` and `airSide3` put a Wii on stream and have no chord until one is set. Three rules, each a way a global key goes wrong at a desk: **modifiers match exactly** (`Ctrl+Shift+Alt+1` isn't also `Ctrl+Shift+1`); **a held key fires once** (Windows auto-repeats keydown with no keyup); **no chord without Ctrl, Alt or Win** (the hook sees every keystroke on the machine and still passes it to the focused app). A bad or clashing `HOTKEYS` entry is reported and left unbound, never thrown. If the module won't load, single keys in the app's own terminal (`s x 1 2 q w 0 g c`, `, . - = /` for the clips playing, `3 4 5 6 r b d` for the Bair channels, `7 8 9` for the player TV's cameras and `o` for the room). Each press logs `[hotkey] …` with the resulting score — the operator is looking at OBS, not the dock. In a crew battle ± is a stock for that side's player in (the log names them) and clear-score does nothing. `installHotkeys` returns `{ mode, bindings, errors }` for the dock's Hotkeys block and its key hints.
 
 ### Control status — `lib/server/control-status.js`
 
@@ -335,7 +370,7 @@ After a game, the game just played against the set so far; once the set is won, 
 
 All pages load `/o/shared/overlay.css` and `/o/shared/overlay-client.js`; the bracket and highlights also load `/o/shared/atmosphere.css` (the title bars' light, grain and vignette — theme tokens only, loaded between `overlay.css` and the page's own stylesheet). The stream PC runs OBS 33.0.2+ (Chromium 150), so pages may use newer CSS (Known Gotchas). **An element's own placement is the individual `translate`, `scale` and `rotate` properties, never `transform`**: every animation (the CSS entrances, `swap()`, `presence()`, `play()`) moves `transform`, which applies on top of them, so a centred pill keeps its `translate: -50% -50%` through any entrance. Multi-line text is balanced (`text-wrap-style: balance` on `body`). **One token per colour**: a wash at an alpha is `rgb(from var(--text-color) r g b / 0.3)`, never a `-rgb` twin to keep in sync. **An element with its own `filter` sets `--enter-filter` to that filter**: a `blur()` against a different filter list can't interpolate and flips halfway. Entrances stagger by `--enter-order` × `--enter-stagger`, set per page.
 
-- **Scoreboard** (`/o/scoreboard`, `/o/scoreboard/players`), **Casters** (`/o/casters[?i=N]`), **Bracket** (`/o/bracket[?view=]`, `?view=upnext`), **Highlights** (`/o/highlights`) and **Side panel** (`/o/side-panel[?panel=<id>]`) are each in [docs/OVERLAYS.md](docs/OVERLAYS.md): read it before touching one. What bites from anywhere:
+- **Scoreboard** (`/o/scoreboard`, `/o/scoreboard/players`), **Casters** (`/o/casters[?i=N]`), **Bracket** (`/o/bracket[?view=]`, `?view=upnext`), **Highlights** (`/o/highlights`), **Several Wiis** (`/o/multi`) and **Side panel** (`/o/side-panel[?panel=<id>]`) are each in [docs/OVERLAYS.md](docs/OVERLAYS.md): read it before touching one. What bites from anywhere:
   - **`bracket/layout.js` is pure and loaded by the page, the dock and Node alike**, so all three agree on the pages. Nothing pans: a view that doesn't fit at the legibility floor (`layout.VIEWPORT`) is pruned, then paged.
   - **Highlights is decoration only** and reads no state; its `:root` geometry must equal the OBS source transforms (`?guides=1` outlines each measured hole).
   - **The side panel's card rules are `overlays/shared/side-cards.js`**, which Bair's screen card runs on too: a rule changed there changes both (`tests/side-panel.test.js`). Stats are oriented by start.gg player id against each column *now*, so Switch Sides needs no refetch. A card that can't be populated never comes on, and no stats card shows while the popup is up. Every card with luckystats data carries "Powered by LuckyStats.gg" and the clover (the endpoint's condition). `fitText()` is synchronous: call it after the node is in the document (`rAF` never fires in a source that isn't painting).

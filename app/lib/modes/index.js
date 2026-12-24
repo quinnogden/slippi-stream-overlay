@@ -30,7 +30,8 @@ const { createGameEnd } = require("./game-end");
 /** The longest a game end waits for a set load in flight: start.gg's timeout and its keyless fallback's, and some. */
 const HOLD_MAX_MS = 30000;
 
-/** @param {object} ctx — { store, portMap, io, state, event? } (event: lib/event/event-service.js) */
+/** @param {object} ctx — { store, portMap, io, state, event?, handsOff? } (event: lib/event/event-service.js;
+ *   handsOff: lib/hands-off/, told of each game as it starts and ends) */
 function createModes(ctx) {
   const { store, portMap, io, state } = ctx;
 
@@ -45,13 +46,24 @@ function createModes(ctx) {
   function onGameEnd(result) {
     releaseHeld();
     const loader = ctx.event;
-    if (!loader?.loadingSet) return endGame(result);
+    if (!loader?.loadingSet) return finish(result);
     console.log("[bridge] Game over while a set is loading — it goes on that set once the load lands");
     const timer = setTimeout(releaseHeld, HOLD_MAX_MS);
     timer.unref?.();
     held = { result, timer };
-    loader.once("set-load-settled", releaseHeld);
+    loader.on("set-load-settled", loadSettled);
     return undefined;
+  }
+
+  /** A set load landed: this scoreboard's, unless its own is still out. */
+  function loadSettled() {
+    if (!ctx.event?.loadingSet) releaseHeld();
+  }
+
+  /** Record it, and tell hands-off sets (lib/hands-off/) what was on the scoreboard. */
+  function finish(result) {
+    endGame(result);
+    ctx.handsOff?.gameOver(result);
   }
 
   /** The held game end, recorded now (the load landed, timed out, or the next game is starting). */
@@ -60,10 +72,10 @@ function createModes(ctx) {
     const { result, timer } = held;
     held = null;
     clearTimeout(timer);
-    ctx.event?.off("set-load-settled", releaseHeld);
+    ctx.event?.off("set-load-settled", loadSettled);
     // Released from a timer or the event service's event: a throw here would end the app or the load.
     try {
-      endGame(result);
+      finish(result);
     } catch (err) {
       console.error(`[bridge] Recording the held game failed: ${err?.stack ?? err}`);
     }
@@ -138,7 +150,9 @@ function createModes(ctx) {
     // Kept so a re-detect or port swap can re-run against the same input;
     // currentGameState.players drops characterId and teamId.
     state.currentRawPlayers = sorted;
+    ctx.handsOff?.beforeGame(sorted); // the last set may have to make way for this game
     applyGame(sorted);
+    ctx.handsOff?.gameStarted(sorted);
 
     // A crew game's result can only be applied to whoever was sent in, so a
     // side with nobody is said while there's still time to pick them.
@@ -226,7 +240,14 @@ function createModes(ctx) {
     return { ok: true };
   }
 
-  store.on("set-loaded", () => {
+  store.on("set-loaded", ({ keepPorts }) => {
+    earlierAsked = false;
+    if (keepPorts) {
+      // The game being played got a name: each port still plays for its side.
+      portMap.settle("character");
+      if (state.currentGameState) (state.currentGameState.isDoubles ? doubles : singles).apply(state.currentRawPlayers);
+      return;
+    }
     portMap.reset("A new set was loaded");
     if (state.currentGameState) reresolvePorts("A new set was loaded mid-game");
     earlierAsked = false;

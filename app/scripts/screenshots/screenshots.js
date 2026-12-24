@@ -184,7 +184,8 @@ function bootApp() {
   registerRoutes(app, {
     publicDir: path.join(APP, "public"), iconsDir: path.join(overlaysDir, "assets", "icons"),
     store, event: ctx.event, bracketDirector: director, playerDb: ctx.playerDb, clipperSettings, obs: ctx.obs,
-    savedCrews: new SavedCrews(path.join(TMP, "crews.json")), dockLayout, setStats,
+    savedCrews: new SavedCrews(path.join(TMP, "crews.json")), dockLayout,
+    setStats, portraits: setStats.portraits, artPacks: setStats.artPacks,
     refreshControlStatus: controlStatus.refresh, clipperSnapshot: controlStatus.clipperSnapshot,
     reportCurrentSet: reportSet.reportCurrentSet, startCurrentSet,
     swapPorts: modes.swapPorts, switchSides: () => store.switchSides(), reresolvePorts: modes.reresolvePorts,

@@ -103,6 +103,9 @@ function bmpLevel(b) {
   return sum / (w * h * 3);
 }
 
+/** The title in a capture's `window` setting: "title:class:exe", with # and : written #22 and #3A. */
+const windowTitle = (value) => String(value).split(":")[0].replace(/#3A/g, ":").replace(/#22/g, "#");
+
 function freshHealth() {
   return {
     connectedAt: null,
@@ -503,6 +506,8 @@ class ObsClient {
     for (const fn of this._connectedHandlers) {
       try { fn(why); } catch (err) { console.error("[obs] a connect handler threw:", err); }
     }
+    // A script only does what it was asked: --list and --dry-run change nothing.
+    if (this._script) return;
     // The feed's state, and with the clipper on, its buffer started now
     // rather than at the first combo (which it would then miss).
     const s = this._getSettings() || {};
@@ -641,6 +646,35 @@ class ObsClient {
     });
   }
 
+  /**
+   * The windows OBS offers a capture, as its own properties window lists them:
+   * [{ value, title }], `value` what goes in the capture's `window` setting.
+   * Only the ones that are open: OBS also lists the one that's set, open or not.
+   */
+  captureWindows(inputName) {
+    return this._ask(async () => {
+      const { propertyItems = [] } = await this._call("GetInputPropertiesListPropertyItems", { inputName, propertyName: "window" });
+      return { windows: propertyItems.filter((i) => i.itemEnabled !== false && i.itemValue).map((i) => ({ value: String(i.itemValue), title: windowTitle(i.itemValue) })) };
+    });
+  }
+
+  /** Lay `transform` over a scene's item, found by its source's name. */
+  moveSceneItem(sceneName, sourceName, transform) {
+    return this._ask(async () => {
+      const { sceneItemId } = await this._call("GetSceneItemId", { sceneName, sourceName });
+      await this._call("SetSceneItemTransform", { sceneName, sceneItemId, sceneItemTransform: transform });
+      return {};
+    });
+  }
+
+  /** Whose sound the clip feed records. Source Record takes another source as it runs, with nothing lost. */
+  setFeedAudio(inputName) {
+    return this._ask(async () => {
+      await this._call("SetSourceFilterSettings", { ...FEED, filterSettings: { audio_source: inputName }, overlay: true });
+      return {};
+    });
+  }
+
   /** Play a media source from its start again (the same file set again doesn't). */
   restartMedia(inputName) {
     return this._ask(async () => {
@@ -745,6 +779,7 @@ class ObsClient {
   /** Connect once for a script: no retrying, and close() ends it for good. */
   async connectOnce() {
     this._closed = false;
+    this._script = true;
     this._timeoutMs = SCRIPT_TIMEOUT_MS;
     const r = await this._connect();
     if (!r.ok) this.close();
@@ -857,6 +892,46 @@ class ObsClient {
       const item = await this.ensureSceneItem(sceneName, inputName);
       if (!item.ok) throw new Error(item.error);
       return { sceneItemId: item.sceneItemId, created: false };
+    });
+  }
+
+  /** A new input in a scene, its item off from the start: nothing is seen or heard of it until it's turned on. */
+  addInputOff(sceneName, inputName, inputKind, inputSettings) {
+    return this._ask(async () => {
+      const { sceneItemId } = await this._call("CreateInput", { sceneName, inputName, inputKind, inputSettings, sceneItemEnabled: false });
+      return { sceneItemId };
+    });
+  }
+
+  /** A source that exists, put in a scene as well, off. */
+  addItemOff(sceneName, sourceName) {
+    return this._ask(async () => {
+      const { sceneItemId } = await this._call("CreateSceneItem", { sceneName, sourceName, sceneItemEnabled: false });
+      return { sceneItemId };
+    });
+  }
+
+  /** Where an item is in its scene's stack, 0 at the bottom; `index` moves it there. */
+  sceneItemIndex(sceneName, sceneItemId, index) {
+    return this._ask(async () => {
+      if (Number.isInteger(index)) await this._call("SetSceneItemIndex", { sceneName, sceneItemId, sceneItemIndex: index });
+      return { index: (await this._call("GetSceneItemIndex", { sceneName, sceneItemId })).sceneItemIndex };
+    });
+  }
+
+  /** An input's volume (1 = 0 dB); `volume` sets it. */
+  inputVolume(inputName, volume) {
+    return this._ask(async () => {
+      if (volume != null) await this._call("SetInputVolume", { inputName, inputVolumeMul: volume });
+      return { volume: (await this._call("GetInputVolume", { inputName })).inputVolumeMul };
+    });
+  }
+
+  /** A source's filters: [{ name, kind, enabled, settings }]. */
+  sourceFilters(sourceName) {
+    return this._ask(async () => {
+      const { filters } = await this._call("GetSourceFilterList", { sourceName });
+      return { filters: filters.map((f) => ({ name: f.filterName, kind: f.filterKind, enabled: f.filterEnabled !== false, settings: f.filterSettings ?? {} })) };
     });
   }
 

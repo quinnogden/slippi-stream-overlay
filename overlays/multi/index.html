@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Several Wiis</title>
+    <link rel="stylesheet" href="/o/shared/overlay.css" />
+    <link rel="stylesheet" href="/o/shared/atmosphere.css" />
+    <link rel="stylesheet" href="/o/shared/score-digits.css" />
+    <link rel="stylesheet" href="/o/multi/multi.css" />
+  </head>
+  <!-- Two to four Wiis on stream: a big game and the others small, each with its
+       names, score, characters and round. OBS's pictures are under this page and
+       show through .backdrop's holes (geometry.js); .curtain hides them all while
+       OBS moves them. 1920×1080. -->
+  <body>
+    <div class="backdrop">
+      <div class="title-atm title-light"></div>
+      <div class="title-atm title-grain"></div>
+      <div class="title-atm title-vignette"></div>
+      <div class="flair flair-plate"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="event" hidden>
+      <i class="event-logo"></i>
+      <div class="event-text">
+        <span class="text event-name"></span>
+        <span class="text event-kind"></span>
+      </div>
+    </div>
+    <div class="cells"></div>
+    <div class="curtain"><i class="curtain-logo"></i></div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/o/shared/overlay-client.js"></script>
+    <script src="/o/shared/score-digits.js"></script>
+    <script src="/o/multi/geometry.js"></script>
+    <script src="/o/multi/multi.js"></script>
+  </body>
+</html>

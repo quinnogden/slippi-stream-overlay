@@ -22,6 +22,9 @@
  * reported as a bare winner reads W/L on the winner's side; doubles shows no
  * player cards or head-to-head.
  *
+ * **The panel open onto no camera** when the Wii on stream has none, or closed
+ * over the camera when it has one.
+ *
  * **The stats cards stuck on one look, or on screen twice.** Last Game must
  * take its next look each time it comes on, and both stats cards stand down
  * while the stats popup itself is up.
@@ -34,6 +37,7 @@ const fs = require("fs");
 const path = require("path");
 
 const { ScoreboardStore } = require("../app/lib/scoreboard/store");
+const { Setups, MAIN } = require("../app/lib/setups/setups");
 const { createOverlayChannel } = require("../app/lib/overlay/channel");
 const { loadPayload } = require("../app/lib/event/set-model");
 const { buildBracket } = require("../app/lib/event/bracket-model");
@@ -147,12 +151,15 @@ async function until(cond, what, ms = 1000) {
 }
 
 /** The store, the channel and the page, with `payload` on the scoreboard. */
-async function setup(payload, stats = statsFor(payload)) {
+async function setup(payload, stats = statsFor(payload), { camera = true } = {}) {
   const store = new ScoreboardStore({ setText: { topN: 8, topLabel: "Bo5", defaultLabel: "Flex" } });
   store.setTournament({ name: "Hundred Acres #49", eventName: "Melee Singles", eventSlug: "tournament/x/event/y" });
   store.loadSet(payload);
   const { io, nsps } = fakeIo();
-  const channel = createOverlayChannel({ io, store });
+  const setups = new Setups();
+  setups.add({ id: MAIN, name: "Main", store });
+  setups.setOnAir(MAIN, [], camera);
+  const channel = createOverlayChannel({ io, setups });
   if (stats) channel.emit("player_stats", stats);
   const page = await loadOverlay({ page: "side-panel", nsps });
   await until(() => page.window.SidePanel && page.window.SidePanel.rotator._current, "ready → rotation started");
@@ -168,7 +175,7 @@ async function setup(payload, stats = statsFor(payload)) {
 
   /** A change in the store, carried to the page as the app carries it. */
   const settle = () => sleep(15);
-  return { store, channel, page, sp, transitions, restarts, settle };
+  return { store, setups, channel, page, sp, transitions, restarts, settle };
 }
 
 const visibleText = (page, sel) => texts(page.$(sel));
@@ -399,6 +406,29 @@ const plain = (v) => JSON.parse(JSON.stringify(v)); // the page's arrays are ano
     const rows = env.page.$$("#panel-completed-sets .completed-set-pill");
     assert.strictEqual(rows.length, 8);
     assert.deepStrictEqual(texts(rows[0]).filter((t) => /Player/.test(t)), ["Player2", "Player1"]);
+  });
+
+  await test("with no player camera the surface closes over the cutout and there's room for more; the card on screen stays, and the camera opens it again", async () => {
+    const env = await setup(GRAND_FINAL);
+    const rows = (sel) => env.page.$$(sel).length;
+    const now = () => [env.page.document.body.classList.contains("tall"), rows("#panel-completed-sets .completed-set-pill"), rows("#panel-player-1 .run-list .panel-pill")];
+    const open = now();
+    assert.deepStrictEqual([open[0], open[1]], [false, 8]);
+    env.sp.rotator._advance(); // → player-1
+    await sleep(30);
+    env.transitions.length = 0;
+    env.setups.setOnAir(MAIN, [], false);
+    await until(() => now()[0], "the panel tall");
+    assert.deepStrictEqual(now().slice(0, 2), [true, 11]);
+    assert.ok(now()[2] >= open[2]);
+    env.setups.setOnAir(MAIN);
+    await until(() => !now()[0], "open again");
+    assert.deepStrictEqual(now(), open);
+    assert.deepStrictEqual([env.sp.rotator._current, env.transitions, env.restarts.length], ["player-1", [], 0]);
+    // A page that loads while there's none starts tall.
+    const late = await setup(GRAND_FINAL, undefined, { camera: false });
+    assert.ok(late.page.document.body.classList.contains("tall"));
+    assert.strictEqual(late.page.$$("#panel-completed-sets .completed-set-pill").length, 11);
   });
 
   await test("doubles: no player cards, no head-to-head and no win projection", async () => {

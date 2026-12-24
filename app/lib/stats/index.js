@@ -25,6 +25,12 @@
  * histories. Its head-to-head is never used — start.gg's is the one shown; see
  * normalize.luckyFromResponse.
  *
+ * One of these per setup (lib/setups/), each with the pair on its own
+ * scoreboard, sharing the saved histories and the LuckyStats client. Only the
+ * one on stream looks its pair up (setShown): for a Wii in the background
+ * nothing is asked of start.gg or luckystats. Main's alone pre-fetches: it's
+ * the same event for all of them.
+ *
  * Emits `player_stats` on every change and to each new connection. Without a
  * start.gg token `enabled` is false: no player cards or head-to-head, but the
  * finished sets still come through.
@@ -51,7 +57,10 @@ const PREWARM_SETS     = 3;      // how many playable sets' players to pre-fetch
 
 /**
  * @param {object} ctx — { config, store, event, startgg, io } (event: lib/event/event-service.js)
- * @param {{ cacheDir?: string|null, lucky?: LuckyStatsClient|null, log?: Function, retryMs?: number }} [opts]
+ * @param {{ cacheDir?: string|null, history?: SetHistoryStore, prewarm?: boolean, shown?: boolean, lucky?: LuckyStatsClient|null, log?: Function, retryMs?: number }} [opts]
+ *   history: the saved histories, shared; without it, its own in cacheDir.
+ *   prewarm: false, no pre-fetching.
+ *   shown: whether its setup is on stream to begin with (setShown).
  *   Default: a client with config.LUCKYSTATS_KEY. Null, or one with no key: no luckystats data.
  *   retryMs: how long after a failed read the pair is loaded again (RETRY_MS).
  */
@@ -62,7 +71,7 @@ function createPlayerStats(ctx, opts = {}) {
   const cacheDir = opts.cacheDir === undefined
     ? path.join(__dirname, "..", "..", "stats-cache")
     : opts.cacheDir;
-  const store = new SetHistoryStore(startgg, cacheDir, { log });
+  const store = opts.history ?? new SetHistoryStore(startgg, cacheDir, { log });
   const client = opts.lucky === undefined ? new LuckyStatsClient({ apiKey: ctx.config?.LUCKYSTATS_KEY }) : opts.lucky;
   // Read per pair: a key saved in the dock's Settings applies from the next one.
   const luckyNow = () => (client?.enabled ? client : null);
@@ -80,6 +89,7 @@ function createPlayerStats(ctx, opts = {}) {
   // The pair the scoreboard shows, and what has been done about it.
   let loadedKey = null;
   let forceSync = false;
+  let shown = opts.shown !== false;
   let gen = 0;          // bumps on every pair load; stale async work checks it
   let busy = false;     // a pair load is running — prewarm waits
   let retryTimer = null;
@@ -107,10 +117,11 @@ function createPlayerStats(ctx, opts = {}) {
   /**
    * What the scoreboard shows: the singles pair (if any) and the loaded event.
    * A crew battle has no pair to look up: its side panel shows the rosters.
+   * Nor has a setup that isn't on stream.
    */
   function readTarget() {
     const sb = scoreboard.scoreboard();
-    const players = sb.isDoubles || sb.crew
+    const players = !shown || sb.isDoubles || sb.crew
       ? []
       : sb.sides.map((side) => side.players[0])
         .filter((p) => START_GG_ID.test(String(p?.playerId ?? "")))
@@ -363,7 +374,7 @@ function createPlayerStats(ctx, opts = {}) {
       Object.assign(snap, next);
       emit();
     }
-    if (startgg.enabled) queuePlayable();
+    if (startgg.enabled && opts.prewarm !== false) queuePlayable();
   }
 
   /**
@@ -419,6 +430,13 @@ function createPlayerStats(ctx, opts = {}) {
       if (following) evaluate();
     },
 
+    /** Its setup came on stream, or left it. */
+    setShown(on) {
+      if (shown === on) return;
+      shown = on;
+      if (following) evaluate();
+    },
+
     /**
      * A start.gg token or LuckyStats key saved in the dock's Settings (or a login):
      * the pair on the scoreboard is read again with it.
@@ -436,6 +454,7 @@ function createPlayerStats(ctx, opts = {}) {
     stop() {
       scoreboard.off("change", onStoreChange);
       following = false;
+      gen++; // a load still out is for nobody
       eventService?.off("change", onEvent);
       clearTimeout(retryTimer);
     },
@@ -455,7 +474,7 @@ function createPlayerStats(ctx, opts = {}) {
      * the event service's own re-read.)
      */
     onSetReported() {
-      if (!startgg.enabled) return;
+      if (!startgg.enabled || !shown) return;
       setTimeout(() => {
         forceSync = true;
         loadedKey = null;

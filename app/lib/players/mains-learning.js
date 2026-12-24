@@ -21,7 +21,9 @@
  *     a wrong guess would teach one player their partner's character;
  *   - a typed name with no DB record: a manual set's names aren't start.gg's,
  *     and a typo shouldn't become a player;
- *   - a crew battle: it stays out of the normal flow (and has no game list).
+ *   - a crew battle: it stays out of the normal flow (and has no game list);
+ *   - a set the app named (lib/hands-off/) that leaves without being reported:
+ *     nobody has said it was theirs.
  *
  * What this learns beats a main set by hand in the dock's Player list before it
  * (TSH's `mains` list) on load; one set by hand afterwards wins until the next
@@ -94,7 +96,7 @@ function createMainsLearning({ store, playerDb, log = (m) => console.log(`[playe
   }
 
   // The outgoing set, handed over just before another replaces it.
-  store.on("set-closing", (sb) => commit(sb, "set replaced"));
+  store.on("set-closing", (sb) => (sb.byApp && !sb.reported ? [] : commit(sb, "set replaced")));
 
   return { commit };
 }

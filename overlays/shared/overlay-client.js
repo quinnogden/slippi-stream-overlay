@@ -915,12 +915,30 @@
     }
   }
 
+  /**
+   * Whether a node's text fits its box. scrollWidth is whole pixels, so text a
+   * fraction too wide passes for fitting and the ellipsis still cuts a word off:
+   * the text itself is measured too, on screen, both under the same transforms.
+   */
+  function textFits(node, width) {
+    if (node.scrollWidth > width) return false;
+    if (typeof document.createRange !== "function") return true;
+    const box = node.getBoundingClientRect().width;
+    if (!box) return true;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const cs = getComputedStyle(node);
+    const edges = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((sum, k) => sum + (parseFloat(cs[k]) || 0), 0);
+    const scale = node.offsetWidth ? box / node.offsetWidth : 1;
+    return range.getBoundingClientRect().width <= box - edges * scale + 0.02;
+  }
+
   function fitTextNow(node) {
     const minPx = parseFloat(node.dataset.fitMin) || 13;
     // From the stylesheet's look, so a re-fit can grow back as well as shrink.
     unfit(node);
     const width = node.clientWidth;
-    if (!width || node.scrollWidth <= width) return;
+    if (!width || textFits(node, width)) return;
 
     // Widely tracked type (a header in caps) gives back up to half its spacing
     // first: it reads better a little tighter than a lot smaller.
@@ -929,9 +947,9 @@
     if (tracked > 0 && letters > 1) {
       const give = Math.min(tracked / 2, (node.scrollWidth - width) / letters + 0.1);
       node.style.letterSpacing = (tracked - give) / parseFloat(getComputedStyle(node).fontSize) + "em";
-      if (node.scrollWidth <= width) return;
+      if (textFits(node, width)) return;
     }
-    if (narrowWdth(node, () => node.scrollWidth <= width)) return;
+    if (narrowWdth(node, () => textFits(node, width))) return;
 
     // 1. Smaller. Width scales ~linearly with font size (letter-spacing is in
     // em), so jump to the ratio and only nudge for rounding — not a reflow
@@ -939,11 +957,11 @@
     const base = parseFloat(getComputedStyle(node).fontSize);
     let size = Math.max(minPx, Math.floor(base * width / node.scrollWidth * 2) / 2);
     node.style.fontSize = size + "px";
-    while (node.scrollWidth > width && size > minPx) {
+    while (!textFits(node, width) && size > minPx) {
       size = Math.max(minPx, size - 0.5);
       node.style.fontSize = size + "px";
     }
-    if (node.scrollWidth <= width) return;
+    if (textFits(node, width)) return;
 
     // 2. Tighter: take back what the overflow still needs from each letter's
     // tracking, but never below none.

@@ -53,10 +53,10 @@ function rig(overrides) {
 
 console.log("hotkey");
 
-test("the defaults bind every action", () => {
+test("the defaults bind every action but the ones for each Wii on stream, which the operator picks", () => {
   const { bindings, errors } = rig();
   assert.deepStrictEqual(errors, []);
-  assert.deepStrictEqual(bindings.map((b) => b.action).sort(), Object.keys(DEFAULTS).sort());
+  assert.deepStrictEqual(bindings.map((b) => b.action).sort(), Object.keys(DEFAULTS).filter((a) => !a.startsWith("air")).sort());
   assert.strictEqual(bindings.find((b) => b.action === "swapPorts").chord, "Ctrl+Shift+S", "the swap stays where operators know it");
 });
 

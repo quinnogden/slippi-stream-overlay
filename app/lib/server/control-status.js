@@ -9,6 +9,9 @@
  * A rebuild is sent only when it differs from the last one sent, or 5s have
  * passed — the heartbeat that lets the dock tell a quiet app from a dead one.
  * The scoreboard itself reaches the dock as state patches, not through here.
+ *
+ * With more than one setup (lib/setups/), the ports, the set and the Slippi
+ * light are the open tab's, and OBS is judged by the game and the set on air.
  */
 
 const HEARTBEAT_MS = 5000;
@@ -21,13 +24,18 @@ const { evaluate: judgeObs }    = require("../obs-health");
 const emptyCurrentSet = (reason) => ({ setId: null, canReport: false, reason, canStart: false, startReason: reason });
 
 /**
- * @param {object} ctx
+ * @param {object} ctx — `setups`, or one setup's own store and state
  * @param {() => object} portInfo — modes.portInfo: the port map and the
- *   heuristic that chose it, with each port's player name
- * @param {{ bairChannels?, obsScene?, pictures?, gameSwitch? }} [air] — what's on air, for OBS's health
+ *   heuristic that chose it, with each port's player name (a lone setup's;
+ *   with `setups`, each brings its own)
+ * @param {{ bairChannels?, obsScene?, pictures?, gameSwitch?, wiiOnAir? }} [air] — what's on air, for OBS's
+ *   health; wiiOnAir: { problem(), audioInput(), mirrorShut(setup) } of lib/setups/on-air.js
  */
-function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = null, pictures = null, gameSwitch = null } = {}) {
-  const { store, event, startgg, clipperSettings, obs, io, state } = ctx;
+function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = null, pictures = null, gameSwitch = null, wiiOnAir = null } = {}) {
+  const { store, event, startgg, clipperSettings, obs, io, state } = ctx; // store, state: Main's
+  const alone = { store, state, portInfo };
+  const open = () => ctx.setups?.open ?? alone;
+  const onAir = () => ctx.setups?.onAir ?? alone;
 
   /** The clipper block — also served on its own by GET /api/clipper. */
   function clipperSnapshot() {
@@ -35,31 +43,54 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
       settings: clipperSettings.get(),
       obs: obs.getStatus(),
       recentClips: state.recentClips,
-      clipsThisGame: state.clipsThisGame,
+      clipsThisGame: onAir().state.clipsThisGame,
     };
   }
 
-  // When the game on now started, as this tick first saw it (state.js keeps no
-  // start time): the game-audio check waits out its first seconds.
-  let gameSince = null;
+  // When each Wii's game on now started, as this tick first saw it (state.js keeps
+  // no start time), or came on air: the game's checks wait out its first seconds.
+  const since = new Map();
+  let airWas = null;
+
+  function gameSinceOf(setup, now) {
+    if (!setup.state.currentGameState) since.delete(setup);
+    else if (!since.has(setup)) since.set(setup, now);
+    return since.get(setup) ?? null;
+  }
+
+  /** Each picture, with whether its own Wii is in a game: `game` and `since` (picture-watch.js gives which Wii). */
+  function picturesNow(now, air) {
+    const seen = ctx.setups?.onStream ?? [air];
+    const several = seen.length > 1;
+    return (pictures?.snapshot() ?? []).flatMap((p) => {
+      const s = p.wii ? ctx.setups?.get(p.wii) : air;
+      if (p.role !== "game" || !s) return p.role === "game" ? [] : [p];
+      // Nothing is wrong with the picture of a Wii whose mirror is closed, in the background or on a score card.
+      if ((s !== air || several) && wiiOnAir?.mirrorShut(s)) return [];
+      return [{ ...p, live: Boolean(s.state.currentGameState), since: gameSinceOf(s, now), onAir: seen.includes(s), of: s.name }];
+    });
+  }
 
   /**
    * OBS's lights and problems (lib/obs-health.js), with what the dock's
    * OBS health draws: the stream, the recording and each audio input's level.
    */
   function obsHealthBlock(now) {
-    const gameLive = Boolean(state.currentGameState);
-    if (!gameLive) gameSince = null;
-    else if (gameSince == null) gameSince = now;
-    const sb = store.scoreboard();
+    const air = onAir();
+    const gameLive = Boolean(air.state.currentGameState);
+    if (airWas !== air) since.delete(air);
+    airWas = air;
+    const gameSince = gameSinceOf(air, now);
+    const sb = air.store.scoreboard();
     const setLoaded = Boolean(sb.setId) || sb.sides.some((s) => (s.players || []).some((p) => (p.tag || "").trim()));
     const f = obs.health ? obs.health(now) : null;
     const pages = io.pages ? io.pages() : [];
     const j = judgeObs(f, {
       setLoaded, gameLive, gameSince, pages,
-      pictures: pictures?.snapshot() ?? [], hiddenPage: pictures?.hiddenPage() ?? null,
+      pictures: picturesNow(now, air), hiddenPage: pictures?.hiddenPage() ?? null,
       program: obsScene?.snapshot().program ?? null, bair: bairChannels?.facts() ?? null,
-      gameInput: gameSwitch?.audioInput() ?? null,
+      gameInput: gameSwitch?.audioInput() ?? wiiOnAir?.audioInput(f?.gameAudio) ?? null,
+      airProblem: wiiOnAir?.problem() ?? null, air: air.id,
     }, now);
     const inputs = (f?.inputs || [])
       .map((i) => ({
@@ -96,7 +127,7 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
    */
   function compose({ currentSet }) {
     const now = Date.now();
-    const src = state.source?.getStatus?.() ?? { connected: false };
+    const src = open().state.source?.getStatus?.() ?? { connected: false };
     const ev = event?.status() ?? { state: "none", error: null };
     const t = store.tournament();
     return {
@@ -104,7 +135,7 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
       startgg: { ok: ev.state === "ok", state: ev.state, error: ev.error ?? null },
       slippi: Boolean(src.connected),
       slippiDetail: src,
-      portMapping: portInfo(),
+      portMapping: open().portInfo(),
       currentSet,
       tournament: { name: t.name, eventName: t.eventName },
       startggEnabled: startgg.enabled,
@@ -119,11 +150,12 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
 
   /** Whether the dock's Report and Start apply to the loaded set. */
   function currentSetCard() {
-    const { setId } = store.scoreboard();
-    const { canReport, reason } = evaluateReportability(ctx, setId);
+    const desk = { startgg, store: open().store };
+    const { setId } = desk.store.scoreboard();
+    const { canReport, reason } = evaluateReportability(desk, setId);
     // Synchronous by contract — it reads a cache and schedules its own lookup
     // in the background, so the tick never waits on start.gg.
-    const { canStart, reason: startReason } = evaluateStartability(ctx, setId);
+    const { canStart, reason: startReason } = evaluateStartability(desk, setId);
     return { setId, canReport, reason, canStart, startReason };
   }
 
