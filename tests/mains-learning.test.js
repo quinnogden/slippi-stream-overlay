@@ -241,12 +241,13 @@ test("the loop closes: the next set opens on the learned main and game 1 matches
 });
 
 /** start.gg and LuckyStats as Fill in characters asks them: two events' entrants, and mains by user id. */
-function fillRig(records, { entrants, mains, reverse = false }) {
+function fillRig(records, { entrants = {}, mains, reverse = false, here = [], second = {}, enabled = true }) {
   const r = rig(records);
+  const said = [];
   r.store.setTournament({ slug: "tournament/now", eventSlug: "tournament/now/event/singles" });
   const asked = [];
   const fill = createFillMains({
-    playerDb: r.playerDb, store: r.store, event: { players: () => [] }, emit() {}, log() {},
+    playerDb: r.playerDb, store: r.store, event: { players: () => here }, emit() {}, log: (m) => said.push(m),
     startgg: { backgroundQuery: async (q, v) => {
       if (/tournamentOwner/.test(q)) return { ok: true, data: { tournament: { owner: { id: 1 } } } };
       if (/pastTournaments/.test(q)) return { ok: true, data: { tournaments: { nodes: [{ slug: "tournament/now" }, { slug: "tournament/before" }] } } };
@@ -254,9 +255,10 @@ function fillRig(records, { entrants, mains, reverse = false }) {
       const nodes = (entrants[v.slug] ?? []).map(([pid, tag]) => ({ participants: [{ gamerTag: tag, player: { id: pid, gamerTag: tag, user: { id: `9${pid}` } } }] }));
       return { ok: true, data: { tournament: { events: [{ entrants: { pageInfo: { totalPages: 1 }, nodes } }] } } };
     } },
-    lucky: { enabled: true, players: async (ids) => {
+    lucky: { enabled, players: async (ids) => {
       asked.push(...ids);
-      const players = ids.map((u) => ({ startggUserId: u, characterName: mains[u] ?? null }));
+      if (r.down) return { ok: false, error: "no answer" };
+      const players = ids.map((u) => ({ startggUserId: u, characterName: mains[u] ?? null, secondaryCharacter: second[u] ?? null }));
       return { ok: true, data: { players: reverse ? players.reverse() : players } };
     } },
   });
@@ -266,7 +268,7 @@ function fillRig(records, { entrants, mains, reverse = false }) {
     return fill.snapshot().result;
   };
   const mainOf = (tag) => r.playerDb.preferredMain(r.playerDb.find({ tag }))?.name ?? null;
-  return { ...r, done, mainOf, asked };
+  return Object.assign(r, { fill, done, mainOf, asked, said });
 }
 
 test("fill in characters: each answer lands on its own player, and nobody who has a character is changed", async () => {
@@ -305,6 +307,33 @@ test("fill in characters: a tag two people share is never used", async () => {
   assert.deepStrictEqual(result.filled, []);
   assert.deepStrictEqual([...result.shared].sort(), ["Kit", "Kit", "Old", "Sam"]);
   assert.deepStrictEqual(["Sam", "Kit", "Old", "New"].map(r.mainOf), [null, null, null, "Fox"]);
+});
+
+test("an event's players are looked up as they turn up, each once: a main for those with none, and a second one beside what they've played", async () => {
+  const known = (tag, id) => ({ gamerTag: tag, prefix: "", mains: { ssbm: [["Marth", 2, ""]] }, startggPlayerId: id });
+  const here = [{ playerId: "11", tag: "Ann", prefix: "" }, { playerId: "22", tag: "Bo", prefix: "" }];
+  const r = fillRig([known("Bo", "22"), known("Zed", "99")], { here, mains: { 911: "Fox", 922: "Marth", 933: "Peach" }, second: { 911: "Falco", 922: "Pikachu" } });
+  r.down = true;
+  await r.fill.lookUp();
+  assert.deepStrictEqual([r.mainOf("Ann"), r.fill.snapshot().result], [null, null], "nothing said on the dock when it doesn't answer");
+  await r.fill.lookUp();
+  assert.strictEqual(r.asked.length, 2, "nor is it asked again at once");
+
+  here.push({ playerId: "44", tag: "Zed", prefix: "" }); // another Zed than the one on the list
+  const s = fillRig([known("Bo", "22"), known("Zed", "99")], { here, mains: { 911: "Fox", 922: "Pikachu", 933: "Peach", 944: "Ness" }, second: { 911: "Falco" } });
+  await s.fill.lookUp();
+  const chars = (tag) => s.playerDb.knownOf(s.playerDb.find({ tag })).characters.map((c) => c.name);
+  assert.deepStrictEqual([chars("Ann"), chars("Bo")], [["Fox", "Falco"], ["Marth", "Pikachu"]]);
+  assert.deepStrictEqual(s.playerDb.charactersOf(s.playerDb.find({ tag: "Bo" })).map((c) => c.name), ["Marth"], "LuckyStats' word is weighed, not listed");
+  assert.deepStrictEqual(chars("Zed"), ["Marth"]);
+  here.push({ playerId: "33", tag: "Cy", prefix: "" });
+  await s.fill.lookUp();
+  await s.fill.lookUp();
+  assert.deepStrictEqual(s.asked, ["911", "922", "944", "933"], "each once, and nobody who isn't entered");
+
+  const off = fillRig([], { here, mains: {}, enabled: false });
+  await off.fill.lookUp();
+  assert.deepStrictEqual([off.asked, off.said], [[], []], "no key: not a word");
 });
 
 (async () => {

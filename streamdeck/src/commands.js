@@ -28,6 +28,7 @@ const tag = (s, i) => {
   return (p && p.tag) || (i ? "Right" : "Left");
 };
 const score = (s, i) => (side(s, i) ? Number(side(s, i).score) || 0 : 0);
+const begun = (s) => (s && s.setups && s.setups.tournament) || {};
 const hasSet = (s) => !!(s && s.scoreboard);
 const cs = (s) => (s && s.status && s.status.currentSet) || {};
 
@@ -121,6 +122,9 @@ export const COMMANDS = [
     enabled: (s) => !!cs(s).canStart },
   { id: "report", group: "Set", label: "Report set", confirm: true, send: post("/api/report"),
     title: (s) => `Report\n${score(s, 0)}–${score(s, 1)}`, enabled: (s) => !!cs(s).canReport },
+  // Hands-off sets: one press for every Wii, and only a mistake is worth taking back (the dock's Settings).
+  { id: "startTournament", group: "Set", label: "Start tournament (hands-off)", confirm: true, send: post("/api/hands-off/tournament", { started: true }),
+    title: (s) => (begun(s).started ? "Tourney\nstarted" : "Start\ntourney"), lit: (s) => !!begun(s).started, enabled: (s) => !!begun(s).loaded && !begun(s).started },
 
   // Stats
   { id: "statsToggle", group: "Stats", label: "Stats popup (up / down)", send: post("/api/set-stats/show", { action: "toggle" }),

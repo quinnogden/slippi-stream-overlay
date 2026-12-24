@@ -49,6 +49,8 @@
       <div class="alerts" id="alerts" aria-live="polite"></div>
       <div id="report-confirm"></div>
       <div id="auto-report"></div>
+      <!-- Hands-off is on and the tournament hasn't been started: nothing is a match yet. -->
+      <div id="begin-ask" aria-live="polite"></div>
       <!-- Hands-off sets: which set is this, is it still that one, who was who. -->
       <div id="hands-off-ask" aria-live="polite"></div>
       <!-- The same from the Wiis whose tabs aren't open, one line each. -->
@@ -725,7 +727,10 @@
       <label class="field check" id="hands-off-field">
         <input type="checkbox" id="rule-hands-off" /> <span>Hands-off: name the sets too, for when nobody is here</span>
       </label>
-      <div class="hint">Works out which open set is being played from the two characters, puts it on the scoreboard, reports it, clears it and waits for the next. Unsure, it scores without names and asks at the top of the dock. A set you load yourself is never replaced.</div>
+      <div class="hint">Once you press Start tournament, works out which open set is being played from the two characters, puts it on the scoreboard, reports it, clears it and waits for the next. Unsure, it scores without names and asks at the top of the dock. A set you load yourself is never replaced.</div>
+      <label class="field check" id="begun-field" title="Every game on a Wii with hands-off on is a match from here on. One for every Wii; another tournament starts with it off">
+        <input type="checkbox" id="rule-begun" /> <span>Tournament started: every game is a match</span>
+      </label>
       <div class="hint warn" id="hands-off-note"></div>
     </section>
 

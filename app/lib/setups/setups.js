@@ -20,7 +20,9 @@
  * the app is what it was with one Wii.
  *
  * Saved in data/setups.json: the other setups, each one's start.gg station and
- * whether its games are tracked, which is on air, which tab is open. Events:
+ * whether its games are tracked, which is on air, which tab is open, and the
+ * tournament the operator has started (`begun`: from then on hands-off takes
+ * every game for a match). Events: `begun` when that's changed,
  * `on-air` (also when only who's beside it has changed) and `open`, each (id, was); `changed` when the list, a name, a
  * station or tracking has.
  *
@@ -37,6 +39,8 @@ const MAIN = "main";
 /** The Wiis' nicknames, and the ids of their setups. */
 const SIDES = ["side", "side2", "side3"];
 const FILE_VERSION = 1;
+/** An event's tournament: "tournament/x/event/y" → "tournament/x". */
+const tournamentOf = (eventSlug) => String(eventSlug ?? "").split("/event/")[0] || null;
 
 class Setups extends SafeEmitter {
   /** @param {{ file?: string|null, log?: Function }} [opts] */
@@ -50,6 +54,7 @@ class Setups extends SafeEmitter {
     this._beside = [];
     this._camera = true; // the one on air has the player camera
     this._open = MAIN;
+    this._playing = this.read().playing; // the tournament that's been started
     /** Saved settings of setups that aren't running for now. */
     this.aside = [];
   }
@@ -72,6 +77,9 @@ class Setups extends SafeEmitter {
 
   /** The setup the dock's tab, the hotkeys and the Stream Deck change. */
   get open() { return this.get(this._open) ?? this.main; }
+
+  /** Whether the tournament loaded has been started: another one hasn't, by itself. One for every Wii. */
+  get begun() { return !!this._playing && this._playing === tournamentOf(this.main?.store.tournament().eventSlug); }
 
   /** The setup with this start.gg set on its scoreboard, or null. */
   withSet(setId) {
@@ -164,18 +172,30 @@ class Setups extends SafeEmitter {
     return { ok: true };
   }
 
+  /** The operator's Start tournament, or taking it back. */
+  setBegun(on) {
+    const now = tournamentOf(this.main.store.tournament().eventSlug);
+    if (on && !now) return { ok: false, error: "Load tonight's event first" };
+    if (on === this.begun) return { ok: true, already: true };
+    this._playing = on ? now : null;
+    this.save();
+    this._log(on ? `${now} started: every game is a match now` : "The tournament hasn't started after all");
+    this.emit("begun", on);
+    return { ok: true };
+  }
+
   // ── Saving ──────────────────────────────────────────────────────────────────
 
-  /** What was saved: the setups' own settings (`main`: { station, tracking }; sides: [{ id, name, folder, station, tracking }]), on air, beside it, whether it has the camera, and the open tab. */
+  /** What was saved: the setups' own settings (`main`: { station, tracking }; sides: [{ id, name, folder, station, tracking }]), on air, beside it, whether it has the camera, the open tab, and the tournament started. */
   read() {
-    const none = { main: ownOf({}), sides: [], onAir: MAIN, beside: [], camera: true, open: MAIN };
+    const none = { main: ownOf({}), sides: [], onAir: MAIN, beside: [], camera: true, open: MAIN, playing: null };
     if (!this._file) return none;
     try {
       const v = JSON.parse(fs.readFileSync(this._file, "utf8"));
       if (v?.v !== FILE_VERSION) return none;
       const sides = (Array.isArray(v.sides) ? v.sides : []).filter((s) => SIDES.includes(s?.id) && typeof s.folder === "string" && s.folder)
         .map((s) => ({ id: s.id, name: String(s.name || s.id), folder: s.folder, ...ownOf(s) }));
-      return { main: ownOf(v.main ?? {}), sides, onAir: String(v.onAir ?? MAIN), beside: Array.isArray(v.beside) ? v.beside.map(String) : [], camera: v.camera !== false, open: String(v.open ?? MAIN) };
+      return { main: ownOf(v.main ?? {}), sides, onAir: String(v.onAir ?? MAIN), beside: Array.isArray(v.beside) ? v.beside.map(String) : [], camera: v.camera !== false, open: String(v.open ?? MAIN), playing: v.playing ? String(v.playing) : null };
     } catch (err) {
       if (err.code !== "ENOENT") this._log(`Ignoring unreadable ${path.basename(this._file)}: ${err.message}`);
       return none;
@@ -185,10 +205,10 @@ class Setups extends SafeEmitter {
   save() {
     if (!this._file) return;
     const sides = [...this._list.filter((s) => s.id !== MAIN), ...this.aside].map((s) => ({ id: s.id, name: s.name, folder: s.folder, ...ownOf(s) }));
-    // Main alone is the app with nothing added: no file to keep.
-    if (!sides.length && !fs.existsSync(this._file)) return;
+    // Main alone, with nothing started, is the app with nothing added: no file to keep.
+    if (!sides.length && !this._playing && !fs.existsSync(this._file)) return;
     try {
-      writeFileAtomic(this._file, JSON.stringify({ v: FILE_VERSION, main: ownOf(this.main), sides, onAir: this._onAir, ...(this._beside.length ? { beside: this._beside } : {}), ...(this._camera ? {} : { camera: false }), open: this._open }, null, 2));
+      writeFileAtomic(this._file, JSON.stringify({ v: FILE_VERSION, main: ownOf(this.main), sides, onAir: this._onAir, ...(this._beside.length ? { beside: this._beside } : {}), ...(this._camera ? {} : { camera: false }), open: this._open, ...(this._playing ? { playing: this._playing } : {}) }, null, 2));
     } catch (err) {
       this._log(`Couldn't save ${path.basename(this._file)}: ${err.message}`);
     }

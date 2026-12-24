@@ -10,11 +10,19 @@ What to press for each thing it says is in [TOURNAMENT-DAY.md](TOURNAMENT-DAY.md
 
 1. Connect start.gg (**Settings → Accounts**) and load tonight's singles or doubles event.
 2. Log in to LuckyStats in the same place. Without it, sets are still reported and nothing uploads.
-3. In the **Player list**, press **Fill in characters**. It looks up everyone who has no character on LuckyStats. The more characters the app knows, the more sets it can name.
+3. Check the LuckyStats ratings key is in the same place. With it, the app looks up this event's players by itself as they enter, their main and second character. The more it knows, the more sets it can name. (**Fill in characters**, in the Player list, does everyone else on the list.)
 4. Set the **Best-of rules** to the night's format. A set is reported the moment it's won by that rule.
-5. Press **Hands-off** on the Scoreboard (under **More keys**), or its switch in Settings. It stays on over a restart.
+5. Press **Hands-off** on the Scoreboard (under **More keys**), or its switch in Settings. It stays on over a restart. Each Wii has its own switch ([SEVERAL-WIIS.md](SEVERAL-WIIS.md)).
+6. **When matches are called, press Start tournament**, at the top of the dock.
 
-Each Wii has its own switch ([SEVERAL-WIIS.md](SEVERAL-WIIS.md)).
+### Start tournament
+
+**Until you press it, no game is scored or named**, so people can play friendlies on the stream setups. A set you load yourself is scored as always. **After it, every game is a match**, on every Wii with hands-off on.
+
+- One press is for every Wii. It lasts over a restart, and from doubles to singles on the same night. Another tournament starts with it off.
+- The dock says so louder once start.gg shows the bracket running.
+- **Pressed late,** the game being played counts. If the same two finished one just before, that may have been their game 1, so their set waits for **Report**.
+- Pressed by mistake: untick **Tournament started** in Settings, with Auto-report.
 
 **A set you load or type yourself is yours.** It's never renamed, questioned or cleared until it's been reported.
 
@@ -33,7 +41,7 @@ At each game's start, the app looks through the open sets: both players known, n
 
 "None of these" is always weighed too, so the only set left isn't named just for being the only one. Two players on the same character are told apart by costume or tag, or it asks who is who. A set that could be the games on two Wiis is named on neither, and nobody is put in two sets at once.
 
-Until a game has counted, the name is judged again at each game's start, so a warm-up on other characters doesn't fix it.
+Until a game has counted, the name is judged again at each game's start, so a warmup on other characters doesn't fix it. A name found during the warmup stays up until game 1. The warmup never counts.
 
 ### Doubles
 
@@ -73,9 +81,12 @@ If start.gg doesn't take a report, it's tried again every minute, then every 5 m
 
 ## Friendlies
 
-- **The same two characters on the same ports after a report are taken for friendlies**, and not scored. The exception is a grand final reset, where the bracket has those two meeting again. **It's a set** corrects it.
-- **The next pair can look just the same.** So skipped games that would have won an open set wait for a name.
-- **For a whole setup of friendlies**, press **Friendlies** on that Wii instead ([SEVERAL-WIIS.md](SEVERAL-WIIS.md#friendlies)).
+Once the tournament has started, the app never takes a game for a friendly by itself. You say so:
+
+- **A setup that's done with matches:** press **Friendlies** on that Wii ([SEVERAL-WIIS.md](SEVERAL-WIIS.md#friendlies)).
+- **One pair, between matches:** press **Friendlies** where it asks which set it is. Their games are dropped until somebody else sits down, or for 3 minutes without one. **It's a set** brings them back.
+
+The same two playing on after their set are judged like anybody. They get another set if one fits, or it asks. In a grand final reset, it's the reset.
 
 ## The time between games
 

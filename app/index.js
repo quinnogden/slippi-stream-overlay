@@ -260,6 +260,8 @@ const sayBairState = () => {
 };
 series.onChange(sayBairState);
 const fillMains     = createFillMains({ playerDb: ctx.playerDb, event: ctx.event, store, startgg: ctx.startgg, lucky: ctx.lucky, emit: channel.emit });
+// What this event's players play, by LuckyStats, as they turn up: hands-off sets weigh it.
+ctx.event.on("change", fillMains.lookUp);
 // Each stream set's replays + context.json: archived, and uploaded to LuckyStats.
 const replays       = shared.replays = createReplays(ctx);
 // The clips on air, one by one: ZAINITH (Bair) or the break scene (Hundred Acres), banked until they're shown.

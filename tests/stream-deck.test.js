@@ -254,8 +254,15 @@ test("commands: the score keys send the side and show the tag and score", () => 
   assert.strictEqual(look(byId("rightMinus"), state()).enabled, false);   // NAV is on 0
 });
 
-test("commands: only Report, Clear score and Clear queue need a second press", () => {
-  assert.deepStrictEqual(COMMANDS.filter((c) => c.confirm === true).map((c) => c.id).sort(), ["clearScore", "clipsClear", "report"]);
+test("commands: only Report, Clear score, Clear queue and Start tournament need a second press", () => {
+  assert.deepStrictEqual(COMMANDS.filter((c) => c.confirm === true).map((c) => c.id).sort(), ["clearScore", "clipsClear", "report", "startTournament"]);
+});
+
+test("commands: Start tournament is off with no event loaded, and once it's pressed", () => {
+  const at = (tournament) => look(byId("startTournament"), state({ setups: { onAir: "main", open: "main", setups: [], tournament } }));
+  assert.deepStrictEqual([at({ loaded: false, started: false }), at({ loaded: true, started: false }), at({ loaded: true, started: true })].map((l) => [l.enabled, l.lit]),
+    [[false, false], [true, false], [false, true]]);
+  assert.deepStrictEqual(byId("startTournament").send(state()), { path: "/api/hands-off/tournament", body: { started: true } });
 });
 
 test("commands: Bair keys do nothing in Hundred Acres", () => {

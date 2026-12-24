@@ -736,6 +736,39 @@ async function test(name, fn) {
     d.close(); r.done();
   });
 
+  await test("Start tournament is one press for every Wii, offered while hands-off waits for it, and off again for another tournament", async () => {
+    const r = await rig({ begun: false });
+    const side = r.side("side");
+    const { main } = r.setups;
+    plays(r, { [r.open[0]]: ["Fox", "Marth"], [r.open[1]]: ["Falco", "Jigglypuff"] });
+    const d = await dock(r);
+    const line = () => d.$("#begin-ask");
+    await until(() => d.D.wiis, "the Wiis");
+    assert.strictEqual(line().textContent, "", "nothing waits for it with hands-off off");
+    for (const s of [main, side]) s.handsOff.setOn(true);
+    d.manage.publish();
+    await until(() => /bracket is running/.test(line().textContent), "the key, and why now");
+    await starts(main, "Fox", "Marth");
+    await starts(side, "Falco", "Jigglypuff");
+    assert.deepStrictEqual([onIt(main), onIt(side)], [null, null]);
+    d.click(line(), "Start tournament");
+    await until(() => onIt(main) && onIt(side), "both named");
+    assert.deepStrictEqual([onIt(main), onIt(side)], [r.open[0], r.open[1]]);
+    await until(() => !line().textContent && d.$("#rule-begun").checked, "the line goes");
+
+    const t = r.store.tournament();
+    r.store.setTournament({ ...t, eventSlug: `${t.slug}/event/melee-doubles` });
+    assert.ok(r.setups.begun, "doubles the same night goes on");
+    r.store.setTournament({ ...t, slug: "tournament/next-week", eventSlug: "tournament/next-week/event/melee-singles" });
+    assert.ok(!r.setups.begun);
+    r.store.setTournament(t);
+    const box = d.$("#rule-begun");
+    box.checked = false;
+    sandbox.fire(box, "change");
+    await until(() => !r.setups.begun, "a press by mistake is taken back");
+    d.close(); r.done();
+  });
+
   await test("a Wii is added, changed and taken off by its nickname, with the others left alone", async () => {
     const r = await rig();
     const folder = (name) => { const f = path.join(r.dataDir, "spectate", name); fs.mkdirSync(f, { recursive: true }); return f; };
@@ -816,8 +849,9 @@ async function test(name, fn) {
     r.setups.setOpen("side");
     for (const s of r.setups.all()) s.persist.saveNow();
     const saved = new Setups({ file: path.join(r.dataDir, "setups.json"), log: () => {} }).read();
-    assert.deepStrictEqual(saved, { main: { station: null, tracking: true }, sides: [{ id: "side", name: "side", folder: side.folder, station: null, tracking: true }], onAir: "side", beside: ["main"], camera: false, open: "side" });
-    const again = await rig({ dataDir: r.dataDir });
+    assert.deepStrictEqual(saved, { main: { station: null, tracking: true }, sides: [{ id: "side", name: "side", folder: side.folder, station: null, tracking: true }], onAir: "side", beside: ["main"], camera: false, open: "side", playing: "tournament/hundred-acres-50-celebration-200-pot-bonus" });
+    const again = await rig({ dataDir: r.dataDir, begun: false });
+    assert.ok(again.setups.begun, "and the tournament still started");
     createManage(again.shared, { log: () => {}, mirrors: { isOpen: () => null }, wiiNetwork: { wiis: () => [] } }).start(again.setups.read());
     const back = again.setups.get("side");
     assert.deepStrictEqual([again.setups.onStream.map((s) => s.id), again.setups.open.id], [["side", "main"], "side"]);
@@ -895,7 +929,7 @@ async function test(name, fn) {
   });
 
   await test("Main alone keeps the files it always had, and adds none", async () => {
-    const r = await rig();
+    const r = await rig({ begun: false });
     await load(r.setups.main, r.open[0]);
     r.setups.main.persist.saveNow();
     r.setups.main.handsOff.setOn(true);

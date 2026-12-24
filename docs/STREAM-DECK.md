@@ -40,7 +40,8 @@ One action, **Dock key**, with a command picked in its settings (`streamdeck/src
   | grey | folders, Back |
 
   **Scene keys** (Hundred Acres' OBS scene keys, Bair's channels, names only) sit on the scene picture from MeleeTournament's scene keys (`imgs/scene-idle.png`, navy; `scene-live.png`, light blue on air). Change those two files to change every scene key; the profiles' copies are made by `profiles.cjs`.
-- **Report, Clear score and Clear queue take two presses**: the first shows "Sure?" for 3 s. So does putting a Wii on stream by itself while its mirror is closed ("No mirror. Sure?").
+- **Start tournament (hands-off)** is under **Set** in the key's settings, and isn't on the shipped pages: put it where you like. It says "Tourney started" and is lit once it's pressed ([what it does](HANDS-OFF.md#start-tournament)).
+- **Report, Clear score, Clear queue and Start tournament take two presses**: the first shows "Sure?" for 3 s. So does putting a Wii on stream by itself while its mirror is closed ("No mirror. Sure?").
 - **No app**: every key dims, and a press shows the alert. A press the app refuses shows the alert too.
 - **Its settings also hold the plugin's own**, shared by every key: the app's port (5001) and **the page table** (each page's number in its profile, from 1). The plugin can't read a page's name, so **if you reorder a profile's pages, fix the table here**, or the deck flips to the wrong page.
 

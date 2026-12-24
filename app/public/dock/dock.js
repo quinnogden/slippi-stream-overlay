@@ -6613,6 +6613,34 @@
   $("btn-hands-off").addEventListener("click", () => setHands(!hands.on));
   $("rule-hands-off").addEventListener("change", (e) => setHands(e.target.checked));
 
+  /** Hands-off leaves every game alone until the operator says the tournament has started: one key for every Wii. */
+  function renderBegin() {
+    const { loaded = false, started = false, running = false } = (wiis && wiis.tournament) || {};
+    const waits = loaded && !started && wiis.setups.some((w) => w.handsOff && w.tracking);
+    const box = $("rule-begun");
+    box.checked = started;
+    box.disabled = !loaded;
+    drawWhen($("begin-ask"), waits ? [running] : null, () => {
+      if (!waits) return [];
+      const line = h("div", "confirm hands-ask" + (running ? "" : " quiet"));
+      const msg = h("div", "confirm-msg");
+      msg.append(...(running ? rich({ b: "The bracket is running on start.gg" }, ", but hands-off is still waiting: no game is scored until you press Start tournament.")
+        : rich({ b: "Before the tournament" }, ": hands-off leaves games alone. Press Start tournament when matches are called.")));
+      const row = h("div", "key-row");
+      const yes = button("key next", "Start tournament");
+      yes.title = "From now on every game is a match, on every Wii with hands-off on. A game being played counts";
+      yes.addEventListener("click", () => setBegun(true));
+      row.append(yes);
+      line.append(msg, row);
+      return [line];
+    });
+  }
+  async function setBegun(started) {
+    const r = await act("/api/hands-off/tournament", { started }, started ? "Tournament started: every game is a match now" : "Not started: hands-off leaves games alone", "Start tournament");
+    if (!r.ok) renderBegin();
+  }
+  $("rule-begun").addEventListener("change", (e) => setBegun(e.target.checked));
+
   // ── The Wiis ────────────────────────────────────────────────────────────────
   // Each Wii has its own scoreboard (lib/setups/). The tabs under the header say what
   // each is doing and pick the one this dock changes; what another one asks goes in the
@@ -6909,6 +6937,7 @@
 
   const renderWiis = guard("Wiis", () => {
     renderScenes();
+    renderBegin();
     const bar = $("wii-tabs");
     const rows = several() ? wiis.setups : [];
     bar.hidden = !rows.length;

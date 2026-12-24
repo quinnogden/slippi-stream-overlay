@@ -213,7 +213,11 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
     };
   }
 
+  /** Whether start.gg shows sets being played, or over: the tournament has begun, whatever the operator has pressed. */
+  const running = () => !!shared.event?.groups().some((g) => Object.values(g.graph?.sets ?? {}).some((s) => !s.preview && (s.state === "live" || s.state === "done")));
+
   const view = () => ({
+    tournament: { loaded: !!setups.main.store.tournament().eventSlug, started: setups.begun, running: running() },
     onAir: setups.onAir.id, beside: setups.beside.map((s) => s.id), camera: setups.camera, ...(onAir ? { air: onAir.snapshot() } : {}), ...(scenes ? { auto: scenes.snapshot() } : {}), open: setups.open.id, room: SIDES.length - known().length + 1, blocked: blocked(),
     setups: setups.all().map(rowOf), aside: setups.aside.map((s) => s.name),
   });
@@ -237,7 +241,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
   function look() {
     try { publish(); } catch (err) { log(`Telling the dock failed: ${err?.stack ?? err}`); }
   }
-  for (const event of ["changed", "open", "on-air"]) setups.on(event, soon);
+  for (const event of ["changed", "open", "on-air", "begun"]) setups.on(event, soon);
   setups.onEach("change", (_s, { keys }) => { if (keys.includes("scoreboard")) soon(); });
 
   return {

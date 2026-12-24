@@ -298,6 +298,7 @@ Dock only, sticky; sent when it reads differently (`lib/setups/manage.js` `view(
   onAir: "main", open: "side",      // what the overlays show; what the dock, the hotkeys and the deck change
   beside: ["side2"],                // on stream with it, small (several at once): only /o/multi shows them
   camera: true,                     // false: the one on air is shown with no player camera
+  tournament: { loaded, started, running }, // an event is loaded; Start tournament has been pressed for it; start.gg shows a set live or done
   room: 2,                          // how many more can be added
   blocked: null | "…",              // why no other Wii can run now (Bair, the app's own Wii link)
   aside: ["side"],                  // set aside while Bair is on
@@ -369,14 +370,14 @@ Dock only (`hands-off`), sticky; sent when it reads differently (`lib/hands-off/
   on: false,
   blocked: null,        // why it can't be turned on (no start.gg token, not a singles or doubles event), else null
   down: null,           // on, but standing down: a crew battle, the scoreboard on doubles in a singles event
-  state: "off",         // off | down | idle | naming | unsure | named | yours | asking | done | friendly
+  state: "off",         // off | down | before (Start tournament) | idle | naming | unsure | named | yours | asking | done | friendly
   question: null        // unsure:  { kind: "which", why, early, score: [l, r], over, chars: [l, r], options: [{ setId, round, names, done }] }
                         // asking:  { kind: "still", names, score }
   named: false,         // the set on the scoreboard was named by the app or a tap, and isn't reported: Wrong set works
   because: null,        // why the app gave it that name, in words
   hold: null,           // why a won set waits for Report
   retrying: null,       // { error, tries }: start.gg didn't take the report; goes again every minute
-  skipped: 0,           // friendlies not scored so far
+  skipped: 0,           // the operator's friendlies not scored so far
   noUpload: false,      // no LuckyStats key: sets are reported, not uploaded
   waiting: [{ id, at, setId, names, score, chars, ready, error, elsewhere, options }],  // ready: named, only its report is left; elsewhere: another event's
   undo: ["92837465"],   // sets it reported that Wrong set can still take back
@@ -760,9 +761,10 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/auto-report/cancel` | Call the auto-report's countdown off. `{ ok: false }` when nothing is counting down |
 | `POST` | `/api/auto-report/now` | Report now, without waiting out the countdown. The `/api/report` answer |
 | `POST` | `/api/hands-off` | `{ on }`: hands-off sets on or off. Refused with the reason when `hands_off.blocked` |
+| `POST` | `/api/hands-off/tournament` | `{ started }`: Start tournament, for every Wii at once, or taking it back. Until it's started hands-off scores and names nothing but a set loaded by hand. Kept with the tournament's slug in `data/setups.json`, so another tournament hasn't been started. `{ ok: false }` with no event loaded |
 | `POST` | `/api/hands-off/name` | `{ setId, id?, left? }`: which set the scoreboard's nameless games are, or a waiting one's (`id`). `{ ok: false, need: "left", ask: { port, character, players } }` when the characters don't say who was who (`character` is `"Fox + Marth"` for a team, `port` its lower one): send it again with `left`, the entrant on the left |
-| `POST` | `/api/hands-off/friendlies` | `{ id? }`: not a set. The scoreboard's nameless games, or a waiting one's, are dropped |
-| `POST` | `/api/hands-off/its-a-set` | What it took for friendlies is a set: the games it skipped are scored |
+| `POST` | `/api/hands-off/friendlies` | `{ id? }`: not a set. The scoreboard's nameless games, or a waiting one's, are dropped, and so are the next ones from the same two |
+| `POST` | `/api/hands-off/its-a-set` | Those friendlies are a set after all: the games it skipped are scored |
 | `POST` | `/api/hands-off/still` | `{ yes }`: two others started before the set was won. Yes keeps the games since; no sends the set to the waiting list, unreported |
 | `POST` | `/api/hands-off/wrong-set` | `{ setId }`: before it's reported, the name comes off and the games stay. After, the set is reset on start.gg, its upload canceled and what was learned put back; refused once a later set was played on that result |
 | `POST` | `/api/start-set` | Mark the loaded set in progress on start.gg (`markSetInProgress`). No body |

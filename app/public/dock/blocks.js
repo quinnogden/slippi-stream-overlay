@@ -264,6 +264,7 @@
     naming: "Working out which set this is.",
     unsure: "Which set is this? Tap it at the top.",
     friendly: "Friendlies, so they aren't scored.",
+    before: "Games aren't scored until you press Start tournament, at the top. A set you load is.",
   };
 
   /**

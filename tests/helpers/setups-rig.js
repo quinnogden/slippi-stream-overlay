@@ -48,8 +48,8 @@ const idOf = (display) => Number(Object.keys(CHAR_MAP).find((k) => CHAR_MAP[k].d
 const raw = (port, display) => ({ playerIndex: port, characterId: idOf(display), characterColor: 0 });
 const PORTS = [raw(0, "Fox"), raw(1, "Marth")];
 
-/** The app as index.js builds it, with Main alone; `side(id)` adds a Wii. */
-async function rig({ dataDir = path.join(root, `data-${++n}`), capture = rewind(loadCapture("hundred-acres-50"), 0.4)} = {}) {
+/** The app as index.js builds it, with Main alone and the tournament started; `side(id)` adds a Wii. */
+async function rig({ dataDir = path.join(root, `data-${++n}`), capture = rewind(loadCapture("hundred-acres-50"), 0.4), begun = true } = {}) {
   const main_ = path.join(dataDir, "slp-main");
   fs.mkdirSync(main_, { recursive: true });
   for (const ev of capture.tournament.events) for (const ph of ev.phases) for (const pg of ph.phaseGroups.nodes) pg.state = 2;
@@ -76,6 +76,7 @@ async function rig({ dataDir = path.join(root, `data-${++n}`), capture = rewind(
   shared.bracketOps = createBracketOps(setups.main.ctx, { file: null, log: () => {} });
   const r = await shared.event.switchEvent("singles");
   assert.ok(r.ok, r.error);
+  if (begun) setups.setBegun(true);
   feed.start();
   shared.bracketOps.start();
   setups.main.start();

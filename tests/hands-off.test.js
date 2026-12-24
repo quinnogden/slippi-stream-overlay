@@ -25,6 +25,7 @@ const { createHandsOff } = require("../app/lib/hands-off");
 const { createAutoReport } = require("../app/lib/server/auto-report");
 const { createReportSet } = require("../app/lib/server/report-set");
 const { createMainsLearning } = require("../app/lib/players/mains-learning");
+const { Setups } = require("../app/lib/setups/setups");
 const { openSets, nameSet, sidesOf, samePair } = require("../app/lib/hands-off/match");
 const { NAME, REPORT } = require("../app/lib/hands-off/evidence");
 const { gamesOf, mark, summarise, byOldRule } = require("../app/scripts/hands-off-report");
@@ -62,7 +63,7 @@ const raw = (port, display, skin = 0) => ({ playerIndex: port, characterId: idOf
  * The bracket at its middle, watched. `sets` are the open ones; `main(set, i, name)`
  * says what a set's player plays. Everybody starts on a character of their own.
  */
-async function rig({ kind = "singles", from = "hundred-acres-50", frac = 0.4, startgg: change = {}, on = false, saved = null, store: before = null, folder = null } = {}) {
+async function rig({ kind = "singles", from = "hundred-acres-50", frac = 0.4, startgg: change = {}, on = false, saved = null, store: before = null, folder = null, begun = true } = {}) {
   const capture = rewind(loadCapture(from), frac);
   for (const ev of capture.tournament.events) for (const ph of ev.phases) for (const pg of ph.phaseGroups.nodes) pg.state = 2;
   capture.tournament.streams = [{ id: 77, streamName: "rvamelee", streamSource: "TWITCH", enabled: true }];
@@ -75,6 +76,11 @@ async function rig({ kind = "singles", from = "hundred-acres-50", frac = 0.4, st
   fs.writeFileSync(file, serialize([], "\r\n"));
   const ctx = { config: CONFIG, startgg, store, state: createState(), portMap: new PortMap(), io: { emit: (e, p) => { if (e === "hands_off") told.push(p); } },
     playerDb: new PlayerDb(file, { debounceMs: 60000 }) };
+  if (!begun) {
+    ctx.id = "main";
+    ctx.setups = new Setups({ log: () => {} });
+    ctx.setups.add({ id: "main", name: "Main", store });
+  }
   ctx.event = new EventService(ctx, { log: () => {} });
   const ops = createBracketOps(ctx, { file: null, log: () => {} });
   const trialFile = path.join(dir, `trial-${n}.jsonl`);
@@ -263,7 +269,7 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     assert.deepStrictEqual(store.scoreboard().sides.map((s) => s.score), [0, 1]);
   });
 
-  await test("after a report the same two are playing friendlies, unless the bracket has them meet again", async () => {
+  await test("after a report the same two are judged like anybody, unless the bracket has them meet again", async () => {
     // The grand final won from the losers side is the one case: its reset is on.
     for (const reset of [false, true]) {
       const { open, main, play, lines, event, store } = await rig(reset ? { from: "hundred-acres-49", frac: 0.97 } : {});
@@ -277,13 +283,13 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
       store.markReported(set.setId, { [winner]: 1 });
       event.afterAction(set.setId, { state: 3, winnerId: winner });
       event.stop();
-      // Somebody else's set now fits these two as well: it's still not theirs.
+      // Somebody else's set now fits these two as well.
       const other = open().find((s) => !s.entrantIds.some((e) => set.entrantIds.includes(e)));
       if (other) { main(other, 0, "Fox"); main(other, 1, "Marth"); }
       play(ports, 1);
       const starts = lines().filter((l) => l.t === "start");
-      assert.deepStrictEqual(starts.map((l) => l.verdict), ["named", reset ? "named" : "friendly"]);
-      if (!reset) continue;
+      assert.deepStrictEqual(starts.map((l) => l.verdict), ["named", "named"]);
+      if (!reset) { assert.strictEqual(starts[1].setId, other.setId); continue; }
       const next = event.findSet(starts[1].setId).set;
       assert.strictEqual(next.side, "GFR");
       assert.strictEqual(next.slots[starts[1].flip ? 1 : 0].entrantId, set.entrantIds[1], "the Marth on port 1 is the same player");
@@ -408,22 +414,22 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     const [a] = twoAlike(r);
     for (let i = 0; i < 2; i++) await r.game([FOX1, MARTH2], 0);
     await r.game([FOX1, MARTH2], 1);
-    assert.deepStrictEqual([r.view().state, r.view().skipped], ["friendly", 1], "it was won: more from them are friendlies");
+    assert.deepStrictEqual([r.view().state, scores(r.store)], ["unsure", [0, 1]], "it was won: another from them is another set");
     await r.start(raw(0, "Donkey Kong"), raw(1, "Donkey Kong"));
     assert.deepStrictEqual(scores(r.store), [0, 0], "the next pair starts afresh");
-    assert.strictEqual(r.view().waiting.length, 1);
+    assert.strictEqual(r.view().waiting.length, 2);
     await r.later(120000);
     assert.deepStrictEqual(r.reports(), [], "nothing is reported for it");
 
     const again = await rig({ on: false, saved: r.handsFile });
     twoAlike(again);
-    const [w] = again.view().waiting;
+    const w = again.view().waiting.at(-1);
     assert.deepStrictEqual(w.score, [2, 0]);
     const res = await again.handsOff.name({ id: w.id, setId: a.setId });
     assert.ok(res.ok, res.error);
     assert.deepStrictEqual(again.reports(), [{ id: a.setId, winner: a.entrantIds[0], games: Array(2).fill(a.entrantIds[0]) }]);
     assert.strictEqual(again.uploaded.length, 1);
-    assert.strictEqual(again.view().waiting.length, 0);
+    assert.strictEqual(again.view().waiting.length, 1);
     assert.strictEqual(again.store.scoreboard().setId, null, "without going on the scoreboard");
   });
 
@@ -452,46 +458,149 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     assert.strictEqual(s.store.scoreboard().sides.find((y) => y.score === 1).entrantId, ask.players[0].entrantId);
   });
 
-  await test("friendlies after a set aren't scored; It's a set brings them back", async () => {
+  await test("the operator's friendlies aren't scored; It's a set brings them back", async () => {
     const r = await rig({ on: true });
     const [set] = r.open();
     r.main(set, 0, "Fox"); r.main(set, 1, "Marth");
     for (let i = 0; i < 2; i++) await r.game([FOX1, MARTH2], 0);
     await r.settle();
-    await r.game([FOX1, MARTH2], 1);
-    assert.deepStrictEqual([r.view().state, r.view().skipped, scores(r.store)], ["friendly", 1, [0, 0]]);
+    await r.start(FOX1, MARTH2);
+    assert.ok(r.handsOff.friendlies().ok);
+    await r.end(1);
+    await r.game([FOX1, MARTH2], 0);
+    assert.deepStrictEqual([r.view().state, r.view().skipped, scores(r.store)], ["friendly", 2, [0, 0]]);
     assert.strictEqual(r.reports().length, 1);
     assert.ok(r.handsOff.itsASet().ok);
     await r.settle(5);
-    assert.deepStrictEqual(scores(r.store), [0, 1]);
+    assert.deepStrictEqual(scores(r.store), [1, 1]);
   });
 
-  await test("friendlies that would have won an open set they fit wait for a name, up to the game that won it", async () => {
-    const DK = [raw(0, "Donkey Kong"), raw(1, "Donkey Kong")];
-    const after = async ({ games, fits = true, told = false }) => {
+  await test("the same two again after their set play another one, or wait for a name: never friendlies", async () => {
+    for (const fits of [true, false]) {
       const r = await rig({ on: true });
-      const [a, b, c] = r.open();
+      const [a, b] = r.open();
       r.main(a, 0, "Fox"); r.main(a, 1, "Marth");
       for (let i = 0; i < 2; i++) await r.game([FOX1, MARTH2], 0);
       await r.settle();
-      if (told) { r.main(c, 0, "Fox"); r.main(c, 1, "Marth"); } // two fit, so it asks
       if (fits) { r.main(b, 0, "Fox"); r.main(b, 1, "Marth"); }
-      for (const [i, w] of games.entries()) {
-        await r.game([FOX1, MARTH2], w);
-        if (told && !i) { assert.ok(r.handsOff.itsASet().ok); await r.settle(5); assert.ok(r.handsOff.friendlies().ok); }
-      }
-      await r.start(...DK);
-      await r.settle(5);
-      return { r, a, b, waiting: r.view().waiting };
+      for (let i = 0; i < 2; i++) await r.game([FOX1, MARTH2], 0);
+      await r.settle();
+      assert.deepStrictEqual(r.reports().map((x) => x.id), fits ? [a.setId, b.setId] : [a.setId]);
+      if (!fits) assert.deepStrictEqual([r.view().state, scores(r.store)], ["unsure", [2, 0]]);
+    }
+  });
+
+  // ── Start tournament ──────────────────────────────────────────────────────
+  const JUST_BEFORE = /just before Start tournament/;
+  const foxMarth = async (o) => {
+    const r = await rig({ on: true, begun: false, ...o });
+    const [set] = r.open();
+    r.main(set, 0, "Fox"); r.main(set, 1, "Marth");
+    const press = async (on = true) => { assert.ok(r.setups.setBegun(on).ok); await r.handsOff.settled(); };
+    const won = async () => { for (let i = 0; i < 3 && !r.store.scoreboard().isWon; i++) await r.game([FOX1, MARTH2], 0); await r.settle(); };
+    return { ...r, set, press, won };
+  };
+
+  await test("before Start tournament no game is scored or named, but a set loaded by hand is", async () => {
+    const r = await foxMarth();
+    for (let i = 0; i < 3; i++) await r.game([FOX1, MARTH2], 0);
+    assert.deepStrictEqual([r.view().state, r.store.scoreboard().setId, scores(r.store), r.view().waiting], ["before", null, [0, 0], []]);
+    assert.ok((await r.event.loadSet(r.set.setId)).ok);
+    await r.won();
+    assert.deepStrictEqual(r.reports().map((x) => x.id), [r.set.setId]);
+  });
+
+  await test("Start tournament in the middle of a game: it counts, and the set runs by itself", async () => {
+    const r = await foxMarth();
+    await r.start(FOX1, MARTH2);
+    assert.strictEqual(r.store.scoreboard().setId, null);
+    await r.press();
+    assert.strictEqual(r.store.scoreboard().setId, r.set.setId);
+    await r.end(0);
+    assert.deepStrictEqual(scores(r.store).sort(), [0, 1]);
+    await r.won();
+    assert.deepStrictEqual(r.reports().map((x) => [x.id, x.games.length]), [[r.set.setId, 2]]);
+  });
+
+  await test("a game the same two finished just before Start tournament holds their report, and only theirs", async () => {
+    const run = async ({ then, before = [FOX1, MARTH2], gap = 60000, live = true }) => {
+      const r = await foxMarth();
+      if (then === "off") r.handsOff.setOn(false); // scored without names, as with no hands-off
+      await r.game(before, 0);
+      if (then === "off") r.handsOff.setOn(true);
+      r.clock.t += gap;
+      if (live) await r.start(FOX1, MARTH2);
+      await r.press();
+      if (live) await r.end(0);
+      await r.won();
+      return r;
     };
-    const { r, b, waiting } = await after({ games: [0, 0, 0, 1] });
-    assert.deepStrictEqual(waiting.map((w) => [w.score, w.options.map((o) => o.setId)]), [[[2, 0], [b.setId]]]);
-    assert.strictEqual(r.reports().length, 1, "and only the first set was reported");
-    assert.ok((await r.handsOff.name({ id: waiting[0].id, setId: b.setId })).ok);
-    assert.strictEqual(r.reports()[1].winner, b.entrantIds[0]);
-    assert.deepStrictEqual((await after({ games: [0] })).waiting, [], "one game wins nothing");
-    assert.deepStrictEqual((await after({ games: [0, 0], fits: false })).waiting, [], "nobody else plays these");
-    assert.deepStrictEqual((await after({ games: [0, 0, 0], told: true })).waiting, [], "the operator said they're friendlies");
+    for (const o of [{}, { live: false }, { then: "off" }, { then: "off", live: false }]) {
+      const r = await run(o);
+      assert.deepStrictEqual([r.store.scoreboard().setId, r.store.scoreboard().games.length, r.reports()], [r.set.setId, 2, []], JSON.stringify(o));
+      assert.match(r.ctxHolds(), JUST_BEFORE);
+    }
+    for (const o of [{ gap: 4 * 60000 }, { before: [raw(0, "Donkey Kong"), raw(1, "Donkey Kong")] }]) assert.strictEqual((await run(o)).reports().length, 1, JSON.stringify(o));
+  });
+
+  await test("a set loaded by hand after Start tournament is the operator's: a game before it holds nothing", async () => {
+    const r = await foxMarth();
+    await r.game([FOX1, MARTH2], 0);
+    await r.press();
+    assert.ok((await r.event.loadSet(r.set.setId)).ok);
+    await r.won();
+    assert.strictEqual(r.reports().length, 1);
+  });
+
+  await test("hands-off turned on in the middle of a game before Start tournament leaves that game alone too", async () => {
+    const r = await foxMarth();
+    r.handsOff.setOn(false);
+    await r.start(FOX1, MARTH2);
+    r.handsOff.setOn(true);
+    await r.end(0);
+    assert.deepStrictEqual([r.view().state, r.store.scoreboard().setId, r.store.scoreboard().games.length], ["before", null, 0]);
+  });
+
+  await test("Start tournament taken back: the name comes off, and the live game isn't scored", async () => {
+    const r = await foxMarth();
+    await r.press();
+    await r.start(FOX1, MARTH2);
+    assert.strictEqual(r.store.scoreboard().setId, r.set.setId);
+    await r.press(false);
+    await r.end(0);
+    assert.deepStrictEqual([r.view().state, r.store.scoreboard().setId, r.store.scoreboard().games.length], ["before", null, 0]);
+  });
+
+  await test("a warmup's name stays up until game 1, or goes up after it, and the warmup never counts", async () => {
+    const warmup = { isHandwarmer: true };
+    const r = await rig({ on: true });
+    const [a, b] = twoAlike(r);
+    await r.start(FOX1, MARTH2);
+    await r.end(0, warmup);
+    assert.deepStrictEqual([r.view().state, r.view().question.options.length], ["unsure", 2], "still asked between the two");
+    r.event.afterAction(a.setId, { state: 3, winnerId: a.entrantIds[0], scores: { [a.entrantIds[0]]: 2, [a.entrantIds[1]]: 0 } });
+    await r.settle();
+    assert.strictEqual(r.store.scoreboard().setId, b.setId, "the other one was reported, so it's this");
+    r.clock.t += 60000;
+    await r.game([FOX1, MARTH2], 0);
+    assert.deepStrictEqual([r.store.scoreboard().setId, r.store.scoreboard().games.length], [b.setId, 1]);
+
+    // Theirs was before Start tournament: the press names them, and holds nothing.
+    const s = await foxMarth();
+    await s.start(FOX1, MARTH2);
+    await s.end(0, warmup);
+    await s.press();
+    assert.strictEqual(s.store.scoreboard().setId, s.set.setId);
+    await s.won();
+    assert.strictEqual(s.reports().length, 1);
+
+    // Nobody came back to play it.
+    const t = await rig({ on: true });
+    twoAlike(t);
+    await t.start(FOX1, MARTH2);
+    await t.end(0, warmup);
+    await t.later(4 * 60000);
+    assert.strictEqual(t.view().state, "idle");
   });
 
   await test("two others start before a named set is won: it asks, and the set is never reported on their games", async () => {
@@ -699,7 +808,7 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     await r.later(4 * 60000);
     await r.start(FOX1, MARTH2);
     assert.deepStrictEqual([r.view().waiting.length, r.store.scoreboard().games.length], [1, 0], "the first group waits by itself");
-    // Its set reported, more within a minute are friendlies; after a break they may be the other pair.
+    // Friendlies, the operator said; after a break they may be the other pair.
     const s = await rig({ on: true });
     const [x, y] = twoAlike(s);
     s.main(y, 0, "Falco");
@@ -708,8 +817,12 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     assert.deepStrictEqual(s.reports().map((q) => q.id), [x.setId]);
     s.main(y, 0, "Fox");
     s.clock.t += 60000;
+    await s.start(FOX1, MARTH2);
+    assert.ok(s.handsOff.friendlies().ok);
+    await s.end(0);
+    s.clock.t += 60000;
     await s.game([FOX1, MARTH2], 0);
-    assert.strictEqual(s.view().state, "friendly");
+    assert.deepStrictEqual([s.view().state, s.view().skipped], ["friendly", 2]);
     s.clock.t += 4 * 60000;
     await s.start(FOX1, MARTH2);
     assert.strictEqual(s.store.scoreboard().setId, y.setId);
@@ -983,7 +1096,7 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     assert.strictEqual(nameSet([{ port: 0, name: "Fox", skin: 0 }, { port: 1, name: "Marth", skin: 0 }], [setOf("0", A)]).verdict, "none", "two people aren't two teams");
   });
 
-  await test("doubles: a set runs by itself, each name on its own port, reported for the right team, and more from the same four aren't scored", async () => {
+  await test("doubles: a set runs by itself, each name on its own port, reported for the right team, and more from the same four wait for a name", async () => {
     const r = await rig({ kind: "doubles", on: true });
     const [set] = r.open();
     r.team(set, 0, ["Fox", "Marth"]); r.team(set, 1, ["Falco", "Sheik"]);
@@ -1004,8 +1117,8 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     assert.deepStrictEqual(r.reports().map((x) => [x.id, x.winner]), [[set.setId, set.entrantIds[0]]]);
     assert.ok(r.uploaded[0].games.every((g) => g.replay.players.flat().length === 4));
     await r.game(game, 0);
-    assert.strictEqual(r.view().state, "friendly");
-    assert.deepStrictEqual([r.reports().length, r.store.scoreboard().games.length], [1, 0]);
+    assert.strictEqual(r.view().state, "unsure");
+    assert.deepStrictEqual([r.reports().length, r.store.scoreboard().games.length], [1, 1]);
     // What it taught, each partner their own, is taken back with it.
     const sets = () => [fox, marth].map((tag) => r.playerDb.charactersOf(r.playerDb.find({ tag }))[0]).map((c) => `${c.name} ${c.sets}`);
     assert.deepStrictEqual(sets(), ["Fox 9", "Marth 9"]);
