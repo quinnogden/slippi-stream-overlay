@@ -23,6 +23,10 @@
  *                                keeps drawing it: so it's on screen the moment it's wanted
  *   "Slippi <nickname> · Sound"  its mirror's sound, an item of its own
  *
+ * Then a scene of its own, "Multi", for two to four of them at once: every Wii's picture and
+ * sound, off until the app puts several on stream and places them; the microphones --game has,
+ * as they are there; and over it all the page /o/multi ("Multi · Page").
+ *
  * And Main's sound is taken off its picture onto an item of its own, "<picture> · Sound", at the
  * same volume and with the same sound filters: a picture that brings its sound can't be shown
  * small and silent beside another.
@@ -39,7 +43,7 @@ const path = require("path");
 
 const APP = path.resolve(__dirname, "..");
 const { Setups, MAIN } = require(path.join(APP, "lib", "setups", "setups"));
-const { windowOf, TITLE_MUST_MATCH } = require(path.join(APP, "lib", "setups", "on-air"));
+const { windowOf, placing, TITLE_MUST_MATCH } = require(path.join(APP, "lib", "setups", "on-air"));
 const { FEED, NAMES: FEED_NAMES } = require(path.join(APP, "lib", "clips", "feed"));
 const { readSaved, writeSaved } = require(path.join(APP, "scripts", "obs-saved"));
 
@@ -48,6 +52,11 @@ const FEED_SAVED = path.join(APP, "data", "clip-feed-obs.json");
 
 const PICTURE = "game_capture";
 const SOUND = "wasapi_process_output_capture";
+const MULTI = "Multi";
+const MULTI_PAGE = "Multi · Page";
+/** The sides a mirror's picture has beyond the game, when the clip feed can't say. */
+const CROP = { cropLeft: 307, cropRight: 299, cropTop: 0, cropBottom: 0 };
+const MIC = /^(wasapi_input_capture|asio_input_capture|audio_line)$/;
 const DEFAULTS = { gameScene: "GameScene", game: "Game", picture: "Slippi", also: ["MeleeAudio"] };
 /** Filters that work on a source's sound: they follow it to its new input. */
 const SOUND_FILTERS = /audio|noise|compressor|limiter|expander|gain|polarity|eq_filter|vst/;
@@ -56,20 +65,14 @@ const pictureName = (nick) => `Slippi ${nick}`;
 const soundName = (picture) => `${picture} · Sound`;
 const must = (r, what) => { if (!r.ok) throw new Error(`${what}: ${r.error}`); return r; };
 
-/** An item's placing, without the sizes OBS works out itself (it refuses a bounds size of 0, which "no bounds" has). */
-function placing(t) {
-  const keys = ["positionX", "positionY", "rotation", "scaleX", "scaleY", "alignment", "cropLeft", "cropRight", "cropTop", "cropBottom", "cropToBounds", "boundsType"];
-  if (t.boundsType && t.boundsType !== "OBS_BOUNDS_NONE") keys.push("boundsAlignment", "boundsWidth", "boundsHeight");
-  return Object.fromEntries(keys.filter((k) => t[k] !== undefined).map((k) => [k, t[k]]));
-}
 const where = (t) => `at (${Math.round(t.positionX)}, ${Math.round(t.positionY)}), crop ${t.cropLeft}/${t.cropRight}/${t.cropTop}/${t.cropBottom}`;
 
 /**
  * What there is to do, read from OBS and changing nothing: { steps: [{ say, run }], names, warnings }.
  * @param {object} obs — a connected ObsClient
- * @param {{ sides: Array<{ id: string, nick: string }>, mainNick: string|null, onAir?: string, opts?: object, feedAudio?: string|null }} o
+ * @param {{ sides: Array<{ id: string, nick: string }>, mainNick: string|null, onAir?: string, opts?: object, feedAudio?: string|null, port?: number }} o
  */
-async function plan(obs, { sides, mainNick, onAir = MAIN, opts = {}, feedAudio = null }) {
+async function plan(obs, { sides, mainNick, onAir = MAIN, opts = {}, feedAudio = null, port = 5001 }) {
   const o = { ...DEFAULTS, ...opts };
   const layout = must(await obs.sceneLayout(), "reading OBS");
   const inputs = new Map(layout.inputs.map((i) => [i.name, i.kind]));
@@ -175,6 +178,33 @@ async function plan(obs, { sides, mainNick, onAir = MAIN, opts = {}, feedAudio =
       });
     }
   }
+  // ── Several at once ──
+  const has = layout.scenes.includes(MULTI) ? must(await obs.sceneItems(MULTI), `reading "${MULTI}"`).items : null;
+  if (has?.length && !has.some((i) => i.source === MULTI_PAGE)) throw new Error(`OBS already has a scene called "${MULTI}" that isn't the app's: rename it first`);
+  const { cropLeft, cropRight, cropTop, cropBottom } = feedAt ?? CROP;
+  names.multi = { scene: MULTI, crop: { cropLeft, cropRight, cropTop, cropBottom } };
+  if (!has) step(`Make the scene "${MULTI}", for several Wiis at once`, async () => must(await obs.ensureScene(MULTI), `making "${MULTI}"`));
+  const missing = Object.values(names.wiis).flatMap((w) => [w.picture, w.sound, ...(w.also ?? [])]).filter((source) => !has?.some((i) => i.source === source));
+  if (missing.length) {
+    step(`Put ${missing.map((m) => `"${m}"`).join(", ")} in "${MULTI}", off`, async () => {
+      for (const source of missing) must(await obs.addItemOff(MULTI, source), `adding "${source}" to "${MULTI}"`);
+    });
+  }
+  const mics = must(await obs.sceneItems(o.game), `reading "${o.game}"`).items.filter((i) => MIC.test(inputs.get(i.source) ?? "") && !has?.some((x) => x.source === i.source));
+  if (mics.length) {
+    step(`Put "${o.game}"'s microphones in "${MULTI}": ${mics.map((m) => `"${m.source}"${m.enabled ? "" : " (off, as it is there)"}`).join(", ")}`, async () => {
+      for (const m of mics) {
+        must(await obs.addItemOff(MULTI, m.source), `adding "${m.source}" to "${MULTI}"`);
+        if (m.enabled) must(await obs.setSceneItemsEnabled(MULTI, { [m.source]: true }), `turning "${m.source}" on in "${MULTI}"`);
+      }
+    });
+  }
+  step(`${has ? "Keep" : "Put"} the page "${MULTI_PAGE}" (/o/multi) over them all`, async () => {
+    const { sceneItemId } = must(await obs.ensureBrowserSource(MULTI, MULTI_PAGE, { url: `http://localhost:${port}/o/multi`, width: 1920, height: 1080 }), `making "${MULTI_PAGE}"`);
+    const { items: now } = must(await obs.sceneItems(MULTI), `reading "${MULTI}"`);
+    must(await obs.sceneItemIndex(MULTI, sceneItemId, now.length - 1), `putting "${MULTI_PAGE}" on top`);
+  });
+
   return { collection: layout.collection, steps, names, warnings: [...new Set(warnings)] };
 }
 
@@ -226,7 +256,7 @@ async function main() {
     const kept = before.wiis ? { gameScene: before.gameScene, game: before.game, picture: before.wiis[MAIN].picture, also: before.wiis[MAIN].also } : {};
     const p = await plan(obs, {
       sides: saved.sides.map((s) => ({ id: s.id, nick: nickOf(s.folder) })), mainNick: nickOf(config.SLP_FOLDER),
-      onAir: saved.onAir, opts: { ...kept, ...opts }, feedAudio: feed.audio ?? null,
+      onAir: saved.onAir, opts: { ...kept, ...opts }, feedAudio: feed.audio ?? null, port: config.BRIDGE_PORT,
     });
     console.log(`"${p.collection}": ${dryRun ? "it would" : ""}\n`);
     if (dryRun) p.steps.forEach((s, i) => console.log(`  ${i + 1}. ${s.say}`));
@@ -245,4 +275,4 @@ if (require.main === module) {
   main().then(() => process.exit(0), (err) => { console.error(`[side-setup-obs] ${err.message}`); process.exit(1); });
 }
 
-module.exports = { plan, build, pictureName, soundName, placing };
+module.exports = { plan, build, pictureName, soundName };

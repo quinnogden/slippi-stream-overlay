@@ -60,12 +60,14 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
 
   /** Each picture, with whether its own Wii is in a game: `game` and `since` (picture-watch.js gives which Wii). */
   function picturesNow(now, air) {
+    const seen = ctx.setups?.onStream ?? [air];
+    const several = seen.length > 1;
     return (pictures?.snapshot() ?? []).flatMap((p) => {
       const s = p.wii ? ctx.setups?.get(p.wii) : air;
       if (p.role !== "game" || !s) return p.role === "game" ? [] : [p];
-      // Nothing is wrong with the picture of a Wii in the background whose mirror is closed.
-      if (s !== air && wiiOnAir?.mirrorShut(s)) return [];
-      return [{ ...p, live: Boolean(s.state.currentGameState), since: gameSinceOf(s, now), onAir: s === air, of: s.name }];
+      // Nothing is wrong with the picture of a Wii whose mirror is closed, in the background or on a score card.
+      if ((s !== air || several) && wiiOnAir?.mirrorShut(s)) return [];
+      return [{ ...p, live: Boolean(s.state.currentGameState), since: gameSinceOf(s, now), onAir: seen.includes(s), of: s.name }];
     });
   }
 

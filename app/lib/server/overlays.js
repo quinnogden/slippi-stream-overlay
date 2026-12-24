@@ -37,6 +37,7 @@ const PAGES = {
   "/o/highlights":         "highlights/index.html",
   "/o/bracket":            "bracket/index.html",
   "/o/set-stats":          "set-stats/index.html",
+  "/o/multi":              "multi/index.html",
   // Bair Necessities: its own page family (docs/BAIR.md).
   "/o/bair/gameplay":      "bair/gameplay.html",
   "/o/bair/player-tv":     "bair/player-tv.html",

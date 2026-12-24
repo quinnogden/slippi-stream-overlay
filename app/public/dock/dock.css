@@ -305,6 +305,12 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .air-label { flex: none; font: 700 13px/1.2 var(--d-sign); letter-spacing: .03em; text-transform: uppercase; color: var(--d-ink-dim); }
 .air-key { flex: 1 1 64px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .key.air-key.lit { color: #fff; background: #b3261e; border-color: var(--d-red); }
+.key.air-key.open { border-color: var(--d-ink-dim); }
+/* Several at once: each Wii on or off, and which is the big one. */
+.air-several { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 0 var(--pad) 7px; }
+.air-pair { display: inline-flex; gap: 2px; min-width: 0; }
+.air-pair > .key:first-child { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.key.air-big.lit { color: #fff; background: #b3261e; border-color: var(--d-red); }
 .key.air-key.busy { opacity: 1; animation: air-busy 1s ease-in-out infinite alternate; }
 /* On a phone the label has its own line, so four Wiis stay on one row. */
 @container dock (width < 520px) { .air-label { flex-basis: 100%; } }

@@ -2647,7 +2647,7 @@
     meta.append(h("span", "round-name", set.roundName || `Set ${set.identifier}`));
     if (set.phase && o.phase !== false) meta.append(h("span", "phase", set.phase));
     const at = o.onAir && setAt(set.setId);
-    if (at && at.id !== wiis.onAir) meta.append(h("span", "chip called", `On ${at.name}`));
+    if (at && !onStream().includes(at.id)) meta.append(h("span", "chip called", `On ${at.name}`));
     else if (o.onAir) meta.append(h("span", "chip air", "On air"));
     else if (set.status === "playable") meta.append(h("span", "chip ready", "Ready"));
     else if (set.status === "live") meta.append(h("span", "chip", "In progress"));
@@ -2687,7 +2687,7 @@
   let drawnOn = "";
   /** And the rows of the sets on the other Wiis. */
   function renderSetsOn() {
-    const now = several() ? JSON.stringify([wiis.onAir, wiis.setups.map((w) => [w.name, w.set && w.set.setId])]) : "";
+    const now = several() ? JSON.stringify([onStream(), wiis.setups.map((w) => [w.name, w.set && w.set.setId])]) : "";
     if (now === drawnOn) return;
     drawnOn = now;
     renderSets();
@@ -6666,6 +6666,8 @@
   // A key each (lib/setups/on-air.js). One press at a time: while OBS is changing, they wait.
 
   const airNodes = new Map(); // setup id → its key
+  /** Every Wii viewers see, the big one first. */
+  const onStream = () => (wiis ? [wiis.onAir, ...(wiis.beside || [])] : []);
 
   async function putOnAir(id, sure = false) {
     const w = wiiOf(id);
@@ -6690,22 +6692,113 @@
         airNodes.set(w.id, b);
         row.append(b);
       }
+      row.append(severalKey);
     }
     const { changing } = wiis.air || {};
+    const many = onStream().length > 1;
     for (const w of rows) {
       const b = airNodes.get(w.id);
-      const on = w.id === wiis.onAir;
+      const on = !many && w.id === wiis.onAir;
       if (b.textContent !== w.name) b.textContent = w.name;
       light(b, on);
       b.classList.toggle("busy", changing === w.id);
       b.disabled = !!changing;
       setTitle(b, changing ? "OBS is changing which Wii is on stream"
         : on ? `Viewers see ${w.name}: its game, its sound and its set`
+        : many ? `Show viewers ${w.name} by itself${w.mirror === false ? ". Its mirror is closed, so this asks first" : ""}`
         : `Show viewers ${w.name}: OBS goes to its game and its sound, the overlays to its set, and the dock to its tab${w.mirror === false ? ". Its mirror is closed, so this asks first" : ""}`);
     }
   }
 
   $("btn-air-this").addEventListener("click", () => putOnAir(tab));
+
+  // Several at once: one big game with the others small beside it. Picked first and
+  // put on together; from then on a press changes what's on stream there and then.
+  let lineUp = null; // [big, ...small] being picked, or null
+  const severalKey = button("key air-key", "Several");
+  const airMany = new Map(); // setup id → { shown, big }
+  const airGo = button("key mini go", "Show them");
+  const airDrop = button("key mini", "Cancel");
+
+  async function putSeveral([id, ...beside]) {
+    const r = await api("/api/setups/on-air", { id, beside });
+    if (!r.ok) return toast(`Couldn't change it: ${r.error || "no answer from the app"}`, false);
+    lineUp = null;
+    renderWiis();
+    if (r.warning) return toast(`They're on stream, but ${r.warning}`, false);
+    toast(`${[id, ...beside].map((x) => wiiOf(x).name).join(", ")} on stream, ${wiiOf(id).name} big`);
+  }
+  /** A press on the line: what's being picked, or what's on stream. */
+  function pickSeveral(list) {
+    if (!lineUp) return putSeveral(list);
+    lineUp = list;
+    renderWiis();
+  }
+  severalKey.addEventListener("click", () => {
+    if (onStream().length > 1) return;
+    lineUp = lineUp ? null : [wiis.onAir, ...wiis.setups.map((w) => w.id).filter((id) => id !== wiis.onAir)];
+    renderWiis();
+  });
+  airGo.addEventListener("click", () => putSeveral(lineUp));
+  airDrop.addEventListener("click", () => { lineUp = null; renderWiis(); severalKey.focus(); });
+
+  function renderSeveral(rows) {
+    const line = $("air-several");
+    const many = onStream().length > 1;
+    if (many || !rows.length) lineUp = null;
+    if (lineUp) lineUp = lineUp.filter((id) => wiiOf(id));
+    if (lineUp && lineUp.length < 2) lineUp = null;
+    const { changing } = wiis.air || {};
+    light(severalKey, many);
+    severalKey.setAttribute("aria-expanded", String(many || !!lineUp));
+    severalKey.classList.toggle("open", !!lineUp);
+    severalKey.disabled = !!changing;
+    setTitle(severalKey, many ? "Several Wiis are on stream: change them on the line below, or press a Wii to show it by itself"
+      : lineUp ? "Close this without changing the stream"
+      : "Show viewers two to four Wiis at once: one big game with its sound, the others small beside it. Pick them first");
+    line.hidden = !many && !lineUp;
+    if ([...airMany.keys()].join() !== rows.map((w) => w.id).join()) {
+      airMany.clear();
+      line.replaceChildren();
+      for (const w of rows) {
+        const ui = { shown: button("key mini"), big: button("key mini air-big", "Big") };
+        const pair = h("span", "air-pair");
+        const now = () => lineUp || onStream();
+        ui.shown.addEventListener("click", () => pickSeveral(now().includes(w.id) ? now().filter((id) => id !== w.id) : [...now(), w.id]));
+        // The two trade places, so the rest stay where viewers last saw them.
+        ui.big.addEventListener("click", () => {
+          const list = now();
+          if (list[0] === w.id) return;
+          pickSeveral(list.includes(w.id) ? list.map((id) => (id === w.id ? list[0] : id === list[0] ? w.id : id)) : [w.id, ...list]);
+        });
+        pair.append(ui.shown, ui.big);
+        airMany.set(w.id, ui);
+        line.append(pair);
+      }
+      line.append(airGo, airDrop);
+    }
+    if (line.hidden) return;
+    const list = lineUp || onStream();
+    for (const w of rows) {
+      const { shown, big } = airMany.get(w.id);
+      const on = list.includes(w.id), isBig = list[0] === w.id;
+      const card = w.mirror === false ? " Its mirror is closed, so it has a score card in place of its game." : "";
+      if (shown.textContent !== w.name) shown.textContent = w.name;
+      light(shown, on);
+      light(big, isBig);
+      shown.disabled = !!changing || (on && (isBig || list.length < 3));
+      big.disabled = !!changing;
+      setTitle(shown, !on ? `Show ${w.name} as well, small.${card}`
+        : isBig ? `${w.name} is the big one: make another one big first to take it off.${card}`
+        : list.length < 3 ? "Several needs at least two: press a Wii above to show it by itself"
+        : `Take ${w.name} off.${card}`);
+      setTitle(big, isBig ? `${w.name} is the big one: its sound is heard, and the dock's other overlays follow it` : `Make ${w.name} the big one, with its sound`);
+    }
+    airGo.hidden = airDrop.hidden = !lineUp;
+    airGo.disabled = !!changing;
+    setTitle(airGo, "Put these on stream together");
+    setTitle(airDrop, "Close this without changing the stream");
+  }
 
   /** What a tab says beside its name: the one thing worth knowing about that Wii now. */
   function tabSays(w) {
@@ -6735,7 +6828,7 @@
       const none = !s || !s.names.some(Boolean);
       light(ui.b, w.id === tab);
       ui.b.classList.toggle("live", w.live);
-      ui.air.classList.toggle("gone", w.id !== wiis.onAir);
+      ui.air.classList.toggle("gone", !onStream().includes(w.id));
       put(ui.name, w.name);
       put(ui.say, say);
       put(ui.left, none ? (s ? "No name yet" : "No set") : s.names[0] || "?");
@@ -6745,8 +6838,9 @@
     }
 
     renderAir(rows);
+    renderSeveral(rows);
     const open = rows.find((w) => w.id === tab);
-    const off = !!open && open.id !== wiis.onAir;
+    const off = !!open && !onStream().includes(open.id);
     $("strip").classList.toggle("off-air", off);
     $("off-air").hidden = !off;
     $("score-off").hidden = !off;
@@ -6844,9 +6938,9 @@
     const main = w.id === "main";
     const head = h("div", "side-row-head");
     head.append(h("span", "wii-name fit", w.name));
-    if (w.id === wiis.onAir) head.append(h("span", "chip air", "On air"));
+    if (onStream().includes(w.id)) head.append(h("span", "chip air", "On air"));
     const track = h("label", "switch");
-    const box = Object.assign(h("input"), { type: "checkbox", checked: w.tracking, disabled: w.id === wiis.onAir || !several() });
+    const box = Object.assign(h("input"), { type: "checkbox", checked: w.tracking, disabled: onStream().includes(w.id) || !several() });
     box.dataset.key = `side:${w.id}:tracking`;
     box.addEventListener("change", async () => {
       const r = await sideAct("/api/setups/update", { id: w.id, tracking: box.checked }, null, "Couldn't change that");
@@ -6894,7 +6988,7 @@
     // The names and scores change all night; the rows only when what they hold does.
     const kept = wiis.setups.map(({ id, name, folder, nick, station, tracking, missing }) => ({ id, name, folder, nick, station, tracking, missing }));
     const list = $("sides-list");
-    if (!list.contains(document.activeElement) && !list.querySelector(".confirm")) drawWhen(list, [kept, wiis.onAir], () => wiis.setups.map(sideRow));
+    if (!list.contains(document.activeElement) && !list.querySelector(".confirm")) drawWhen(list, [kept, onStream()], () => wiis.setups.map(sideRow));
 
     const why = blocked || (room ? "" : "That's all four: Main and three more.");
     $("sides-note").textContent = [aside.length ? `${aside.join(" and ")} ${aside.length > 1 ? "come" : "comes"} back when this is cleared.` : "", why].filter(Boolean).join(" ");

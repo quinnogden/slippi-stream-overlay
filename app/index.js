@@ -70,6 +70,7 @@ const { createWiiNetwork }   = require("./lib/console/wii-network");
 const { createWiiLink }      = require("./lib/console/wii-link");
 const { createMirrors }      = require("./lib/console/mirrors");
 const { createOnAir }        = require("./lib/setups/on-air");
+const { createMulti }        = require("./lib/setups/multi");
 const netProbe               = require("./lib/console/net-probe");
 const { launcherConsoles }   = require("./lib/slippi-launcher");
 const { createFillMains }    = require("./lib/players/fill-mains");
@@ -207,9 +208,10 @@ const autoChannel   = createAutoChannel({
 });
 // Which Wii is on stream: OBS's picture and sound, and the overlays, together (their mirrors
 // tell which can be). `manage`, below, is the operator's side of the Wiis.
-const mirrors       = createMirrors({ wanted: () => onAir.inUse(), onChange: () => { manage.publish(); onAir.mirrorsChanged(); } });
+const mirrors       = createMirrors({ wanted: () => onAir.inUse(), onChange: () => { manage.publish(); onAir.mirrorsChanged(); multi.soon(); } });
+const multi         = createMulti({ setups, shut: (s) => onAir.mirrorShut(s), emit: channel.emit });
 const onAir         = createOnAir({
-  setups, obs: ctx.obs, mirrors, nickOf: (s) => manage.nickOf(s),
+  setups, obs: ctx.obs, mirrors, multi, nickOf: (s) => manage.nickOf(s),
   names: (collection) => namesIn("side-setup-obs.json", collection),
   bracketOps: () => shared.bracketOps, changed: () => manage.publish(),
 });

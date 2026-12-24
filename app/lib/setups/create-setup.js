@@ -41,7 +41,7 @@ const fileOf = (dataDir, id, name) => {
 };
 
 /**
- * Combos looked for only while this Wii is on stream. What was played before
+ * Combos looked for only while this Wii is on stream by itself. What was played before
  * it came on is passed over, or an old kill would be clipped as if it had
  * just happened.
  */
@@ -87,7 +87,7 @@ function beginSetup({ id, name, folder = null, station = null, tracking = true, 
 function finishSetup(setup, shared) {
   const { id, store, state, portMap } = setup;
   const main = id === MAIN;
-  const onStream = () => shared.setups.onAir === setup;
+  const onStream = () => shared.setups.alone(setup);
   const { config, event, playerDb, startgg, channel, dataDir } = shared;
   const io = { emit: channel.emitterFor(id), pages: channel.pages };
   const refresh = () => shared.refresh();

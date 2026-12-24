@@ -100,6 +100,8 @@ const RELAY = {
   dock_layout:       {                        dock: "dock-layout", sticky: true },
   // The Wiis (lib/setups/manage.js): each one's set, score and game, which is on air and which tab is open.
   setups_state:      {                        dock: "setups",     sticky: true },
+  // Several Wiis on stream (lib/setups/multi.js): each one's names, score and characters, for /o/multi.
+  multi_state:       { overlay: "multi",                          sticky: true },
   // The set on the scoreboard was reported, by hand or by itself.
   set_reported:      {                        dock: "set-reported", perSetup: true },
 };
@@ -164,10 +166,12 @@ function createOverlayChannel(deps) {
 
     /** Another setup is shown here now: its sections in one patch, then its events. */
     function turnTo(next, keys) {
+      // Past any page's rev: one that connected with a change still waiting to go out is ahead of sentRev.
+      const rev = Math.max(sentRev, setup.store.rev + ahead) + 1;
       setup = next;
-      ahead = sentRev + 1 - setup.store.rev;
+      ahead = rev - setup.store.rev;
       if (name === "dock") nsp.emit("tab", { id: setup.id });
-      patch(sentRev + 1, [...new Set([...OWN, ...keys])]);
+      patch(rev, [...new Set([...OWN, ...keys])]);
       const own = stickyOf.get(setup.id) ?? new Map();
       // No game on over there: the one the pages have heard about isn't theirs any more.
       if (!own.has("slippi_game_start")) nsp.emit("game:end", {});

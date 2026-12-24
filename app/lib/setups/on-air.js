@@ -14,6 +14,12 @@
  * and the answer says the picture didn't. On a connect, and when a Wii is added,
  * OBS is set to match what's on air (sync()); the scene is left alone then.
  *
+ * **Several at once** (`beside`): the first is the big one, whose sound is heard;
+ * the others are small, in a scene of their own (Multi) with the page /o/multi over
+ * their pictures. Which goes where is overlays/multi/geometry.js. When that scene
+ * is on air already, the page covers the pictures while OBS moves them (multi.js).
+ * A Wii with its mirror closed has a score card there, so nothing asks first.
+ *
  * Presses run one at a time, in the order they came.
  *
  * It also keeps two things right in OBS, for every Wii:
@@ -33,11 +39,14 @@
 
 const { MAIN } = require("./setups");
 const { NAMES: FEED_NAMES, FEED, SECONDS } = require("../clips/feed");
+const { layout } = require("../../../overlays/multi/geometry");
 
 /** The buffer's length: until then a clip would hold some of the game before. */
 const CLIP_WAIT_MS = SECONDS * 1000;
 /** The stats popup's way out, before the game behind it changes. */
 const POPUP_MS = 700;
+/** The page's covers coming down over the pictures (multi.css), before OBS moves them. */
+const COVER_MS = 450;
 /** "Window title must match" (libobs' WINDOW_PRIORITY_TITLE): no window, rather than another Wii's. */
 const TITLE_MUST_MATCH = 1;
 const SCRIPT = "app/scripts/side-setup-obs.js";
@@ -48,21 +57,30 @@ const nickIn = (title) => (title.includes("|") ? title.split("|").at(-1).trim().
 /** The window showing `nick`'s mirror, or undefined. */
 const windowOf = (windows, nick) => windows.find((w) => nickIn(w.title) === String(nick).toLowerCase());
 
+/** An item's placing, without the sizes OBS works out itself (it refuses a bounds size of 0, which "no bounds" has). */
+function placing(t) {
+  const keys = ["positionX", "positionY", "rotation", "scaleX", "scaleY", "alignment", "cropLeft", "cropRight", "cropTop", "cropBottom", "cropToBounds", "boundsType"];
+  if (t.boundsType && t.boundsType !== "OBS_BOUNDS_NONE") keys.push("boundsAlignment", "boundsWidth", "boundsHeight");
+  return Object.fromEntries(keys.filter((k) => t[k] !== undefined).map((k) => [k, t[k]]));
+}
+
 /** The items one Wii's game is in GameScene: its picture, its sound, and any other input that goes with it. */
-const itemsOf = (wii) => [wii.picture, wii.sound, ...(wii.also ?? [])].filter(Boolean);
+const soundsOf = (wii) => [wii.sound, ...(wii.also ?? [])].filter(Boolean);
+const itemsOf = (wii) => [wii.picture, ...soundsOf(wii)];
 
 /**
  * @param {object} o
  * @param {import("./setups").Setups} o.setups
  * @param {object} o.obs — obs-client.js
  * @param {(collection: string) => object} o.names — side-setup-obs.js's, for a scene collection:
- *   { gameScene, game, wiis: { <id>: { picture, sound, also?, clipSound? } } }, {} when it hasn't run there
+ *   { gameScene, game, multi?: { scene, crop }, wiis: { <id>: { picture, sound, also?, clipSound? } } }, {} when it hasn't run there
  * @param {(setup: object) => string|null} o.nickOf
  * @param {{ isOpen: (nick: string) => boolean|null }} [o.mirrors]
+ * @param {{ cover: (on: boolean) => void }} [o.multi] — multi.js
  * @param {() => object} [o.bracketOps]
  * @param {() => void} [o.changed] — something the dock shows about this has
  */
-function createOnAir({ setups, obs, names, nickOf, mirrors = null, bracketOps = () => null, changed = () => {}, now = Date.now, popupMs = POPUP_MS, log = (m) => console.log(`[on-air] ${m}`) }) {
+function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null, bracketOps = () => null, changed = () => {}, now = Date.now, popupMs = POPUP_MS, coverMs = COVER_MS, log = (m) => console.log(`[on-air] ${m}`) }) {
   let changing = null;   // the Wii being put on
   let problem = null;    // OBS doesn't show what's on air
   let lastWarn = null;
@@ -101,13 +119,34 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, bracketOps = 
     return { collection: c.name, names: known };
   }
 
-  /** The items GameScene shows for `id`, and the ones it doesn't: [{ scene, source, on }]. */
-  function itemsFor(n, id) {
-    return Object.entries(n.wiis).flatMap(([wii, its]) => itemsOf(its).map((source) => ({ scene: n.gameScene, source, on: wii === id })));
+  /** Where a picture goes to fill `rect`: the game alone, its sides cropped off. */
+  const placeIn = (rect, crop) => ({
+    positionX: rect.x, positionY: rect.y, alignment: 5, rotation: 0, ...crop,
+    boundsType: "OBS_BOUNDS_STRETCH", boundsAlignment: 0, boundsWidth: rect.w, boundsHeight: rect.h,
+  });
+
+  /**
+   * Every item as it should be with `ids` on stream, the big one first: [{ scene, source, on, at? }].
+   * The scene with one game in it always has the big one's; the one with several is
+   * only touched for several, so one game never pulls the others from under a fade.
+   */
+  function itemsFor(n, ids) {
+    const [big] = ids;
+    const all = Object.entries(n.wiis);
+    const out = all.flatMap(([wii, its]) => itemsOf(its).map((source) => ({ scene: n.gameScene, source, on: wii === big })));
+    if (ids.length < 2) return out;
+    const { scene, crop } = n.multi;
+    const { cells } = layout(ids.length);
+    for (const [wii, its] of all) {
+      const i = ids.indexOf(wii);
+      out.push({ scene, source: its.picture, on: i >= 0, ...(i >= 0 ? { at: placeIn(cells[i].game, crop) } : {}) });
+      out.push(...soundsOf(its).map((source) => ({ scene, source, on: wii === big })));
+    }
+    return out;
   }
 
   /**
-   * Turn these on and off, or change nothing: what was changed goes back when OBS
+   * Place these, and turn them on and off, or change nothing: what was changed goes back when OBS
    * refuses one. Everything is looked up first, so an item that isn't there is
    * found before anything has moved. What comes on goes first: never a black frame between.
    */
@@ -118,20 +157,27 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, bracketOps = 
       if (!r.ok) return { ok: false, error: `"${scene}": ${r.error}` };
       have[scene] = r.items;
     }
-    const todo = [];
+    const moves = [], turns = [];
     for (const i of items) {
       const is = have[i.scene].find((x) => x.source === i.source);
-      if (is ? is.enabled !== i.on : i.on) todo.push(i);
       if (!is && i.on) return { ok: false, error: `there's no "${i.source}" in "${i.scene}" (run ${SCRIPT} again)` };
+      if (!is) continue;
+      if (is.enabled !== i.on) turns.push({ ...i, to: (on) => obs.setSceneItemsEnabled(i.scene, { [i.source]: on }), now: i.on, was: is.enabled });
+      if (!i.at) continue;
+      const t = await obs.sceneItemTransform(i.scene, is.id);
+      if (!t.ok) return { ok: false, error: `"${i.source}" in "${i.scene}": ${t.error}` };
+      if (Object.entries(i.at).some(([k, v]) => t.transform[k] !== v)) {
+        moves.push({ ...i, to: (at) => obs.moveSceneItem(i.scene, i.source, at), now: i.at, was: placing(t.transform) });
+      }
     }
-    todo.sort((a, b) => b.on - a.on);
+    turns.sort((a, b) => b.on - a.on);
     const done = [];
-    for (const i of todo) {
+    for (const i of [...moves, ...turns]) {
       done.unshift(i); // one that timed out may have landed all the same
-      const r = await obs.setSceneItemsEnabled(i.scene, { [i.source]: i.on });
+      const r = await i.to(i.now);
       if (r.ok) continue;
       let back = true;
-      for (const was of done) back = (await obs.setSceneItemsEnabled(was.scene, { [was.source]: !was.on })).ok && back;
+      for (const d of done) back = (await d.to(d.was)).ok && back;
       return { ok: false, error: `"${i.source}" in "${i.scene}": ${r.error}`, back };
     }
     return { ok: true };
@@ -183,25 +229,36 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, bracketOps = 
   // ── Changes ─────────────────────────────────────────────────────────────────
 
   const mirrorShut = (s) => mirrors?.isOpen(nickOf(s) ?? "") === false;
-  const refuse = (s, error) => ({ ok: false, error: `${s.name} isn't on: ${error}` });
+  const theirs = (list) => list.map((s) => s.name).join(", ").replace(/, ([^,]*)$/, " and $1");
 
-  async function change({ id, sure = false, cut = true }) {
-    const s = setups.get(id);
-    if (!s) return { ok: false, error: "There's no such Wii" };
-    const was = setups.onAir;
-    if (was === s && !problem) return { ok: true, already: true };
-    if (!sure && mirrorShut(s)) {
+  async function change({ id, beside = [], sure = false, cut = true }) {
+    const ids = [...new Set([id, ...beside])];
+    const list = ids.map((x) => setups.get(x));
+    if (!list.every(Boolean)) return { ok: false, error: "There's no such Wii" };
+    const [s] = list;
+    const several = list.length > 1;
+    const before = setups.onStream;
+    const was = before[0];
+    const same = before.map((x) => x.id).join() === ids.join();
+    const refuse = (error) => ({ ok: false, error: several ? `Nothing changed: ${error}` : `${s.name} isn't on: ${error}` });
+    if (same && !problem) return { ok: true, already: true };
+    if (!several && !sure && mirrorShut(s)) {
       return { ok: false, confirm: true, error: "its mirror isn't open, so its game would be black on stream" };
     }
 
     changing = id;
     changed();
+    let covered = false;
     try {
       const o = await inObs();
-      if (o.error) return refuse(s, o.error);
-      if (o.names && !o.names.wiis[id]) return refuse(s, `OBS has no picture of it yet (run ${SCRIPT} again)`);
+      if (o.error) return refuse(o.error);
+      const bare = o.names && list.filter((x) => !o.names.wiis[x.id]);
+      if (bare?.length) return refuse(`OBS has no picture of ${several ? theirs(bare) : "it"} yet (run ${SCRIPT} again)`);
       // Main needs nothing from a collection the script never ran on: it's all there is in it.
-      if (!o.offline && !o.names && id !== MAIN) return refuse(s, `the scene collection open in OBS isn't set up for it (run ${SCRIPT})`);
+      if (!o.offline && !o.names && (several || id !== MAIN)) return refuse(`the scene collection open in OBS isn't set up for it (run ${SCRIPT})`);
+      if (several && o.names && !o.names.multi) return refuse(`OBS has no scene for several yet (run ${SCRIPT} again)`);
+      const scene = several ? o.names?.multi.scene : o.names?.game;
+      const at = o.names ? await obs.scenes() : null;
 
       if (was !== s && was.store.statsShot().shown) {
         was.setStats.command({ action: "hide" });
@@ -209,37 +266,44 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, bracketOps = 
       }
       if (o.names) {
         await point(o.names);
-        const r = await setItems(itemsFor(o.names, id));
+        // On air already: out of sight while they move.
+        if (several && multi && before.length > 1 && at.ok && at.program === scene) {
+          covered = true;
+          multi.cover(true);
+          await new Promise((ok) => setTimeout(ok, coverMs));
+        }
+        const r = await setItems(itemsFor(o.names, ids));
         if (!r.ok) {
-          if (r.back === false) setProblem(`OBS stopped partway to ${s.name}, so its picture may not match ${was.name}'s set: ${r.error}`);
-          return refuse(s, `${r.error}. ${was === s ? "Try again" : `${was.name} is still up`}`);
+          if (r.back === false) setProblem(`OBS stopped partway to ${theirs(list)}, so its picture may not match ${was.name}'s set: ${r.error}`);
+          return refuse(`${r.error}. ${same ? "Try again" : `${theirs(before)} ${before.length > 1 ? "are" : "is"} still up`}`);
         }
       }
 
       problem = null;
-      if (was !== s) {
+      if (!same) {
         holdUntil = now() + CLIP_WAIT_MS;
         setTimeout(changed, CLIP_WAIT_MS + 50).unref?.();
-        setups.setOnAir(id);
-        log(`${s.name} is on stream`);
+        setups.setOnAir(id, ids.slice(1));
+        log(several ? `${theirs(list)} are on stream, ${s.name} the big one` : `${s.name} is on stream`);
       }
-      setups.setOpen(id);
+      // The big one's tab, but nobody's is taken from them for a change among the small ones.
+      if (was !== s || !several) setups.setOpen(id);
 
       const warnings = [];
       if (o.offline) warnings.push("OBS isn't connected, so its picture didn't change");
       else if (o.names) {
         if (cut) {
-          const at = await obs.scenes();
-          const r = at.ok && at.program === o.names.game ? at : await obs.switchScene(o.names.game);
-          if (!r.ok) warnings.push(`OBS didn't cut to "${o.names.game}": ${r.error}`);
+          const r = at.ok && at.program === scene ? at : await obs.switchScene(scene);
+          if (!r.ok) warnings.push(`OBS didn't cut to "${scene}": ${r.error}`);
         }
         feed(o.names, id).catch((err) => warn(`The clip feed: ${err.message}`));
       }
-      const { setId } = s.store.scoreboard();
-      if (setId != null) bracketOps()?.markLoaded(setId).catch(() => {});
-      else if (!s.store.scoreboard().crew && id !== MAIN) warnings.push("it has no set on its scoreboard yet");
+      const none = list.filter((x) => x.store.scoreboard().setId == null && !x.store.scoreboard().crew && x.id !== MAIN);
+      for (const x of list) if (!before.includes(x) && x.store.scoreboard().setId != null) bracketOps()?.markLoaded(x.store.scoreboard().setId).catch(() => {});
+      if (none.length) warnings.push(!several ? "it has no set on its scoreboard yet" : none.length > 1 ? `${theirs(none)} have no sets on their scoreboards yet` : `${none[0].name} has no set on its scoreboard yet`);
       return { ok: true, ...(warnings.length ? { warning: warnings.join("; ") } : {}) };
     } finally {
+      if (covered) multi.cover(false);
       changing = null;
       changed();
     }
@@ -254,9 +318,12 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, bracketOps = 
     if (o.error) return setProblem(`Couldn't check ${s.name}'s picture in OBS: ${o.error}`);
     if (!o.names) return setProblem(s.id === MAIN ? null : `${s.name} is on stream, but the scene collection open in OBS isn't set up for it (run ${SCRIPT})`);
     await point(o.names);
-    if (!o.names.wiis[s.id]) return setProblem(`${s.name} is on stream, but OBS has no picture of it (run ${SCRIPT} again)`);
-    const r = await setItems(itemsFor(o.names, s.id));
-    setProblem(r.ok ? null : `OBS isn't showing ${s.name}'s game: ${r.error}`);
+    const list = setups.onStream;
+    const bare = list.find((x) => !o.names.wiis[x.id]);
+    if (bare) return setProblem(`${bare.name} is on stream, but OBS has no picture of it (run ${SCRIPT} again)`);
+    if (list.length > 1 && !o.names.multi) return setProblem(`Several Wiis are on stream, but OBS has no scene for them (run ${SCRIPT} again)`);
+    const r = await setItems(itemsFor(o.names, list.map((x) => x.id)));
+    setProblem(r.ok ? null : `OBS isn't showing ${theirs(list)} right: ${r.error}`);
     await feed(o.names, s.id);
   }
   const sync = () => inTurn(match).catch((err) => log(`Matching OBS failed: ${err?.stack ?? err}`));
@@ -266,14 +333,15 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, bracketOps = 
 
   /** Why no clip can be saved now, or null. */
   function clipHold() {
+    if (setups.beside.length) return "several Wiis are on stream, so there's no one game to clip";
     if (now() < holdUntil) return `the clip buffer still holds the last Wii's game: ${Math.ceil((holdUntil - now()) / 1000)} seconds more`;
     return null;
   }
 
   return {
     /**
-     * Put a Wii on stream.
-     * @param {{ id: string, sure?: boolean, cut?: boolean }} o — sure: the operator knows its mirror is closed; cut: to the Game scene
+     * Put a Wii on stream, by itself or with others beside it.
+     * @param {{ id: string, beside?: string[], sure?: boolean, cut?: boolean }} o — sure: the operator knows its mirror is closed; cut: to the Game scene
      * @returns {Promise<{ ok: boolean, already?: boolean, warning?: string, confirm?: boolean, error?: string }>}
      */
     put: (o) => inTurn(() => change(o)),
@@ -298,4 +366,4 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, bracketOps = 
   };
 }
 
-module.exports = { createOnAir, windowOf, itemsOf, CLIP_WAIT_MS, TITLE_MUST_MATCH };
+module.exports = { createOnAir, windowOf, placing, CLIP_WAIT_MS, TITLE_MUST_MATCH };

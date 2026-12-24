@@ -120,6 +120,17 @@ async function test(name, fn) {
     r.setups.setOnAir("side");
     await tick();
     ov.shows(side);
+    // A page that connects with changes still waiting to go out, as the Wii on stream changes too.
+    for (let i = 0; i < 3; i++) side.store.bump(0, 1);
+    const joined = r.page("/overlay");
+    r.setups.setOnAir("main");
+    await tick();
+    joined.shows(main); ov.shows(main);
+    for (let i = 0; i < 3; i++) side.store.bump(0, -1);
+    r.setups.setOnAir("side");
+    await tick();
+    joined.shows(side);
+    ov.patches.splice(1);
     assert.strictEqual(ov.patches.length, 1, "in one patch, the bracket's set on stream with it");
     assert.ok(ov.events.some(([e]) => e === "game:start"), "the game on there included");
     side.source.emit("game-end", { winnerPlayerIndex: 1, isHandwarmer: false });
@@ -677,13 +688,15 @@ async function test(name, fn) {
     await load(main, r.open[0]);
     await load(side, r.open[1]);
     play(side, 1);
-    r.setups.setOnAir("side");
+    r.setups.setOnAir("side", ["main"]);
     r.setups.setOpen("side");
     for (const s of r.setups.all()) s.persist.saveNow();
     const saved = new Setups({ file: path.join(r.dataDir, "setups.json"), log: () => {} }).read();
-    assert.deepStrictEqual(saved, { main: { station: null, tracking: true }, sides: [{ id: "side", name: "side", folder: side.folder, station: null, tracking: true }], onAir: "side", open: "side" });
+    assert.deepStrictEqual(saved, { main: { station: null, tracking: true }, sides: [{ id: "side", name: "side", folder: side.folder, station: null, tracking: true }], onAir: "side", beside: ["main"], open: "side" });
     const again = await rig({ dataDir: r.dataDir });
-    const back = addSide(saved.sides[0], again.shared);
+    createManage(again.shared, { log: () => {}, mirrors: { isOpen: () => null }, wiiNetwork: { wiis: () => [] } }).start(again.setups.read());
+    const back = again.setups.get("side");
+    assert.deepStrictEqual([again.setups.onStream.map((s) => s.id), again.setups.open.id], [["side", "main"], "side"]);
     assert.deepStrictEqual([again.store.scoreboard().setId, back.store.scoreboard().setId, score(back)], [r.open[0], r.open[1], [0, 1]]);
     r.done(); again.done();
   });

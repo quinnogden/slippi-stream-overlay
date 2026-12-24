@@ -72,6 +72,12 @@ Main and up to three more, each running its own sets ([the design](superpowers/s
 2. `node app/scripts/side-setup-obs.js --dry-run` lists every change; without `--dry-run` it makes them. Nothing is taken out, and running it again is safe.
 3. Listen to each Wii once, and to Main again: its sound moves off its picture onto an item of its own, "Slippi · Sound", with the same volume and filters. The other Wiis' sounds have no **Audio Monitor** filter, so only Main plays on the venue's TV.
 
+**Several at once:** **Several**, the last On stream key, opens a line with every Wii on it. Tick the ones to show, press **Big** on the main one, then **Show them**: OBS cuts to the scene `Multi`, one big game with its sound and one to three small ones, each with its own names, characters, score and round (`/o/multi`). From then on a press on the line changes what's on stream there and then, behind a cover while the pictures move. An On stream key goes back to one Wii.
+
+- **A Wii with its mirror closed has a score card** in place of its game, so four sets can be shown while the PC draws one.
+- No player camera, no stats popup and no clips while several are on.
+- The script makes that scene too. Run it again if it says **OBS has no scene for several yet**.
+
 - **Each capture takes its own Wii's window only**: the one whose title ends in exactly that nickname (`side` never takes `side2`'s). Main's needs its nickname right too, once the script has run.
 - **Names are kept per scene collection** in `app/data/side-setup-obs.json`; in a collection the script never ran on, only Main can be on stream.
 - **Stats and clips are for the Wii on stream.** No clip is saved for 15s after a change: the buffer still holds the other game.

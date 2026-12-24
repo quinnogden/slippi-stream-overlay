@@ -86,7 +86,7 @@ scripts/                   preflight.js  capture-startgg.js  spoof-stats.js  scr
                            bair-bake.js (the Bair plates)  bair-obs.js (the Bair OBS scenes)
                            bair-showcase/ (every Bair page played by hand, offline)
 lib/
-  setups/                  setups.js  create-setup.js  side-store.js  manage.js  on-air.js
+  setups/                  setups.js  create-setup.js  side-store.js  manage.js  on-air.js  multi.js
   scoreboard/              store.js  persist.js  set-text.js
   ports/                   port-map.js
   players/                 player-db.js  mains-learning.js  fill-mains.js
@@ -127,6 +127,7 @@ A **setup** is one Wii with its own scoreboard, ports, live game, game folder, s
 - **No set, and no player, is on two Wiis** (`claims()` in `hands-off/index.js`): hands-off passes over what another has, and a set that fits games on two is named on neither.
 - **Over 3 minutes between games is a new group; less says nothing** (`hands-off/files.js` `GAP_MS`). Time never names a set that would then be reported.
 - **`on-air.js` is the one way a Wii goes on stream** (`put()`): popup down, OBS's items (on before off, all put back when OBS refuses one), the overlays in one patch, then the cut; one press at a time. Items never mutes. It also points each capture at the window whose title ends in exactly its Wii's nickname, and matches OBS to what's on air at every connect. What things are called in OBS is `scripts/side-setup-obs.js`'s, per collection; without its names only Main can be on.
+- **Several on stream** (`setups.beside`, small beside the big one on air): every overlay but `/o/multi` and all the sound follow the big one, and stats, combos and clips need a Wii on stream **alone** (`setups.alone()`). A check for "can viewers see it" is `setups.onStream`, not `onAir`. Places are `overlays/multi/geometry.js`'s, for the page and OBS alike; with that scene on program, `multi.js` covers the page before anything moves.
 - **Clips follow the Wii on stream**, and none is saved for 15s after a change (`clipHold()`: the buffer still holds the other game).
 - `stopSide()` has to undo whatever a new per-setup module starts.
 
@@ -366,7 +367,7 @@ After a game, the game just played against the set so far; once the set is won, 
 
 All pages load `/o/shared/overlay.css` and `/o/shared/overlay-client.js`; the bracket and highlights also load `/o/shared/atmosphere.css` (the title bars' light, grain and vignette — theme tokens only, loaded between `overlay.css` and the page's own stylesheet). The stream PC runs OBS 33.0.2+ (Chromium 150), so pages may use newer CSS (Known Gotchas). **An element's own placement is the individual `translate`, `scale` and `rotate` properties, never `transform`**: every animation (the CSS entrances, `swap()`, `presence()`, `play()`) moves `transform`, which applies on top of them, so a centred pill keeps its `translate: -50% -50%` through any entrance. Multi-line text is balanced (`text-wrap-style: balance` on `body`). **One token per colour**: a wash at an alpha is `rgb(from var(--text-color) r g b / 0.3)`, never a `-rgb` twin to keep in sync. **An element with its own `filter` sets `--enter-filter` to that filter**: a `blur()` against a different filter list can't interpolate and flips halfway. Entrances stagger by `--enter-order` × `--enter-stagger`, set per page.
 
-- **Scoreboard** (`/o/scoreboard`, `/o/scoreboard/players`), **Casters** (`/o/casters[?i=N]`), **Bracket** (`/o/bracket[?view=]`, `?view=upnext`), **Highlights** (`/o/highlights`) and **Side panel** (`/o/side-panel[?panel=<id>]`) are each in [docs/OVERLAYS.md](docs/OVERLAYS.md): read it before touching one. What bites from anywhere:
+- **Scoreboard** (`/o/scoreboard`, `/o/scoreboard/players`), **Casters** (`/o/casters[?i=N]`), **Bracket** (`/o/bracket[?view=]`, `?view=upnext`), **Highlights** (`/o/highlights`), **Several Wiis** (`/o/multi`) and **Side panel** (`/o/side-panel[?panel=<id>]`) are each in [docs/OVERLAYS.md](docs/OVERLAYS.md): read it before touching one. What bites from anywhere:
   - **`bracket/layout.js` is pure and loaded by the page, the dock and Node alike**, so all three agree on the pages. Nothing pans: a view that doesn't fit at the legibility floor (`layout.VIEWPORT`) is pruned, then paged.
   - **Highlights is decoration only** and reads no state; its `:root` geometry must equal the OBS source transforms (`?guides=1` outlines each measured hole).
   - **The side panel's card rules are `overlays/shared/side-cards.js`**, which Bair's screen card runs on too: a rule changed there changes both (`tests/side-panel.test.js`). Stats are oriented by start.gg player id against each column *now*, so Switch Sides needs no refetch. A card that can't be populated never comes on, and no stats card shows while the popup is up. Every card with luckystats data carries "Powered by LuckyStats.gg" and the clover (the endpoint's condition). `fitText()` is synchronous: call it after the node is in the document (`rAF` never fires in a source that isn't painting).

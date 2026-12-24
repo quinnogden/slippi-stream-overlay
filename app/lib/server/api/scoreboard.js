@@ -20,7 +20,7 @@ function bad(res, error, code = 400) {
 }
 
 /** Whether a set loaded here is the one on stream, so start.gg's stream is told. */
-const onStream = (setups, setup) => !setups || setups.onAir === setup;
+const onStream = (setups, setup) => !setups || setups.onStream.includes(setup);
 
 const isSide = (v) => v === 0 || v === 1;
 const isIndex = (v) => Number.isInteger(v) && v >= 0 && v < 4;

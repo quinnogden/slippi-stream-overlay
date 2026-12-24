@@ -7,6 +7,11 @@
  * picture show; the **open tab** is the one the dock is changing. The two can
  * differ, and this file is the only thing that changes either.
  *
+ * Up to three others can be on stream beside the one on air, small, in the page
+ * that shows several (`beside`, /o/multi). Every other overlay, and the sound,
+ * is the big one's: the one on air. Stats and clips are for one on stream by
+ * itself (`alone()`).
+ *
  * What's shared by the whole stream (one start.gg event, the player DB, OBS,
  * the replays and their uploads) is built once, and follows every scoreboard
  * through each().
@@ -16,7 +21,7 @@
  *
  * Saved in data/setups.json: the other setups, each one's start.gg station and
  * whether its games are tracked, which is on air, which tab is open. Events:
- * `on-air` and `open`, each (id, was); `changed` when the list, a name, a
+ * `on-air` (also when only who's beside it has changed) and `open`, each (id, was); `changed` when the list, a name, a
  * station or tracking has.
  *
  * With Bair on, the others are set aside (`aside`): not running, still saved,
@@ -42,6 +47,7 @@ class Setups extends SafeEmitter {
     this._list = [];
     this._watchers = [];
     this._onAir = MAIN;
+    this._beside = [];
     this._open = MAIN;
     /** Saved settings of setups that aren't running for now. */
     this.aside = [];
@@ -54,6 +60,13 @@ class Setups extends SafeEmitter {
   get main() { return this.get(MAIN); }
   /** The setup the overlays show. */
   get onAir() { return this.get(this._onAir) ?? this.main; }
+  /** The ones on stream with it, small, in their places. */
+  get beside() { return this._beside.map((id) => this.get(id)).filter((s) => s && s !== this.onAir); }
+  /** Everything on stream, the big one first. */
+  get onStream() { return [this.onAir, ...this.beside]; }
+  /** Whether viewers see this one, and nothing else. */
+  alone(setup) { return this.onAir === setup && !this.beside.length; }
+
   /** The setup the dock's tab, the hotkeys and the Stream Deck change. */
   get open() { return this.get(this._open) ?? this.main; }
 
@@ -111,7 +124,7 @@ class Setups extends SafeEmitter {
     const setup = this.get(id);
     if (!setup) return { ok: false, error: "There's no such setup" };
     if (id === MAIN) return { ok: false, error: "Main can't be removed" };
-    if (this.onAir === setup) return { ok: false, error: `${setup.name} is on air: put another on first` };
+    if (this.onStream.includes(setup)) return { ok: false, error: `${setup.name} is on air: put another on first` };
     if (this.open === setup) this.setOpen(MAIN);
     this._list = this._list.filter((s) => s !== setup);
     for (const undo of setup._undo.reverse()) {
@@ -121,31 +134,41 @@ class Setups extends SafeEmitter {
     return { ok: true, setup };
   }
 
-  setOnAir(id) { return this._pick("_onAir", "on-air", id); }
-  setOpen(id) { return this._pick("_open", "open", id); }
-
-  _pick(field, event, id) {
-    if (!this.get(id)) return { ok: false, error: "There's no such setup" };
-    const was = this[field];
-    if (was === id) return { ok: true, already: true };
-    this[field] = id;
+  /** @param {string[]} [beside] — the others shown with it, small; none is on stream by itself */
+  setOnAir(id, beside = []) {
+    const others = [...new Set(beside)].filter((x) => x !== id);
+    if (![id, ...others].every((x) => this.get(x))) return { ok: false, error: "There's no such setup" };
+    const was = this._onAir;
+    if (was === id && others.join() === this._beside.join()) return { ok: true, already: true };
+    this._onAir = id;
+    this._beside = others;
     this.save();
-    this.emit(event, id, was);
+    this.emit("on-air", id, was);
+    return { ok: true };
+  }
+
+  setOpen(id) {
+    if (!this.get(id)) return { ok: false, error: "There's no such setup" };
+    const was = this._open;
+    if (was === id) return { ok: true, already: true };
+    this._open = id;
+    this.save();
+    this.emit("open", id, was);
     return { ok: true };
   }
 
   // ── Saving ──────────────────────────────────────────────────────────────────
 
-  /** What was saved: the setups' own settings (`main`: { station, tracking }; sides: [{ id, name, folder, station, tracking }]), on air and the open tab. */
+  /** What was saved: the setups' own settings (`main`: { station, tracking }; sides: [{ id, name, folder, station, tracking }]), on air, beside it, and the open tab. */
   read() {
-    const none = { main: ownOf({}), sides: [], onAir: MAIN, open: MAIN };
+    const none = { main: ownOf({}), sides: [], onAir: MAIN, beside: [], open: MAIN };
     if (!this._file) return none;
     try {
       const v = JSON.parse(fs.readFileSync(this._file, "utf8"));
       if (v?.v !== FILE_VERSION) return none;
       const sides = (Array.isArray(v.sides) ? v.sides : []).filter((s) => SIDES.includes(s?.id) && typeof s.folder === "string" && s.folder)
         .map((s) => ({ id: s.id, name: String(s.name || s.id), folder: s.folder, ...ownOf(s) }));
-      return { main: ownOf(v.main ?? {}), sides, onAir: String(v.onAir ?? MAIN), open: String(v.open ?? MAIN) };
+      return { main: ownOf(v.main ?? {}), sides, onAir: String(v.onAir ?? MAIN), beside: Array.isArray(v.beside) ? v.beside.map(String) : [], open: String(v.open ?? MAIN) };
     } catch (err) {
       if (err.code !== "ENOENT") this._log(`Ignoring unreadable ${path.basename(this._file)}: ${err.message}`);
       return none;
@@ -158,7 +181,7 @@ class Setups extends SafeEmitter {
     // Main alone is the app with nothing added: no file to keep.
     if (!sides.length && !fs.existsSync(this._file)) return;
     try {
-      writeFileAtomic(this._file, JSON.stringify({ v: FILE_VERSION, main: ownOf(this.main), sides, onAir: this._onAir, open: this._open }, null, 2));
+      writeFileAtomic(this._file, JSON.stringify({ v: FILE_VERSION, main: ownOf(this.main), sides, onAir: this._onAir, ...(this._beside.length ? { beside: this._beside } : {}), open: this._open }, null, 2));
     } catch (err) {
       this._log(`Couldn't save ${path.basename(this._file)}: ${err.message}`);
     }

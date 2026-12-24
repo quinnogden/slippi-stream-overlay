@@ -78,7 +78,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
   /** Main is always followed when it's the only one, or the one on stream. */
   function followMain() {
     const { main } = setups;
-    if (!main.tracking && (setups.all().length === 1 || setups.onAir === main)) main.setTracking(true);
+    if (!main.tracking && (setups.all().length === 1 || setups.onStream.includes(main))) main.setTracking(true);
   }
 
   // ── Changes ───────────────────────────────────────────────────────────────
@@ -105,7 +105,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
     const why = (name === undefined ? null : id === MAIN ? "Main keeps its name" : nameError(name, id))
       ?? (folder === undefined ? null : id === MAIN ? "Main's folder is SLP_FOLDER, in Accounts and folders" : folderError(folder, id))
       ?? (station === undefined ? null : stationError(station, id))
-      ?? (tracking === false && setups.onAir === s ? `${s.name} is on stream, so its games are followed` : null);
+      ?? (tracking === false && setups.onStream.includes(s) ? `${s.name} is on stream, so its games are followed` : null);
     if (why) return no(why);
     if (name !== undefined) s.name = name.trim().slice(0, NAME_MAX);
     if (folder !== undefined) s.folder = folder.trim();
@@ -122,7 +122,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
     const s = setups.get(id);
     if (!s) return no("There's no such Wii");
     if (id === MAIN) return no("Main can't be removed");
-    if (setups.onAir === s) return no(`${s.name} is on stream: put another on first`);
+    if (setups.onStream.includes(s)) return no(`${s.name} is on stream: put another on first`);
     if (onAir?.snapshot().changing === id) return no(`${s.name} is going on stream`);
     const sb = s.store.scoreboard();
     const names = namesOf(sb).filter(Boolean);
@@ -154,7 +154,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
       log(`${was.sides.map((s) => s.name).join(", ")} not started: ${why}`);
     } else {
       for (const side of was.sides) addSide(side, shared);
-      if (setups.get(was.onAir)) setups.setOnAir(was.onAir);
+      if (setups.get(was.onAir)) setups.setOnAir(was.onAir, was.beside.filter((id) => setups.get(id)));
       if (setups.get(was.open)) setups.setOpen(was.open);
     }
     followMain();
@@ -201,7 +201,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
   }
 
   const view = () => ({
-    onAir: setups.onAir.id, ...(onAir ? { air: onAir.snapshot() } : {}), open: setups.open.id, room: SIDES.length - known().length + 1, blocked: blocked(),
+    onAir: setups.onAir.id, beside: setups.beside.map((s) => s.id), ...(onAir ? { air: onAir.snapshot() } : {}), open: setups.open.id, room: SIDES.length - known().length + 1, blocked: blocked(),
     setups: setups.all().map(rowOf), aside: setups.aside.map((s) => s.name),
   });
 

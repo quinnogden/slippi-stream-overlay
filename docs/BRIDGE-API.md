@@ -296,6 +296,7 @@ Dock only, sticky; sent when it reads differently (`lib/setups/manage.js` `view(
 ```js
 {
   onAir: "main", open: "side",      // what the overlays show; what the dock, the hotkeys and the deck change
+  beside: ["side2"],                // on stream with it, small (several at once): only /o/multi shows them
   room: 2,                          // how many more can be added
   blocked: null | "…",              // why no other Wii can run now (Bair, the app's own Wii link)
   aside: ["side"],                  // set aside while Bair is on
@@ -312,6 +313,22 @@ Dock only, sticky; sent when it reads differently (`lib/setups/manage.js` `view(
   }],
 }
 ```
+
+### `multi`
+
+Overlay only, sticky (from `multi_state`, `lib/setups/multi.js`); sent when several Wiis are on stream and something `/o/multi` draws has changed:
+
+```js
+{
+  covered: false,                   // true: hide every picture, OBS is about to move them
+  cells: [{                         // the big one first, in the places of overlays/multi/geometry.js
+    id: "side", card: false,        // card: its mirror is closed, so draw a score card
+    scoreboard: { round, bestOfLabel, isDoubles, sides: [{ score, losers, teamName, color, players: [{ tag, prefix, character }] }] },
+  }],
+}
+```
+
+- **Every cell is in one message**, so no page can pair one Wii's names with another's score. The cells keep their last Wiis once one is on stream alone: OBS may still be fading out.
 
 ### `bracket_ops`
 
@@ -701,7 +718,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/api/status` | The `control_status` object above |
 | `GET` | `/api/setups` | The `setups` payload above. **A press on a set says whose it is** (`lib/server/which-setup.js`): `X-Tab: <id>` is the tab it was drawn for, refused (409) when another is open now; `X-Wii: <id>` answers that Wii's own question whichever tab is open; neither means the open tab. Reads answer for the open tab |
 | `POST` | `/api/setups/open` | `{ id }`: open that Wii's tab. Never changes what's on stream |
-| `POST` | `/api/setups/on-air` | `{ id, sure? }`: show viewers that Wii, in OBS and the overlays, and open its tab (`lib/setups/on-air.js`). `{ ok: false, confirm: true, error }` when its mirror is closed, until `sure`. A refusal by OBS changes nothing; `warning` says what didn't follow. Presses run one at a time |
+| `POST` | `/api/setups/on-air` | `{ id, beside?, sure? }`: show viewers that Wii, in OBS and the overlays, and open its tab (`lib/setups/on-air.js`); with `beside` (ids), it's the big one and those are small beside it, in OBS's `Multi` scene. `{ ok: false, confirm: true, error }` when its mirror is closed, until `sure`. A refusal by OBS changes nothing; `warning` says what didn't follow. Presses run one at a time |
 | `POST` | `/api/setups/add` | `{ folder, name?, station? }`: another Wii, by the folder the Launcher writes its games to. Refused when another has that folder, nickname, name or station, with Bair or the app's own Wii link on, or with four already. `{ ok, id }` |
 | `POST` | `/api/setups/update` | `{ id, name?, folder?, station?: number \| null, tracking? }` |
 | `POST` | `/api/setups/remove` | `{ id, sure? }`. `{ ok: false, confirm: true, error }` when an unreported set is on its scoreboard, until `sure`. Never Main, nor the one on stream. Its replays stay |
