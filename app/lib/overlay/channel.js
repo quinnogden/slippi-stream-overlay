@@ -31,6 +31,12 @@
  * other. Events that belong to a setup (`perSetup`) go only where it shows, and
  * its sticky ones are sent again when it comes up. With Main alone it's one
  * feed for both, as it always was.
+ *
+ * What a Wii in the background is asking (`asks`: a set to name, a report
+ * counting down) reaches the dock as well, whichever tab is open: one event with
+ * every other tab's hands-off picture and countdown. The dock is told which tab
+ * it's on (`tab`) before anything of that tab's: its presses name it
+ * (lib/server/which-setup.js), and what it had open for the last one goes.
  */
 
 const { setupsOf, MAIN } = require("../setups/setups");
@@ -92,9 +98,14 @@ const RELAY = {
   wii_link:          {                        dock: "wii-link",    sticky: true },
   // The dock's pages and blocks (lib/dock-layout.js), at boot and on every save.
   dock_layout:       {                        dock: "dock-layout", sticky: true },
+  // The Wiis (lib/setups/manage.js): each one's set, score and game, which is on air and which tab is open.
+  setups_state:      {                        dock: "setups",     sticky: true },
   // The set on the scoreboard was reported, by hand or by itself.
   set_reported:      {                        dock: "set-reported", perSetup: true },
 };
+
+/** A setup's own events that the dock hears about from every tab, and their names in `asks`. */
+const ASKS = { hands_off: "handsOff", auto_report: "autoReport" };
 
 const NAMESPACES = ["overlay", "dock"];
 
@@ -112,6 +123,13 @@ function createOverlayChannel(deps) {
   const nsps = Object.fromEntries(NAMESPACES.map((n) => [n, io.of(`/${n}`)]));
   const sticky = new Map();   // original event name → last payload
   const stickyOf = new Map(); // setup id → the same, for its own events
+  const saidAt = new Map();   // setup id → when its auto_report came: its countdown goes on from there
+
+  /** A countdown as it stands now, not when it started. */
+  function current(id, event, payload) {
+    if (event !== "auto_report" || !payload?.pending) return payload;
+    return { ...payload, pending: { ...payload.pending, ms: Math.max(0, payload.pending.ms - (Date.now() - saidAt.get(id))) } };
+  }
 
   /** One namespace's copy of the state of whichever setup it shows. */
   function createFeed(name, shown) {
@@ -148,11 +166,12 @@ function createOverlayChannel(deps) {
     function turnTo(next, keys) {
       setup = next;
       ahead = sentRev + 1 - setup.store.rev;
+      if (name === "dock") nsp.emit("tab", { id: setup.id });
       patch(sentRev + 1, [...new Set([...OWN, ...keys])]);
       const own = stickyOf.get(setup.id) ?? new Map();
       // No game on over there: the one the pages have heard about isn't theirs any more.
       if (!own.has("slippi_game_start")) nsp.emit("game:end", {});
-      for (const [event, payload] of own) if (RELAY[event][name]) nsp.emit(RELAY[event][name], payload);
+      for (const [event, payload] of own) if (RELAY[event][name]) nsp.emit(RELAY[event][name], current(setup.id, event, payload));
     }
 
     return {
@@ -170,11 +189,36 @@ function createOverlayChannel(deps) {
     };
   }
 
+  let asking = false;  // `asks` goes out at the end of this tick
+  let asked = "[]";    // as it last went
   const feeds = { overlay: createFeed("overlay", () => setups.onAir), dock: createFeed("dock", () => setups.open) };
   setups.onEach("change", (setup, { keys }) => { for (const f of Object.values(feeds)) f.changed(setup, keys); });
   setups.on("on-air", () => feeds.overlay.turn());
-  setups.on("open", () => feeds.dock.turn());
-  setups.each((setup) => () => stickyOf.delete(setup.id));
+  setups.on("open", () => { feeds.dock.turn(); askSoon(); });
+  setups.each((setup) => { askSoon(); return () => { stickyOf.delete(setup.id); askSoon(); }; });
+  setups.on("changed", () => askSoon());
+
+  // ── What the other tabs are asking ────────────────────────────────────────
+
+  function asks() {
+    return setups.all().filter((s) => s !== setups.open && stickyOf.has(s.id)).map((s) => {
+      const own = stickyOf.get(s.id);
+      return { id: s.id, name: s.name, ...Object.fromEntries(Object.entries(ASKS).filter(([event]) => own.has(event)).map(([event, key]) => [key, current(s.id, event, own.get(event))])) };
+    });
+  }
+  /** Sent at the end of this tick, once a change of tab is through. Never with Main alone. */
+  function askSoon() {
+    if (asking) return;
+    asking = true;
+    setImmediate(() => {
+      asking = false;
+      const now = asks();
+      const json = JSON.stringify(now);
+      if (json === asked) return;
+      asked = json;
+      nsps.dock.emit("asks", now);
+    });
+  }
 
   // Which overlay pages are connected, as each page reports its own url
   // (overlay-client.js sends `auth.page`). OBS's health check matches its
@@ -205,11 +249,13 @@ function createOverlayChannel(deps) {
         }
       }
       const feed = feeds[name];
+      if (name === "dock") socket.emit("tab", { id: feed.setup.id });
       socket.emit("state:full", feed.full());
       for (const [event, payload] of [...sticky, ...(stickyOf.get(feed.setup.id) ?? [])]) {
         const target = RELAY[event][name];
-        if (target) socket.emit(target, payload);
+        if (target) socket.emit(target, current(feed.setup.id, event, payload));
       }
+      if (name === "dock" && setups.all().length > 1) socket.emit("asks", asks());
       socket.on("state:resync", () => socket.emit("state:full", feed.full()));
     });
   }
@@ -221,6 +267,8 @@ function createOverlayChannel(deps) {
     if (relay.perSetup && !stickyOf.has(id)) stickyOf.set(id, new Map());
     const kept = relay.perSetup ? stickyOf.get(id) : sticky;
     if (relay.sticky) kept.set(event, payload);
+    if (event === "auto_report") saidAt.set(id, Date.now());
+    if (ASKS[event] && id !== setups.open.id) askSoon();
     if (relay.clears) kept.delete(relay.clears);
     for (const name of NAMESPACES) {
       if (relay[name] && (!relay.perSetup || feeds[name].setup.id === id)) nsps[name].emit(relay[name], payload);

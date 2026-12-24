@@ -5,7 +5,7 @@
  *
  * Every write goes through a store command, so the overlays and the dock see
  * it as one state patch — none of these routes answer with the new scoreboard,
- * the patch is the answer.
+ * the patch is the answer. Whose scoreboard: `req.setup` (which-setup.js).
  */
 
 const fs   = require("fs");
@@ -18,6 +18,9 @@ const { setRulesError } = require("../../scoreboard/set-text");
 function bad(res, error, code = 400) {
   return res.status(code).json({ ok: false, error });
 }
+
+/** Whether a set loaded here is the one on stream, so start.gg's stream is told. */
+const onStream = (setups, setup) => !setups || setups.onAir === setup;
 
 const isSide = (v) => v === 0 || v === 1;
 const isIndex = (v) => Number.isInteger(v) && v >= 0 && v < 4;
@@ -59,15 +62,9 @@ function pickCharacter(characters, codename, skin) {
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { store, iconsDir, refreshControlStatus, swapPorts,
- *   switchSides, reresolvePorts, settleEarlier, reportCurrentSet, startCurrentSet, autoReport, bracketOps }
+ * @param {object} deps — { setups?, iconsDir, refreshControlStatus, bracketOps }
  */
-function register(app, deps) {
-  const {
-    store, iconsDir, refreshControlStatus, swapPorts, switchSides, reresolvePorts, settleEarlier,
-    reportCurrentSet, startCurrentSet, autoReport, bracketOps,
-  } = deps;
-
+function register(app, { setups = null, iconsDir, refreshControlStatus, bracketOps }) {
   const characters = characterList(iconsDir);
 
   app.get("/api/characters", (req, res) => {
@@ -79,6 +76,7 @@ function register(app, deps) {
   // and there's no score to set.
   app.post("/api/score", (req, res) => {
     const { side, delta, score } = req.body ?? {};
+    const { store } = req.setup;
     if (!isSide(side)) return bad(res, "side must be 0 or 1");
     const crew = store.isCrew() ? store.scoreboard().crew : null;
     if (crew && delta !== 1 && delta !== -1) return bad(res, "In a crew battle ± moves the active player's stocks", 409);
@@ -101,6 +99,7 @@ function register(app, deps) {
   // it's the same player. `detached` says it happened, with an `undo`.
   app.post("/api/player", (req, res) => {
     const { side, index = 0, ...rest } = req.body ?? {};
+    const { store } = req.setup;
     if (!isSide(side) || !isIndex(index)) return bad(res, "side (0|1) and index (0-3) required");
     if (store.isCrew()) return bad(res, CREW_SIDES, 409);
     const fields = {};
@@ -129,6 +128,7 @@ function register(app, deps) {
   // characters against exactly that until a game has been played.
   app.post("/api/character", (req, res) => {
     const { side, index = 0, codename, skin = 0 } = req.body ?? {};
+    const { store } = req.setup;
     if (!isSide(side) || !isIndex(index)) return bad(res, "side (0|1) and index (0-3) required");
     if (codename == null) {
       store.setCharacter(side, index, null);
@@ -154,7 +154,7 @@ function register(app, deps) {
         || losers.some((l) => l !== null && typeof l !== "boolean"))) {
       return bad(res, "losers must be [bool|null, bool|null]");
     }
-    store.setOverrides({
+    req.setup.store.setOverrides({
       round: typeof round === "string" ? round.trim().slice(0, 60) : round,
       bestOf: typeof bestOf === "string" ? bestOf.trim().slice(0, 12) : bestOf,
       losers,
@@ -170,19 +170,20 @@ function register(app, deps) {
     const err = setRulesError(req.body);
     if (err) return bad(res, err);
     const { singles, doubles, autoReport } = req.body;
-    res.json({ ok: true, rules: store.setSetRules({ singles, doubles, autoReport }) });
+    res.json({ ok: true, rules: req.setup.store.setSetRules({ singles, doubles, autoReport }) });
   });
 
   // The auto-report's countdown in the dock (lib/server/auto-report.js).
   app.post("/api/auto-report/cancel", (req, res) => {
-    res.json(autoReport.cancel("Cancelled on the dock") ? { ok: true } : { ok: false, error: "Nothing is counting down" });
+    res.json(req.setup.autoReport.cancel("Cancelled on the dock") ? { ok: true } : { ok: false, error: "Nothing is counting down" });
   });
   app.post("/api/auto-report/now", async (req, res) => {
-    res.json(await autoReport.now());
+    res.json(await req.setup.autoReport.now());
   });
 
   // Back to 0–0 on the set that's loaded (Ctrl+Shift+0 does the same).
   app.post("/api/clear-score", (req, res) => {
+    const { store } = req.setup;
     if (store.isCrew()) return bad(res, "A crew battle's stocks are fixed one at a time in the Crew battle block", 409);
     const undo = store.clearScore();
     refreshControlStatus();
@@ -192,10 +193,14 @@ function register(app, deps) {
   // Put back what the answer to a load, a clear or a name change gave an
   // `undo` for: { id }. Refused once anything has happened on the scoreboard since.
   app.post("/api/undo", (req, res) => {
-    const r = store.undo(String(req.body?.id));
+    const { setup } = req;
+    // Another Wii may have taken the set since it came off here.
+    const on = setups?.withSet(setup.store.undoSet(String(req.body?.id)));
+    if (on && on !== setup) return bad(res, `That set is on ${on.name} now`, 409);
+    const r = setup.store.undo(String(req.body?.id));
     if (r.ok) refreshControlStatus();
     // The set that's back goes on our start.gg stream again, as a load's does.
-    if (r.replaced && r.setId != null && bracketOps) bracketOps.markLoaded(r.setId).catch(() => {});
+    if (r.replaced && r.setId != null && bracketOps && onStream(setups, setup)) bracketOps.markLoaded(r.setId).catch(() => {});
     res.json(r);
   });
 
@@ -203,6 +208,7 @@ function register(app, deps) {
   // start.gg set loaded turns it on by itself.
   app.post("/api/doubles", (req, res) => {
     const on = req.body?.on;
+    const { store } = req.setup;
     if (typeof on !== "boolean") return bad(res, "on must be true or false");
     if (store.isCrew()) return bad(res, CREW_SIDES, 409);
     store.setDoubles(on);
@@ -219,14 +225,14 @@ function register(app, deps) {
     if (color !== null && !Object.hasOwn(TEAM_COLORS, color)) {
       return bad(res, `color must be one of ${Object.keys(TEAM_COLORS).join(", ")}, or null`);
     }
-    store.setSideColor(side, color === null ? null : TEAM_COLORS[color]);
+    req.setup.store.setSideColor(side, color === null ? null : TEAM_COLORS[color]);
     res.json({ ok: true });
   });
 
   // An empty scoreboard, for a set that isn't on start.gg (friendlies, an
   // exhibition): the names are then typed into the Scoreboard.
   app.post("/api/clear-set", (req, res) => {
-    const undo = store.clearSet();
+    const undo = req.setup.store.clearSet();
     refreshControlStatus();
     res.json({ ok: true, undo });
   });
@@ -234,14 +240,14 @@ function register(app, deps) {
   // The ports are the wrong way round: flip which side each port plays for.
   // The scoreboard stays put (same as Ctrl+Shift+S).
   app.post("/api/swap", (req, res) => {
-    const result = swapPorts();
+    const result = req.setup.swapPorts();
     refreshControlStatus();
     res.json(result);
   });
 
   // Throw away the port map and re-derive it from the players' mains.
   app.post("/api/reresolve", (req, res) => {
-    const result = reresolvePorts();
+    const result = req.setup.modes.reresolvePorts();
     refreshControlStatus();
     res.json(result);
   });
@@ -252,7 +258,7 @@ function register(app, deps) {
   app.post("/api/earlier-games", (req, res) => {
     const move = req.body?.move;
     if (typeof move !== "boolean") return bad(res, "move must be true or false");
-    const result = settleEarlier(move);
+    const result = req.setup.modes.settleEarlier(move);
     refreshControlStatus();
     res.json(result);
   });
@@ -260,7 +266,7 @@ function register(app, deps) {
   // The two sides trade columns on the scoreboard — names, scores, entrant ids
   // and the per-game list together (store.switchSides). The port map follows.
   app.post("/api/swap-sides", (req, res) => {
-    switchSides();
+    req.setup.store.switchSides();
     refreshControlStatus();
     res.json({ ok: true });
   });
@@ -268,12 +274,15 @@ function register(app, deps) {
   // start.gg's "Start match" for the loaded set. No body: the set is whatever
   // the scoreboard has loaded, which is what the dock is showing.
   app.post("/api/start-set", async (req, res) => {
-    res.json(await startCurrentSet());
+    res.json(await req.setup.startSet());
   });
 
+  // { setId? }: the set it was asked about, for a press made from another tab.
   app.post("/api/report", async (req, res) => {
-    res.json(await reportCurrentSet());
+    const asked = req.body?.setId;
+    if (asked != null && String(asked) !== String(req.setup.store.scoreboard().setId)) return res.status(409).json({ ok: false, error: `${req.setup.name} is on another set now` });
+    res.json(await req.setup.autoReport.byHand());
   });
 }
 
-module.exports = { register, characterList, pickCharacter, sameName, bad, isSide, isIndex, CREW_SIDES };
+module.exports = { register, characterList, pickCharacter, sameName, bad, onStream, isSide, isIndex, CREW_SIDES };

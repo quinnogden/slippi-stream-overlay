@@ -15,9 +15,9 @@ function register(app, { replays }) {
     res.json({ ok: true, ...replays.snapshot() });
   });
 
-  // The SLP folder's newest replays, for attaching one to a game.
+  // The newest replays for attaching one to a game of ?setId=: its Wii's, or every Wii's when it has no file yet.
   app.get("/api/replays/files", (req, res) => {
-    res.json({ ok: true, files: replays.files() });
+    res.json({ ok: true, files: replays.files(isSetId(req.query.setId) ? String(req.query.setId) : null) });
   });
 
   app.post("/api/replays/upload", (req, res) => {
@@ -44,14 +44,14 @@ function register(app, { replays }) {
     res.json(replays.forget(String(setId)));
   });
 
-  // { setId, index, op: winner | ports | remove | zelda-sheik (side, slot) | attach (file) }
+  // { setId, index, op: winner | ports | remove | zelda-sheik (side, slot) | attach (file, wii?: a setup's id) }
   app.post("/api/replays/game", (req, res) => {
-    const { setId, index, op, side, slot, file } = req.body ?? {};
+    const { setId, index, op, side, slot, file, wii = null } = req.body ?? {};
     if (!isSetId(setId)) return bad(res, "setId required");
     if (!Number.isInteger(index) || index < 0) return bad(res, "index must be a game number from 0");
     if (op === "attach") {
       if (typeof file !== "string" || !file) return bad(res, "file required");
-      return res.json(replays.attachFile(String(setId), index, file));
+      return res.json(replays.attachFile(String(setId), index, file, wii == null ? null : String(wii)));
     }
     if (!["winner", "ports", "remove", "zelda-sheik"].includes(op)) return bad(res, "op must be winner, ports, remove, zelda-sheik or attach");
     if (op === "zelda-sheik" && (![0, 1].includes(side) || !Number.isInteger(slot))) return bad(res, "side and slot required");

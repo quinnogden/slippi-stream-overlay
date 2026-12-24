@@ -95,11 +95,11 @@ function setThemePack(overlaysDir, pack) {
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { setupInfo: () => object, overlaysDir, emit, setStats }:
+ * @param {object} deps — { setupInfo: () => object, overlaysDir, emit, artPacks? }:
  *   setupInfo is built in index.js from what only the composition root knows
  *   (config, the hotkeys it installed); emit is the overlay channel's.
  */
-function register(app, { setupInfo, overlaysDir, emit, setStats, series }) {
+function register(app, { setupInfo, overlaysDir, emit, artPacks = null, series }) {
   app.get("/api/setup", (req, res) => {
     res.json({ ok: true, overlays: OVERLAYS, ...setupInfo() });
   });
@@ -107,7 +107,7 @@ function register(app, { setupInfo, overlaysDir, emit, setStats, series }) {
   // The stats popup's art: what's installed, what the release has, and the
   // download in progress (the dock polls this while one runs).
   app.get("/api/art-packs", async (req, res) => {
-    const packs = setStats?.artPacks;
+    const packs = artPacks;
     if (!packs) return res.status(503).json({ ok: false, error: "Set stats aren't running" });
     await packs.readManifest();
     res.json(packs.status());
@@ -115,7 +115,7 @@ function register(app, { setupInfo, overlaysDir, emit, setStats, series }) {
 
   // One click: every pack that's missing or behind the release, in the background.
   app.post("/api/art-packs/download", async (req, res) => {
-    const packs = setStats?.artPacks;
+    const packs = artPacks;
     if (!packs) return res.status(503).json({ ok: false, error: "Set stats aren't running" });
     const r = await packs.downloadAll();
     res.status(r.ok ? 200 : 502).json(r.ok ? { ...packs.status(), upToDate: !!r.upToDate } : r);

@@ -1,0 +1,238 @@
+/**
+ * manage.js — the operator's side of the setups (setups.js): adding, changing
+ * and taking off a Wii, which tab the dock has open, and the picture of them all
+ * the dock and the Stream Deck draw (`setups`, on /dock).
+ *
+ * A Wii is known by its nickname: the Launcher names its folder and its mirror
+ * window after it, so two setups never share one. The app only ever reads a
+ * Wii's folder, and removing a Wii deletes nothing.
+ *
+ * Another Wii can't run beside:
+ *   the app's own Wii link   it points Main at whichever Wii it has on air
+ *   Bair Necessities         made for one: the others are set aside, and are back
+ *                            with Hundred Acres
+ */
+
+const fs = require("fs");
+const path = require("path");
+const { MAIN, SIDES } = require("./setups");
+const { addSide, stopSide } = require("./create-setup");
+
+const NAME_MAX = 20;
+const STATION_MAX = 999;
+const LOOK_MS = 1000;
+
+const no = (error, more = {}) => ({ ok: false, error, ...more });
+const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+const nickOf = (folder) => path.basename(path.resolve(folder));
+
+/**
+ * @param {object} shared — create-setup.js's, with `setups`, `config`, `channel`, `series` and `refresh`
+ * @param {{ wiiLink?: object, wiiNetwork?: object, mirrors?: object, log?: Function }} [deps]
+ */
+function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = null, log = (m) => console.log(`[setups] ${m}`) } = {}) {
+  const { setups, config, series, channel } = shared;
+  const folderOf = (s) => s.folder ?? config.SLP_FOLDER;
+  /** Every Wii there is, running or set aside. */
+  const known = () => [...setups.all(), ...setups.aside];
+
+  /** Why no other Wii can run now, or null. */
+  function blocked() {
+    if (series?.isBair()) return "Bair Necessities runs one Wii: switch to Hundred Acres first";
+    if (wiiLink?.snapshot().enabled) return "The app's own Wii link is on (Settings, Wii): turn it off first";
+    return null;
+  }
+
+  // ── What's asked for ──────────────────────────────────────────────────────
+
+  /** The Wii that already has this folder, or its nickname. */
+  const holding = (folder, but = null) => known().find((s) => s.id !== but && (same(folderOf(s), folder) || nickOf(folderOf(s)).toLowerCase() === nickOf(folder).toLowerCase()));
+
+  function folderError(folder, but) {
+    if (typeof folder !== "string" || !path.isAbsolute(folder.trim())) return "Pick the folder the Launcher writes that Wii's games to";
+    const has = holding(folder.trim(), but);
+    if (has) return same(folderOf(has), folder.trim()) ? `${has.name} already reads that folder` : `${has.name} is called ${nickOf(folder)} too: give each Wii its own nickname`;
+    if (!fs.existsSync(folder.trim())) return "That folder isn't there yet: connect the Wii in the Slippi Launcher first, and it makes it";
+    return null;
+  }
+
+  function nameError(name, but) {
+    if (typeof name !== "string" || !name.trim()) return "It needs a name";
+    return known().some((s) => s.id !== but && s.name.toLowerCase() === name.trim().toLowerCase()) ? `There's already a ${name.trim()}` : null;
+  }
+
+  const stationError = (n, but) => {
+    if (n === null) return null;
+    if (!Number.isInteger(n) || n < 1 || n > STATION_MAX) return `A station is a number from 1 to ${STATION_MAX}`;
+    const has = known().find((s) => s.id !== but && s.station === n);
+    return has ? `${has.name} is station ${n}` : null;
+  };
+
+  function saved() {
+    setups.save();
+    setups.emit("changed");
+    shared.refresh();
+    return { ok: true };
+  }
+
+  /** Main is always followed when it's the only one, or the one on stream. */
+  function followMain() {
+    const { main } = setups;
+    if (!main.tracking && (setups.all().length === 1 || setups.onAir === main)) main.setTracking(true);
+  }
+
+  // ── Changes ───────────────────────────────────────────────────────────────
+
+  function add({ folder, name, station = null } = {}) {
+    const free = SIDES.filter((id) => !known().some((s) => s.id === id));
+    const why = blocked() ?? (free.length ? null : `That's all four: Main and ${SIDES.length} more`) ?? folderError(folder, null) ?? stationError(station, null);
+    if (why) return no(why);
+    const nick = nickOf(folder.trim());
+    const called = String(name ?? "").trim().slice(0, NAME_MAX) || nick.charAt(0).toUpperCase() + nick.slice(1, NAME_MAX);
+    const taken = nameError(called, null);
+    if (taken) return no(taken);
+    const id = free.find((x) => x === nick.toLowerCase()) ?? free[0];
+    const setup = addSide({ id, name: called, folder: folder.trim(), station, tracking: true }, shared);
+    // Like the one already here, unless it can't be on now.
+    setup.handsOff.setOn(setups.main.handsOff.snapshot().on);
+    log(`${setup.name} added: ${setup.folder}`);
+    return { ...saved(), id };
+  }
+
+  function update({ id, name, folder, station, tracking } = {}) {
+    const s = setups.get(id);
+    if (!s) return no("There's no such Wii");
+    const why = (name === undefined ? null : id === MAIN ? "Main keeps its name" : nameError(name, id))
+      ?? (folder === undefined ? null : id === MAIN ? "Main's folder is SLP_FOLDER, in Accounts and folders" : folderError(folder, id))
+      ?? (station === undefined ? null : stationError(station, id))
+      ?? (tracking === false && setups.onAir === s ? `${s.name} is on stream, so its games are followed` : null);
+    if (why) return no(why);
+    if (name !== undefined) s.name = name.trim().slice(0, NAME_MAX);
+    if (folder !== undefined) s.folder = folder.trim();
+    if (station !== undefined) s.station = station;
+    if (tracking !== undefined && tracking !== s.tracking) {
+      s.setTracking(tracking);
+      log(`${s.name}: ${tracking ? "following its games again" : "its games are ignored until Tracking is back on"}`);
+    }
+    return saved();
+  }
+
+  /** `sure`: the operator has been told what's on its scoreboard. */
+  function remove({ id, sure = false } = {}) {
+    const s = setups.get(id);
+    if (!s) return no("There's no such Wii");
+    if (id === MAIN) return no("Main can't be removed");
+    if (setups.onAir === s) return no(`${s.name} is on stream: put another on first`);
+    const sb = s.store.scoreboard();
+    const names = namesOf(sb).filter(Boolean);
+    if (!sure && !sb.reported && (names.length || sb.games.length)) {
+      return no(`${names.join(" vs ") || "Games with no name"} ${names.length ? "is" : "are"} on ${s.name}'s scoreboard`, { confirm: true });
+    }
+    s.store.clearSet();
+    stopSide(setups.remove(id).setup);
+    followMain();
+    log(`${s.name} removed. Its replays stay in ${s.folder}`);
+    return saved();
+  }
+
+  function open(id) {
+    const r = setups.setOpen(id);
+    if (r.ok && !r.already) shared.refresh();
+    return r;
+  }
+
+  // ── Start, and Bair ───────────────────────────────────────────────────────
+
+  const settingsOf = ({ id, name, folder, station, tracking }) => ({ id, name, folder, station, tracking });
+
+  /** The Wiis as they were left (setups.read()): which is on air, and which tab is open. */
+  function start(was) {
+    const why = was.sides.length ? blocked() : null;
+    if (why) {
+      setups.aside = was.sides;
+      log(`${was.sides.map((s) => s.name).join(", ")} not started: ${why}`);
+    } else {
+      for (const side of was.sides) addSide(side, shared);
+      if (setups.get(was.onAir)) setups.setOnAir(was.onAir);
+      if (setups.get(was.open)) setups.setOpen(was.open);
+    }
+    followMain();
+    setInterval(look, LOOK_MS).unref();
+    publish();
+  }
+
+  series?.onChange(() => {
+    if (series.isBair()) {
+      const sides = setups.all().filter((s) => s.id !== MAIN);
+      setups.setOnAir(MAIN);
+      setups.setOpen(MAIN);
+      setups.aside.push(...sides.map(settingsOf));
+      for (const s of sides) stopSide(setups.remove(s.id).setup);
+      followMain();
+    } else if (!blocked()) {
+      for (const side of setups.aside.splice(0)) addSide(side, shared);
+    }
+    saved();
+  });
+
+  // ── The picture ───────────────────────────────────────────────────────────
+
+  const namesOf = (sb) => sb.sides.map((x) => x.teamName || x.players.map((p) => p.tag).filter(Boolean).join(" / "));
+
+  function rowOf(s) {
+    const sb = s.store.scoreboard();
+    const nick = folderOf(s) ? nickOf(folderOf(s)) : null;
+    const names = namesOf(sb);
+    const hands = s.handsOff.snapshot();
+    return {
+      id: s.id, name: s.name, folder: folderOf(s) ?? null, nick, station: s.station, tracking: s.tracking,
+      missing: !s.source.getStatus().connected,
+      live: !!s.state.currentGameState,
+      mirror: nick ? mirrors?.isOpen(nick) ?? null : null,
+      // A Wii only calls out on the network while nothing is connected to it.
+      unconnected: !!nick && !!wiiNetwork?.wiis().some((w) => w.heard && String(w.nick ?? "").toLowerCase() === nick.toLowerCase()),
+      handsOff: hands.on, waiting: hands.waiting.length,
+      set: names.some(Boolean) || sb.games.length || sb.setId ? {
+        setId: sb.setId, round: sb.round, names, score: sb.sides.map((x) => x.score), crew: !!sb.crew,
+        won: sb.isWon, reported: !!sb.reported, reportable: s.store.reportable().ok,
+      } : null,
+    };
+  }
+
+  const view = () => ({
+    onAir: setups.onAir.id, open: setups.open.id, room: SIDES.length - known().length + 1, blocked: blocked(),
+    setups: setups.all().map(rowOf), aside: setups.aside.map((s) => s.name),
+  });
+
+  let sent = null;
+  function publish() {
+    const v = view();
+    const json = JSON.stringify(v);
+    if (json === sent) return;
+    sent = json;
+    channel.emit("setups_state", v);
+  }
+
+  let due = false;
+  /** At the end of this tick, after the scoreboard's own patch. */
+  function soon() {
+    if (due) return;
+    due = true;
+    setImmediate(() => { due = false; look(); });
+  }
+  function look() {
+    try { publish(); } catch (err) { log(`Telling the dock failed: ${err?.stack ?? err}`); }
+  }
+  for (const event of ["changed", "open", "on-air"]) setups.on(event, soon);
+  setups.onEach("change", (_s, { keys }) => { if (keys.includes("scoreboard")) soon(); });
+
+  return {
+    view, add, update, remove, open, start, publish,
+    /** Why the app's own Wii link can't be turned on, or null. */
+    linkBlocked: () => (known().length > 1 ? `${known().slice(1).map((s) => s.name).join(" and ")} ${known().length > 2 ? "are" : "is"} set up through the Slippi Launcher: remove ${known().length > 2 ? "them" : "it"} from Side setups first` : null),
+    /** The other Wii that reads this folder, or is called the same: Main can't have it. */
+    mainFolderError: (folder) => { const s = folder ? holding(String(folder), MAIN) : null; return s ? `${s.name} is that Wii: pick another folder for Main` : null; },
+  };
+}
+
+module.exports = { createManage };

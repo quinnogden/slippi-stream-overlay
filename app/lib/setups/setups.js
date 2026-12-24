@@ -14,8 +14,13 @@
  * Main is always here, always first, and never saved: with nothing else added
  * the app is what it was with one Wii.
  *
- * Saved in data/setups.json: the other setups, which is on air, which tab is
- * open. Events: `on-air` and `open`, each (id, was).
+ * Saved in data/setups.json: the other setups, each one's start.gg station and
+ * whether its games are tracked, which is on air, which tab is open. Events:
+ * `on-air` and `open`, each (id, was); `changed` when the list, a name, a
+ * station or tracking has.
+ *
+ * With Bair on, the others are set aside (`aside`): not running, still saved,
+ * and back with Hundred Acres (manage.js).
  */
 
 const fs = require("fs");
@@ -38,6 +43,8 @@ class Setups extends SafeEmitter {
     this._watchers = [];
     this._onAir = MAIN;
     this._open = MAIN;
+    /** Saved settings of setups that aren't running for now. */
+    this.aside = [];
   }
 
   // ── Reads ───────────────────────────────────────────────────────────────────
@@ -95,6 +102,7 @@ class Setups extends SafeEmitter {
     Object.defineProperty(setup, "_undo", { value: [], enumerable: false });
     this._list.push(setup);
     for (const fn of this._watchers) this._watch(setup, fn);
+    this.emit("changed");
     return setup;
   }
 
@@ -109,6 +117,7 @@ class Setups extends SafeEmitter {
     for (const undo of setup._undo.reverse()) {
       try { undo(); } catch (err) { this._log(`Letting ${setup.name} go failed: ${err?.stack ?? err}`); }
     }
+    this.emit("changed");
     return { ok: true, setup };
   }
 
@@ -127,15 +136,16 @@ class Setups extends SafeEmitter {
 
   // ── Saving ──────────────────────────────────────────────────────────────────
 
-  /** What was saved: the other setups' own settings ([{ id, name, folder }]), on air and the open tab. */
+  /** What was saved: the setups' own settings (`main`: { station, tracking }; sides: [{ id, name, folder, station, tracking }]), on air and the open tab. */
   read() {
-    const none = { sides: [], onAir: MAIN, open: MAIN };
+    const none = { main: ownOf({}), sides: [], onAir: MAIN, open: MAIN };
     if (!this._file) return none;
     try {
       const v = JSON.parse(fs.readFileSync(this._file, "utf8"));
       if (v?.v !== FILE_VERSION) return none;
-      const sides = (Array.isArray(v.sides) ? v.sides : []).filter((s) => SIDES.includes(s?.id) && typeof s.folder === "string" && s.folder);
-      return { sides, onAir: String(v.onAir ?? MAIN), open: String(v.open ?? MAIN) };
+      const sides = (Array.isArray(v.sides) ? v.sides : []).filter((s) => SIDES.includes(s?.id) && typeof s.folder === "string" && s.folder)
+        .map((s) => ({ id: s.id, name: String(s.name || s.id), folder: s.folder, ...ownOf(s) }));
+      return { main: ownOf(v.main ?? {}), sides, onAir: String(v.onAir ?? MAIN), open: String(v.open ?? MAIN) };
     } catch (err) {
       if (err.code !== "ENOENT") this._log(`Ignoring unreadable ${path.basename(this._file)}: ${err.message}`);
       return none;
@@ -144,16 +154,19 @@ class Setups extends SafeEmitter {
 
   save() {
     if (!this._file) return;
-    const sides = this._list.filter((s) => s.id !== MAIN).map(({ id, name, folder }) => ({ id, name, folder }));
+    const sides = [...this._list.filter((s) => s.id !== MAIN), ...this.aside].map((s) => ({ id: s.id, name: s.name, folder: s.folder, ...ownOf(s) }));
     // Main alone is the app with nothing added: no file to keep.
     if (!sides.length && !fs.existsSync(this._file)) return;
     try {
-      writeFileAtomic(this._file, JSON.stringify({ v: FILE_VERSION, sides, onAir: this._onAir, open: this._open }, null, 2));
+      writeFileAtomic(this._file, JSON.stringify({ v: FILE_VERSION, main: ownOf(this.main), sides, onAir: this._onAir, open: this._open }, null, 2));
     } catch (err) {
       this._log(`Couldn't save ${path.basename(this._file)}: ${err.message}`);
     }
   }
 }
+
+/** The settings any setup has, Main too: the start.gg station it is, and whether its games are followed. */
+const ownOf = (s) => ({ station: Number.isInteger(s.station) ? s.station : null, tracking: s.tracking !== false });
 
 /** A module's setups: the app's, or just the one store it was given (the tests, the showcase scripts). */
 function setupsOf({ setups, store }) {
@@ -163,4 +176,4 @@ function setupsOf({ setups, store }) {
   return one;
 }
 
-module.exports = { Setups, setupsOf, MAIN, SIDES };
+module.exports = { Setups, setupsOf, ownOf, MAIN, SIDES };

@@ -5,7 +5,8 @@
  *
  * state:full / state:patch keep the store's sections (scoreboard, view,
  * bracketShot, statsShot, statsConfig…): a patch from past our rev means one
- * was missed, so ask for state:full again. The sticky events (status, series,
+ * was missed, so ask for state:full again. `tab` is the Wii all of that is about:
+ * a press names it, and the app refuses one made for a tab that has changed since. The sticky events (status, series,
  * obs-scene, the Bair TVs, clip-tv) replace their part of the state whole.
  * Reconnects forever: the app may be started after the Stream Deck.
  */
@@ -21,6 +22,7 @@ const EVENTS = {
   "bair-replay": "bairReplay",
   "bair-soon": "soon",
   "clip-tv": "clipTv",
+  tab: "tab",
 };
 const SECTIONS = ["scoreboard", "view", "bracketShot", "statsShot", "statsConfig"];
 
@@ -75,7 +77,7 @@ export function createAppLink({ port = 5001, log = console } = {}) {
     /** A dock route: { ok, error? }, never throws. */
     async post(path, body = {}) {
       try {
-        const res = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(POST_TIMEOUT_MS) });
+        const res = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json", ...(state.tab && { "X-Tab": state.tab.id }) }, body: JSON.stringify(body), signal: AbortSignal.timeout(POST_TIMEOUT_MS) });
         const json = await res.json().catch(() => ({}));
         return res.ok && json.ok !== false ? { ok: true, ...json } : { ok: false, error: json.error || `HTTP ${res.status}` };
       } catch (err) {

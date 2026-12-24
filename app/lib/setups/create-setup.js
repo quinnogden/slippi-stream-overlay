@@ -9,11 +9,12 @@
  *
  * A setup, once finished:
  *   id, name, folder        folder: null is the app's own SLP_FOLDER (Main)
+ *   station, tracking       its start.gg station (or null); whether its games are followed
  *   store, persist, state, portMap
  *   ctx                     what each of its modules was given
  *   source                  its game folder, watched
  *   modes, portInfo, handsOff, playerStats, setStats, autoReport
- *   report(own?), startSet(), swapPorts()
+ *   report(own?), startSet(), swapPorts(), setTracking(on)
  *   start()
  */
 
@@ -63,13 +64,13 @@ function clipsWhile(onStream, detector) {
 
 /**
  * The scoreboard, as it was saved, and nothing that uses it yet.
- * @param {{ id: string, name: string, folder?: string|null, store: object, dataDir: string }} o
+ * @param {{ id: string, name: string, folder?: string|null, station?: number|null, tracking?: boolean, store: object, dataDir: string }} o
  */
-function beginSetup({ id, name, folder = null, store, dataDir }) {
+function beginSetup({ id, name, folder = null, station = null, tracking = true, store, dataDir }) {
   const persist = createPersist(store, fileOf(dataDir, id, "live-state.json"));
   if (persist.restore()) console.log(`[bridge] Restored ${id === MAIN ? "the" : `${name}'s`} scoreboard from data/${path.basename(fileOf(dataDir, id, "live-state.json"))}`);
   persist.start();
-  return { id, name, folder, store, persist, state: createState(), portMap: new PortMap() };
+  return { id, name, folder, station, tracking, store, persist, state: createState(), portMap: new PortMap() };
 }
 
 /**
@@ -109,6 +110,8 @@ function finishSetup(setup, shared) {
   const source = state.source = main
     ? createFolderSource(config, clipsWhile(onStream, shared.comboDetector))
     : createFolderSource({ get SLP_FOLDER() { return setup.folder; } });
+
+  if (!setup.tracking) source.setPaused(true);
 
   const playerStats = createPlayerStats(ctx, { lucky: shared.lucky, history: shared.histories, prewarm: main, shown: onStream(), log: (m) => console.log(`[stats${tag}] ${m}`) });
   // The stats popup: each game's replay read into the set's stats, and when it's up.
@@ -169,6 +172,16 @@ function finishSetup(setup, shared) {
       refresh();
       return result;
     },
+    /** Follow this Wii's games, or leave them alone (a friendlies TV). The set on its scoreboard stays as it is. */
+    setTracking(on) {
+      setup.tracking = on;
+      source.setPaused(!on);
+      if (!on && state.currentGameState) {
+        state.currentGameState = null;
+        io.emit("slippi_game_end", { winner: null });
+      }
+      refresh();
+    },
     /** What it does outside its own modules, undone (stopSide). */
     leave() { shared.setups.off("on-air", followAir); },
     start() {
@@ -181,10 +194,10 @@ function finishSetup(setup, shared) {
 }
 
 /** Another Wii beside Main, running. Its saved set comes back with it. */
-function addSide({ id, name, folder }, shared) {
+function addSide({ id, name, folder, station, tracking }, shared) {
   const { setups, dataDir } = shared;
   const store = new SideStore(setups.main.store);
-  const setup = setups.add(beginSetup({ id, name, folder, store, dataDir }));
+  const setup = setups.add(beginSetup({ id, name, folder, station, tracking, store, dataDir }));
   finishSetup(setup, shared).start();
   return setup;
 }

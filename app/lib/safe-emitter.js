@@ -20,6 +20,7 @@ class SafeEmitter extends EventEmitter {
   constructor(label = "events") {
     super();
     this._label = label;
+    this.setMaxListeners(40); // four Wiis' modules each listen (lib/setups/)
   }
 
   emit(event, ...args) {

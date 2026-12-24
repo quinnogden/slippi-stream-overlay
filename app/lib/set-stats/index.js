@@ -369,7 +369,10 @@ function createSetStats(ctx, opts = {}) {
       rebuild();
       return { ok: true };
     },
-    command: director.command,
+    /** Show / Hide by hand. A Wii in the background has no popup: its replays aren't read. */
+    command(o) {
+      return shown ? director.command(o) : { ok: false, status: 409, error: "This Wii isn't on stream: its stats are read once it is" };
+    },
     /** Whether every counted file has been read (for tests and the dock). */
     get idle() { return !busy && !queue.length; },
   };

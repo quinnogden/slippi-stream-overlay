@@ -68,6 +68,17 @@ What to check before doors, and what to press when something breaks. Written for
 | **"Not reported yet"** | start.gg didn't take it. It tries again every minute. |
 | **You want it to stop** | Press **Hands-off**. The scoreboard stays as it is. |
 
+### More than one Wii
+
+| What you see | Do this |
+|---|---|
+| **"… is on the network and nothing is connected to it"** | Slippi Launcher → Console Mirror → **Connect** on that Wii. |
+| **OFF AIR on the Scoreboard** | You're changing a Wii that isn't on stream. Tap the tab marked **On air** to change the one that is. |
+| **"The dock is on … now, so nothing was changed"** | Somebody changed the tab as you pressed. Check which tab is open and press again. |
+| **A question with another Wii's name on it** | Answer it there: it goes to that Wii, and your tab stays. |
+| **Friendlies are about to be played on a tracked Wii** | Its tab → untick **Tracking**. Tick it again before its next set. |
+| **"That set is on side"** | It's already on that Wii's scoreboard. Clear it there first if it's the wrong one. |
+
 ### OBS and the app
 
 | What you see | Do this |

@@ -21,9 +21,9 @@ const asCharacter = (m) => (m ? characterByName(m.name, m.skin) : null);
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { store, playerDb, event, fillMains, iconsDir, refreshControlStatus, gameLive }
+ * @param {object} deps — { setups?, store, playerDb, event, fillMains, iconsDir, refreshControlStatus }
  */
-function register(app, { store, playerDb, event = null, fillMains = null, iconsDir, refreshControlStatus, gameLive = () => false }) {
+function register(app, { setups = null, store, playerDb, event = null, fillMains = null, iconsDir, refreshControlStatus }) {
   const characters = characterList(iconsDir);
 
   // describe() with each main as an icon-ready { codename, name, skin }.
@@ -37,10 +37,10 @@ function register(app, { store, playerDb, event = null, fillMains = null, iconsD
     };
   };
 
-  /** The scoreboard's players' records, by start.gg id or tag. */
-  function onAirRecords() {
+  /** The open tab's players' records, by start.gg id or tag. */
+  function onAirRecords(req) {
     const out = new Set();
-    for (const side of store.scoreboard().sides) {
+    for (const side of req.setup.store.scoreboard().sides) {
       for (const p of side.players) {
         if (!p.tag && p.playerId == null) continue;
         const rec = playerDb.find({ playerId: p.playerId, tag: p.tag, prefix: p.prefix });
@@ -64,7 +64,7 @@ function register(app, { store, playerDb, event = null, fillMains = null, iconsD
   // ?q= searches by tag, ?all=1 is everyone, A to Z; neither = the players on the scoreboard now.
   app.get("/api/players", (req, res) => {
     const q = String(req.query.q ?? "").trim();
-    const onAir = onAirRecords();
+    const onAir = onAirRecords(req);
     const recs = q ? playerDb.search(q) : req.query.all ? playerDb.byTag() : [...onAir];
     res.json({ ok: true, total: playerDb.size, file: playerDb.file, players: recs.map((r) => entry(r, onAir)) });
   });
@@ -95,7 +95,7 @@ function register(app, { store, playerDb, event = null, fillMains = null, iconsD
     const t = store.tournament();
     const inEvent = eventPlayers();
     if (!inEvent) return res.json({ ok: true, event: t?.eventSlug ? t.eventName : null, players: [] });
-    const onAir = onAirRecords();
+    const onAir = onAirRecords(req);
     const players = [...inEvent].sort(bySeed).map((p) => {
       const rec = playerDb.find(p);
       const d = rec ? entry(rec, onAir) : null;
@@ -126,7 +126,7 @@ function register(app, { store, playerDb, event = null, fillMains = null, iconsD
     const q = String(req.query.q ?? "").trim().toLowerCase();
     const inEvent = req.query.scope === "list" ? null : eventPlayers();
     if (!inEvent) {
-      const onAir = onAirRecords();
+      const onAir = onAirRecords(req);
       const all = q ? null : playerDb.byTag();
       const recs = q ? playerDb.search(q).slice(0, 12) : all.slice(0, LIST_ALL);
       const players = recs.map((r) => ({ ...entry(r, onAir), team: "", seed: null }));
@@ -167,6 +167,7 @@ function register(app, { store, playerDb, event = null, fillMains = null, iconsD
   app.post("/api/players/assign", (req, res) => {
     const { side, index = 0, playerId } = req.body ?? {};
     if (!isSide(side) || !isIndex(index)) return bad(res, "side (0|1) and index (0-3) required");
+    const { store, state } = req.setup;
     if (store.isCrew()) return bad(res, CREW_SIDES, 409);
 
     let fields;
@@ -193,7 +194,7 @@ function register(app, { store, playerDb, event = null, fillMains = null, iconsD
     const undo = store.undoable(() => {
       detached = other && store.detachSet();
       store.setPlayer(side, index, fields);
-      if (main && !gameLive()) store.setCharacter(side, index, main);
+      if (main && !state.currentGameState) store.setCharacter(side, index, main);
     });
     refreshControlStatus();
     res.json({ ok: true, tag: fields.tag, detached, undo: detached ? undo : null });
@@ -217,12 +218,14 @@ function register(app, { store, playerDb, event = null, fillMains = null, iconsD
     if (fields.prefix !== undefined) shown.prefix = fields.prefix;
     if (fields.pronoun !== undefined) shown.pronoun = fields.pronoun;
     if (Object.keys(shown).length) {
-      store.scoreboard().sides.forEach((side, i) => side.players.forEach((p, n) => {
-        if (playerDb.find({ playerId: p.playerId, tag: p.tag, prefix: p.prefix }) === rec) store.setPlayer(i, n, shown);
-      }));
+      for (const s of setups?.all() ?? [req.setup]) {
+        s.store.scoreboard().sides.forEach((side, i) => side.players.forEach((p, n) => {
+          if (playerDb.find({ playerId: p.playerId, tag: p.tag, prefix: p.prefix }) === rec) s.store.setPlayer(i, n, shown);
+        }));
+      }
       refreshControlStatus();
     }
-    res.json({ ok: true, player: entry(rec, onAirRecords()) });
+    res.json({ ok: true, player: entry(rec, onAirRecords(req)) });
   });
 
   // { ref, tag, codename, skin } sets the main a player's sets open on — the
@@ -243,7 +246,7 @@ function register(app, { store, playerDb, event = null, fillMains = null, iconsD
     }
     if (!rec) return;
     playerDb.setMain(rec, { name: ch.name, skin });
-    res.json({ ok: true, player: entry(rec, onAirRecords()) });
+    res.json({ ok: true, player: entry(rec, onAirRecords(req)) });
   });
 
   // A character from LuckyStats for everyone on the list with none

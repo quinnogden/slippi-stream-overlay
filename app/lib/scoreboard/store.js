@@ -378,6 +378,11 @@ class ScoreboardStore extends SafeEmitter {
     return { ok: true, replaced: u.replaced, setId: u.before.setId };
   }
 
+  /** The set undo(id) would bring back in place of another, or null. */
+  undoSet(id) {
+    return this._undo?.id === id && this._undo.replaced ? this._undo.before.setId ?? null : null;
+  }
+
   /**
    * The set on the scoreboard is over: announce it as it ended (`set-closing`),
    * so what it taught is saved before anything is read for the next one.

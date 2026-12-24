@@ -7,11 +7,16 @@
  *
  *   named    one open set fits, and both its players are known to play what's
  *            on their port; or several fit (or one, with a player nobody
- *            knows), and just one of them is on our start.gg stream because
- *            somebody put it there
+ *            knows), and just one of them is at this Wii's start.gg station, or
+ *            on our start.gg stream because somebody put it there. `sure`: a
+ *            TO's word settled it, not only the characters
  *   unsure   more than one fits, or it can't be told who is on which port (the
  *            same character twice, in costumes that don't settle it)
  *   none     nothing fits
+ *
+ * A Wii with a station number asks, too, when the TO has a set at that station
+ * and it isn't these characters: somebody sat down at the wrong one, or is on
+ * another character, and only a person can tell which.
  *
  * Exactly one or ask: a likelihood score would name more sets, but a wrong
  * name reaches the live bracket, and nobody could say why it picked one.
@@ -31,7 +36,7 @@ const who = (name) => (name === "Zelda" ? "Sheik" : name ?? null);
  * @param {Array<{ id: string, graph: object|null }>} groups — event-service groups()
  * @param {{ mainOf: (player: object) => { name: string, skin: number }|null, marked?: (set: object) => boolean }} o —
  *   marked: whether somebody put the set on our stream; done: the finished ones too
- * @returns {Array<{ setId, phaseGroupId, roundName, identifier, lPlacement, isGrandFinal, isReset, state, marked,
+ * @returns {Array<{ setId, phaseGroupId, roundName, identifier, lPlacement, isGrandFinal, isReset, state, marked, station,
  *                   entrantIds: [string, string], players: [{ playerId, tag, main }, …] }>}
  */
 function openSets(groups, { mainOf, marked = () => false, done = false }) {
@@ -44,6 +49,7 @@ function openSets(groups, { mainOf, marked = () => false, done = false }) {
       out.push({
         setId: set.id, phaseGroupId: g.id, roundName: set.name, identifier: set.identifier, lPlacement: set.lPlacement,
         isGrandFinal: set.side === "GF", isReset: set.side === "GFR", state: set.state, marked: !!marked(set),
+        station: set.station ?? null,
         entrantIds: ents.map((e) => e.id),
         players: ents.map(({ players: [p] }) => ({ playerId: p.playerId, tag: p.tag, main: mainOf(p) ?? null })),
       });
@@ -78,17 +84,30 @@ function fit(ports, set) {
 /**
  * @param {Array<{ port: number, name: string, skin: number }>} ports — the two in play, lower first
  * @param {ReturnType<typeof openSets>} sets
- * @returns {{ verdict: "named"|"unsure"|"none", set: object|null, flip: boolean|null,
+ * @param {{ station?: number|null }} [o] — the start.gg station this Wii is
+ * @returns {{ verdict: "named"|"unsure"|"none", set: object|null, flip: boolean|null, sure?: boolean,
  *             options: Array<object & { flip: boolean|null, known: boolean }>, why: string }}
  */
-function nameSet(ports, sets) {
+function nameSet(ports, sets, { station = null } = {}) {
   const options = sets.map((s) => ({ s, f: fit(ports, s) })).filter((o) => o.f).map(({ s, f }) => ({ ...s, ...f }));
-  const say = (verdict, why, set = null) => ({ verdict, set, flip: set ? set.flip : null, options, why });
+  const say = (verdict, why, set = null, sure = false) => ({ verdict, set, flip: set ? set.flip : null, options, why, sure });
+  const here = station == null ? [] : sets.filter((s) => s.station === station);
+  if (here.length) {
+    const fits = options.filter((o) => o.station === station);
+    if (fits.length === 1 && fits[0].flip !== null) return say("named", `the one start.gg has at station ${station}`, fits[0], true);
+    // The TO's own set first in the question, whether or not it fits.
+    options.sort((a, b) => (b.station === station) - (a.station === station));
+    if (!fits.length) {
+      options.unshift(...here.map((s) => ({ ...s, flip: null, known: false })));
+      return say("unsure", `start.gg has ${here.map((s) => s.players.map((p) => p.tag).join(" vs ")).join(" and ")} at station ${station}, and these aren't their characters`);
+    }
+    return say("unsure", fits.length > 1 ? `${fits.length} sets at station ${station} fit` : "one set fits, but not who is on which port");
+  }
   if (!options.length) return say("none", "no open set fits these characters");
   const only = options.length === 1 ? options[0] : null;
   if (only?.known && only.flip !== null) return say("named", "the only open set that fits", only);
   const marked = options.filter((o) => o.marked);
-  if (marked.length === 1 && marked[0].flip !== null) return say("named", "the one that fits on our start.gg stream", marked[0]);
+  if (marked.length === 1 && marked[0].flip !== null) return say("named", "the one that fits on our start.gg stream", marked[0], true);
   if (!only) return say("unsure", `${options.length} open sets fit`);
   if (only.flip === null) return say("unsure", "one set fits, but not who is on which port");
   return say("unsure", "one set fits, but one of its players has no character on the player list");

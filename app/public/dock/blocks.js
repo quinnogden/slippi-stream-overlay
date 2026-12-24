@@ -108,6 +108,8 @@
       find: "token key login log in password api slippi archive video" },
     { id: "wiinet",      group: "Settings",    name: "Wii network",            what: "The address to type into the Wii", settings: "Wii",
       find: "ip static cable switch" },
+    { id: "sides",       group: "Settings",    name: "Side setups",            what: "More Wiis, each with its own set", settings: "Wii",
+      find: "second wii tabs tracking station add folder nickname friendlies" },
     { id: "wiis",        group: "Settings",    name: "Wiis",                   what: "The app's own link to each Wii", settings: "Wii",
       find: "console ip mirror" },
     { id: "art",         group: "Settings",    name: "Art packs",              what: "Portraits and stage pictures", settings: "This PC",

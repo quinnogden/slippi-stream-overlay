@@ -47,9 +47,21 @@ Built 2026-12-09/10. On a real Wii (quinn, Nintendont 1.13.3, 2026-12-10) it con
 - **Testing**: `app/scripts/fake-wii.js` plays a `.slp` out over Nintendont's protocol, one client at a time, with `SLIP_READY`. `tests/wii-link.test.js` runs the link against it.
 - **Preflight's "wii link" section** says whether the link is on, which Wiis, where their games go, and whether the firewall lets the Wiis be heard.
 
-## Two Wii streams later
+## More than one Wii (`lib/setups/`)
 
-The link already keeps several Wiis connected with one on air. A second stream needs a second "on air": a second scoreboard and game source to follow it. Nothing of that is built.
+Main and up to three more, each running its own sets ([the design](superpowers/specs/2026-12-23-side-setup-design.md)). The Slippi Launcher connects to every one of them; the app's own link stays off.
+
+**To add a Wii:**
+
+1. Give it its own nickname (`side`, `side2`, `side3`) with slippi-wiiconf, and plug it into the switch.
+2. Add it in the Slippi Launcher's Console Mirror and press **Connect**. That alone writes its games, to a folder named after the nickname. **Mirror** is only for a Wii you want to show on stream.
+3. In the dock, **Settings → Wii → Side setups**: **Find it**, then **Add this Wii**. It scores from its next game.
+
+- **A nickname is how everything tells Wiis apart**: the folder, the mirror's window title (`… | HLE | side`), and the broadcast. Two Wiis never share one, and the dock refuses it.
+- **`mirrors.js`** reads the open mirror windows' titles with Windows' `tasklist`, every 5s and only with more than one Wii.
+- **"On the network and nothing is connected"**: a Wii only broadcasts while it has no client, so hearing one that's set up means its games aren't being saved. Press Connect in the Launcher.
+- **Before a Wii becomes a friendlies TV**, turn off **Tracking** on its tab, or disconnect it in the Launcher.
+- **Not confirmed:** the Launcher holding four real Wiis. Its source shows no limit; two were tried here.
 
 ## Not confirmed yet
 

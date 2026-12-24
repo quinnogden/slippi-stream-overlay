@@ -293,9 +293,10 @@ function createReplays(ctx, opts = {}) {
    * the app missed): read it, and put its ports on the sides the set's other
    * games had them — else the lower port on the left.
    */
-  function attachFile(setId, index, file) {
-    if (!slpFolder()) return { ok: false, error: "No SLP_FOLDER" };
-    const full = path.resolve(slpFolder(), path.basename(String(file ?? "")));
+  function attachFile(setId, index, file, wii = null) {
+    const folder = wii ? folderOf(wii) : folderFor(setId);
+    if (!folder) return { ok: false, error: "No SLP_FOLDER" };
+    const full = path.resolve(folder, path.basename(String(file ?? "")));
     if (!isFinished(full)) return { ok: false, error: "That replay isn't finished (or isn't there)" };
     const info = readReplay(full);
     if (!info.ok) return info;
@@ -333,16 +334,29 @@ function createReplays(ctx, opts = {}) {
     return editGame(setId, index, { op: "attach", replay, characters });
   }
 
-  /** The folder's newest replays, marked with the set each is already in. */
-  function files() {
+  /** A Wii's folder, by its setup's id. */
+  const folderOf = (id) => { const s = setups.get(id); return s ? s.folder ?? slpFolder() : null; };
+  /** The folder a set's games came from: its Wii's. A set with no file yet has Main's. */
+  const folderFor = (setId) => {
+    const file = sets.get(setId)?.games.find((g) => g.replay?.file)?.replay.file;
+    return file ? path.dirname(file) : slpFolder();
+  };
+
+  /**
+   * The newest replays, marked with the set each is already in: of the Wii the
+   * set was played on, or, while it has no file to tell by, of every Wii, each
+   * with whose it is (`wii`, `on`).
+   */
+  function files(setId = null) {
     const used = new Map();
     for (const r of sets.list()) {
       r.games.forEach((g, i) => { if (g.replay?.file) used.set(path.resolve(g.replay.file), `${r.roundName || r.setId} game ${i + 1}`); });
     }
-    return recentFiles(slpFolder() ?? "").map((f) => ({
-      name: f.name, mtimeMs: f.mtimeMs, size: f.size,
-      usedBy: used.get(path.resolve(f.file)) ?? null,
-    }));
+    const row = (f) => ({ name: f.name, mtimeMs: f.mtimeMs, size: f.size, usedBy: used.get(path.resolve(f.file)) ?? null });
+    const told = !setId || setups.all().length < 2 || sets.get(setId)?.games.some((g) => g.replay?.file);
+    if (told) return recentFiles((setId ? folderFor(setId) : slpFolder()) ?? "").map(row);
+    return setups.all().flatMap((s) => recentFiles(folderOf(s.id) ?? "").map((f) => ({ ...row(f), wii: s.id, on: s.name })))
+      .sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 40);
   }
 
   /**

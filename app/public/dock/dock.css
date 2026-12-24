@@ -268,6 +268,45 @@ body.offline .offline-bar { display: block; }
 /* No status for a while: the app is up (the socket is) but not talking. */
 body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 
+/* ── The Wiis ───────────────────────────────────────────────────────────────── */
+
+/* A tab a Wii, only with more than one: four across, two by two on a phone. */
+.wii-tabs { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; padding: 0 var(--pad) 7px; }
+.wii-tab {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 9px;
+  text-align: left;
+  color: var(--d-ink);
+  background: var(--d-panel);
+  border: 1px solid var(--d-line-2);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.wii-tab:hover { border-color: var(--d-line-hover); }
+.wii-tab.lit { border-color: var(--d-accent); background: rgba(var(--d-accent-rgb), .13); }
+.wii-tab-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wii-tab-name { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; font: 700 15px/1.1 var(--d-sign); letter-spacing: .02em; }
+.wii-tab .chip { flex: none; font-size: 12px; }
+.wii-tab-say { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font: 600 12px/1.2 var(--d-sign); letter-spacing: .02em; color: var(--d-ink-dim); }
+/* Lit while a game is running on it. */
+.wii-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--d-led-off); }
+.wii-tab.live .wii-dot { background: var(--d-green); box-shadow: 0 0 8px var(--d-green); }
+.wii-tab-set { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 13px; line-height: 1.25; color: var(--d-ink-dim); }
+.wii-tab-set > .fit { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wii-tab-set > b { flex: none; font: 600 13px/1 var(--d-mono); color: var(--d-ink); }
+.wii-asks { display: grid; gap: 4px; }
+.lines > .wii-asks:not(:has(> :not(:empty))) { display: none; }
+.wii-asks > :empty { display: none; }
+
+/* The open tab's Wii isn't on stream. Blue, which nothing on the scoreboard means anything else by. */
+.strip.off-air { border-color: var(--d-blue); }
+.off-air-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 5px 10px; font-size: 13px; border: 1px solid rgba(90, 176, 255, .45); border-radius: 6px; background: rgba(90, 176, 255, .14); }
+.off-air-line > b { font: 700 15px/1.2 var(--d-sign); letter-spacing: .03em; text-transform: uppercase; color: var(--d-blue); }
+.off-air-line > span { flex: 1 1 160px; min-width: 0; }
+#score-off { flex: none; }
+
 /* ── Pages ──────────────────────────────────────────────────────────────────── */
 
 /* What needs an answer. In a dock squeezed low it scrolls rather than push the page out. */
@@ -1852,6 +1891,19 @@ kbd {
 .wii-slot-row .v { font: 600 17px/1.3 var(--d-mono); font-variant-numeric: tabular-nums; color: var(--d-accent); overflow-wrap: anywhere; }
 #wii-notes:empty, #wii-heard:empty, #wii-pc:empty { display: none; }
 #wii-heard { margin-top: 8px; }
+.side-row { display: grid; gap: 4px; justify-items: start; padding: 10px 0; border-bottom: 1px solid var(--d-line); }
+.side-row > :not(.key) { width: 100%; }
+.side-row:first-child { padding-top: 0; }
+.side-row-head { display: flex; align-items: center; gap: 8px; }
+.side-row-head > .wii-name { min-width: 0; }
+.side-row-head > .switch { margin-left: auto; }
+.side-fields { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 0 8px; }
+.side-row .side-fields:has(> :only-child) { grid-template-columns: 90px; }
+.side-fields > :nth-child(3) { grid-column: 1 / -1; }
+.side-row > .key { margin-top: 6px; }
+.side-add { margin-top: 12px; }
+.side-add > .key { margin-top: 10px; }
+#side-folders:empty, #sides-note:empty { display: none; }
 .wii-list { container: wiis / inline-size; margin: 6px 0 8px; }
 .wii-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 7px 0 7px 9px; border-left: 3px solid var(--d-line-2); border-bottom: 1px solid var(--d-line); }
 .wii-row:last-child { border-bottom: 0; }
@@ -1892,6 +1944,7 @@ body.roomy { --nav-h: 60px; font-size: 16px; }
 :where(.roomy) .key, :where(.roomy) .key.mini, :where(.roomy) .score-keys .key,
 :where(.roomy) .series-key, :where(.roomy) .lights, :where(.roomy) .fold-btn { min-height: 44px; }
 :where(.roomy) .strip-summary { padding: 13px 0; }
+:where(.roomy) .wii-tab { min-height: 48px; }
 :where(.roomy) .key { font-size: 15px; }
 :where(.roomy) .key.mini { font-size: 14px; }
 :where(.roomy) .series-key, :where(.roomy) .key.mini, :where(.roomy) .key.alone, :where(.roomy) .key.mini.alone { min-width: 44px; }

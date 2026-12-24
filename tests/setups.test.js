@@ -13,6 +13,11 @@
  *     one on stream looks up players, reads replays for the popup and finds clips.
  *   - **Sides that don't share what's the stream's.** One event, one set of
  *     casters, one best-of rule: changed anywhere, they change everywhere.
+ *   - **One set on two Wiis.** Each names its own from the characters, so two could
+ *     take the same set, or a player be in two at once.
+ *   - **A press meant for another tab.** The tab can change under a hand (a phone, the
+ *     Stream Deck): a + for one Wii's score must not land on another's, nor a name
+ *     half typed for one go on the other's player.
  *   - **Adding or removing a Wii in the middle of an event** disturbing the others.
  *   - **Main alone** being anything but the app as it was.
  *
@@ -25,6 +30,7 @@ const fs     = require("fs");
 const os     = require("os");
 const path   = require("path");
 
+const { resolveOverlayPath } = require("../app/lib/server/overlays");
 const { Setups, MAIN } = require("../app/lib/setups/setups");
 const { beginSetup, finishSetup, addSide, stopSide, clipsWhile } = require("../app/lib/setups/create-setup");
 const { ScoreboardStore } = require("../app/lib/scoreboard/store");
@@ -34,6 +40,12 @@ const { createBracketOps } = require("../app/lib/event/bracket-ops");
 const { createBracketFeed } = require("../app/lib/event/bracket-feed");
 const { createReplays } = require("../app/lib/replays");
 const { createStatsParts } = require("../app/lib/set-stats");
+const { createManage } = require("../app/lib/setups/manage");
+const { createSeries } = require("../app/lib/series");
+const { nicksOf } = require("../app/lib/console/mirrors");
+const { registerRoutes } = require("../app/lib/server/routes");
+const { openSets } = require("../app/lib/hands-off/match");
+const express = require("../app/node_modules/express");
 const { SetHistoryStore } = require("../app/lib/stats/set-history");
 const { createControlStatus } = require("../app/lib/server/control-status");
 const { PlayerDb, serialize } = require("../app/lib/players/player-db");
@@ -137,7 +149,7 @@ async function rig({ dataDir = path.join(root, `data-${++n}`), capture = rewind(
   };
   const open = shared.event.openSets().filter((s) => s.status === "playable" || s.status === "live").map((s) => String(s.setId));
   const done = () => { shared.event.stop(); for (const s of setups.all()) if (s.id !== MAIN) { setups.setOnAir(MAIN); setups.remove(s.id); stopSide(s); } };
-  return { ...shared, shared, setups, store, side, page, open, done, dataDir, read };
+  return { ...shared, net, shared, setups, store, side, page, open, done, dataDir, read };
 }
 
 /** A game from start to finish, as the Wii's own source sends it. */
@@ -146,6 +158,68 @@ function play(setup, winner, { file = `Game_${++n}.slp` } = {}) {
   setup.source.emit("game-end", { winnerPlayerIndex: winner, isHandwarmer: false,
     replay: { file: path.join(setup.folder ?? root, file), startMs: n, lastFrame: 9000, stageId: 31 } });
 }
+/** The dock's routes over the rig, and a press: `as` is { tab } or { wii }. */
+async function routes(r, more = {}) {
+  const app = express();
+  app.use(express.json());
+  const none = () => ({});
+  registerRoutes(app, {
+    publicDir: path.join(__dirname, "..", "app", "public"), iconsDir: path.join(__dirname, "..", "overlays", "assets", "icons"),
+    setups: r.setups, store: r.store, event: r.event, playerDb: r.playerDb, replays: r.replays, bracketOps: r.bracketOps,
+    refreshControlStatus: async () => ({}), clipperSettings: { get: none }, obs: {}, setupInfo: none, emit: r.channel.emit,
+    overlaysDir: path.join(__dirname, "..", "overlays"), ...more,
+  });
+  const server = await new Promise((ok) => { const s = app.listen(0, "127.0.0.1", () => ok(s)); });
+  const press = async (url, body, { tab, wii } = {}) => {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}${url}`, { method: "POST", body: JSON.stringify(body ?? {}),
+      headers: { "content-type": "application/json", ...(tab ? { "X-Tab": tab } : {}), ...(wii ? { "X-Wii": wii } : {}) } });
+    return { status: res.status, ...(await res.json()) };
+  };
+  return { press, base: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
+}
+
+/** The real dock page over the rig, with the side setups' own part of the app running. */
+async function dock(r, more = {}) {
+  const manage = createManage(r.shared, { log: () => {}, mirrors: { isOpen: (nick) => nick === "slp-side" }, wiiNetwork: { wiis: () => more.heard ?? [] } });
+  const web = await routes(r, { manage });
+  manage.start(r.setups.read());
+  const public_ = path.join(__dirname, "..", "app", "public");
+  const page = await sandbox.loadOverlay({
+    htmlFile: path.join(public_, "dock", "index.html"), nsps: r.net.nsps,
+    resolve: (src) => (src.startsWith("/dock/") ? path.join(public_, src.slice(1)) : resolveOverlayPath(src, { overlaysDir: path.join(__dirname, "..", "overlays") })),
+    fetch: (url, opts) => fetch(web.base + url, opts),
+  });
+  const key = (from, label) => from.querySelectorAll("button").find((b) => b.textContent.startsWith(label));
+  return { ...web, manage, page, $: (s) => page.$(s), D: page.window.Dock, key, click: (from, label) => sandbox.fire(key(from, label), "click") };
+}
+async function until(cond, what, ms = 2000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (cond()) return; await wait(5); }
+  assert.fail(`timed out waiting for: ${what}`);
+}
+
+/** What everybody in the open sets plays: only `pairs` (set → two characters) are on Fox, Marth and the like. */
+function plays(r, pairs) {
+  const others = ["Peach", "Samus", "Yoshi", "Luigi", "Ness", "Bowser", "Pichu", "Kirby", "Roy", "Zelda", "Link", "Mewtwo"];
+  let k = 0;
+  for (const s of openSets(r.event.groups(), { mainOf: () => null, marked: () => false })) {
+    s.players.forEach((p, i) => {
+      r.playerDb.upsert(p);
+      r.playerDb.setMain(r.playerDb.find(p), { name: pairs[s.setId]?.[i] ?? others[k++ % others.length], skin: 0 });
+    });
+  }
+}
+/** A game starts on this Wii; settled once it has a name, or hasn't. */
+async function starts(setup, ...names) {
+  setup.source.emit("game-start", names.map((x, i) => raw(i, x)), 31);
+  await setup.handsOff.settled();
+}
+function ends(setup, winner) {
+  setup.source.emit("game-end", { winnerPlayerIndex: winner, isHandwarmer: false,
+    replay: { file: path.join(setup.folder ?? root, `Game_${++n}.slp`), startMs: Date.now(), lastFrame: 9000, stageId: 31 } });
+}
+const onIt = (setup) => setup.store.scoreboard().setId;
+
 const load = (setup, setId) => setup.ctx.event.loadSet(setId);
 const score = (setup) => setup.store.scoreboard().sides.map((s) => s.score);
 
@@ -401,6 +475,371 @@ const score = (setup) => setup.store.scoreboard().sides.map((s) => s.score);
     r.done();
   });
 
+  await test("a set is never named on two Wiis, nor a player put in two", async () => {
+    const r = await rig();
+    const [a, b] = r.open;
+    const { main } = r.setups;
+    const side = r.side("side");
+    plays(r, { [a]: ["Fox", "Marth"], [b]: ["Fox", "Marth"] });
+    for (const s of [main, side]) assert.ok(s.handsOff.setOn(true).ok);
+    // Loaded by hand on Main: only the other is left for the side.
+    await load(main, a);
+    await starts(side, "Fox", "Marth");
+    assert.strictEqual(onIt(side), b);
+    ends(side, 0);
+    // And the one on the side isn't offered on Main, nor taken by a tap.
+    main.store.clearSet();
+    await starts(main, "Fox", "Marth");
+    assert.strictEqual(onIt(main), a, "the one that's left");
+    main.store.clearSet();
+    const no = await main.handsOff.name({ setId: b });
+    assert.deepStrictEqual([no.ok, /is on side/.test(no.error)], [false, true], no.error);
+    r.done();
+  });
+
+  await test("a set waiting to be reported from another Wii, or with one of its players in it, isn't offered here", async () => {
+    const r = await rig();
+    const [a, b] = r.open;
+    const { main } = r.setups;
+    const side = r.side("side");
+    plays(r, { [a]: ["Fox", "Marth"], [b]: ["Fox", "Marth"] });
+    main.handsOff.setOn(true);
+    const { claims } = side.handsOff;
+    side.handsOff.claims = () => ({ set: null, sending: [a] });
+    await starts(main, "Fox", "Marth");
+    assert.strictEqual(onIt(main), b, "won over there, its report still to go");
+    main.store.clearSet();
+    // A round robin: a player of the side's set is in another open one too.
+    const players = r.event.findSet(a).set.slots.map((x) => x.entrantId);
+    side.handsOff.claims = () => ({ set: { setId: "another", entrantIds: players, maybe: false }, sending: [] });
+    await starts(main, "Fox", "Marth");
+    assert.strictEqual(onIt(main), b);
+    side.handsOff.claims = claims;
+    r.done();
+  });
+
+  await test("a set that fits the games on two Wiis is named on neither, until somebody says", async () => {
+    const r = await rig();
+    const [a] = r.open;
+    const { main } = r.setups;
+    const side = r.side("side");
+    plays(r, { [a]: ["Fox", "Marth"] });
+    for (const s of [main, side]) s.handsOff.setOn(true);
+    await starts(main, "Fox", "Marth");
+    assert.strictEqual(onIt(main), a, "the only set that fits");
+    await starts(side, "Fox", "Marth");
+    assert.deepStrictEqual([onIt(main), onIt(side)], [null, null], "taken back on Main too");
+    for (const s of [main, side]) {
+      const q = s.handsOff.snapshot().question;
+      assert.deepStrictEqual([q?.kind, q?.options.map((o) => o.setId)], ["which", [a]], s.name);
+      assert.match(q.why, /too$/);
+    }
+    ends(main, 0); ends(side, 1);
+    await main.handsOff.settled(); await side.handsOff.settled();
+    assert.deepStrictEqual([onIt(main), onIt(side), score(main), score(side)], [null, null, [1, 0], [0, 1]], "scored, with no names");
+    const yes = await side.handsOff.name({ setId: a });
+    assert.ok(yes.ok, yes.error);
+    assert.deepStrictEqual([onIt(main), onIt(side), score(side)], [null, a, [0, 1]]);
+    assert.deepStrictEqual(main.handsOff.snapshot().question.options, [], "gone from the other's list");
+    r.done();
+  });
+
+  await test("a game counted before the second Wii started keeps its name, but isn't reported by itself", async () => {
+    const r = await rig();
+    const [a] = r.open;
+    const { main } = r.setups;
+    const side = r.side("side");
+    plays(r, { [a]: ["Fox", "Marth"] });
+    for (const s of [main, side]) s.handsOff.setOn(true);
+    await starts(main, "Fox", "Marth");
+    ends(main, 0);
+    await starts(side, "Fox", "Marth");
+    assert.deepStrictEqual([onIt(main), onIt(side)], [a, null]);
+    assert.match(main.handsOff.holds(main.store.scoreboard()) ?? "", /fit this set too/);
+    r.done();
+  });
+
+  await test("a press lands on the tab it was drawn for, or nowhere", async () => {
+    const r = await rig();
+    const { main } = r.setups;
+    const side = r.side("side");
+    const [a, b, c] = r.open;
+    await load(main, a); await load(side, b);
+    const web = await routes(r);
+    const plus = { side: 0, delta: 1 };
+    assert.strictEqual((await web.press("/api/score", plus, { tab: "main" })).status, 200);
+    assert.deepStrictEqual([score(main), score(side)], [[1, 0], [0, 0]]);
+    r.setups.setOpen("side"); // from a phone
+    const late = await web.press("/api/score", plus, { tab: "main" });
+    assert.deepStrictEqual([late.status, late.ok], [409, false]);
+    assert.match(late.error, /on side now/);
+    assert.deepStrictEqual([score(main), score(side)], [[1, 0], [0, 0]], "nothing moved");
+    await web.press("/api/score", plus, { tab: "side" });
+    assert.deepStrictEqual([score(main), score(side)], [[1, 0], [1, 0]]);
+    // What doesn't act on a set goes through whichever tab it came from.
+    assert.strictEqual((await web.press("/api/set-stats/config", { layout: r.store.statsConfig().layout }, { tab: "main" })).status, 200);
+    // An answer to Main's question, with the side's tab open.
+    await web.press("/api/swap-sides", {}, { wii: "main" });
+    assert.deepStrictEqual([score(main), score(side)], [[0, 1], [1, 0]]);
+    assert.strictEqual((await web.press("/api/swap-sides", {}, { wii: "side3" })).status, 409);
+
+    // A set on another Wii's scoreboard can't be loaded here, nor come back with an Undo.
+    const taken = await web.press("/api/load-set", { setId: a }, { tab: "side" });
+    assert.deepStrictEqual([taken.status, onIt(side)], [409, b]);
+    const { undo } = await web.press("/api/clear-set", {}, { tab: "side" });
+    await load(main, b);
+    assert.strictEqual((await web.press("/api/undo", { id: undo }, { tab: "side" })).status, 409);
+    assert.strictEqual(onIt(side), null);
+    // Loaded off air, it isn't put on our start.gg stream; the popup has nothing to show.
+    const before = r.startgg.calls.length;
+    assert.ok((await web.press("/api/load-set", { setId: c }, { tab: "side" })).ok);
+    await wait(20);
+    assert.ok(!r.startgg.calls.slice(before).some((x) => x.method === "assignStream"));
+    assert.strictEqual((await web.press("/api/set-stats/show", { action: "show" }, { tab: "side" })).status, 409);
+    web.close(); r.done();
+  });
+
+  await test("what a Wii in the background asks reaches the dock whichever tab is open, and leaves with its tab", async () => {
+    const r = await rig();
+    const dock = r.page("/dock"), ov = r.page("/overlay");
+    await tick();
+    assert.ok(!dock.events.some(([e]) => e === "asks"), "never with Main alone");
+    const side = r.side("side");
+    plays(r, { [r.open[0]]: ["Fox", "Marth"], [r.open[1]]: ["Fox", "Marth"] });
+    side.handsOff.setOn(true);
+    await starts(side, "Fox", "Marth");
+    await tick();
+    const last = () => dock.events.filter(([e]) => e === "asks").at(-1)[1];
+    assert.deepStrictEqual(last().map((x) => [x.id, x.handsOff.question?.kind]), [["side", "which"]]);
+    assert.ok(!dock.events.some(([e, p]) => e === "hands-off" && p.question), "the open tab's own card isn't touched");
+    r.setups.setOpen("side");
+    await tick(); await tick();
+    assert.deepStrictEqual(last().map((x) => x.id), ["main"]);
+    assert.ok(!ov.events.some(([e]) => e === "asks"));
+    r.done();
+  });
+
+  await test("the dock shows one Wii's set at a time and says so, and what was half typed for one never goes on the other", async () => {
+    const r = await rig();
+    const { main } = r.setups;
+    await load(main, r.open[0]);
+    const d = await dock(r);
+    await until(() => d.D.scoreboard && d.D.wiis, "the dock");
+    assert.ok(d.$("#wii-tabs").hidden && d.$("#off-air").hidden, "none of it with Main alone");
+    const side = r.side("side");
+    await load(side, r.open[1]);
+    side.store.bump(1, 1);
+    await until(() => d.$("#wii-tabs").querySelectorAll(".wii-tab").length === 2, "a tab each");
+    const tabs = () => d.$("#wii-tabs").querySelectorAll(".wii-tab");
+    await until(() => tabs()[1].textContent.includes("0–1"), "the side's score on its tab");
+    assert.ok(tabs()[1].textContent.includes("Mirror open") && tabs()[0].textContent.includes("On air"));
+    assert.ok(d.$("#off-air").hidden && tabs()[0].classList.contains("lit"));
+
+    // In Up next, a set on the other Wii says where it is, and can't be tapped.
+    const rows = () => d.$("#sets-list").querySelectorAll(".set-row");
+    d.D.openBlock("upnext");
+    await until(() => rows().some((x) => x.textContent.includes("On side")), "Up next naming the Wii");
+    assert.ok(rows().find((x) => x.textContent.includes("On side")).disabled);
+
+    // Half a name typed on Main's scoreboard, a question open, and the tab goes over to the side.
+    const tag = d.$("#side-0").querySelector(".tag");
+    tag.value = "Nobo"; sandbox.fire(tag, "input");
+    sandbox.fire(d.$("#btn-clear-set"), "click");
+    assert.ok(d.$("#clear-confirm").querySelector(".confirm"));
+    sandbox.fire(tabs()[1], "click");
+    await until(() => d.D.tab === "side" && d.D.scoreboard.setId === r.open[1], "the side's set");
+    sandbox.fire(tag, "change");
+    await wait(30);
+    const name = (s) => s.store.scoreboard().sides[0].players[0].tag;
+    assert.ok(name(side) !== "Nobo" && name(main) !== "Nobo");
+    assert.strictEqual(d.$("#side-0").querySelector(".tag").value, name(side));
+    assert.ok(!d.$("#clear-confirm").querySelector(".confirm"), "Main's question went with Main");
+    await until(() => !d.$("#off-air").hidden, "off air said");
+    assert.ok(d.$("#strip").classList.contains("off-air") && !d.$("#score-off").hidden);
+
+    // Its keys change the side; a phone turning the tab back stops the next press.
+    sandbox.fire(d.$("#side-0").querySelectorAll(".score-box .key")[1], "click");
+    await until(() => score(side)[0] === 1, "the side's point");
+    assert.deepStrictEqual(score(main), [0, 0]);
+    r.setups.setOpen(MAIN);
+    sandbox.fire(d.$("#side-0").querySelectorAll(".score-box .key")[1], "click"); // before the dock has heard
+    await until(() => /on Main now/.test(d.$("#toast").textContent), "told to press again");
+    assert.deepStrictEqual([score(side), score(main)], [[1, 1], [0, 0]]);
+    // An Undo is for the Wii it was pressed on.
+    await until(() => d.D.tab === MAIN, "Main again");
+    main.store.bump(0, 1);
+    await until(() => !d.$("#btn-clear-score").disabled, "Main's point shown");
+    sandbox.fire(d.$("#btn-clear-score"), "click");
+    await until(() => score(main)[0] === 0 && d.key(d.$("#toast-undo"), "Undo"), "cleared");
+    r.setups.setOpen("side");
+    await until(() => d.D.tab === "side", "the side");
+    d.click(d.$("#toast-undo"), "Undo");
+    await until(() => score(main)[0] === 1, "Main's point back");
+    assert.deepStrictEqual(score(side), [1, 1]);
+    d.close(); r.done();
+  });
+
+  await test("another Wii's question, countdown and unreported set are answered from any tab, on that Wii", async () => {
+    const r = await rig();
+    const { main } = r.setups;
+    const side = r.side("side");
+    const [a, b, c] = r.open;
+    plays(r, { [a]: ["Fox", "Marth"], [b]: ["Fox", "Marth"] });
+    const d = await dock(r);
+    const asks = () => d.$("#wii-asks");
+    await load(main, c);
+    side.handsOff.setOn(true);
+    await starts(side, "Fox", "Marth");
+    await until(() => asks().textContent.startsWith("side: Which set is this?"), "the side's question, by name");
+    assert.ok(!d.$("#hands-off-ask").textContent, "not as Main's");
+    d.click(asks(), "Another set");
+    await until(() => asks().querySelector("input"), "the search");
+    d.click(asks(), "Back");
+    sandbox.fire(asks().querySelectorAll(".hands-set")[1], "click");
+    await until(() => [a, b].includes(onIt(side)), "the set that was tapped");
+    assert.strictEqual(onIt(main), c);
+    await until(() => !asks().textContent, "answered");
+
+    ends(side, 0);
+    await starts(side, "Fox", "Marth");
+    ends(side, 0);
+    await until(() => /^side: reporting .* wins 2–0 to start\.gg in \ds/.test(asks().textContent), "its countdown");
+    d.click(asks(), "Cancel");
+    // Cancelled, it's won and nobody has reported it: said after a moment, with the key.
+    await until(() => /^side: .* beat .* 2–0 isn't reported yet/.test(asks().textContent), "the set that wasn't reported", 5000);
+    const sent = () => r.startgg.calls.filter((x) => x.method === "reportSet").length;
+    assert.strictEqual(sent(), 0);
+    // The set on it changed since the line was drawn: refused.
+    assert.strictEqual((await d.press("/api/report", { setId: a === onIt(side) ? b : a }, { wii: "side" })).status, 409);
+    d.click(asks(), "Report it");
+    await until(() => sent() === 1, "one report");
+    await until(() => !asks().textContent, "nothing left to say");
+    assert.strictEqual(main.store.scoreboard().reported ?? null, null);
+    d.close(); r.done();
+  });
+
+  await test("Side setups adds, names and removes a Wii from the dock", async () => {
+    const r = await rig();
+    const d = await dock(r);
+    d.D.openBlock("sides");
+    const folder = path.join(r.dataDir, "spectate", "side");
+    const add = () => sandbox.fire(d.$("#btn-side-add"), "click");
+    d.$("#side-folder").value = folder;
+    add();
+    await until(() => /isn't there yet/.test(d.$("#toast").textContent), "why it wasn't added");
+    fs.mkdirSync(folder, { recursive: true });
+    d.$("#side-station").value = "x2";
+    add();
+    await until(() => /station is a number/.test(d.$("#toast").textContent), "a station that isn't one");
+    d.$("#side-station").value = "";
+    add();
+    await until(() => r.setups.get("side"), "added");
+    const row = () => d.$("#sides-list").querySelectorAll(".side-row")[1];
+    await until(() => row() && row().textContent.includes("nickname side"), "its row");
+    const name = row().querySelectorAll("input")[1]; // after Tracking
+    name.value = "Back room"; sandbox.fire(name, "change");
+    await until(() => r.setups.get("side").name === "Back room", "renamed");
+    await load(r.setups.get("side"), r.open[0]);
+    await until(() => d.D.wiis.setups[1].set, "its set known");
+    d.click(row(), "Remove");
+    assert.match(row().textContent, /on its scoreboard, not reported/);
+    assert.ok(r.setups.get("side"));
+    d.click(row(), "Remove it");
+    await until(() => !r.setups.get("side"), "removed");
+    await until(() => d.$("#wii-tabs").hidden, "and no tabs");
+    d.close(); r.done();
+  });
+
+  await test("with Tracking off a Wii's games are left alone, and those played meanwhile stay out", async () => {
+    const r = await rig();
+    const side = r.side("side");
+    await load(side, r.open[0]);
+    const heard = [];
+    side.source.on("game-start", () => heard.push("start"));
+    side.source.on("game-end", (e) => heard.push(e.replay.file));
+    const SHORT = fs.readFileSync(path.join(__dirname, "fixtures", "slp", "short-game.slp"));
+    side.setTracking(false);
+    fs.writeFileSync(path.join(side.folder, "Game_a.slp"), SHORT);
+    await wait(1100);
+    assert.deepStrictEqual(heard, []);
+    side.setTracking(true);
+    await wait(700);
+    assert.deepStrictEqual(heard, [], "not caught up on either");
+    fs.writeFileSync(path.join(side.folder, "Game_b.slp"), SHORT);
+    for (let i = 0; i < 40 && heard.length < 2; i++) await wait(100);
+    assert.deepStrictEqual(heard, ["start", path.join(side.folder, "Game_b.slp")]);
+    assert.strictEqual(onIt(side), r.open[0], "its set stayed");
+    r.done();
+  });
+
+  await test("a Wii is added, changed and taken off by its nickname, with the others left alone", async () => {
+    const r = await rig();
+    const folder = (name) => { const f = path.join(r.dataDir, "spectate", name); fs.mkdirSync(f, { recursive: true }); return f; };
+    let link = false;
+    const series = createSeries({ file: path.join(r.dataDir, "series.json") });
+    Object.assign(r.shared, { series });
+    const heard = [{ nick: "Side2", heard: true }];
+    const manage = createManage(r.shared, { log: () => {}, wiiLink: { snapshot: () => ({ enabled: link }) }, wiiNetwork: { wiis: () => heard }, mirrors: { isOpen: (nick) => nick === "side" } });
+    manage.start(r.setups.read());
+    const refused = (o, why) => { const x = manage.add(o); assert.strictEqual(x.ok, false, String(why)); assert.match(x.error, why); };
+
+    link = true;
+    refused({ folder: folder("side") }, /Wii link is on/);
+    link = false;
+    refused({ folder: path.join(r.dataDir, "nowhere") }, /isn't there yet/);
+    refused({ folder: r.config.SLP_FOLDER }, /Main already reads/);
+    assert.strictEqual(manage.add({ folder: folder("side2"), station: 4 }).id, "side2", "the id is the nickname");
+    const other = path.join(r.dataDir, "spectate2", "side2");
+    fs.mkdirSync(other, { recursive: true });
+    refused({ folder: other }, /called side2 too/);
+    refused({ folder: folder("side"), station: 4 }, /is station 4/);
+    refused({ folder: folder("side"), name: "main" }, /already a main/i);
+    assert.strictEqual(manage.add({ folder: folder("side") }).id, "side");
+    assert.strictEqual(manage.add({ folder: folder("quinn") }).id, "side3", "any other takes the next place");
+    refused({ folder: folder("more") }, /all four/);
+    assert.match(manage.linkBlocked(), /remove them/);
+    assert.match(manage.mainFolderError(folder("side")), /is that Wii/);
+    assert.strictEqual(manage.mainFolderError(folder("old")), null);
+
+    const row = (id) => manage.view().setups.find((s) => s.id === id);
+    assert.deepStrictEqual([row("side").mirror, row("side2").mirror, row("side2").unconnected, row("side").unconnected], [true, false, true, false]);
+    assert.match(manage.update({ id: "main", tracking: false }).error, /on stream/);
+    assert.ok(manage.update({ id: "side2", tracking: false, station: null, name: "Back room" }).ok);
+    const saved = new Setups({ file: path.join(r.dataDir, "setups.json"), log: () => {} }).read();
+    assert.deepStrictEqual(saved.sides.map((s) => [s.id, s.name, s.station, s.tracking]), [["side2", "Back room", null, false], ["side", "Side", null, true], ["side3", "Quinn", null, true]]);
+
+    await load(r.setups.main, r.open[0]);
+    await load(r.setups.get("side"), r.open[1]);
+    const ask = manage.remove({ id: "side" });
+    assert.deepStrictEqual([ask.ok, ask.confirm, !!r.setups.get("side")], [false, true, true], "it says what's on its scoreboard first");
+    r.setups.setOnAir("side");
+    assert.match(manage.remove({ id: "side", sure: true }).error, /on stream/);
+    r.setups.setOnAir("main");
+    r.setups.setOpen("side");
+    assert.ok(manage.remove({ id: "side", sure: true }).ok);
+    assert.deepStrictEqual([r.setups.get("side"), r.setups.open.id, onIt(r.setups.main)], [null, "main", r.open[0]]);
+    assert.ok(fs.existsSync(folder("side")));
+    assert.strictEqual(manage.add({ folder: folder("side") }).ok, true);
+    assert.strictEqual(onIt(r.setups.get("side")), null, "it starts empty");
+
+    // Bair is one Wii: the others wait, still saved, with their sets.
+    await load(r.setups.get("side3"), r.open[2]);
+    series.set("bair");
+    assert.deepStrictEqual([r.setups.all().map((s) => s.id), r.setups.onAir.id], [["main"], "main"]);
+    assert.strictEqual(new Setups({ file: path.join(r.dataDir, "setups.json"), log: () => {} }).read().sides.length, 3);
+    refused({ folder: folder("more") }, /Bair/);
+    series.set("hundred-acres");
+    assert.deepStrictEqual(r.setups.all().map((s) => s.id), ["main", "side2", "side3", "side"]);
+    assert.strictEqual(onIt(r.setups.get("side3")), r.open[2]);
+    assert.strictEqual(r.setups.get("side2").tracking, false);
+    r.done();
+  });
+
+  await test("a mirror window is known by the last part of its title, whole", () => {
+    const line = (nick) => `"Slippi Dolphin.exe","1","Console","1","1 K","Running","PC\\me","0:00:01","Faster Melee - Slippi (3.7.0) - Playback | JIT64 SC | HLE | ${nick}"`;
+    assert.deepStrictEqual(nicksOf(["\"Image Name\",\"Window Title\"", line("side2"), line("Main"), '"Slippi Dolphin.exe","2","N/A"'].join("\r\n")), ["side2", "main"]);
+  });
+
   await test("a restart brings each Wii back with its own set, on air and open as they were", async () => {
     const r = await rig();
     const { main } = r.setups;
@@ -412,7 +851,7 @@ const score = (setup) => setup.store.scoreboard().sides.map((s) => s.score);
     r.setups.setOpen("side");
     for (const s of r.setups.all()) s.persist.saveNow();
     const saved = new Setups({ file: path.join(r.dataDir, "setups.json"), log: () => {} }).read();
-    assert.deepStrictEqual(saved, { sides: [{ id: "side", name: "side", folder: side.folder }], onAir: "side", open: "side" });
+    assert.deepStrictEqual(saved, { main: { station: null, tracking: true }, sides: [{ id: "side", name: "side", folder: side.folder, station: null, tracking: true }], onAir: "side", open: "side" });
     const again = await rig({ dataDir: r.dataDir });
     const back = addSide(saved.sides[0], again.shared);
     assert.deepStrictEqual([again.store.scoreboard().setId, back.store.scoreboard().setId, score(back)], [r.open[0], r.open[1], [0, 1]]);

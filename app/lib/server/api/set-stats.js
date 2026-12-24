@@ -10,13 +10,13 @@ const { LAYOUTS, STYLES, MODES, configError } = require("../../set-stats/catalog
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { store, setStats }
+ * @param {object} deps — { store: Main's, which has the settings for all, portraits? }
  */
-function register(app, { store, setStats }) {
+function register(app, { store, portraits = null }) {
   // What the dock lists: the layouts and styles, and the popup's state now.
   app.get("/api/set-stats", (req, res) => {
     res.json({ ok: true, layouts: LAYOUTS, styles: STYLES, modes: MODES,
-      config: store.statsConfig(), shot: store.statsShot(), packs: setStats?.portraits?.packs() ?? [], stagePacks: setStats?.portraits?.stagePacks() ?? [] });
+      config: store.statsConfig(), shot: req.setup.store.statsShot(), packs: portraits?.packs() ?? [], stagePacks: portraits?.stagePacks() ?? [] });
   });
 
   // { layout?, style?, pack?, auto?, delaySec?, holdSec?, mode?, combos?, pools? } — any subset
@@ -33,14 +33,16 @@ function register(app, { store, setStats }) {
 
   // { action: "show" | "hide" | "toggle" }
   app.post("/api/set-stats/show", (req, res) => {
+    const { setStats } = req.setup;
     if (!setStats) return res.status(503).json({ ok: false, error: "Set stats aren't running" });
     const r = setStats.command(req.body ?? {});
     if (!r.ok) return res.status(r.status ?? 400).json({ ok: false, error: r.error });
-    res.json({ ok: true, shot: store.statsShot() });
+    res.json({ ok: true, shot: req.setup.store.statsShot() });
   });
 
   // Read every game's replay again.
   app.post("/api/set-stats/refresh", (req, res) => {
+    const { setStats } = req.setup;
     if (!setStats) return res.status(503).json({ ok: false, error: "Set stats aren't running" });
     res.json(setStats.refresh());
   });

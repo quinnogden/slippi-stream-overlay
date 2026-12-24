@@ -129,8 +129,9 @@ async function rig({ kind = "singles", from = "hundred-acres-50", frac = 0.4, st
   const settle = async (ms = 60) => { await new Promise((ok) => setTimeout(ok, ms)); ctx.event.stop(); };
   const later = async (ms) => { clock.t += ms; ctx.handsOff.tick(); await settle(); };
   const view = () => ctx.handsOff.snapshot();
+  const ctxHolds = () => ctx.handsOff.holds(store.scoreboard());
   return { ...ctx, ops, modes, open, main, guess, lines, play, capture, clock, told, auto, uploaded, keptSets, cancelled, handsFile,
-    start, end, game, reports, settle, later, view };
+    start, end, game, reports, settle, later, view, ctxHolds };
 }
 
 /** The first two open sets, Fox against Marth and (unless `apart`) the same again. */
@@ -605,6 +606,133 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     await back.settle();
     assert.ok(back.view().on);
     assert.deepStrictEqual(back.reports(), []);
+  });
+
+  // Fox on port 1 beat by Peach on port 3, written into a folder as Slippi would have while the app was off.
+  const SHORT = path.join(__dirname, "fixtures", "slp", "short-game.slp");
+  const FOX = raw(0, "Fox"), PEACH = raw(2, "Peach");
+  /** Game 1 scored, then the app off for `games` more, the first of them `gapS` after game 1. */
+  async function offFor(games, { gapS = 30, winner = 2, ports = [FOX, PEACH] } = {}) {
+    const own = fs.mkdtempSync(path.join(dir, "slp-"));
+    const at = Date.now() / 1000;
+    const file = (name, s, from = SHORT) => { const f = path.join(own, name); from ? fs.copyFileSync(from, f) : fs.writeFileSync(f, ""); fs.utimesSync(f, s, s); return f; };
+    const s = await rig({ on: true });
+    const [x] = s.open();
+    s.main(x, 0, "Fox"); s.main(x, 1, ports[1] === PEACH ? "Peach" : "Marth");
+    await s.start(...ports);
+    await s.end(winner, { replay: { file: file("Game_1.slp", at - gapS), startMs: (at - gapS - 180) * 1000, lastFrame: 9000, stageId: 31 } });
+    for (const [i, from] of games.entries()) file(`Game_${i + 2}.slp`, at + i, from);
+    const back = await rig({ on: false, saved: s.handsFile, store: s.store });
+    back.main(x, 0, "Fox"); back.main(x, 1, ports[1] === PEACH ? "Peach" : "Marth");
+    return { back, set: x, own };
+  }
+
+  await test("games played while the app was off go on the set they belong to, up to the one that wins it, and it's reported once", async () => {
+    const { back, set } = await offFor([SHORT, SHORT, SHORT, SHORT]);
+    const { bestOfLabel } = back.store.scoreboard();
+    const toWin = bestOfLabel === "Bo5" ? 3 : 2;
+    assert.deepStrictEqual(back.store.scoreboard().sides.map((s) => s.score), [0, toWin], "and no friendly after it");
+    assert.deepStrictEqual(back.store.scoreboard().games.map((g) => path.basename(g.replay.file)), ["Game_1.slp", "Game_2.slp", "Game_3.slp"].slice(0, toWin));
+    await back.later(1000);
+    assert.deepStrictEqual(back.reports().map((r) => [r.id, r.winner]), [[set.setId, set.entrantIds[1]]]);
+  });
+
+  await test("a missed game that may be somebody else's isn't put on, and holds the report", async () => {
+    // Too long after the last one; and two others on the ports.
+    for (const [o, why] of [[{ gapS: 300 }, "a long gap"], [{ ports: [FOX1, MARTH2], winner: 1 }, "other characters"]]) {
+      const { back } = await offFor([SHORT], o);
+      assert.strictEqual(back.store.scoreboard().games.length, 1, why);
+      back.store.bump(1, 1);
+      await back.later(1000);
+      assert.match(back.view().hold ?? "", /off during a game/, why);
+      assert.deepStrictEqual(back.reports(), [], why);
+    }
+  });
+
+  await test("a game still being written when the app comes back is waited for, then counted", async () => {
+    const { back, own } = await offFor([null]);
+    assert.strictEqual(back.store.scoreboard().games.length, 1);
+    assert.match(back.ctxHolds(), /still being written/);
+    fs.writeFileSync(path.join(own, "Game_2.slp"), fs.readFileSync(SHORT));
+    back.handsOff.tick();
+    assert.deepStrictEqual(back.store.scoreboard().sides.map((s) => s.score), [0, 2]);
+    assert.strictEqual(back.ctxHolds(), null);
+  });
+
+  await test("a Wii at a start.gg station is named from the set there, and asks when the characters don't fit it", async () => {
+    const r = await rig();
+    const [a, b] = twoAlike(r);
+    const at = (station) => (s) => ({ ...s, station: s.setId === station ? 4 : s.station === 4 ? null : s.station });
+    const FM = [{ port: 0, name: "Fox", skin: 0 }, { port: 1, name: "Marth", skin: 0 }];
+    const named = nameSet(FM, r.open().map(at(b.setId)), { station: 4 });
+    assert.deepStrictEqual([named.verdict, named.set?.setId, named.sure], ["named", b.setId, true]);
+    assert.strictEqual(nameSet(FM, r.open().map(at(b.setId))).verdict, "unsure", "another Wii's station says nothing here");
+    // Only one set fits, but the TO has somebody else at this station.
+    r.main(b, 0, "Falco");
+    const no = nameSet(FM, r.open().map(at(b.setId)), { station: 4 });
+    assert.strictEqual(no.verdict, "unsure");
+    assert.deepStrictEqual(no.options.map((o) => o.setId).sort(), [a.setId, b.setId].sort(), "both to pick from");
+  });
+
+  await test("a long break ends games with no name, and the same two after one are judged like anybody", async () => {
+    const r = await rig({ on: true });
+    const [a, b] = twoAlike(r);
+    await r.game([FOX1, MARTH2], 0);
+    assert.strictEqual(r.view().state, "unsure");
+    await r.later(4 * 60000);
+    await r.start(FOX1, MARTH2);
+    assert.deepStrictEqual([r.view().waiting.length, r.store.scoreboard().games.length], [1, 0], "the first group waits by itself");
+    // Its set reported, more within a minute are friendlies; after a break they may be the other pair.
+    const s = await rig({ on: true });
+    const [x, y] = twoAlike(s);
+    s.main(y, 0, "Falco");
+    for (const g of [0, 0, 0]) if (!s.store.scoreboard().isWon) await s.game([FOX1, MARTH2], g);
+    await s.settle();
+    assert.deepStrictEqual(s.reports().map((q) => q.id), [x.setId]);
+    s.main(y, 0, "Fox");
+    s.clock.t += 60000;
+    await s.game([FOX1, MARTH2], 0);
+    assert.strictEqual(s.view().state, "friendly");
+    s.clock.t += 4 * 60000;
+    await s.start(FOX1, MARTH2);
+    assert.strictEqual(s.store.scoreboard().setId, y.setId);
+    assert.ok(a && b);
+  });
+
+  await test("a group with no name is matched to a set somebody else reported by when it finished and its score, and nothing is sent", async () => {
+    const run = async ({ after = 60, score = null } = {}) => {
+      const r = await rig({ on: true });
+      const [a, b] = twoAlike(r);
+      const T = 1.7e12;
+      r.clock.t = T;
+      for (const w of [0, 0]) {
+        await r.start(FOX1, MARTH2);
+        await r.end(w, { replay: { file: path.join(dir, `T_${r.clock.t}.slp`), startMs: r.clock.t, lastFrame: 9000, stageId: 31 } });
+        r.clock.t += 153000;
+      }
+      const end = r.clock.t;
+      r.clock.t += 70000;
+      r.handsOff.tick();
+      assert.strictEqual(r.view().waiting.length, 1);
+      const done = (set, at, sc) => {
+        const node = Object.values(r.capture.phaseGroupSets).flat().find((q) => String(q.id) === set.setId);
+        Object.assign(node, { state: 3, completedAt: Math.round(at / 1000), winnerId: Number(set.entrantIds[0]) });
+        node.slots.forEach((slot, i) => { slot.standing = { ...slot.standing, placement: i + 1, stats: { score: { value: sc[i] } } }; });
+      };
+      done(a, end + after * 1000, score ?? [2, 0]);
+      await r.event.refresh();
+      r.clock.t += 10 * 60000;
+      r.event.emit("change");
+      r.event.stop();
+      return { r, a, b };
+    };
+    const { r, a } = await run();
+    assert.deepStrictEqual(r.keptSets.map((sb) => [sb.setId, sb.games.length]), [[a.setId, 2]]);
+    assert.deepStrictEqual([r.view().waiting.length, r.reports()], [0, []]);
+    for (const o of [{ after: 3600 }, { score: [2, 1] }]) {
+      const { r: q } = await run(o);
+      assert.deepStrictEqual([q.keptSets.length, q.view().waiting.length], [0, 1], JSON.stringify(o));
+    }
   });
 
   await test("a report that fails goes again; once the next pair starts, from the waiting list, with its name", async () => {

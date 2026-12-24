@@ -34,6 +34,10 @@
       </button>
     </header>
 
+    <!-- With more than one Wii (Settings, Wii, Side setups): each one's set and score, and
+         which one this dock, the hotkeys and the Stream Deck change. -->
+    <div class="wii-tabs" id="wii-tabs" role="group" aria-label="Wiis" hidden></div>
+
     <!-- What needs an answer, on every page: OBS's problems, one line each with its fix
          (✕ hides one until it clears and comes back), then the questions Report,
          Auto-report, Doubles, Clear set, a changed name and late ports ask. -->
@@ -43,6 +47,8 @@
       <div id="auto-report"></div>
       <!-- Hands-off sets: which set is this, is it still that one, who was who. -->
       <div id="hands-off-ask" aria-live="polite"></div>
+      <!-- The same from the Wiis whose tabs aren't open, one line each. -->
+      <div class="wii-asks" id="wii-asks" aria-live="polite"></div>
       <div id="clear-confirm"></div>
       <div id="name-confirm"></div>
       <div id="earlier-games" aria-live="polite"></div>
@@ -64,6 +70,7 @@
 
     <!-- The score and Report, on a page without the Scoreboard and all through editing. -->
     <div class="score-line" id="score-line" hidden>
+      <span class="chip called" id="score-off" hidden></span>
       <button class="strip-summary" id="strip-summary" type="button"></button>
       <button class="key mini gone" type="button" data-proxy="btn-report">Report</button>
     </div>
@@ -129,6 +136,11 @@
         <div class="hands-line" id="hands-line" hidden></div>
 
         <!-- From here down stays in sight while the page scrolls (--away in dock.css). -->
+        <div class="off-air-line" id="off-air" hidden>
+          <b>Off air</b>
+          <span id="off-air-text"></span>
+          <label class="switch" title="Off, this Wii's games are ignored: for a friendlies TV"><input type="checkbox" id="wii-tracking" /> <span>Tracking</span></label>
+        </div>
         <div class="side s0" id="side-0"></div>
         <div class="side s1" id="side-1"></div>
         <!-- The keys, in the layout's order; the ones it leaves out are under More keys
@@ -879,6 +891,28 @@
         <button class="key ghost" id="btn-wii-another" type="button" title="Suggest a different address on this network">Another address</button>
       </div>
       <div class="hint">In Wii Network Tools, keep one slot for the direct cable and one for the switch, each set to its static address, and press Use on today's. The direct cable's address is the same everywhere. The switch's is remembered for each network, so a venue you've been to before gets the same one.</div>
+    </section>
+
+    <section class="card" data-block="sides">
+      <div class="card-head">
+        <span class="label">Side setups</span>
+        <span class="fold-sum" id="sum-sides"></span>
+      </div>
+      <div class="sides-list" id="sides-list"></div>
+      <div class="hint" id="sides-note"></div>
+      <div class="side-add" id="side-add">
+        <div class="url-load">
+          <input class="u-url" type="text" id="side-folder" aria-label="The folder that Wii's games go to" autocomplete="off" spellcheck="false" placeholder="The folder that Wii's games go to" />
+          <button class="key" id="btn-side-find" type="button" title="The folders the Slippi Launcher writes each Wii's games to">Find it</button>
+        </div>
+        <div class="chips" id="side-folders"></div>
+        <div class="side-fields">
+          <label class="field"><span>Name</span><input type="text" id="side-name" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Its nickname" /></label>
+          <label class="field" title="Its station number on start.gg, if you use them: a set assigned there is tried first"><span>Station</span><input type="text" id="side-station" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="None" /></label>
+        </div>
+        <button class="key" id="btn-side-add" type="button" title="Follow this Wii's games: it gets a tab, a scoreboard and hands-off of its own">Add this Wii</button>
+      </div>
+      <div class="hint">Give each Wii its own nickname, and connect it in the Slippi Launcher first. Connect is enough to keep its score; Mirror is only for showing it on stream.</div>
     </section>
 
     <section class="card" data-block="wiis">

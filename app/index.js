@@ -45,7 +45,8 @@ const { createBracketDirector } = require("./lib/event/bracket-director");
 const { createOverlayChannel } = require("./lib/overlay/channel");
 
 const { Setups, MAIN }       = require("./lib/setups/setups");
-const { beginSetup, finishSetup, addSide } = require("./lib/setups/create-setup");
+const { beginSetup, finishSetup } = require("./lib/setups/create-setup");
+const { createManage }       = require("./lib/setups/manage");
 const { createClipRecorder } = require("./lib/clip-recorder");
 const { createSeries }       = require("./lib/series");
 const { createGameplayCams } = require("./lib/bair/gameplay-cams");
@@ -67,6 +68,7 @@ const { CHANNELS }           = require("./lib/bair/scenes");
 const { lanDockUrls }        = require("./lib/lan-urls");
 const { createWiiNetwork }   = require("./lib/console/wii-network");
 const { createWiiLink }      = require("./lib/console/wii-link");
+const { createMirrors }      = require("./lib/console/mirrors");
 const netProbe               = require("./lib/console/net-probe");
 const { launcherConsoles }   = require("./lib/slippi-launcher");
 const { createFillMains }    = require("./lib/players/fill-mains");
@@ -101,7 +103,8 @@ const clipperSettings = new ClipperSettings(config);
 const dataDir = path.join(__dirname, "data");
 const setups  = new Setups({ file: path.join(dataDir, "setups.json") });
 const store   = new ScoreboardStore({ setText: config.SET_TEXT });
-const main    = setups.add(beginSetup({ id: MAIN, name: "Main", store, dataDir }));
+const saved   = setups.read();
+const main    = setups.add(beginSetup({ id: MAIN, name: "Main", store, dataDir, ...saved.main }));
 
 // The player DB: TSH's local_players.json format, in data/ unless configured.
 const playersFile = config.PLAYERS_FILE ?? path.join(__dirname, "data", "local_players.json");
@@ -245,6 +248,9 @@ const wiiLink       = createWiiLink({
   file: path.join(__dirname, "data", "consoles.json"),
   root: config.WII_FOLDER, source: main.source, wiiNetwork, launcherConsoles, emit: channel.emit,
 });
+// Adding, changing and taking off the Wiis beside Main, and the dock's tabs.
+const mirrors       = createMirrors({ wanted: () => setups.all().length > 1, onChange: () => manage.publish() });
+const manage        = createManage(shared, { wiiLink, wiiNetwork, mirrors });
 // Run the bracket's presses (call, start, stream, report, reset) on any set,
 // and the stream mark on each set loaded.
 const bracketOps    = shared.bracketOps = createBracketOps(ctx, {
@@ -256,6 +262,8 @@ const bracketOps    = shared.bracketOps = createBracketOps(ctx, {
 // The global hotkeys (config.HOTKEYS). They land blind — the operator is
 // looking at OBS or the game — so each one says what it did in the console.
 // They change the scoreboard the dock has open.
+// With more than one Wii, each line says whose it changed.
+const hotkeySays = (text) => console.log(`[hotkey] ${setups.all().length > 1 ? `${setups.open.name}: ` : ""}${text}`);
 const scoreLine = () => setups.open.store.scoreboard().sides.map((s) => s.score).join("–");
 // In a crew battle ± is a stock for the side's active player (store.bump), so
 // the line names them — read before the bump, since their last stock takes
@@ -264,22 +272,22 @@ function hotkeyScore(side, delta) {
   const { store } = setups.open;
   const id = store.scoreboard().crew?.active[side] ?? null;
   store.bump(side, delta);
-  const what = `[hotkey] ${side === 0 ? "Left" : "Right"} ${delta > 0 ? "+1" : "−1"}`;
+  const what = `${side === 0 ? "Left" : "Right"} ${delta > 0 ? "+1" : "−1"}`;
   const crew = store.scoreboard().crew;
   const m = crew?.teams[side].members.find((x) => x.id === id);
-  if (!crew) console.log(`${what} → ${scoreLine()}`);
-  else if (!m) console.log(`${what} — nobody sent in for ${crew.teams[side].name}; nothing changed`);
-  else console.log(`${what} → ${m.tag} on ${m.stocks}${m.stocks ? "" : " (out)"} · stocks ${scoreLine()}`);
+  if (!crew) hotkeySays(`${what} → ${scoreLine()}`);
+  else if (!m) hotkeySays(`${what} — nobody sent in for ${crew.teams[side].name}; nothing changed`);
+  else hotkeySays(`${what} → ${m.tag} on ${m.stocks}${m.stocks ? "" : " (out)"} · stocks ${scoreLine()}`);
   controlStatus.refresh();
 }
 const hotkeys = installHotkeys(config.HOTKEYS, {
   swapPorts: () => {
     const r = setups.open.swapPorts();
-    console.log(`[hotkey] Swap ports${r.ok ? "" : ` — ${r.error}`}`);
+    hotkeySays(`Swap ports${r.ok ? "" : ` — ${r.error}`}`);
   },
   switchSides: () => {
     setups.open.store.switchSides();
-    console.log(`[hotkey] Switch sides → ${scoreLine()}`);
+    hotkeySays(`Switch sides → ${scoreLine()}`);
     controlStatus.refresh();
   },
   leftPlus:   () => hotkeyScore(0, 1),
@@ -288,17 +296,17 @@ const hotkeys = installHotkeys(config.HOTKEYS, {
   rightMinus: () => hotkeyScore(1, -1),
   clearScore: () => {
     const { store } = setups.open;
-    if (store.isCrew()) return console.log("[hotkey] Clear score — does nothing in a crew battle");
+    if (store.isCrew()) return hotkeySays("Clear score — does nothing in a crew battle");
     store.clearScore();
-    console.log(`[hotkey] Clear score → ${scoreLine()}`);
+    hotkeySays(`Clear score → ${scoreLine()}`);
     controlStatus.refresh();
   },
   toggleStats: () => {
     const { store, setStats } = setups.open;
     const r = setStats.command({ action: "toggle" });
     const d = store.setStats();
-    if (!r.ok) return console.log(`[hotkey] Stats popup — ${r.error}`);
-    console.log(`[hotkey] Stats popup ${store.statsShot().shown ? `up (${d.counted} of ${d.total} games)` : "down"}`);
+    if (!r.ok) return hotkeySays(`Stats popup — ${r.error}`);
+    hotkeySays(`Stats popup ${store.statsShot().shown ? `up (${d.counted} of ${d.total} games)` : "down"}`);
   },
   saveClip: () => {
     console.log("[hotkey] Save clip");
@@ -352,12 +360,13 @@ const dockLayout = new DockLayout(path.join(__dirname, "data", "dock-layout.json
 registerRoutes(app, {
   publicDir: path.join(__dirname, "public"),
   iconsDir: path.join(overlaysDir, "assets", "icons"),
+  setups,
+  manage,
   store,
   event: ctx.event,
   startgg: ctx.startgg,
   bracketDirector,
   playerDb: ctx.playerDb,
-  handsOff: main.handsOff,
   fillMains,
   // The dock's saved crews (its Crew battle), beside the scoreboard's save.
   savedCrews: new SavedCrews(path.join(__dirname, "data", "crews.json")),
@@ -373,21 +382,13 @@ registerRoutes(app, {
   syncBair,
   refreshControlStatus: controlStatus.refresh,
   clipperSnapshot: controlStatus.clipperSnapshot,
-  reportCurrentSet: main.autoReport.byHand,
-  autoReport: main.autoReport,
-  startCurrentSet: main.startSet,
   bracketOps,
   replays,
-  setStats: main.setStats,
-  swapPorts: main.swapPorts,
-  switchSides: () => store.switchSides(),
-  reresolvePorts: main.modes.reresolvePorts,
-  settleEarlier: main.modes.settleEarlier,
-  gameLive: () => !!ctx.state.currentGameState,
+  portraits: shared.statsParts.portraits,
+  artPacks: shared.statsParts.artPacks,
   saveClip: clipRecorder.saveNow,
   clipTv,
   obsScene,
-  playerStatsSnapshot: main.playerStats.snapshot,
   overlaysDir,
   emit: channel.emit,
   series,
@@ -507,10 +508,9 @@ main.start();
 wiiNetwork.start();
 wiiLink.start();
 
-// The other Wiis, as they were left: which is on air, and which tab is open.
-const saved = setups.read();
-for (const side of saved.sides) addSide(side, shared);
-for (const [id, set] of [[saved.onAir, "setOnAir"], [saved.open, "setOpen"]]) if (setups.get(id)) setups[set](id);
+// The other Wiis, as they were left.
+manage.start(saved);
+mirrors.start();
 
 // Flush pending debounced writes on the way out, so the last score and the last
 // player-DB edit aren't lost to the debounce window. "exit" covers Ctrl+C in

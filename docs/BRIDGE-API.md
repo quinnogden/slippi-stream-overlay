@@ -24,6 +24,9 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `bracket-ops` | app → dock | The `bracket_ops` payload: Run the bracket and the Scoreboard's stream chip. Sticky |
 | `auto-report` | app → dock | The `auto_report` payload (`lib/server/auto-report.js`): `{ pending: { setId, winner, score, ms } \| null, last: { ok, text, at } \| null }` — the countdown at the top of the dock (`ms` left when sent) and the last outcome, which the dock toasts when `at` changes. Sticky |
 | `hands-off` | app → dock | The `hands_off` payload below: whether hands-off sets are on, what they're doing, the question to answer and the sets waiting for a name. Sticky |
+| `setups` | app → dock | The `setups` payload below (from `setups_state`): every Wii, for the tabs and Side setups. Sticky |
+| `tab` | app → dock | `{ id }`: whose set this page's state is, the open tab. Sent before anything else on connect, and just before the patch when the tab changes. A press sends it back as `X-Tab` |
+| `asks` | app → dock | `[{ id, name, handsOff?, autoReport? }]` (their `hands_off` and `auto_report` payloads): what each Wii that isn't the open tab is asking or counting down, so it shows whichever tab is open. Sent only with more than one Wii |
 | `players-fill` | app → dock | `{ running, step, result, at }` (from `players_fill`, `lib/players/fill-mains.js`): Fill in characters' progress, then `result: { ok, error, asked, filled: [{ tag, codename, name }], noMain, notFound, shared, unknown }` (the last four are tags). Sticky |
 | `bair-channel` | app → page, dock | The `bair_channel` payload: the Channel block; ZAINITH's page plays its bank and shows PLAY when a push in lands on it. Sticky |
 | `bair-auto` | app → dock | `{ on }` (from `bair_auto`, `lib/bair/auto-channel.js`): the Channel block's Follow the game switch, Player TV to Gameplay and back with the game. Sticky |
@@ -285,6 +288,29 @@ Dock only (`replays`), sticky, debounced; sent on every change to the stream-set
 - **`staged` is not imported.** LuckyStats holds every set until the tournament is finished (`POST /api/replays/collection { action: "complete" }`, or its own auto-finish). `remote` is `GET /uploads/:id` cut down (handoff, import, analytics), read only on Status.
 - **A set reported on start.gg instead** (`startgg`, sets not reported here only): `waiting` until start.gg shows it completed; `match` queues the upload by itself; `mismatch` (a different score) and `dq` never do.
 - **`blocked`** is a set that can't be bundled until it's fixed (`problem`); **`retry`** waits for `nextTryAt` (a file still being written, start.gg's details still loading, a 429 or a 5xx).
+
+### `setups`
+
+Dock only, sticky; sent when it reads differently (`lib/setups/manage.js` `view()`):
+
+```js
+{
+  onAir: "main", open: "side",      // what the overlays show; what the dock, the hotkeys and the deck change
+  room: 2,                          // how many more can be added
+  blocked: null | "…",              // why no other Wii can run now (Bair, the app's own Wii link)
+  aside: ["side"],                  // set aside while Bair is on
+  setups: [{                        // Main first
+    id: "side", name, folder, nick, // nick: the folder's name, which is the Wii's nickname
+    station: 2 | null, tracking,    // tracking false: its games are ignored
+    missing,                        // its folder can't be read
+    live,                           // a game is on
+    mirror: true | false | null,    // its mirror window is open on this PC (lib/console/mirrors.js); null: not known
+    unconnected,                    // calling out on the network, so nothing is connected to it
+    handsOff, waiting,              // hands-off on; how many sets wait for a name
+    set: null | { setId, round, names: [a, b], score: [n, n], crew, won, reported, reportable },
+  }],
+}
+```
 
 ### `bracket_ops`
 
@@ -672,6 +698,11 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/dock` | The operator's dock (`public/dock/`). `/` and `/control` redirect here |
 | `GET` | `/api/identity` | `{ app: "slippi-bridge", pid }` — how a starting app recognises a stale copy of itself before killing it (see Port reclaim in [CLAUDE.md](../CLAUDE.md)) |
 | `GET` | `/api/status` | The `control_status` object above |
+| `GET` | `/api/setups` | The `setups` payload above. **A press on a set says whose it is** (`lib/server/which-setup.js`): `X-Tab: <id>` is the tab it was drawn for, refused (409) when another is open now; `X-Wii: <id>` answers that Wii's own question whichever tab is open; neither means the open tab. Reads answer for the open tab |
+| `POST` | `/api/setups/open` | `{ id }`: open that Wii's tab. Never changes what's on stream |
+| `POST` | `/api/setups/add` | `{ folder, name?, station? }`: another Wii, by the folder the Launcher writes its games to. Refused when another has that folder, nickname, name or station, with Bair or the app's own Wii link on, or with four already. `{ ok, id }` |
+| `POST` | `/api/setups/update` | `{ id, name?, folder?, station?: number \| null, tracking? }` |
+| `POST` | `/api/setups/remove` | `{ id, sure? }`. `{ ok: false, confirm: true, error }` when an unreported set is on its scoreboard, until `sure`. Never Main, nor the one on stream. Its replays stay |
 | `GET` | `/api/state` | The overlays' state — the same object `state:full` sends |
 | `GET` | `/api/player-stats` | The `player_stats` snapshot above — for checking what the side panel is being fed |
 | `GET` | `/api/event` | The loaded event, its phase groups and the last read's status |
@@ -711,9 +742,9 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/hands-off/still` | `{ yes }`: two others started before the set was won. Yes keeps the games since; no sends the set to the waiting list, unreported |
 | `POST` | `/api/hands-off/wrong-set` | `{ setId }`: before it's reported, the name comes off and the games stay. After, the set is reset on start.gg, its upload canceled and what was learned put back; refused once a later set was played on that result |
 | `POST` | `/api/start-set` | Mark the loaded set in progress on start.gg (`markSetInProgress`). No body |
-| `POST` | `/api/report` | Report the loaded set to start.gg: winner plus every game's winner. By hand (Auto-report sends the same report through `/api/auto-report/now` or its countdown; a press here calls that countdown off). A success also learns the players' mains, keeps the set in the stream-set history and queues its LuckyStats upload, and reloads the stats and the bracket |
+| `POST` | `/api/report` | `{ setId? }`: refused when that isn't the set on this scoreboard any more. Report the loaded set to start.gg: winner plus every game's winner. By hand (Auto-report sends the same report through `/api/auto-report/now` or its countdown; a press here calls that countdown off). A success also learns the players' mains, keeps the set in the stream-set history and queues its LuckyStats upload, and reloads the stats and the bracket |
 | `GET` | `/api/replays` | The `replays_state` picture above |
-| `GET` | `/api/replays/files` | The Slippi folder's newest `.slp` files: `{ files: [{ name, mtimeMs, size, usedBy }] }` — `usedBy` names the kept set and game a file already belongs to |
+| `GET` | `/api/replays/files[?setId=]` | The newest `.slp` files of the Wii that kept set was played on (Main's without one; every Wii's, each with `wii` and `on`, while it has no file to tell by): `{ files: [{ name, mtimeMs, size, usedBy, wii?, on? }] }` — `usedBy` names the kept set and game a file already belongs to |
 | `POST` | `/api/replays/upload` | `{ setId }` → queue the set's upload. Same contents as its last upload: the same upload (same idempotency key); changed contents: a new revision |
 | `POST` | `/api/replays/cancel` | `{ setId }` → `DELETE /uploads/:id` on LuckyStats (before the tournament is finished); a later Upload starts afresh |
 | `POST` | `/api/replays/refresh` | `{ setId }` → read the upload's import and analytics state from LuckyStats |

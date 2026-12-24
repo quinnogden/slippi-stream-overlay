@@ -8,18 +8,19 @@
 
 const path    = require("path");
 const express = require("express");
+const { whichSetup, Refused } = require("./which-setup");
 
-const API = ["status", "scoreboard", "crew", "event", "players", "casters", "clipper", "replays", "hands-off", "set-stats", "setup", "bair-soon", "settings", "wii-network", "wii-link", "dock-layout"].map((name) => require(`./api/${name}`));
+const API = ["status", "scoreboard", "crew", "event", "players", "casters", "clipper", "replays", "hands-off", "set-stats", "setup", "bair-soon", "settings", "wii-network", "wii-link", "setups", "dock-layout"].map((name) => require(`./api/${name}`));
 
 /**
  * @param {import("express").Express} app
  * @param {object} deps — {
- *   publicDir, iconsDir, store, event, playerDb, savedCrews, clipperSettings, obs,
- *   refreshControlStatus, clipperSnapshot, reportCurrentSet, startCurrentSet, replays, setStats,
- *   swapPorts, switchSides, reresolvePorts, settleEarlier, gameLive, saveClip, clipTv, obsScene, playerStatsSnapshot,
+ *   publicDir, iconsDir, setups, manage, store, event, playerDb, savedCrews, clipperSettings, obs,
+ *   refreshControlStatus, clipperSnapshot, replays, artPacks, portraits, saveClip, clipTv, obsScene,
  *   setupInfo, overlaysDir, emit, settings, settingsView, wiiNetwork, wiiLink,
  *   dockLayout
- * }
+ * } — `store` and `event` are Main's, for what the whole stream shares. What acts on a set
+ *   takes its Wii from `req.setup` (which-setup.js).
  */
 function registerRoutes(app, deps) {
   const dockDir = path.join(deps.publicDir, "dock");
@@ -30,12 +31,14 @@ function registerRoutes(app, deps) {
   app.get(["/dock", "/dock/"], (req, res) => res.sendFile(path.join(dockDir, "index.html")));
   app.use("/dock", express.static(dockDir, { index: false, redirect: false }));
 
+  app.use("/api", whichSetup(deps));
   const routed = catchRejections(app);
   for (const api of API) api.register(routed, deps);
 
   // A route that threw answers the dock with what went wrong, as JSON like
   // every refusal, rather than Express's HTML page or a request left hanging.
   app.use("/api", (err, req, res, next) => {
+    if (err instanceof Refused && !res.headersSent) return res.status(err.status).json({ ok: false, error: err.message });
     console.error(`[api] ${req.method} ${req.originalUrl} failed: ${err?.stack ?? err}`);
     if (res.headersSent) return next(err);
     res.status(500).json({ ok: false, error: `The app hit an error: ${err?.message ?? err}` });

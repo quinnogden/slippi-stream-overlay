@@ -72,7 +72,7 @@ LuckyStats ← replays/uploader.js (each stream set's .slp + context.json, after
 index.js                   composition root
 config.js                  committed defaults     config.local.js  gitignored (token, per-machine paths)
 clipper-settings.json      gitignored, written by the dock — must stay at this path
-data/                      gitignored: live-state.json, dock-layout.json, crews.json, stream-sets.json, hands-off.json, setups.json, and local_players.json by default
+data/                      gitignored: live-state.json (a side Wii's: live-state-<id>.json), dock-layout.json, crews.json, stream-sets.json, hands-off.json, setups.json, and local_players.json by default
 *.example.*                tracked samples of the per-machine files (config.local, clipper-settings,
                            data/local_players) — docs/FRESH-INSTALL.md "Starting from scratch"
 stats-cache/               gitignored, one start.gg set history per player
@@ -86,26 +86,26 @@ scripts/                   preflight.js  capture-startgg.js  spoof-stats.js  scr
                            bair-bake.js (the Bair plates)  bair-obs.js (the Bair OBS scenes)
                            bair-showcase/ (every Bair page played by hand, offline)
 lib/
-  setups/                  setups.js  create-setup.js  side-store.js
+  setups/                  setups.js  create-setup.js  side-store.js  manage.js
   scoreboard/              store.js  persist.js  set-text.js
   ports/                   port-map.js
   players/                 player-db.js  mains-learning.js  fill-mains.js
-  hands-off/               index.js  match.js  trial.js
+  hands-off/               index.js  match.js  files.js  trial.js
   crew/                    crew-model.js  saved-crews.js
   event/                   event-service.js  event-target.js  bracket-model.js  bracket-feed.js
                            bracket-director.js  bracket-ops.js  set-model.js  queries.js
   overlay/                 channel.js
   modes/                   index.js  singles.js  doubles.js  game-end.js
   server/                  app.js  routes.js  overlays.js  control-status.js  report-set.js
-                           start-set.js  auto-report.js  set-gate.js
-    api/                   status  hands-off  scoreboard  crew  event  players  casters  clipper  replays  set-stats  setup  bair-soon  settings  dock-layout  wii-network  wii-link
+                           start-set.js  auto-report.js  set-gate.js  which-setup.js
+    api/                   status  hands-off  scoreboard  crew  event  players  casters  clipper  replays  set-stats  setup  bair-soon  settings  setups  dock-layout  wii-network  wii-link
   stats/                   index.js  set-history.js  normalize.js  queries.js  luckystats.js
   set-stats/               index.js  game-stats.js  worker.js  set-view.js  director.js  portraits.js
                            art-packs.js  catalog.js  stages.js  fun-stats.js  accolades.js  stories.js  history.js
   replays/                 index.js  stream-sets.js  context.js  bundle.js  archive.js  uploader.js  slp-file.js
   bair/                    scenes.js  gameplay-cams.js  player-tv-cams.js  casters-cam.js  channels.js  game-switch.js  auto-channel.js  soon.js  soon-rotation.js  obs-items.js
   clips/                   feed.js  library.js  clip-tv.js
-  console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-relay.js
+  console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-relay.js  mirrors.js
   game-source.js  combo-detector.js  combo-score.js  combo-finder.js  clip-recorder.js  obs-client.js  obs-health.js  obs-close.js  obs-scene.js  picture-watch.js  overlay-rescue.js  log-file.js  clipper-settings.js  dock-layout.js  safe-emitter.js  atomic-file.js  series.js  slippi.js
   startgg-client.js  luckystats-account.js  settings.js  hotkey.js  lan-urls.js  port-guard.js  handwarmer.js
   char_map.js  slippi-launcher.js
@@ -116,14 +116,17 @@ lib/
 
 ### The setups — `lib/setups/`
 
-A **setup** is one Wii with its own scoreboard, ports, live game, game folder, stats and hands-off ([the design](docs/superpowers/specs/2026-12-23-side-setup-design.md)). Main always; up to three more (`side`, `side2`, `side3`) in `data/setups.json`. **Being built: nothing adds one yet**, and with Main alone the app does what it always did (compared message by message).
+A **setup** is one Wii with its own scoreboard, ports, live game, game folder, stats and hands-off ([the design](docs/superpowers/specs/2026-12-23-side-setup-design.md)). Main always; up to three more (`side`, `side2`, `side3`) in `data/setups.json`, added under Settings → Wii → Side setups (`manage.js`; steps in [docs/WII.md](docs/WII.md)). With Main alone the app does what it always did (compared message by message).
 
 - **On air** is what the overlays show, **the open tab** what the dock and the hotkeys change. `setups.js` owns both, and is the only thing that changes either.
 - **A module that follows the scoreboard follows every setup's**: `setupsOf(ctx)` with `onEach(event, fn)`, never `store.on`. Given a lone `store` (tests, scripts) it's Main's alone.
 - **`side-store.js`**: a side's store reads and writes Main's tournament, casters, bracket, view, rules and stats settings; its set is its own (`live-state-<id>.json`, `hands-off-<id>.json`; Main's have no suffix).
 - **Only the setup on air is looked up**: player stats, the popup's replay reading and combo detection are off for a Wii in the background (`playerStats.setShown`, `setStats.setShown`, `clipsWhile`). It has its games, score, naming, report and upload, nothing more. Anything new that costs start.gg requests or processing takes the same gate.
 - **`event.deskFor(store)`** is the event service as a side's modules see it: set loads go to its scoreboard, `loadingSet` answers for it.
-- The routes still work on Main. `stopSide()` has to undo whatever a new per-setup module starts.
+- **A route that touches a set works on `req.setup`** (`server/which-setup.js`), never on Main's store: the open tab, checked against the press's `X-Tab`, or the Wii whose question it answers (`X-Wii`).
+- **No set, and no player, is on two Wiis** (`claims()` in `hands-off/index.js`): hands-off passes over what another has, and a set that fits games on two is named on neither.
+- **Over 3 minutes between games is a new group; less says nothing** (`hands-off/files.js` `GAP_MS`). Time never names a set that would then be reported.
+- `stopSide()` has to undo whatever a new per-setup module starts.
 
 **`lib/state.js`** holds what isn't the scoreboard: the live game (`currentGameState`, `currentRawPlayers`), the clipper's counters, `lastControlStatus`, `source`. **The file documents which module writes which field — keep that current.**
 

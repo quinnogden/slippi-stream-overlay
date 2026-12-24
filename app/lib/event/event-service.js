@@ -95,6 +95,7 @@ class EventService extends EventEmitter {
    */
   constructor(ctx, opts = {}) {
     super();
+    this.setMaxListeners(40); // four Wiis' modules each listen (lib/setups/)
     this._startgg  = ctx.startgg;
     this._store    = ctx.store;   // Main's: the loaded event is saved with it
     this._setups   = setupsOf(ctx);
