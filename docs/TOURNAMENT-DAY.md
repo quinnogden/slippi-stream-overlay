@@ -74,6 +74,7 @@ What to check before doors, and what to press when something breaks. Written for
 | **It says friendlies, but it's a set** | **It's a set**. The games it skipped are scored too. Too late for that: look under Waiting for a name. |
 | **Sets under Waiting for a name** | Tap the set each one was. It's reported then, not before. |
 | **"Not reported by itself"** | The line says why. Check the score and press **Report**. |
+| **"A long break between two games, so one may be missing"**, **"Nothing was connected to this Wii for a while"** | Ask the players the score. Add a missing game with **+**, then **Report**. |
 | **"Not reported yet"** | start.gg didn't take it. It tries again every minute. |
 | **Games aren't being scored at all** | Four people are playing on a singles night, or two on a doubles one: those are left alone. Load the event being played, or load the set by hand. |
 | **You want it to stop** | Press **Hands-off**. The scoreboard stays as it is. |

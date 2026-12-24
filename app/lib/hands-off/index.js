@@ -53,9 +53,10 @@
  *
  * A game nobody saw can turn a 1-1 into a 2-0, and the wrong player be reported
  * the winner. So a set that may be short of one waits for Report (`doubt`): a
- * game that never ended, over GAP_MS between two of its games, one in the folder
- * from before the app was reading it (missedBefore), or games it already had on
- * another scoreboard (keptMore).
+ * game that never ended, over MISSED_MS between two of its games, over a minute
+ * with nothing connected to the Wii (cutOff), one in the folder from before the
+ * app was reading it (missedBefore), or games it already had on another
+ * scoreboard (keptMore).
  */
 
 const fs = require("fs");
@@ -65,7 +66,7 @@ const { ScoreboardStore } = require("../scoreboard/store");
 const { bestOfLabel, setIsWon } = require("../scoreboard/set-text");
 const { writeFileAtomic } = require("../atomic-file");
 const { openSets, nameSet, fit, lowerPortOf, sidesOf, portsOfGame, sameSeats, samePair, samePeople, crossed } = require("./match");
-const { GAP_MS, readGame, filesAfter, endOf, isFinished, recentFiles } = require("./files");
+const { GAP_MS, MISSED_MS, readGame, filesAfter, endOf, isFinished, recentFiles } = require("./files");
 const { createTrial } = require("./trial");
 
 const DATA = path.join(__dirname, "..", "..", "data");
@@ -113,7 +114,7 @@ function createHandsOff(ctx, opts = {}) {
   const trial = createTrial({ store, portMap, log, now, file: opts.trialFile === undefined ? path.join(DATA, "hands-off-trial.jsonl") : opts.trialFile });
 
   // Built after this is, handed over by start().
-  let deps = { marked: () => false, autoReport: null, report: null, reset: null, replays: null, source: null };
+  let deps = { marked: () => false, autoReport: null, report: null, reset: null, replays: null, source: null, calling: () => null };
   const saved = { ...emptySaved(), ...read() };
 
   const heard = new Set(); // the files of the games it was told of
@@ -526,12 +527,19 @@ function createHandsOff(ctx, opts = {}) {
     if (!live || taking || !engaged()) return;
     const sb = store.scoreboard();
     const why = samePeople(unended, live) ? "A game on this Wii never finished"
+      : cutOff() ? "Nothing was connected to this Wii for a while just before a game, so one may be missing"
       : !sb.games.length ? (missedBefore() ? "The game before these wasn't counted" : null)
-        : rested && samePeople(lastPorts(sb.games), live) ? "Over 3 minutes went by between two games, so one may be missing" : null;
+        : saved.endedAt != null && now() - saved.endedAt > MISSED_MS && samePeople(lastPorts(sb.games), live) ? "A long break between two games, so one may be missing" : null;
     if (!why || saved.doubt || finished(sb)) return;
     saved.doubt = why;
     log(`${why}: the set won't be reported by itself`);
     save();
+  }
+
+  /** Whether this Wii was calling out for a client, since its last game and just before this one, for long enough to have played one. */
+  function cutOff() {
+    const c = deps.calling();
+    return !!c && now() - c.seenAt <= GAP_MS && c.seenAt - Math.max(c.since, saved.endedAt ?? 0) >= REAL_GAME_MS;
   }
 
   /**

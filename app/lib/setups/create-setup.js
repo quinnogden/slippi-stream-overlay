@@ -197,7 +197,9 @@ function finishSetup(setup, shared) {
     leave() { shared.setups.off("on-air", followAir); },
     start() {
       const { bracketOps, replays } = shared;
-      handsOff.start({ marked: bracketOps.markedByHand, autoReport, replays, report, source, reset: (setId) => bracketOps.act({ action: "reset", setId }) });
+      const nick = () => path.basename(source.folder() ?? "").toLowerCase(); // the folder's name is the Wii's
+      const calling = () => shared.wiiNetwork?.wiis().find((w) => String(w.nick ?? "").toLowerCase() === nick()) ?? null;
+      handsOff.start({ marked: bracketOps.markedByHand, autoReport, replays, report, source, calling, reset: (setId) => bracketOps.act({ action: "reset", setId }) });
       playerStats.start();
       setStats.start();
     },

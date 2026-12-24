@@ -104,7 +104,7 @@ async function rig({ kind = "singles", from = "hundred-acres-50", frac = 0.4, st
     sets: { get: (id) => (uploaded.some((s) => s.setId === id) ? { upload: { state: "staged" } } : null), remove() {},
       list: () => uploaded.toReversed().map((s) => ({ ...s, doubles: s.isDoubles })), on: (_, fn) => { kept = fn; } } };
   const source = { folder: () => folder, file: () => null, quietMs: () => source.quiet, quiet: 0 };
-  ctx.handsOff.start({ marked: ops.markedByHand, autoReport: auto, replays, report, source, reset: (id) => ops.act({ action: "reset", setId: id }) });
+  ctx.handsOff.start({ marked: ops.markedByHand, autoReport: auto, replays, report, source, reset: (id) => ops.act({ action: "reset", setId: id }), calling: () => source.calling ?? null });
   if (on) assert.deepStrictEqual(ctx.handsOff.setOn(true), { ok: true });
 
   const mainOf = (p) => ctx.playerDb.preferredMain(ctx.playerDb.find(p));
@@ -1114,7 +1114,20 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     await shown(async (r) => { await r.start(...PAIR); r.clock.t += 150000; }, /never finished/); // the Wii dropped out
     await shown(async (r) => { r.clock.t += 4 * 60000; }, /one may be missing/);
     await shown(async (r) => { await r.start(...PAIR); r.clock.t += 20000; }, /^$/);               // started again
-    await shown(async (r) => { r.clock.t += 2 * 60000; }, /^$/);
+    await shown(async (r) => { r.clock.t += 2 * 60000 + 18000; }, /^$/); // the longest real break
+    await shown(async (r) => { r.clock.t += 2 * 60000 + 35000; }, /one may be missing/); // a short game's worth
+    const called = (from, to) => async (r) => { const t = r.clock.t; r.clock.t += 100000; r.source.calling = { since: t + from, seenAt: t + to }; };
+    await shown(called(5000, 80000), /Nothing was connected/);
+    await shown(called(5000, 25000), /^$/);        // the Launcher only reconnected
+    await shown(called(-90000, 20000), /^$/);      // and one that dropped as the game before ended
+
+    { // The same before a set's first game.
+      const { r } = await night();
+      called(0, 90000)(r);
+      for (let i = 0; i < 2; i++) await r.game(PAIR, 0);
+      await r.settle();
+      assert.deepStrictEqual([r.reports(), /Nothing was connected/.test(r.ctxHolds())], [[], true]);
+    }
 
     // The app started in the middle of the set: its first game is only in the folder.
     const folder = fs.mkdtempSync(path.join(dir, "slp-"));

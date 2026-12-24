@@ -76,7 +76,7 @@ function createWiiNetwork({ file, emit, probe, launcherConsoles, log = console, 
 
   /** Newest first. */
   const heardWiis = () => Object.entries(saved.wiis)
-    .map(([mac, w]) => ({ mac, nick: w.nick, ip: w.ip, seenAt: w.seenAt, heard: now() - w.seenAt < QUIET_MS }))
+    .map(([mac, w]) => ({ mac, nick: w.nick, ip: w.ip, since: w.since ?? w.seenAt, seenAt: w.seenAt, heard: now() - w.seenAt < QUIET_MS }))
     .sort((a, b) => b.seenAt - a.seenAt);
 
   function compose() {
@@ -147,7 +147,7 @@ function createWiiNetwork({ file, emit, probe, launcherConsoles, log = console, 
     const prev = saved.wiis[b.mac];
     const moved = !prev || prev.ip !== rinfo.address || prev.nick !== b.nick;
     const wasQuiet = !prev || now() - prev.seenAt >= QUIET_MS;
-    saved.wiis[b.mac] = { nick: b.nick, ip: rinfo.address, seenAt: now() };
+    saved.wiis[b.mac] = { nick: b.nick, ip: rinfo.address, since: wasQuiet ? now() : prev.since ?? prev.seenAt, seenAt: now() };
     for (const fn of beaconListeners) {
       try { fn({ mac: b.mac, nick: b.nick, ip: rinfo.address }); } catch (err) { log.error("[wii-net] beacon listener failed:", err); }
     }
@@ -191,7 +191,7 @@ function createWiiNetwork({ file, emit, probe, launcherConsoles, log = console, 
       return view ?? publish();
     },
     rescan,
-    /** The Wiis heard, newest first (`heard`: announcing now, so free for a client). */
+    /** The Wiis heard, newest first (`heard`: announcing now, so free for a client; `since`: when it began, if it never stopped). */
     wiis: heardWiis,
     /** Every SLIP_READY, as { mac, nick, ip }: the Wii link connects on these. */
     onBeacon(fn) {

@@ -260,7 +260,7 @@ const clipTv        = createClipTv({
   portraitsOf: (c) => { try { return shared.statsParts.portraits.portraitsOf(c); } catch { return null; } },
 });
 // The dock's Wii network: the Wii's address for today's setup, and the Wiis heard.
-const wiiNetwork    = createWiiNetwork({
+const wiiNetwork    = shared.wiiNetwork = createWiiNetwork({
   file: path.join(__dirname, "data", "wii-network.json"),
   emit: channel.emit, probe: netProbe, launcherConsoles,
 });
