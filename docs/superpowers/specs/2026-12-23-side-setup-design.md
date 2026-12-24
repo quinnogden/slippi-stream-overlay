@@ -27,7 +27,7 @@ What follows from it:
 - A Wii with nothing connected to it announces itself on the network, and the dock says so.
 - Turning off or removing the setup on air is refused. Removing one with a set loaded asks first, and never deletes replays.
 - Going to Bair puts Main back on air first. After any change of Wii, clips wait 15 seconds, for what the buffer still holds.
-- Hands-off never changes what's on air. A restart comes back with the same setups on air.
+- Hands-off never changes what's on air. **Auto overlay** does, when it's turned on (asked for 2026-12-24): [SEVERAL-WIIS.md](../../SEVERAL-WIIS.md#what-changes-by-itself). A restart comes back with the same setups on air.
 - One start.gg event is loaded at a time, for every setup.
 
 ### Time between games, the fallback (asked for 2026-12-24)
@@ -96,7 +96,7 @@ The stream goes quiet when the main setup waits for a player or for the bracket 
 - **The Launcher already runs one mirror per Wii** (its source keys mirrors, and the playback Dolphins with them, by the console's address, with no limit found). This PC's Launcher has two connections, both with nickname folders on, so each Wii writes to its own folder under `C:\Slippi\Spectate`. The app watches one of them.
 - **OBS can tell the two windows apart by the Wii's nickname** (stage 0, below). `Slippi` can't as it's set today: its saved title is out of date in both scene collections, so it falls back to any mirror, and it took the other Wii's when its own closed.
 - **`Game` and `Player` are the same scene underneath.** Both nest `GameScene`, the side panel and the scoreboard. `Player` lays the camera and the players bar over them.
-- **Advanced Scene Switcher moves between them**: two active macros compare a picture with a black image and go to Game when there's a game and to Player when there isn't. In the Hundred Acres collection both watch the scene `GameScene`, not the `Slippi` source (confirmed in stage 0), so they follow whichever game `GameScene` shows, with no change.
+- **Advanced Scene Switcher moved between them** (the app does since 2026-12-24): two active macros compare a picture with a black image and go to Game when there's a game and to Player when there isn't. In the Hundred Acres collection both watch the scene `GameScene`, not the `Slippi` source (confirmed in stage 0), so they follow whichever game `GameScene` shows, with no change.
 - **`Slippi` is also in "Clip Feed"**, which is always being drawn, so its capture stays hooked when it's hidden in `GameScene`.
 
 ## How it works

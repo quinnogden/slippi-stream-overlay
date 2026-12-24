@@ -94,6 +94,9 @@ const SHOTS = [
   { name: "dock-bracket", scene: "mid", w: 440, h: 1000, url: `http://localhost:${PORT}/dock`, wait: 3000,
     before: ({ store, director }) => { store.setBracketView("full"); director.command({ action: "auto" }); },
     script: onPage("Bracket", 'setTimeout(() => document.querySelector(\'[data-block="camera"]\').scrollIntoView(), 1500)'), after: 2500 },
+  // Three Wiis on stream: the set on the scoreboard, and two more, one with its mirror closed.
+  { name: "several-wiis", scene: "mid", w: 1152, h: 648, url: frame("/o/multi?animate=false", "&s=0.6"), wait: 5000,
+    before: ({ showSeveral }) => showSeveral() },
   // The dock across a wide screen, and its pages being edited.
   { name: "dock-wide", scene: "mid", w: 1440, h: 860, url: `http://localhost:${PORT}/dock`, wait: 3000, script: onPage("Live"), after: 2000 },
   { name: "dock-edit", scene: "mid", w: 1100, h: 700, url: `http://localhost:${PORT}/dock`, wait: 3000,
@@ -136,6 +139,7 @@ const { createStartSet }       = r("lib/server/start-set");
 const { registerRoutes }       = r("lib/server/routes");
 const { registerOverlays }     = r("lib/server/overlays");
 const { createPlayerStats }    = r("lib/stats");
+const { createMulti }          = r("lib/setups/multi");
 
 
 function bootApp() {
@@ -254,6 +258,24 @@ function bootApp() {
       gameStarts();
     },
   };
+  /** Two more Wiis beside the one on the scoreboard, each on a ready set of its own. */
+  const showSeveral = async () => {
+    const wiis = [{ id: "main", store }];
+    const ready = ctx.event.openSets().filter((row) => row.status === "playable" && row.setId !== store.scoreboard().setId);
+    const played = [["falco", "Falco", "sheik", "Sheik", 1, 0], ["peach", "Peach", "captain_falcon", "Captain Falcon", 2, 1]];
+    for (const [i, [a, an, b, bn, left, right]] of played.entries()) {
+      const its = new ScoreboardStore({ setText: config.SET_TEXT });
+      const set = await ctx.event.deskFor(its).loadSet(ready[i].setId);
+      if (!set.ok) throw new Error(`loading ${ready[i].setId}: ${set.error}`);
+      its.setScore(0, left);
+      its.setScore(1, right);
+      its.setCharacter(0, 0, { codename: a, name: an, skin: 0 });
+      its.setCharacter(1, 0, { codename: b, name: bn, skin: 0 });
+      wiis.push({ id: i ? "side2" : "side", store: its });
+    }
+    const setups = { beside: wiis.slice(1), onStream: wiis, get: (id) => wiis.find((w) => w.id === id), on() {}, onEach() {} };
+    createMulti({ setups, shut: (w) => w.id === "side2", emit: channel.emit }).soon();
+  };
   let scene = null;
   const useScene = async (name) => {
     if (scene === name) return;
@@ -271,7 +293,7 @@ function bootApp() {
     setStats.start();
     store.setCasters([{ tag: "Mossback", pronoun: "she/her" }, { tag: "Kestrel", pronoun: "he/him" }]);
     store.setBracketView("top8");
-    return { overlaysDir, useScene, store, director, addPage, gameEnds };
+    return { overlaysDir, useScene, store, director, addPage, gameEnds, showSeveral };
   })();
 }
 

@@ -1520,7 +1520,7 @@ async function rig({ hands: withHands = false } = {}) {
         issues: [{ id: "obs-down", light: "obs", level: "error", text: "Can't reach OBS", fix: { label: "OBS connection", action: "open-block", input: "obsconn" } }] } });
       await until(fix, "the problem");
       fire(fix(), "click");
-      assert.deepStrictEqual(shown(), ["obsconn"], "from Settings, to its group");
+      assert.deepStrictEqual(shown(), ["obsconn", "scenes"], "from Settings, to its group");
       assert.ok(!sheet.classList.contains("open"));
 
       fire(settingsKey, "click");
@@ -1539,7 +1539,7 @@ async function rig({ hands: withHands = false } = {}) {
       r.Dock.closeSheet();
 
       fire(settingsKey, "click");
-      assert.deepStrictEqual(shown(), ["obsconn"], "the group it was on");
+      assert.deepStrictEqual(shown(), ["obsconn", "scenes"], "the group it was on");
       fire(r.page.$("#btn-edit"), "click");
       assert.ok(r.page.$("#settings-head").hidden && r.page.$('[data-box="score"]'), "Edit pages edits the page, not Settings");
     } finally { r.close(); }

@@ -111,7 +111,7 @@ test("pages: Hundred Acres scenes", () => {
   assert.deepStrictEqual(ha("Player"), { profile: HA, page: 0 });
   assert.deepStrictEqual(ha("Game"), { profile: HA, page: 0 });
   assert.deepStrictEqual(ha("PlayerRoom"), { profile: HA, page: 0 });
-  assert.deepStrictEqual(ha("Multi"), { profile: HA, page: 0 });
+  assert.deepStrictEqual(ha("Multi"), { profile: HA, page: 4 }, "several Wiis have a page of their own, last: the others keep their numbers");
   assert.deepStrictEqual(ha("ReplayScene"), { profile: HA, page: 1 });
   assert.deepStrictEqual(ha("Bracket"), { profile: HA, page: 2 });
   assert.deepStrictEqual(ha("Sponsor"), { profile: HA, page: 3 });
@@ -319,6 +319,43 @@ test("wiis: big and small change who is on stream and leave the rest there", () 
   assert.strictEqual(look(byId("smallMain"), wiis("main", ["side"])).enabled, false, "the big one can't go small: another goes big");
 });
 
+test("wiis: one key puts every set being kept on stream together, and takes all but the big one off again", () => {
+  const all = (s) => look(byId("several"), s);
+  assert.deepStrictEqual(sent("several", wiis("side")), { id: "side", beside: ["main", "side2"], camera: true }, "the one on stream stays the big one");
+  assert.deepStrictEqual([all(wiis("side")).lit, all(wiis("side")).title], [false, "All\nWiis"]);
+  // A friendlies setup, or one with no set, is nothing to show unasked.
+  const some = wiis("main", [], {}, { side: { tracking: false }, side2: { set: { names: ["", ""], score: [0, 0] } } });
+  assert.strictEqual(all(some).enabled, false, "nothing to add");
+  assert.deepStrictEqual(sent("several", wiis("main", [], {}, { side: { tracking: false } })).beside, ["side2"]);
+  const on = wiis("side", ["main"], { camera: false });
+  assert.deepStrictEqual([all(on).lit, all(on).title], [false, "Just\nBack room"], "what a press does, not what's on");
+  assert.deepStrictEqual(sent("several", on), { id: "side", beside: [], camera: false }, "the camera as it was");
+  const { question } = require("../streamdeck/src/commands.js");
+  assert.match(question(byId("several"), wiis("side", ["main"], {}, { side: { mirror: false } })), /Sure\?/, "alone it would be a black picture");
+  assert.strictEqual(question(byId("several"), wiis("main")), null);
+  assert.strictEqual(all(state()).enabled, false, "an app that hasn't said yet");
+});
+
+test("wiis: what the app changes by itself has its own two keys, lit while on", () => {
+  const auto = (a, over) => wiis("main", [], { auto: { playerCam: true, overlay: false, plugin: false, note: null, ...a }, ...over });
+  assert.deepStrictEqual(byId("autoOverlay").send(auto()), { path: "/api/setups/auto", body: { overlay: true } });
+  assert.deepStrictEqual(byId("autoOverlay").send(auto({ overlay: true })), { path: "/api/setups/auto", body: { overlay: false } });
+  assert.deepStrictEqual(byId("autoCam").send(auto()), { path: "/api/setups/auto", body: { playerCam: false } });
+  assert.deepStrictEqual([look(byId("autoOverlay"), auto()).lit, look(byId("autoCam"), auto()).lit], [false, true]);
+  assert.strictEqual(look(byId("autoCam"), auto({ plugin: true })).lit, false, "left to the OBS plugin while that's loaded");
+  for (const id of ["autoOverlay", "autoCam"]) {
+    assert.strictEqual(look(byId(id), wiis("main")).enabled, false, `${id}: no answer from the app yet`);
+    assert.strictEqual(look(byId(id), { ...auto(), series: "bair" }).enabled, false, `${id}: Bair has its own switch`);
+  }
+});
+
+test("wiis: the big and small keys carry the score, so several sets can be followed from the deck", () => {
+  const s = wiis("main", ["side"], {}, { side2: { set: null } });
+  assert.strictEqual(look(byId("bigMain"), s).title, "Main\nbig\n2–1");
+  assert.strictEqual(look(byId("smallSide"), s).title, "Back room\nsmall\n2–1");
+  assert.strictEqual(look(byId("smallSide2"), s).title, "Back room\nsmall");
+});
+
 test("wiis: a closed mirror asks before it's a black picture on stream, and only then", () => {
   const { question } = require("../streamdeck/src/commands.js");
   const shut = { side: { mirror: false } };
@@ -456,6 +493,68 @@ test("profiles: every Dock key in the layouts is a real command, and every page 
   assert.strictEqual(LAYOUTS["Bair Necessities"].length, Object.keys(DEFAULT_PAGES.bair).length);
 });
 
+// ── Adding the Wiis' keys to a deck that's already laid out ───────────────────
+
+/** A profile folder as Stream Deck keeps it: four pages laid out by hand, and a More folder. */
+function deckOnDisk() {
+  const fs = require("fs"), path = require("path"), os = require("os");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "deck-"));
+  const dir = path.join(root, "AAAA.sdProfile");
+  const write = (id, Actions, Name = "") => {
+    fs.mkdirSync(path.join(dir, "Profiles", id), { recursive: true });
+    fs.writeFileSync(path.join(dir, "Profiles", id, "manifest.json"), JSON.stringify({ Controllers: [{ Actions, Type: "Keypad" }], Icon: "", Name }));
+  };
+  const scene = (s) => ({ UUID: "com.elgato.obsstudio.scene", Settings: { scene: s } });
+  const pages = ["P1", "P2", "P3", "P4"];
+  write("P1", { "0,0": scene("Game"), "1,1": { mine: "a key moved by hand" }, "4,0": { UUID: "com.elgato.streamdeck.profile.openchild", Settings: { ProfileUUID: "more" } } }, "Game");
+  for (const id of pages.slice(1)) write(id, { "0,0": scene("Game") });
+  write("PINNED", {});
+  write("MORE", { "0,0": { UUID: "com.elgato.streamdeck.profile.backtoparent" }, "4,0": scene("PlayerRoom"), "0,1": scene("DesktopView"), "3,1": { mine: "put here by hand" } });
+  write("VIDEOS", { "0,0": { UUID: "com.elgato.streamdeck.profile.backtoparent" } });
+  fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ Name: "Hundred Acres", Pages: { Current: "p1", Default: "pinned", Pages: pages.map((p) => p.toLowerCase()) } }));
+  const page = (id) => JSON.parse(fs.readFileSync(path.join(dir, "Profiles", id.toUpperCase(), "manifest.json"), "utf8"));
+  return { root, page, keys: (id) => page(id).Controllers[0].Actions, manifest: () => JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8")), done: () => fs.rmSync(root, { recursive: true, force: true }) };
+}
+
+test("profiles: the Wiis' page and keys go onto a deck laid out by hand without touching a key on it", () => {
+  const { addWiis } = require("../streamdeck/scripts/profiles.cjs");
+  const deck = deckOnDisk();
+  try {
+    const before = Object.fromEntries(["P1", "P2", "P3", "P4", "PINNED", "VIDEOS", "MORE"].map((id) => [id, deck.keys(id)]));
+    assert.strictEqual(addWiis("Hundred Acres", deck.root).pages, 5);
+    for (const id of ["P1", "P2", "P3", "P4", "PINNED", "VIDEOS"]) assert.deepStrictEqual(deck.keys(id), before[id], id);
+    const more = deck.keys("MORE");
+    for (const [at, key] of Object.entries(before.MORE)) assert.deepStrictEqual(more[at], key, `More's own key at ${at}`);
+    const command = (keys, at) => keys[at] && keys[at].Settings && keys[at].Settings.command;
+    assert.strictEqual(command(more, "0,2"), "airMain");
+    assert.strictEqual(command(more, "4,1"), "autoOverlay");
+    const { Pages, Current, Default } = deck.manifest().Pages;
+    assert.deepStrictEqual([Pages.length, Pages.slice(0, 4), Current, Default], [5, ["p1", "p2", "p3", "p4"], "p1", "pinned"]);
+    const last = deck.page(Pages[DEFAULT_PAGES.hundredAcres.multi]);
+    assert.strictEqual(last.Name, "Several");
+    assert.strictEqual(command(last.Controllers[0].Actions, "0,1"), "bigMain");
+    // Run again: nothing is added twice.
+    const once = JSON.stringify([deck.manifest(), deck.keys("MORE")]);
+    assert.strictEqual(addWiis("Hundred Acres", deck.root).already, true);
+    assert.strictEqual(JSON.stringify([deck.manifest(), deck.keys("MORE")]), once);
+  } finally { deck.done(); }
+});
+
+test("profiles: a deck whose pages aren't the four it knows is left alone", () => {
+  // The new page has to be the fifth, or the page table sends the deck to the wrong one.
+  const { addWiis } = require("../streamdeck/scripts/profiles.cjs");
+  const fs = require("fs"), path = require("path");
+  const deck = deckOnDisk();
+  try {
+    const file = path.join(deck.root, "AAAA.sdProfile", "manifest.json");
+    const m = deck.manifest();
+    m.Pages.Pages.push("mine");
+    fs.writeFileSync(file, JSON.stringify(m));
+    assert.throws(() => addWiis("Hundred Acres", deck.root), /5 pages/);
+    assert.deepStrictEqual(deck.manifest(), m);
+  } finally { deck.done(); }
+});
+
 test("profiles: Hundred Acres' Game page has Reset score and Player info where the −1 keys were", () => {
   // The operator's call, 2026-12-17: MeleeTournament's two keys instead of −1. Reset is the
   // app's Clear score (press twice; MeleeTournament's sent TSH's Ctrl+F7, which nothing hears
@@ -490,7 +589,7 @@ test("profiles: every folder key opens a folder of its own", () => {
     };
     const open = (child, Title) => ({ UUID: "com.elgato.streamdeck.profile.openchild", Settings: { ProfileUUID: child }, States: [{ Title }] });
     profile("MeleeTournament", ["home"], { home: { "4,1": open("videos", "Videos") }, videos: { "0,0": { UUID: "com.elgato.streamdeck.profile.backtoparent", States: [{}] } } });
-    const ha = profile("Hundred Acres", ["p0", "p1", "p2", "p3"]);
+    const ha = profile("Hundred Acres", ["p0", "p1", "p2", "p3", "p4"]);
     build("Hundred Acres", root);
     const links = [];
     for (const d of fs.readdirSync(path.join(ha, "Profiles"))) {

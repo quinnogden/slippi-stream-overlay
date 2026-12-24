@@ -32,13 +32,12 @@ function readMirrors() {
  */
 function createMirrors({ wanted, onChange, read = readMirrors, everyMs = EVERY_MS }) {
   let open = null;
-  let busy = false;
+  let looking = null;
 
-  async function look() {
-    if (busy) return;
-    busy = true;
+  /** Look again now. Two at once share the one look. */
+  const look = () => (looking ??= lookNow().finally(() => { looking = null; }));
+  async function lookNow() {
     const now = wanted() ? await read().catch(() => null) : null;
-    busy = false;
     if (JSON.stringify(now) === JSON.stringify(open)) return;
     open = now;
     onChange();

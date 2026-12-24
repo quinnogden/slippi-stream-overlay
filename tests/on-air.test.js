@@ -15,6 +15,8 @@
  *     Wii's names beside another's picture while they trade places.
  *   - **The camera** still on over a tall side panel, or gone from a Wii that should have it.
  *   - **Main alone** having anything changed in OBS.
+ *   - **The scene switcher** cutting to a black game, away from a break, off a set being played, or
+ *     taking away what the operator put on; and fighting the OBS plugin it replaced.
  *   - **The script** turning something on, or up, in a collection that's live.
  *
  * OBS is helpers/fake-obs.js, under the real ObsClient; the setups are the real ones.
@@ -25,7 +27,10 @@ const path   = require("path");
 
 const { createOnAir, windowOf } = require("../app/lib/setups/on-air");
 const { plan, build } = require("../app/scripts/side-setup-obs");
+const { createMirrors } = require("../app/lib/console/mirrors");
 const { createMulti } = require("../app/lib/setups/multi");
+const { createObsScene } = require("../app/lib/obs-scene");
+const { createSceneSwitcher, BREAK_MS, WON_MS, IDLE_MS, MIN_MS, START_MS } = require("../app/lib/setups/scene-switcher");
 const { layout } = require("../overlays/multi/geometry");
 const { createManage } = require("../app/lib/setups/manage");
 const { checkWiisInObs } = require("../app/scripts/side-setup-check");
@@ -35,7 +40,7 @@ const { createClipLibrary } = require("../app/lib/clips/library");
 const { createSeries } = require("../app/lib/series");
 const { hundredAcres, connected, mirrorWindow } = require("./helpers/fake-obs");
 const sandbox = require("./helpers/overlay-sandbox");
-const { rig, routes, dock, until, load, play, tick, wait, wire, cleanUp } = require("./helpers/setups-rig");
+const { PORTS, rig, routes, dock, until, load, play, tick, wait, wire, cleanUp } = require("./helpers/setups-rig");
 
 let failed = 0;
 const say = console.log;
@@ -55,7 +60,7 @@ const SIDES = [{ id: "side", nick: "side" }];
 const FOUR = ["side", "side2", "side3"].map((id) => ({ id, nick: id }));
 
 /** The app with Main and `sides`, and OBS as the script leaves it. */
-async function stage({ sides = SIDES, scripted = true, isOpen = () => true, w = hundredAcres(), now } = {}) {
+async function stage({ sides = SIDES, scripted = true, isOpen = () => true, look, w = hundredAcres(), now, idle } = {}) {
   let names = {};
   if (scripted) {
     const s = await connected(w, { script: true });
@@ -69,9 +74,9 @@ async function stage({ sides = SIDES, scripted = true, isOpen = () => true, w = 
   for (const s of sides) r.side(s.id);
   const obs = await connected(w);
   const said = [];
-  const multi = createMulti({ setups: r.setups, shut: (s) => air.mirrorShut(s), emit: r.channel.emit });
+  const multi = createMulti({ setups: r.setups, shut: (s) => air.mirrorShut(s), emit: r.channel.emit, ...(idle ? { idle, now } : {}) });
   const air = createOnAir({
-    setups: r.setups, obs, multi, coverMs: 0, panelMs: 20, names: (c) => names[c] ?? {}, nickOf: (s) => s.id, mirrors: { isOpen },
+    setups: r.setups, obs, multi, coverMs: 0, panelMs: 20, names: (c) => names[c] ?? {}, nickOf: (s) => s.id, mirrors: { isOpen, look }, darkMs: 5, feedMs: 5,
     bracketOps: () => r.bracketOps, popupMs: 0, log: (m) => said.push(m), ...(now ? { now } : {}),
   });
   air.start();
@@ -85,7 +90,7 @@ const clipSound = (w) => w.filters["Clip Feed"]["Clip Feed · Buffer"].settings.
 /** The picture, the sound and the overlays are of the same Wii. */
 function whole(s, ov) {
   const id = s.setups.onAir.id;
-  assert.deepStrictEqual(inGame(s.w), (id === "main" ? GAME : SIDE).slice().sort(), `OBS shows ${id} and nothing else`);
+  assert.deepStrictEqual(inGame(s.w), (id === "main" ? GAME : [picture(id), `${picture(id)} · Sound`]).slice().sort(), `OBS shows ${id} and nothing else`);
   ov?.shows(s.setups.onAir);
 }
 const picture = (id) => (id === "main" ? "Slippi" : `Slippi ${id}`);
@@ -264,6 +269,66 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     open = true;
     assert.ok((await s.air.put({ id: "side" })).ok);
     s.done();
+
+    // Opened, or closed, since it was last looked at: the press looks again.
+    let known = false, really = true;
+    const late = await stage({ isOpen: () => known, look: async () => { known = really; } });
+    assert.ok((await late.air.put({ id: "side" })).ok);
+    await late.air.put({ id: "main" });
+    really = false;
+    assert.ok((await late.air.put({ id: "side" })).confirm);
+    late.done();
+  });
+
+  await test("a clip feed OBS won't change is tried again, and no clip is saved from it meanwhile", async () => {
+    const t = { now: 1e9 };
+    const s = await stage({ now: () => t.now });
+    let refusing = true;
+    s.w.before = (q, d) => { if (refusing && q === "SetSceneItemTransform" && d.sceneName === "Clip Feed") throw new Error("no"); };
+    assert.ok((await s.air.put({ id: "side" })).ok, "it never holds up the change itself");
+    t.now += 60000;
+    await until(() => /another Wii's game/.test(s.air.clipHold() ?? ""), "clips to be held");
+    refusing = false;
+    await until(() => clipSound(s.w) === "Slippi side · Sound", "the feed to come right");
+    assert.deepStrictEqual(inFeed(s.w), ["Slippi side"]);
+    await until(() => /still holds the last/.test(s.air.clipHold() ?? ""), "the buffer to be waited out");
+    t.now += 16000;
+    assert.strictEqual(s.air.clipHold(), null);
+
+    // Two changes close together: the feed ends on the later one's, however slow the first was.
+    let first = true;
+    s.w.before = (q, d) => { if (first && q === "SetSceneItemTransform" && d.sceneName === "Clip Feed") { first = false; return wait(20); } };
+    await s.air.put({ id: "main" });
+    await s.air.put({ id: "side" });
+    await wait(60);
+    assert.deepStrictEqual([inFeed(s.w), clipSound(s.w)], [["Slippi side"], "Slippi side · Sound"]);
+    s.done();
+  });
+
+  await test("an open mirror with a game on that's still black in OBS gets a moment, then asks", async () => {
+    const s = await stage();
+    const side = s.setups.get("side");
+    s.w.dark.add("Slippi side");
+    assert.ok((await s.air.put({ id: "side" })).ok, "between games nothing says what it should show");
+    await s.air.put({ id: "main" });
+    side.source.emit("game-start", PORTS, 31);
+    await wait(20); // the clip feed follows
+    s.w.did.length = 0;
+    const r = await s.air.put({ id: "side" });
+    assert.deepStrictEqual([r.confirm, /still black/.test(r.error), s.setups.onAir.id, s.w.did], [true, true, "main", []]);
+    assert.ok((await s.air.put({ id: "side", sure: true })).ok);
+    await s.air.put({ id: "main" });
+    setTimeout(() => s.w.dark.clear(), 8); // OBS takes a second or two to find a mirror just opened
+    assert.ok((await s.air.put({ id: "side" })).ok);
+    whole(s);
+    s.done();
+  });
+
+  await test("two looks at the mirrors at once are one", async () => {
+    let reads = 0;
+    const m = createMirrors({ wanted: () => true, onChange() {}, read: async () => { reads++; await wait(5); return ["side"]; } });
+    await Promise.all([m.look(), m.look()]);
+    assert.deepStrictEqual([reads, m.isOpen("Side"), m.isOpen("side2")], [1, true, false]);
   });
 
   await test("presses made together end on the last one", async () => {
@@ -363,7 +428,7 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
   await test("the dock's keys put a Wii on stream, and ask about a closed mirror", async () => {
     const s = await stage({ isOpen: (nick) => nick !== "side" });
     const d = await dock(s, { onAir: s.air });
-    await until(() => d.$("#air-row").querySelectorAll("button").length === 4, "a key each, No cam for the side, and Several");
+    await until(() => d.$("#air-row").querySelectorAll("button").length === 5, "a key each, No cam for the side, Several and Auto");
     const lit = () => d.$("#air-row").querySelectorAll("button").filter((b) => b.classList.contains("lit")).map((b) => b.textContent);
     assert.deepStrictEqual(lit(), ["Main"]);
     d.click(d.$("#air-row"), "side");
@@ -471,6 +536,25 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     }));
   });
 
+  await test("between games a Wii among several has its score card, not a black picture", async () => {
+    const playing = new Set(["main", "side"]);
+    let t = 0;
+    const s = await stage({ sides: FOUR, now: () => t, idle: (x) => !playing.has(x.id) });
+    const page = s.page("/overlay");
+    assert.ok((await s.air.put({ id: "main", beside: ["side", "side2"] })).ok);
+    const after = async (ms) => { t += ms; s.multi.look(); await tick(); return multiOf(page).at(-1).cells.map((c) => c.card); };
+    assert.deepStrictEqual(await after(0), [false, false, true], "one put on between games has it at once");
+    playing.delete("side"); playing.add("side2");
+    assert.deepStrictEqual(await after(500), [false, false, true], "the mirror is still showing the end, and hasn't got the start");
+    assert.deepStrictEqual(await after(2000), [false, true, false]);
+    playing.add("side");
+    await after(500);
+    playing.delete("side");
+    assert.deepStrictEqual(await after(1200), [false, true, false], "a game that never got going");
+    assert.deepStrictEqual(await after(2000), [false, true, false]);
+    s.done();
+  });
+
   await test("a closed mirror has a score card among several, without a question; what OBS lacks for several is said", async () => {
     let shut = true;
     const s = await stage({ sides: FOUR, isOpen: (nick) => nick !== "side" || !shut });
@@ -503,6 +587,15 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     await until(() => drawn().join() === want().join(), "each Wii's own names and round");
     assert.deepStrictEqual([...page.$$(".card")].map((c) => c.classList.contains("off")), [true, false, true, true], "side's mirror is closed");
     assert.ok(new Set(drawn()).size === 4);
+
+    // One made a friendlies setup says that, in place of two blank names and 0–0.
+    const said = () => [...page.$$(".cell")].map((c) => { const i = c.querySelector(".info"); return i.classList.contains("nobody") ? i.querySelector(".idle").textContent : ""; });
+    all[2].setTracking(false);
+    await until(() => said().join() === ",,Friendlies,", "friendlies in its own cell");
+    all[2].setTracking(true);
+    await until(() => said().join() === ",,Between sets,", "and between sets again");
+    await load(all[2], s.open[2]);
+    await until(() => drawn().join() === want().join(), "its set back");
 
     const was = drawn().join();
     s.multi.cover(true);
@@ -652,6 +745,23 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     s.done();
   });
 
+  await test("OBS not answering while the camera is put back is said, never a Wii up without it", async () => {
+    const s = await stage();
+    assert.ok((await s.air.put({ id: "side", camera: false })).ok);
+    await until(() => cam(s.w) === BARE, "the camera gone");
+    // The one read that says whether the camera was taken off.
+    let mute = true;
+    s.w.before = (q, d) => { if (mute && q === "GetSceneItemList" && d.sceneName === "Player") throw new Error("busy"); };
+    const r = await s.air.put({ id: "side", camera: true });
+    assert.ok(!r.ok && /busy/.test(r.error), JSON.stringify(r));
+    assert.deepStrictEqual([s.setups.camera, cam(s.w)], [false, BARE]);
+    mute = false;
+    assert.ok((await s.air.put({ id: "side", camera: true })).ok);
+    assert.strictEqual(s.setups.camera, true);
+    await until(() => cam(s.w) === WITH, "all of it back");
+    s.done();
+  });
+
   await test("a collection set up before there was a no-camera look says so, and loses nothing else", async () => {
     const s = await stage();
     delete s.names[HA].noCam;
@@ -747,6 +857,311 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     w.scenes.Multi = [w.scenes.Player[0]];
     await assert.rejects(plan(obs, o), /already has a scene called "Multi"/);
     obs.close();
+  });
+
+  /** The stage with the scene switcher on it, its clock run by hand. */
+  const switching = async (o = {}) => {
+    const s = await stage({ sides: FOUR, ...o });
+    s.t = 1e9;
+    const scenes = createSceneSwitcher({ setups: s.setups, onAir: s.air, obs: s.obs, now: () => s.t, log: (m) => s.said.push(m),
+      program: () => (s.off ? null : s.w.program), mainPicture: () => "Slippi", file: path.join(s.dataDir, "scene-switcher.json"), ...o.scenes });
+    for (const x of s.setups.all()) x.source.quietMs = () => 0;
+    scenes.start();
+    await s.air.sync(); // as the connect does
+    s.w.did.length = 0;
+    /** `ms` go by, looked at as often as the app does; how it ends up. */
+    const later = async (ms = 0) => {
+      for (const end = s.t + ms; ; s.t = Math.min(end, s.t + 500)) { await scenes.look(); await scenes.pick(); if (s.t >= end) break; }
+      return [s.w.program, ...s.setups.onStream.map((x) => x.id)];
+    };
+    const start = (id) => s.setups.get(id).source.emit("game-start", PORTS, 31);
+    const end = (id, winner = 0) => s.setups.get(id).source.emit("game-end", { winnerPlayerIndex: winner, isHandwarmer: false, replay: { file: path.join(s.dataDir, `${id}-${s.t}.slp`), startMs: s.t, lastFrame: 9000, stageId: 31 } });
+    return { ...s, s, scenes, later, start, end, set t(v) { s.t = v; }, get t() { return s.t; } };
+  };
+  const cuts = (w) => w.did.filter(([q]) => q === "SetCurrentProgramScene").map(([, scene]) => scene);
+
+  await test("the player camera is on between games: by the picture, and only from Game and Player", async () => {
+    const x = await switching({ sides: SIDES });
+    const { w } = x;
+    w.dark.add("Slippi");
+    assert.deepStrictEqual(await x.later(5000), ["Player", "main"]);
+    x.start("main");
+    assert.deepStrictEqual(await x.later(3000), ["Player", "main"], "a game with no picture yet isn't shown");
+    w.dark.delete("Slippi");
+    assert.deepStrictEqual(await x.later(500), ["Game", "main"]);
+    w.dark.add("Slippi");
+    assert.deepStrictEqual(await x.later(3000), ["Game", "main"], "a black moment in a game");
+    w.dark.delete("Slippi");
+    await x.later(3000);
+    x.end("main");
+    assert.deepStrictEqual(await x.later(3000), ["Game", "main"], "the mirror is still showing its end");
+    w.dark.add("Slippi");
+    assert.deepStrictEqual(await x.later(1500), ["Player", "main"]);
+    assert.deepStrictEqual(cuts(w), ["Game", "Player"], "one cut each");
+    // On any other scene it does nothing, whatever the picture does.
+    w.scenes.Break = []; w.program = "Break"; w.dark.clear();
+    assert.deepStrictEqual(await x.later(5000), ["Break", "main"]);
+    w.program = "Player";
+    assert.deepStrictEqual(await x.later(500), ["Game", "main"]);
+    // A friendlies setup's games aren't read, and its picture is all it takes.
+    x.setups.main.setTracking(false);
+    w.dark.add("Slippi");
+    assert.deepStrictEqual(await x.later(1500), ["Player", "main"]);
+    // OBS not answering is no picture going black.
+    w.program = "Game"; w.before = (q) => (q === "GetSourceScreenshot" ? new Promise(() => {}) : null);
+    assert.deepStrictEqual(await x.later(1000), ["Game", "main"]);
+    // Nor is a capture that isn't there; one OBS can't draw is.
+    const refuse = (code) => (q) => { if (q === "GetSourceScreenshot") throw Object.assign(new Error("no"), { code }); };
+    w.before = refuse(600);
+    assert.deepStrictEqual(await x.later(3000), ["Game", "main"]);
+    w.before = refuse(702);
+    assert.deepStrictEqual(await x.later(3000), ["Player", "main"]);
+    w.program = "Game"; w.before = null; w.dark.clear();
+    // A Wii on without the camera goes there too: that's where its stats popup is.
+    const side = x.setups.get("side");
+    await load(side, x.open[1]);
+    assert.ok((await x.air.put({ id: "side", camera: false })).ok);
+    w.dark.add("Slippi side");
+    assert.deepStrictEqual(await x.later(5000), ["Player", "side"]);
+    assert.ok(w.on("Player").includes("Stats · No camera") && !w.on("Player").includes("PlayerCamScene"));
+    w.dark.delete("Slippi side");
+    assert.deepStrictEqual(await x.later(500), ["Game", "side"]);
+    assert.ok((await x.air.put({ id: "main" })).ok);
+    w.dark.add("Slippi"); w.program = "Game";
+    // Off, or with the plugin it replaced loaded in OBS, it leaves the scene alone.
+    assert.ok(x.scenes.set({ playerCam: false }).ok);
+    assert.deepStrictEqual(await x.later(5000), ["Game", "main"]);
+    x.scenes.set({ playerCam: true });
+    w.hotkeys.push("startSwitcherHotkey");
+    w.drop();
+    await until(() => x.scenes.snapshot().plugin, "the plugin seen", 8000);
+    assert.deepStrictEqual(await x.later(5000), ["Game", "main"]);
+    x.done();
+  });
+
+  await test("auto overlay: the Wiis with a set being played are on stream, and nothing else is", async () => {
+    const x = await switching();
+    const { w, setups } = x, side = setups.get("side"), side3 = setups.get("side3");
+    await load(setups.main, x.open[0]); await load(side, x.open[1]); await load(side3, x.open[2]);
+    x.start("main"); x.start("side");
+    assert.deepStrictEqual(await x.later(20000), ["Game", "main"], "off until it's turned on");
+    assert.ok(x.scenes.set({ overlay: true }).ok);
+    assert.deepStrictEqual(await x.later(1000), ["Multi", "main", "side"]);
+    wholeSeveral(x, ["main", "side"]);
+    assert.strictEqual(setups.open.id, "main", "the dock's tab is left where it is");
+    // A Wii with no names, and one being used for friendlies, aren't sets.
+    x.start("side2");
+    side3.setTracking(false); x.start("side3");
+    assert.deepStrictEqual(await x.later(20000), ["Multi", "main", "side"]);
+    // Nor is a game on a set already reported, or one whose file stopped growing.
+    x.end("side3"); await x.later(); side3.setTracking(true); await load(side3, x.open[2]);
+    x.start("side3"); side3.store.markReported(side3.store.scoreboard().setId);
+    assert.ok(side3.store.scoreboard().reported);
+    assert.deepStrictEqual(await x.later(20000), ["Multi", "main", "side"]);
+    x.end("side3"); await x.later(); side3.store.clearSet(); await load(side3, x.open[2]);
+    side3.source.quietMs = () => 90000; x.start("side3");
+    assert.deepStrictEqual(await x.later(20000), ["Multi", "main", "side"]);
+    x.end("side3"); await x.later(); side3.source.quietMs = () => 0; x.start("side3");
+    assert.deepStrictEqual(await x.later(START_MS - 500), ["Multi", "main", "side"], "a moment for its picture and its names");
+    assert.deepStrictEqual(await x.later(1000), ["Multi", "main", "side", "side3"]);
+    // Between games it's waited for, with others playing; past a real break it isn't.
+    x.end("main");
+    assert.deepStrictEqual(await x.later(BREAK_MS - 1000), ["Multi", "main", "side", "side3"]);
+    assert.deepStrictEqual(await x.later(1500), ["Multi", "side", "side3"], "Main's player camera isn't gone to: others are playing");
+    x.start("main");
+    assert.deepStrictEqual(await x.later(MIN_MS), ["Multi", "main", "side", "side3"], "back, and big");
+    // One change is seen before the next.
+    await x.later(MIN_MS); x.end("side3"); side3.store.clearSet();
+    assert.deepStrictEqual(await x.later(1000), ["Multi", "main", "side"]);
+    await load(side3, x.open[2]); x.start("side3");
+    assert.deepStrictEqual(await x.later(MIN_MS - 2000), ["Multi", "main", "side"]);
+    assert.deepStrictEqual(await x.later(2000), ["Multi", "main", "side", "side3"]);
+    // Won: seen for a moment, then off.
+    x.end("side"); x.start("side"); x.end("side"); x.start("side"); x.end("side");
+    assert.ok(side.store.scoreboard().isWon);
+    assert.deepStrictEqual(await x.later(WON_MS - 1000), ["Multi", "main", "side", "side3"]);
+    assert.deepStrictEqual(await x.later(1500), ["Multi", "main", "side3"]);
+    x.end("main"); await x.later(BREAK_MS + 1000);
+    assert.deepStrictEqual([w.program, setups.onStream.map((s) => s.id).join(), setups.camera, setups.open.id], ["Game", "side3", false, "main"], "one by itself, without Main's camera");
+    whole(x);
+    // Everybody's between games: nothing changes, until it's plain nobody is coming back.
+    x.end("side3"); w.dark.add("Slippi"); w.dark.add("Slippi side3");
+    assert.deepStrictEqual(await x.later(IDLE_MS - 1000), ["Player", "side3"], "where its stats popup is, still without the camera");
+    assert.deepStrictEqual(await x.later(1500), ["Player", "main"]);
+    assert.ok(setups.camera && !cuts(w).slice(-1).includes("Game"), "straight to the camera, not by way of a black game");
+    whole(x);
+    x.done();
+  });
+
+  await test("auto overlay leaves alone what the operator put on, a break, a popup and a closed mirror; and says why it's waiting", async () => {
+    let shut = "side2";
+    const x = await switching({ isOpen: (nick) => nick !== shut });
+    const { w, setups } = x, side = setups.get("side");
+    for (const [i, s] of setups.all().entries()) await load(s, x.open[i]);
+    x.scenes.set({ overlay: true });
+    for (const s of setups.all().slice(0, 3)) x.start(s.id);
+    assert.deepStrictEqual(await x.later(MIN_MS), ["Multi", "main", "side"], "side2 has no mirror to show");
+    shut = "side";
+    assert.deepStrictEqual(await x.later(MIN_MS + 500), ["Multi", "main", "side2"], "closing one takes it off, opening one puts it on");
+    shut = null;
+    // On another scene: not until it's back.
+    w.scenes.Break = []; w.program = "Break";
+    assert.deepStrictEqual(await x.later(20000), ["Break", "main", "side2"]);
+    assert.match(x.scenes.snapshot().note, /OBS is on "Break"/);
+    w.program = "Multi";
+    // The popup is let finish.
+    const shot = setups.main.store.statsShot.bind(setups.main.store);
+    setups.main.store.statsShot = () => ({ ...shot(), shown: true, since: x.t });
+    assert.deepStrictEqual(await x.later(20000), ["Multi", "main", "side2"]);
+    delete setups.main.store.statsShot;
+    // OBS refuses: what was on stays, it's said, and tried again after a while.
+    w.asked = 0;
+    w.before = (q) => { if (/^SetSceneItem/.test(q)) { w.asked++; throw new Error("it said no"); } };
+    assert.deepStrictEqual(await x.later(5000), ["Multi", "main", "side2"]);
+    assert.match(x.scenes.snapshot().note, /isn't on yet: .*it said no/);
+    const asked = w.asked;
+    assert.deepStrictEqual(await x.later(5000), ["Multi", "main", "side2"]);
+    assert.strictEqual(w.asked, asked, "not over and over");
+    w.before = null;
+    assert.deepStrictEqual(await x.later(16000), ["Multi", "main", "side", "side2"]);
+    assert.strictEqual(x.scenes.snapshot().note, null);
+    // By hand: that's what stays on, and it's off after a restart too.
+    assert.ok((await x.air.put({ id: "side", camera: true })).ok);
+    assert.strictEqual(x.scenes.snapshot().overlay, false);
+    assert.deepStrictEqual(await x.later(60000), ["Game", "side"]);
+    const again = createSceneSwitcher({ setups, onAir: x.air, obs: x.obs, program: () => null, mainPicture: () => null, file: path.join(x.dataDir, "scene-switcher.json"), log: () => {} });
+    assert.deepStrictEqual([again.snapshot().overlay, again.snapshot().playerCam], [false, true]);
+    // …and with the camera, since that's how it was put on.
+    x.scenes.set({ overlay: true });
+    assert.deepStrictEqual(await x.later(MIN_MS), ["Multi", "main", "side", "side2"]);
+    x.end("main"); x.end("side2");
+    await x.later(BREAK_MS + 20000);
+    assert.deepStrictEqual([setups.onStream.map((s) => s.id), setups.camera], [["side"], true]);
+    x.off = x.s.off = true;
+    x.start("main");
+    assert.deepStrictEqual((await x.later(20000)).slice(1), ["side"], "nothing is guessed with OBS gone");
+    x.done();
+  });
+
+  await test("back from a break with several on, Auto has them all shown again, not one of them alone", async () => {
+    const x = await switching({ sides: SIDES });
+    const { w, setups } = x;
+    await load(setups.main, x.open[0]); await load(setups.get("side"), x.open[1]);
+    x.scenes.set({ overlay: true });
+    x.start("main"); x.start("side");
+    assert.deepStrictEqual(await x.later(MIN_MS), ["Multi", "main", "side"]);
+    // Out of it by hand, straight to one game: that's what the operator wants to see.
+    w.program = "Game";
+    assert.deepStrictEqual(await x.later(5000), ["Game", "main", "side"]);
+    w.scenes.Bracket = []; w.program = "Bracket";
+    assert.deepStrictEqual(await x.later(5000), ["Bracket", "main", "side"]);
+    w.program = "Game";
+    assert.deepStrictEqual(await x.later(1000), ["Multi", "main", "side"]);
+    // Off, nothing is changed for them.
+    x.scenes.set({ overlay: false });
+    w.program = "Bracket"; await x.later(1000);
+    w.program = "Game";
+    assert.deepStrictEqual(await x.later(5000), ["Game", "main", "side"]);
+    x.done();
+  });
+
+  await test("a stats popup that stays until it's taken down holds Auto for a minute, not for good", async () => {
+    const x = await switching({ sides: SIDES });
+    const { setups } = x, side = setups.get("side");
+    await load(setups.main, x.open[0]); await load(side, x.open[1]);
+    x.scenes.set({ overlay: true });
+    x.start("side");
+    assert.deepStrictEqual(await x.later(BREAK_MS + MIN_MS), ["Game", "side"]);
+    x.end("side");
+    const shot = side.store.statsShot.bind(side.store), since = x.t;
+    side.store.statsShot = () => ({ ...shot(), shown: true, since });
+    x.start("main");
+    assert.deepStrictEqual((await x.later(50000)).slice(1), ["side"]);
+    assert.deepStrictEqual((await x.later(15000)).slice(1), ["main"]);
+    x.done();
+  });
+
+  await test("a cut is asked for once: a transition longer than the looks between is left to end", async () => {
+    const x = await switching({ sides: SIDES });
+    const { w } = x;
+    let t = 0;
+    const obsScene = createObsScene({ obs: x.obs, io: { emit() {} }, now: () => t });
+    obsScene.start();
+    const s = createSceneSwitcher({ setups: x.setups, onAir: x.air, obs: x.obs, now: () => t, log: () => {}, mainPicture: () => "Slippi",
+      program: () => obsScene.snapshot().program, changing: obsScene.changing });
+    const later = async (ms) => { for (const end = t + ms; t < end;) { t += 500; await s.look(); await s.pick(); } };
+    w.program = "Player"; w.moves = true;
+    w.socket.emit("CurrentProgramSceneChanged", { sceneName: "Player" });
+    await later(3000); // OBS's Move takes a second, and the scene is only told at its end
+    assert.deepStrictEqual(cuts(w), ["Game"], "asked again, it starts over and never ends");
+    w.land();
+    await later(3000);
+    assert.deepStrictEqual(cuts(w), ["Game"]);
+    // The operator's own, on its way to the break: nothing cuts across it.
+    w.dark.add("Slippi");
+    w.landing = "Player"; w.socket.emit("SceneTransitionStarted", {});
+    await later(3000);
+    assert.deepStrictEqual(cuts(w), ["Game"]);
+    // An end that never came doesn't stop it for good.
+    await later(10000);
+    assert.deepStrictEqual(cuts(w), ["Game", "Player"]);
+    x.done();
+  });
+
+  await test("what OBS refused is put right by itself: a change left half done, and a cut that never came", async () => {
+    const x = await switching({ sides: SIDES });
+    const { w, setups } = x;
+    await load(setups.main, x.open[0]); await load(setups.get("side"), x.open[1]);
+    // Its sound won't come on, and by then its picture won't go off again.
+    let sets = 0;
+    w.before = (q) => { if (/^SetSceneItemEnabled/.test(q) && ++sets > 1) throw Object.assign(new Error("no"), { code: 600 }); };
+    assert.strictEqual((await x.air.put({ id: "side", camera: true })).ok, false);
+    assert.ok(w.on("GameScene").includes("Slippi side"), "a mix of the two");
+    w.before = null;
+    await until(() => !x.air.problem(), "OBS put right");
+    whole(x);
+    // The auto overlay's own cut, with nobody there to press it again.
+    x.scenes.set({ overlay: true });
+    w.before = (q) => { if (q === "SetCurrentProgramScene") throw Object.assign(new Error("no"), { code: 600 }); };
+    x.start("main"); x.start("side");
+    assert.deepStrictEqual(await x.later(MIN_MS), ["Player", "main", "side"]);
+    assert.match(x.scenes.snapshot().note, /OBS didn't cut/);
+    w.before = null;
+    assert.deepStrictEqual(await x.later(6000), ["Multi", "main", "side"]);
+    assert.strictEqual(x.scenes.snapshot().note, null);
+    // A scene picked in OBS by hand isn't a cut that never came.
+    w.program = "Player";
+    assert.deepStrictEqual(await x.later(20000), ["Player", "main", "side"]);
+    // …nor one picked while a cut was still being tried.
+    w.program = "Multi"; x.scenes.set({ playerCam: false });
+    w.before = (q) => { if (q === "SetCurrentProgramScene") throw Object.assign(new Error("no"), { code: 600 }); };
+    setups.get("side").store.clearSet();
+    assert.deepStrictEqual(await x.later(2000), ["Multi", "main"]);
+    w.before = null; w.program = "Player";
+    assert.deepStrictEqual(await x.later(20000), ["Player", "main"]);
+    x.done();
+  });
+
+  await test("the dock turns the scene switcher's two halves on and off, and says what's in its way", async () => {
+    const x = await switching();
+    const d = await dock(x, { onAir: x.air, scenes: x.scenes });
+    const auto = () => d.key(d.$("#air-row"), "Auto");
+    await until(() => auto() && !auto().hidden, "the Auto key");
+    d.click(d.$("#air-row"), "Auto");
+    await until(() => { d.manage.publish(); return auto().classList.contains("lit"); }, "it's on");
+    assert.ok(x.scenes.snapshot().overlay && d.$("#scenes-overlay").checked);
+    x.w.scenes.Break = []; x.w.program = "Break";
+    await x.later();
+    await until(() => { d.manage.publish(); return /Auto: OBS is on "Break"/.test(d.$("#air-note").textContent) && !d.$("#air-note").hidden; }, "what it's waiting for");
+    x.w.program = "Game";
+    d.click(d.$("#air-row"), "side");
+    await until(() => { d.manage.publish(); return !auto().classList.contains("lit"); }, "off, by a press on a Wii");
+    d.$("#scenes-cam").checked = false;
+    sandbox.fire(d.$("#scenes-cam"), "change");
+    await until(() => !x.scenes.snapshot().playerCam, "the camera's switch");
+    assert.strictEqual((await d.press("/api/setups/auto", { overlay: "yes" })).status, 409);
+    d.close();
+    x.done();
   });
 
   await wait(20);

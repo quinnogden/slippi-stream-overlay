@@ -25,7 +25,7 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 | Dock: Series and theme | Hundred Acres (the `hundred-acres` pack) | Bair Necessities (the series; `theme.css` untouched) |
 | Scenes | Built by hand: Game, Player, Commentators, Bracket, PlayerRoom, ReplayScene, Starting Soon Stages, SideCam, Sponsor, MultiView, over nested GameScene, PlayerCamScene, CommentatorCamScene, PlayerRoomCamScene and OverlayScene | **Only the scripts' scenes** (rebuilt 2026-12-17: the TSH-era scenes, groups and meme overlays are gone; the old file is in the gitignored `.scratch/obs-backup/`): every "Bair …" scene from `app/scripts/bair-obs.js`, and "Clip Feed" and "Clip Feed · Playback". Re-run both after an app update |
 | The game | `Slippi`, a capture of the Launcher's Dolphin mirror, in GameScene (cropped L251 R243); its sound is `MeleeAudio` | `Slippi` too, its capture matching **Slippi Dolphin.exe** rather than the window's title (the title carries Dolphin's version and renderer, so an update unhooked it), cropped L306 R299 into the 73:60 frame, under `GameHDMI` (HDPro 3, the game off a capture card), which the app turns on between games and off during them ([BAIR.md](BAIR.md#the-games-source-and-the-auto-channel)). The mirror's sound is its own Capture Audio; the card's is `MeleeAudio` (HDPro Audio 3) |
-| More than one Wii | `node app/scripts/side-setup-obs.js`: a picture and a sound for each beside `Slippi` in GameScene, "Slippi · Sound" for Main's, the scene `Multi` for several at once, and the popup by itself in Player ("Stats · No camera", off) for a Wii with no camera ([WII.md](WII.md#putting-one-on-stream)) | Main only |
+| More than one Wii | `node app/scripts/side-setup-obs.js`: a picture and a sound for each beside `Slippi` in GameScene, "Slippi · Sound" for Main's, the scene `Multi` for several at once, and the popup by itself in Player ("Stats · No camera", off) for a Wii with no camera ([SEVERAL-WIIS.md](SEVERAL-WIIS.md#putting-a-wii-on-stream)) | Main only |
 | Player cameras | **One**: `PlayerCam` (OBSBOT Tail Air) with both players side by side, shown whole | **Two**: `Player1Cam` (HDPro 1) and `Player2Cam` (HDPro 2), capture-card inputs. Plus `CommentatorCam` (Anker PowerConf C200) for TOSHIBAIR and `PlayerRoomCam` (the OBSBOT Tail Air) for the room |
 | Sound | Each scene's own mics | **"Bair Audio"**: `MeleeAudio`, `CommentaryMic`, `Yeti` and `Slippi` (off the frame, for its sound), nested at the bottom of every channel's scene, so every channel, the Den and each move carry it. Mute in the mixer |
 | Clip feed (`clip-feed-obs.js`) | `--cam-split "PlayerCam"`: its left half is the left player's camera, its right half the right's, each reaching ~50px past the middle so it fills the highlights frame's 466×504 camera hole. Clips go to `C:\Stream Stuff\Videos\Clip Feed`, 15s each | `--cam-left "Player1Cam" --cam-right "Player2Cam" --no-break` (no break scenes: ZAINITH is the break), into the same folder |
@@ -47,7 +47,7 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 |---|---|---|---|---|---|
 | **Source Record** | 0.5.0 | PD | 0.5.0 | **yes: the clip feed** | Keep |
 | **Move** | 3.2.2 | PD | 3.2.2 | **yes: `Bair Move`** | Keep |
-| Advanced Scene Switcher | 1.37.2 | PD | 1.37.2 | no | Keep. Delete the stale `obs-plugins\64bit\adv-ss-plugins` folder (2024 module DLLs with no main DLL) |
+| Advanced Scene Switcher | 1.37.2, **removed 2026-12-24** | — | 1.37.2 | no: the app does its job | Moved to `C:\Stream Stuff\obs-backup-2026-12-24` ([below](#advanced-scene-switcher-replaced)). Delete the stale `obs-plugins\64bit\adv-ss-plugins` folder (needs an administrator); OBS doesn't load it |
 | DistroAV (NDI) | 6.2.2 | PD | 6.2.2 | no | Keep |
 | Composite Blur, Advanced Masks, Stroke Glow Shadow | 1.6.1 each | PD | 1.6.1 | no | Keep (the OBS 33 builds) |
 | Retro Effects, Noise | 1.1.1 each | PD | 1.1.1 | no | Keep |
@@ -80,7 +80,7 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 
 **Done on this PC** (steps 1 to 5 by 2026-12-22; what's left of 6 is in [BAIR.md](BAIR.md#where-the-checklist-stands-2026-12-22)). The full order, with a check after each step, is BAIR.md parts B–F. For the next OBS update it comes down to:
 
-1. **Back up** (BAIR.md step 4): Scene Collection → Export for **BairSceneCollection** and **MeleeTournamentHundredAcres**, Profile → Export, into a dated folder; and in Advanced Scene Switcher, **Export** its settings (its macros live in the scene collection, and a failed plugin load once let OBS overwrite a collection).
+1. **Back up** (BAIR.md step 4): Scene Collection → Export for **BairSceneCollection** and **MeleeTournamentHundredAcres**, Profile → Export, into a dated folder.
 2. **OBS 33.0.1 → 33.0.2 or newer** (step 5). Check Help → About.
 3. **Install Source Record, update Move** (step 6). Restart OBS: Move is in Scene Transitions → +, Source Record in a scene's Filters → +.
 4. **Replay buffer off, `auto_replays.py` removed** (step 8).
@@ -134,7 +134,9 @@ None of these is needed. They're here so a future idea starts from what's known.
 - **Move Action** fires at a move's start and end: a frontend action, visibility, mute, hotkey, filter enable, a UDP packet, **any obs-websocket request**, or a **vendor event on vendor `move`**, which is how OBS could tell the app a move happened.
 - **Move DirectShow** drives a UVC webcam's real pan, tilt, zoom and focus. Capture cards expose none of it.
 
-### Advanced Scene Switcher (installed)
+### Advanced Scene Switcher (replaced)
+
+**The app's own scene switcher does this since 2026-12-24** ([SEVERAL-WIIS.md](SEVERAL-WIIS.md#what-changes-by-itself)): the player camera between games, and the overlay for one to four Wiis. **While the plugin is loaded the app leaves the player camera to it**, so nothing changes until it's gone. **It came out of the stream PC on 2026-12-24**: the plugin and a copy of both scene collections, macros included, are in `C:\Stream Stuff\obs-backup-2026-12-24`, with a note on putting them back. What follows is for anyone who does.
 
 Everything is a macro, evaluated every **300ms**; conditions combine left to right. Trigger modes: always, only when the result changes, when any condition changes, when any condition rises. **Use "only when the result changes" on any macro that switches scenes**, or it re-switches every tick and fights the operator. A paused macro isn't evaluated at all (keep the costly Video condition paused when idle). **Its HTTP server binds 0.0.0.0**, which exposes it on venue Wi-Fi and Tailscale.
 

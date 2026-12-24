@@ -1,30 +1,34 @@
 # Tournament day
 
-What to check before doors, and what to press when something breaks. Written for a Bair Necessities night; most of it holds for Hundred Acres too.
+What to check before doors, and what to press when something breaks. For either series: what's only for one says so.
 
 **When something looks wrong, look at the top of the dock first.** Most faults show there as a line that says what's wrong, many with a key that fixes it.
 
 ## Before doors
 
 1. **Start the app, then OBS.** `start.bat`, wait for the dock's address, then open OBS. Leave the app's window open all night.
-2. **Match OBS to the series.** OBS → Scene Collection → **BairSceneCollection**. In the dock, press the series' name at the top left → On stream → **Bair Necessities**.
+2. **Match OBS to the series.** In OBS, Scene Collection → **MeleeTournament(HundredAcres)** or **BairSceneCollection**. In the dock, press the series' name at the top left → On stream → the same one.
 3. **Plug in every camera and start the Slippi mirror**, then run the check. It names anything missing:
 
    ```powershell
    node app/scripts/preflight.js
    ```
 
-4. **On Prep, OBS health:** **Watch** is on, and the game's sound is **MeleeAudio** (picked in Settings → OBS).
-5. **Press every channel once:** Ctrl+Alt+3, 4, 5, 6, 1, 2, 0.
-6. **Play one game on the stream setup.** The score goes up by itself, you can hear the game, and both cameras move.
-7. **Press Save clip** and see it listed under the key.
-8. **Clear the dock's problem lines.** "Not streaming" is the only one that should be left.
+4. **On Prep:** press **Singles** or **Doubles** in Tonight's event, and check the **Best-of rules** are tonight's format.
+5. **OBS health**, on the same page: **Watch** is on, and **Game audio** (Settings → OBS) names the input the game's sound comes from.
+6. **Go through the stream once.** Bair: press every channel, Ctrl+Alt+3, 4, 5, 6, 1, 2, 0. Hundred Acres: click through the scenes in OBS.
+7. **Play one game on the stream setup.** The score goes up by itself, you can hear the game, and the player cameras move. Hundred Acres: the player camera comes on after the game.
+8. **Press Save clip** and see it listed under the key.
+9. **Clear the dock's problem lines.** "Not streaming" is the only one that should be left.
 
 **With more than one Wii** (Hundred Acres):
 
 1. In the Slippi Launcher's Console Mirror, press **Connect** on every Wii, and **Mirror** on the ones you'll show.
 2. Play a game on each: its tab at the top of the dock shows the game live, then the score.
 3. Put each one you'll show on stream once, listen to it, and put Main back.
+4. Decide whether **Auto** picks what's on stream ([what it does](SEVERAL-WIIS.md#auto-overlay)). It's off until you press it.
+
+**To leave it running by itself** ([HANDS-OFF.md](HANDS-OFF.md)): press **Fill in characters** on the Player list, check you're logged in to LuckyStats, then turn **Hands-off** on for each Wii. Tell people which setups are for sets: friendlies played on one can look like a set.
 
 ## If it breaks
 
@@ -74,6 +78,7 @@ What to check before doors, and what to press when something breaks. Written for
 | **It says friendlies, but it's a set** | **It's a set**. The games it skipped are scored too. Too late for that: look under Waiting for a name. |
 | **Sets under Waiting for a name** | Tap the set each one was. It's reported then, not before. |
 | **"Not reported by itself"** | The line says why. Check the score and press **Report**. |
+| **"A long break between two games, so one may be missing"**, **"Nothing was connected to this Wii for a while"** | Ask the players the score. Add a missing game with **+**, then **Report**. |
 | **"Not reported yet"** | start.gg didn't take it. It tries again every minute. |
 | **Games aren't being scored at all** | Four people are playing on a singles night, or two on a doubles one: those are left alone. Load the event being played, or load the set by hand. |
 | **You want it to stop** | Press **Hands-off**. The scoreboard stays as it is. |
@@ -85,15 +90,19 @@ What to check before doors, and what to press when something breaks. Written for
 | **"… is on the network and nothing is connected to it"** | Slippi Launcher → Console Mirror → **Connect** on that Wii. |
 | **OFF AIR on the Scoreboard** | You're changing a Wii that isn't on stream. Tap the tab marked **On air** to change the one that is. |
 | **"… mirror isn't open, so its game would be black on stream"** | Slippi Launcher → Console Mirror → **Mirror** on that Wii, then press its On stream key again. |
-| **"OBS stopped partway to …"**, **"OBS isn't showing … right"** | Press **Try again** on its line. Still bad: in OBS's `GameScene`, show that Wii's picture and sound and hide the others'. |
+| **"OBS stopped partway to …"**, **"OBS isn't showing … right"** | It tries again by itself every few seconds. In a hurry: **Try again** on its line. Still bad: in OBS's `GameScene`, show that Wii's picture and sound and hide the others'. |
 | **"… isn't ready to go on stream"** | That Wii's picture is black or frozen while it's playing: close its mirror and open it again before you put it on. |
 | **"OBS didn't cut to …"** | The Wii is on, but OBS stayed on the scene it had. Press the same key again, or pick the scene in OBS. |
+| **You want the overlay to follow the games** | **Auto**, at the end of the On stream keys: every Wii with a set being played is shown, one by itself or up to four together. Friendlies setups and closed mirrors are left out. Pressing a Wii's own key turns it off. |
+| **A score card where a small game was** | That Wii is between games, or its mirror is closed. The picture comes back with its next game. |
+| **Auto is on and a set isn't shown** | The line under the keys says why. Nothing there: its mirror is closed, it has no set on its scoreboard, or it started under 10 seconds ago. |
+| **The player camera doesn't come on between games** | Settings → OBS → **Scene switcher**: **Player camera between games** is on, and the line under it names nothing in its way. It only moves between `Game` and `Player`, with one Wii on stream. |
 | **The player camera is gone**, and the side panel is tall | That Wii is on with **No cam**. Press its own On stream key. |
 | **"OBS has no picture of it"**, **"no scene for several yet"**, **"isn't set up to go without the camera yet"**, **"isn't set up for it"** | Between sets: `node app/scripts/side-setup-obs.js` with the Hundred Acres collection open. |
 | **A Stream Deck key says "No mirror. Sure?"** | That Wii's mirror is closed, so its game would be black. Open the mirror first, or press again within 3 seconds to put it on anyway. |
 | **"The dock is on … now, so nothing was changed"** | Somebody changed the tab as you pressed. Check which tab is open and press again. |
 | **A question with another Wii's name on it** | Answer it there: it goes to that Wii, and your tab stays. |
-| **Friendlies are about to be played on a tracked Wii** | Its tab → untick **Tracking**. Tick it again before its next set. |
+| **Friendlies are about to be played on a Wii** | Its tab → **Friendlies** (under More keys). Nothing is scored or reported, and it can still go on stream, with no names. **Back to sets** before its next set. |
 | **"That set is on side"** | It's already on that Wii's scoreboard. Clear it there first if it's the wrong one. |
 
 ### OBS and the app

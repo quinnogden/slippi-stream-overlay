@@ -70,6 +70,7 @@ const { createWiiNetwork }   = require("./lib/console/wii-network");
 const { createWiiLink }      = require("./lib/console/wii-link");
 const { createMirrors }      = require("./lib/console/mirrors");
 const { createOnAir }        = require("./lib/setups/on-air");
+const { createSceneSwitcher } = require("./lib/setups/scene-switcher");
 const { createMulti }        = require("./lib/setups/multi");
 const netProbe               = require("./lib/console/net-probe");
 const { launcherConsoles }   = require("./lib/slippi-launcher");
@@ -190,10 +191,13 @@ const pictures      = createPictureWatch({
       .filter(([k, v]) => k.startsWith("cam") && typeof v === "string" && v)
       .map(([, name]) => [name, { name, role: "camera" }]));
     if (typeof names.game === "string" && names.game) out.set(names.game, { name: names.game, role: "game" });
-    // Every Wii's, each judged by its own game.
+    // Every Wii's, each judged by its own game; now and then for one that isn't on stream.
     let wiis = {};
     if (setups.all().length > 1) try { wiis = namesIn("side-setup-obs.json", collection).wiis ?? {}; } catch { /* on-air.js says so */ }
-    for (const [id, { picture }] of Object.entries(wiis)) if (setups.get(id)) out.set(picture, { name: picture, role: "game", wii: id });
+    for (const [id, { picture }] of Object.entries(wiis)) {
+      const s = setups.get(id);
+      if (s) out.set(picture, { name: picture, role: "game", wii: id, slow: !setups.onStream.includes(s) });
+    }
     return [...out.values()];
   },
 });
@@ -209,11 +213,20 @@ const autoChannel   = createAutoChannel({
 // Which Wii is on stream: OBS's picture and sound, and the overlays, together (their mirrors
 // tell which can be). `manage`, below, is the operator's side of the Wiis.
 const mirrors       = createMirrors({ wanted: () => onAir.inUse(), onChange: () => { manage.publish(); onAir.mirrorsChanged(); multi.soon(); } });
-const multi         = createMulti({ setups, shut: (s) => onAir.mirrorShut(s), emit: channel.emit });
+const multi         = createMulti({
+  setups, emit: channel.emit, shut: (s) => onAir.mirrorShut(s),
+  idle: (s) => s.tracking && !s.state.currentGameState, // a friendlies setup's games aren't read
+});
 const onAir         = createOnAir({
   setups, obs: ctx.obs, mirrors, multi, nickOf: (s) => manage.nickOf(s),
   names: (collection) => namesIn("side-setup-obs.json", collection),
   bracketOps: () => shared.bracketOps, changed: () => manage.publish(),
+});
+// What the app changes on stream by itself: the player camera between games, and which Wiis are on.
+const scenes        = createSceneSwitcher({
+  setups, onAir, obs: ctx.obs, program: () => obsScene.snapshot().program, changing: obsScene.changing, wanted: () => !series.isBair(),
+  mainPicture: (collection) => obsInputs(collection).game ?? null,
+  file: path.join(dataDir, "scene-switcher.json"), changed: () => manage.publish(),
 });
 const controlStatus = createControlStatus(ctx, main.portInfo, { bairChannels, obsScene, pictures, gameSwitch, wiiOnAir: onAir });
 // Presses Refresh for an overlay in OBS that didn't load.
@@ -257,7 +270,7 @@ const clipTv        = createClipTv({
   portraitsOf: (c) => { try { return shared.statsParts.portraits.portraitsOf(c); } catch { return null; } },
 });
 // The dock's Wii network: the Wii's address for today's setup, and the Wiis heard.
-const wiiNetwork    = createWiiNetwork({
+const wiiNetwork    = shared.wiiNetwork = createWiiNetwork({
   file: path.join(__dirname, "data", "wii-network.json"),
   emit: channel.emit, probe: netProbe, launcherConsoles,
 });
@@ -266,7 +279,7 @@ const wiiLink       = createWiiLink({
   root: config.WII_FOLDER, source: main.source, wiiNetwork, launcherConsoles, emit: channel.emit,
 });
 // Adding, changing and taking off the Wiis beside Main, and the dock's tabs.
-const manage        = createManage(shared, { wiiLink, wiiNetwork, mirrors, onAir });
+const manage        = createManage(shared, { wiiLink, wiiNetwork, mirrors, onAir, scenes });
 // Run the bracket's presses (call, start, stream, report, reset) on any set,
 // and the stream mark on each set loaded.
 const bracketOps    = shared.bracketOps = createBracketOps(ctx, {
@@ -388,6 +401,7 @@ registerRoutes(app, {
   setups,
   manage,
   onAir,
+  scenes,
   store,
   event: ctx.event,
   startgg: ctx.startgg,
@@ -519,8 +533,10 @@ autoChannel.start();
 bairSoon.start();
 clipTv.start();
 obsScene.start();
+multi.start();
 pictures.start();
 onAir.start();
+scenes.start();
 ctx.obs.applySettings();
 
 ctx.event.start();

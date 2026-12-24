@@ -9,7 +9,7 @@ serves every OBS overlay, and gives the stream operator one panel to drive it al
 
 ![Windows](https://img.shields.io/badge/platform-Windows-0078D6)
 ![Node 18+](https://img.shields.io/badge/node-18%2B-339933)
-![OBS 28+](https://img.shields.io/badge/OBS-28%2B-302E31)
+![OBS 33+](https://img.shields.io/badge/OBS-33.0.2%2B-302E31)
 ![start.gg](https://img.shields.io/badge/brackets-start.gg-E0393E)
 
 <img src="docs/images/hero.png" alt="The scoreboard over the game capture, with the side panel's head-to-head card and win projection beside the webcam" width="100%">
@@ -23,13 +23,16 @@ serves every OBS overlay, and gives the stream operator one panel to drive it al
 ## Why use it
 
 - 🎮 **Scores update by themselves.** Characters, costumes and the winner of each game come straight from Slippi as the game is played.
-- 🏆 **The bracket comes from start.gg.** Load the next set in one tap, then press **Report** when it's done. Nobody has to open the bracket page.
-- 🖥️ **Seven OBS overlays, one look.** The scoreboard, players bar, side panel, bracket, casters, replay frame and stats popup all share a theme pack you can swap.
+- 🏆 **The bracket comes from start.gg.** Load the next set in one tap, then press **Report** when it's done, or let the app report it. Nobody has to open the bracket page.
+- 🤖 **Sets can run with nobody at the desk.** [Hands-off](#hands-off-sets) works out which set is being played from the characters, scores it, reports it, uploads the replays and waits for the next. When it isn't sure, it asks.
+- 🕹️ **Up to four Wiis at once.** [Each runs its own sets](#more-than-one-wii), and any of them can go on stream, by itself or together.
+- 🖥️ **One look for every overlay.** The scoreboard, players bar, side panel, bracket, casters, replay frame, stats popup and several-Wiis scene all share a theme pack you can swap.
 - 📈 **Set stats after every game.** A popup puts the game just played beside the set so far, read from the replays, and wraps up the set once it's won.
 - 📊 **Player stats on stream.** The side panel shows each player's recent results, their run through today's bracket and their head-to-head. Add a [luckystats.gg](https://luckystats.gg) key for rankings and a win projection.
 - ⚔️ **Crew battles built in.** Stocks carry from game to game and are scored from Slippi, just like a normal set.
 - 🚦 **OBS problems show before chat sees them.** Lights and a problems bar in the dock flag a set loaded while you're not live, game audio that's muted or silent mid-game, dropped frames, a missed recording and an overlay that didn't load (with a button to refresh it).
 - 🎬 **Combos clip themselves.** When a big combo lands, the app saves a clip of the game and both players' cameras, and the clips play back on your break scene.
+- 🎛️ **A Stream Deck that follows the stream.** Its keys change with the scene on air, and light up with what's on.
 - 🧠 **It learns your players.** Pronouns and mains are kept in a player database, and mains are learned from what people actually play.
 
 It replaced [Tournament Stream Helper (TSH)](https://github.com/joaorb64/TournamentStreamHelper), which this repo used to feed. Now there's only one thing to run.
@@ -43,7 +46,9 @@ It replaced [Tournament Stream Helper (TSH)](https://github.com/joaorb64/Tournam
 | [Requirements](#requirements) | [The dock](#the-dock) | [Theme packs](#theme-packs) |
 | [Quick start](#quick-start) | [How scoring works](#how-scoring-works) | [Combo clipper](#combo-clipper) |
 | [Adding it to OBS](#adding-it-to-obs) | [Reporting to start.gg](#reporting-to-startgg) | [Troubleshooting](#troubleshooting) |
-| | [Crew battles](#crew-battles) | [For developers](#for-developers) |
+| | [Hands-off sets](#hands-off-sets) | [For developers](#for-developers) |
+| | [More than one Wii](#more-than-one-wii) | |
+| | [Crew battles](#crew-battles) | |
 | | [The overlays](#the-overlays) | |
 | | [Set stats](#set-stats) | |
 
@@ -54,10 +59,11 @@ It replaced [Tournament Stream Helper (TSH)](https://github.com/joaorb64/Tournam
 | You need | Why |
 |---|---|
 | [**Node.js 18+**](https://nodejs.org) | Runs the app. |
-| **Slippi Desktop App** | Set to spectate/mirror mode, so it writes live `.slp` files to a folder. |
+| **Slippi Desktop App** | Connected to the Wii (Console Mirror) or spectating, so it writes live `.slp` files to a folder. |
 | **OBS 33.0.2+** | The overlays are built for its browser (Chromium 150), and its built-in obs-websocket feeds the OBS health lights, the [combo clipper](#combo-clipper) and Bair's channels. |
 | The **Source Record** OBS plugin | For combo clips and the break scene's clips ([details](#combo-clipper)). Without it there are no clips; everything else works. |
 | *Optional:* the **Move** OBS plugin | Bair Necessities' channel-change zoom. Without it each change is a fade. |
+| *Optional:* a 15-key **Stream Deck** | For the [Slippi Dock plugin](docs/STREAM-DECK.md). |
 
 What the stream PC's OBS has, and what to update, is [docs/OBS.md](docs/OBS.md).
 
@@ -88,8 +94,10 @@ module.exports = {
 - **`STARTGG_TOKEN`**: create one at [start.gg → Developer Settings](https://start.gg/admin/profile/developer). You can only view it once, and it expires after a year. Without it, brackets still load, but **Start**, **Report** and the side panel's player stats are turned off.
 - **`SLP_FOLDER`**: the folder Slippi writes live games into. The app won't start if this folder doesn't exist.
 
+Once the app runs, the token, the LuckyStats keys and the folders can also be set in the dock, under **Settings → Accounts**. What's set there wins over this file.
+
 > [!WARNING]
-> Put the token (and any other key) in `config.local.js` only, never in `config.js`. `config.local.js` is gitignored; `config.js` is committed.
+> Put the token (and any other key) in `config.local.js` or the dock, never in `config.js`. `config.js` is committed; the other two are gitignored.
 
 <details>
 <summary><b>Other settings</b> (all optional, with working defaults)</summary>
@@ -99,7 +107,7 @@ module.exports = {
 | Setting | Where | What it does |
 |---|---|---|
 | `LUCKYSTATS_KEY` | `config.local.js` | A [luckystats.gg](https://luckystats.gg) API key (from your account settings there). Adds Lucky Rank, class, region and a win projection to the [side panel](#side-panel). |
-| `LUCKYSTATS_UPLOAD_KEY` | `config.local.js` | A luckystats.gg **upload** key (`l7u_…`, Account → API → App uploads). Sends each [stream set's replays](#stream-set-replays) to LuckyStats. |
+| `LUCKYSTATS_UPLOAD_KEY` | `config.local.js` | A luckystats.gg **upload** key (`l7u_…`, Account → API → App uploads), or press **Log in** under Settings → Accounts instead. Sends each [stream set's replays](#stream-set-replays) to LuckyStats. |
 | `REPLAY_ARCHIVE_FOLDER` | `config.local.js` | A folder to copy each stream set's replays into, one folder per set. |
 | `BAIR_VIDEO_FOLDER` | `config.local.js` | The folder the Bair series' break videos are picked from (the dock's Soon blocks). |
 | `BRACKETS` | `config.js` | Your series' start.gg short link, for the [Singles / Doubles buttons](#switching-brackets). |
@@ -148,6 +156,8 @@ Add each overlay as a **Browser Source**. You don't need to type these: the dock
 | Highlights | `http://localhost:5001/o/highlights` | 1920 × 1080 |
 | Casters | `http://localhost:5001/o/casters` | any |
 | Set stats | `http://localhost:5001/o/set-stats` | 1920 × 1080 (optional: the Players bar draws it too; as its own source, above the bar, with the bar on `?stats=0`) |
+
+[More than one Wii](#more-than-one-wii) adds `/o/multi`, in a scene a script makes. Bair Necessities' pages are made by a script too ([docs/BAIR.md](docs/BAIR.md)).
 
 > [!IMPORTANT]
 > On **every** browser source, uncheck **"Shutdown source when not visible"** and **"Refresh browser when scene becomes active"**.
@@ -210,7 +220,7 @@ Under **Pages** there are ready-made pages for a helper with one job: **Clips de
 | **Start** / **Report** | start.gg's "Start match" and the result report, for sets loaded from start.gg. See [Reporting](#reporting-to-startgg). |
 | **Stats** | Puts the [stats popup](#set-stats) up, or takes it down. |
 | **Save clip** | Saves the last 15 seconds. |
-| **More keys** | The rest: Clear score, Doubles, Clear set (for friendlies), Reload overlays. |
+| **More keys** | The rest: Clear score, Doubles, Clear set, Reload overlays, [**Hands-off**](#hands-off-sets), and **Friendlies** (stops scoring this Wii's games). |
 
 Loading over a set, clearing one, or unlinking it from start.gg leaves an **Undo** for 8 seconds.
 
@@ -227,6 +237,9 @@ The hotkeys are **global**, so they work in whichever window has focus (OBS, Dol
 | Clear the score | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd> |
 | Stats popup up or down | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> |
 | Save a clip | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> |
+| Clips playing: back / next | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>,</kbd> / <kbd>.</kbd> |
+| Clips playing: slower / faster / normal | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>-</kbd> / <kbd>=</kbd> / <kbd>/</kbd> |
+| A Wii on stream | not set: `airMain`, `airSide`, `airSide2`, `airSide3` |
 | Bair channels (Bair on) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>3</kbd> <kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd> <kbd>1</kbd> <kbd>2</kbd> <kbd>0</kbd>, cameras <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd>, room <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> |
 
 <details>
@@ -236,9 +249,13 @@ The hotkeys are **global**, so they work in whichever window has focus (OBS, Dol
 
 - Change each action with `HOTKEYS` in `config.local.js`. Every chord needs Ctrl, Alt or Win, and `null` turns a hotkey off.
 - Modifiers must match exactly, and holding a key down fires it once.
-- If the `uiohook-napi` native module can't load, the app falls back to single keys typed into its own console window (`s` `x` `1` `2` `q` `w` `0` `g` `c`, plus `3` `4` `5` `6` `r` `b` `d` `7` `8` `9` `o` for Bair). **Settings → This PC → Hotkeys** tells you when this happens.
+- If the `uiohook-napi` native module can't load, the app falls back to single keys typed into its own console window (`s` `x` `1` `2` `q` `w` `0` `g` `c`, `,` `.` `-` `=` `/` for the clips playing, plus `3` `4` `5` `6` `r` `b` `d` `7` `8` `9` `o` for Bair). **Settings → This PC → Hotkeys** tells you when this happens.
 
 </details>
+
+### Stream Deck
+
+The **Slippi Dock** plugin puts the dock's keys on a 15-key Stream Deck, and the deck changes page with the scene on air. Building and installing it: [docs/STREAM-DECK.md](docs/STREAM-DECK.md).
 
 ---
 
@@ -278,7 +295,9 @@ Doubles is detected automatically when a game has four players on Slippi teams. 
 
 ## Reporting to start.gg
 
-When a set loaded from start.gg is finished, press **Report**. The dock shows the winner and score and **asks before sending anything**; reporting is always manual. It sends every game's winner, so start.gg shows the real score.
+When a set loaded from start.gg is finished, press **Report**. The dock shows the winner and score and asks before sending anything. It sends every game's winner, so start.gg shows the real score.
+
+**To have it done for you**, turn on **Auto-report** (Settings → The show). It starts a set after its first game, and reports it 5 seconds after a Slippi game wins it, with **Cancel** on the countdown. A score changed by hand never sets it off.
 
 **Start** handles the other end: it presses start.gg's "Start match" for the set you just loaded. It only shows while start.gg still lists the set as not started or called.
 
@@ -307,9 +326,48 @@ If your stream switches between singles and doubles, **Singles** and **Doubles**
 
 Switching never touches the scoreboard, so a set in progress is safe.
 
+**For another tournament**, open **Your tournaments** (under **All blocks**) and press **Use it**. Singles and Doubles then load that one, until **Back to the short link**.
+
 ### Stream-set replays
 
-Every set played on stream keeps its `.slp` files and a `context.json` in [Replay Reporter](https://github.com/jmlee337/replay-manager-for-slippi)'s format. With `LUCKYSTATS_UPLOAD_KEY` set, a reported set uploads to LuckyStats.gg by itself; a set the TO reports on start.gg instead uploads once start.gg shows the same score. With `REPLAY_ARCHIVE_FOLDER` set, each set is also copied there. **Stream sets** (on Wrap up) lists them, says why one is waiting, and lets you fix a game (winner, characters on the wrong names, Zelda and Sheik, a missing file) and re-upload. Uploads are only *staged* until the tournament is finished, from the dock's **Finish tournament** or by LuckyStats 6 hours after the event goes quiet.
+Every set played on stream keeps its `.slp` files and a `context.json` in [Replay Reporter](https://github.com/jmlee337/replay-manager-for-slippi)'s format. With a LuckyStats login or upload key, a reported set uploads to LuckyStats.gg by itself; a set the TO reports on start.gg instead uploads once start.gg shows the same score. With `REPLAY_ARCHIVE_FOLDER` set, each set is also copied there. **Stream sets** (on Wrap up) lists them, says why one is waiting, and lets you fix a game (winner, characters on the wrong names, Zelda and Sheik, a missing file) and re-upload. Uploads are only *staged* until the tournament is finished, from the dock's **Finish tournament** or by LuckyStats 6 hours after the event goes quiet.
+
+---
+
+## Hands-off sets
+
+With **Hands-off** on (on the Scoreboard, under **More keys**), sets run with nobody at the desk. The app matches the characters being played to the open sets in the bracket, names the set, scores it, reports it, uploads its replays, clears the scoreboard and waits for the next.
+
+- **It never reports on a guess.** When more than one set fits, or a character isn't known, it keeps scoring and asks **Which set is this?** One tap answers. A set nobody named waits under **Waiting for a name**.
+- **It holds the report when something's off**: a game that may be missing, a score changed by hand, new players on the ports.
+- **A set you load yourself is left alone.**
+- **Wrong set** takes a result, its upload and what it learned back.
+
+Press **Fill in characters** on the Player list first. It looks up everyone with no character on LuckyStats, so more sets can be named. Expect to name around half of them with a tap.
+
+How it decides, and how to try it before trusting it: [docs/HANDS-OFF.md](docs/HANDS-OFF.md).
+
+---
+
+## More than one Wii
+
+<img src="docs/images/several-wiis.png" alt="Three Wiis on stream: one big game with its names and score under it, and two smaller ones beside it, one of them a score card with no picture" width="100%">
+
+Up to four Wiis can each run their own sets. Connect each one in the Slippi Launcher, then add it in the dock under **Settings → Wii → Side setups**. Each gets a tab with its own scoreboard, and its sets are scored, reported and uploaded whether or not it's on stream.
+
+| Key | What viewers see |
+|---|---|
+| A Wii's **On stream** key | That Wii's game, sound and set |
+| **No cam** | The same without the player camera, for a Wii in another room |
+| **Several** | Two to four at once: one big, the rest small. One with its mirror closed shows a score card |
+| **Auto** | Whichever Wiis have a set being played, changing by itself |
+
+- **The tab is what you change; the On stream keys are what viewers see.** The Scoreboard says **OFF AIR** when the two differ.
+- **Player stats, the stats popup and clips** follow the Wii on stream by itself.
+- **Friendlies** on a Wii's tab stops scoring it. It can still go on stream, with no names.
+- **The player camera** comes on between games by itself, and goes when the next one starts. No OBS plugin is needed.
+
+Hundred Acres only. Adding a Wii, setting OBS up and what changes by itself: [docs/SEVERAL-WIIS.md](docs/SEVERAL-WIIS.md).
 
 ---
 
@@ -489,7 +547,7 @@ overlays/themes/hundred-acres/
 
 ## Combo clipper
 
-The app spots notable combos **while the game is being played** and saves the last 30 seconds of the **clip feed**, so the clip exists by the time the stock is over. The clip feed is an OBS scene of the game and both players' cameras with the [Source Record](https://obsproject.com/forum/resources/source-record.1285/) plugin's buffer on it, so a clip is the same clean picture whatever was on air. The app then plays the clips back on your break scene, each with its own cameras. OBS's own replay buffer isn't used. [docs/CLIP-FEED.md](docs/CLIP-FEED.md) has the details.
+The app spots notable combos **while the game is being played** and saves the last 15 seconds of the **clip feed**, so the clip exists by the time the stock is over. The clip feed is an OBS scene of the game and both players' cameras with the [Source Record](https://obsproject.com/forum/resources/source-record.1285/) plugin's buffer on it, so a clip is the same clean picture whatever was on air. The app then plays the clips back on your break scene, each with its own cameras. OBS's own replay buffer isn't used. [docs/CLIP-FEED.md](docs/CLIP-FEED.md) has the details.
 
 > [!NOTE]
 > **Clips are singles only.** Slippi's stats library only computes combos for 2-player games. That's upstream and can't be worked around, and the dock tells you so.
@@ -499,7 +557,7 @@ The app spots notable combos **while the game is being played** and saves the la
 1. Install the **Source Record** plugin and restart OBS. Turn OBS's own replay buffer off (**Settings → Output**).
 2. **OBS → Tools → WebSocket Server Settings**: turn it on, and note the port (4455) and password.
 3. In the dock's **Settings → OBS**, enter the WebSocket address and the password, then press **Save connection**.
-4. Build the clip feed: `cd app && node scripts/clip-feed-obs.js --list` to see your inputs' names, then `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>"`. It keeps 30 seconds, with the game's sound only.
+4. Build the clip feed: `cd app && node scripts/clip-feed-obs.js --list` to see your inputs' names, then `node scripts/clip-feed-obs.js --game "<input>" --cam-left "<input>" --cam-right "<input>"`. With one camera that shows both players, use `--cam-split "<input>"` in place of the two. It keeps 15 seconds, with the game's sound only.
 5. Turn the clipper **on** and press **Save clip** (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>). A clip should appear in the recent list with its file name.
 
 > [!TIP]
@@ -555,9 +613,14 @@ When the break scene comes on, it plays every clip saved since the last break, o
 | **Report or Start is greyed out or missing** | The dock shows why. See [Why is Report greyed out, or missing?](#reporting-to-startgg) |
 | **The side panel has no player cards** | They need `STARTGG_TOKEN`. A player's first set can take a minute while their history downloads. Lucky Rank and the win projection also need `LUCKYSTATS_KEY`. |
 | **No clips are saved** | Most likely causes, in order: it's a doubles set, the clip feed isn't recording (What gets clipped says why), or the thresholds are too high. **Save clip** tells an OBS problem apart from a threshold problem. |
-| **Clips start partway through the combo** | The clip feed's buffer is shorter than 20 seconds. |
+| **Clips start partway through the combo** | The clip feed's buffer is shorter than 15 seconds. Run the clip feed script again: it sets 15. |
 | **The highlights frame doesn't line up** | Add `?guides=1` and compare the labels with OBS's Edit Transform values. |
+| **OFF AIR on the Scoreboard** | You're on the tab of a Wii that isn't on stream. The tab marked **On air** is the one viewers see. |
+| **"… is on the network and nothing is connected to it"** | Press **Connect** on that Wii in the Slippi Launcher's Console Mirror. |
+| **Hands-off didn't report a set** | The line under the Scoreboard says why. Check the score and press **Report**. |
 | **A warm-up game was scored** | Take it back with **−** (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd>/<kbd>2</kbd>). The warm-up cutoff is at the top of `app/lib/handwarmer.js`. |
+
+During an event, [docs/TOURNAMENT-DAY.md](docs/TOURNAMENT-DAY.md) has what to press for each fault.
 
 ---
 
@@ -566,16 +629,16 @@ When the break scene comes on, it plays every clip saved since the last break, o
 ### How it fits together
 
 ```text
-Slippi Desktop App ──► live .slp files in SLP_FOLDER
+Slippi Desktop App ──► live .slp files, a folder per Wii
                               │  (checked every 500 ms)
                               ▼
           ┌────────────────── app/ ──────────────────┐     start.bat
           │  game reading · scoreboard · player DB   │
           │  start.gg (event, sets, report, stats)   │◄──► start.gg
-          │  OBS (clip feed saves, playback)         │◄──► OBS
+          │  OBS (Wiis on stream, clips, health)     │◄──► OBS
           └──────────────┬──────────────┬────────────┘
                          ▼              ▼
-              /o/…  OBS overlays    /dock  operator panel
+              /o/…  OBS overlays    /dock  operator panel, Stream Deck
 ```
 
 Everything is served from one port (**5001** by default).
@@ -586,6 +649,7 @@ Everything is served from one port (**5001** by default).
 |---|---|
 | [`app/`](app/) | The app: game reading, the scoreboard, start.gg, the player DB, OBS, and the dock (`public/dock/`). |
 | [`overlays/`](overlays/) | Every OBS page, the theme packs, and the character icons. Served at `/o/`. |
+| [`streamdeck/`](streamdeck/) | The Stream Deck plugin, Slippi Dock, and its two profiles. |
 | [`tests/`](tests/) | `node tests/run.js`. No framework, nothing to install. See [tests/README.md](tests/README.md). |
 | [`docs/`](docs/) | The longer guides below. |
 | `start.bat` | Starts the app, and installs dependencies on the first run. |
@@ -594,6 +658,10 @@ Everything is served from one port (**5001** by default).
 
 | Doc | Read it when you're… |
 |---|---|
+| [docs/TOURNAMENT-DAY.md](docs/TOURNAMENT-DAY.md) | running the stream tonight |
+| [docs/HANDS-OFF.md](docs/HANDS-OFF.md) | letting sets run by themselves |
+| [docs/SEVERAL-WIIS.md](docs/SEVERAL-WIIS.md) | running more than one Wii, or showing several |
+| [docs/STREAM-DECK.md](docs/STREAM-DECK.md) | setting up the Stream Deck |
 | [docs/FRESH-INSTALL.md](docs/FRESH-INSTALL.md) | setting up a machine step by step |
 | [docs/TESTING.md](docs/TESTING.md) | checking a change with no bracket running |
 | [docs/BRIDGE-API.md](docs/BRIDGE-API.md) | changing the state, events or `/api/*` routes the overlays and dock use |

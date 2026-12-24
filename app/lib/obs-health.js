@@ -177,12 +177,14 @@ function evaluate(f, app = {}, now = Date.now()) {
   for (const p of app.pictures || []) {
     const game = p.role === "game";
     const from = p.since ?? app.gameSince ?? 0;
-    if (game && !(p.live ?? gameLive)) continue;   // between games nothing says what it should show
+    // Between games nothing says what it should show. A friendlies setup's games aren't followed, but a closed mirror is still seen.
+    if (game && !(p.live ?? gameLive) && !(p.friendlies && p.shut)) continue;
     const black = p.darkSince != null && now - (game ? Math.max(p.darkSince, from) : p.darkSince) >= GRACE.black;
     const frozen = p.stillSince != null && now - (game ? Math.max(p.stillSince, from) : p.stillSince) >= GRACE.frozen;
     if (game && p.onAir === false) {
       if (black || frozen) add("obs", "warn", `black:${p.name}`, `${p.of}'s picture (${p.name}) is ${black ? "black" : "stuck"}: it isn't ready to go on stream`, restart(p.name));
-    } else if (black) add("obs", game ? "error" : "warn", `black:${p.name}`, game ? `The game's picture (${p.name}) is black` : `The camera "${p.name}" is black or unplugged`, restart(p.name));
+    } else if (black && p.shut) add("obs", "error", `black:${p.name}`, `${p.of}'s mirror is closed, so its game is black on stream: press Mirror in the Slippi Launcher`);
+    else if (black) add("obs", game ? "error" : "warn", `black:${p.name}`, game ? `The game's picture (${p.name}) is black` : `The camera "${p.name}" is black or unplugged`, restart(p.name));
     else if (frozen) add("obs", "warn", `frozen:${p.name}`, game ? `The game's picture (${p.name}) hasn't moved for ${Math.round(GRACE.frozen / 1000)} seconds` : `The camera "${p.name}" is frozen or unplugged`, restart(p.name));
   }
 

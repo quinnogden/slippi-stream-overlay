@@ -8,6 +8,10 @@
  * next game and the next set's first both come within a minute or two.
  * (Measured on this stream's files: 177 gaps inside sets, the longest 2.3
  * minutes. docs/superpowers/specs/2026-12-23-side-setup-design.md)
+ *
+ * Over MISSED_MS inside a set is room for a game nobody saw: past any real
+ * break, and with a middle game taken out of 19 real sets' it catches 18, where
+ * GAP_MS caught 13.
  */
 
 const fs = require("fs");
@@ -17,6 +21,7 @@ const { isFinished, readReplay, recentFiles } = require("../replays/slp-file");
 const { sidesOf } = require("./match");
 
 const GAP_MS = 3 * 60000;
+const MISSED_MS = 2.5 * 60000;
 
 /**
  * A finished replay, singles or doubles, as the store keeps a game once
@@ -75,4 +80,4 @@ function endOf(games) {
   return r?.startMs != null && r.lastFrame != null ? r.startMs + ((r.lastFrame + 123) / 60) * 1000 : null;
 }
 
-module.exports = { GAP_MS, readGame, filesAfter, endOf, isFinished };
+module.exports = { GAP_MS, MISSED_MS, readGame, filesAfter, endOf, isFinished, recentFiles };

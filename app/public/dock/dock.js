@@ -1501,6 +1501,7 @@
         empty: teams.filter((t) => !t.members.some((m) => m.status === "active")).map((t) => t.name),
       },
       event: !!eventTitle,
+      friendlies: isFriendlies(),
       named: !!sb.setId || sb.sides.some((s) => s.players.some((p) => p.tag)),
       fromStartgg: !!sb.setId,
       canStart: !!cs.canStart,
@@ -6488,6 +6489,7 @@
     const back = !!sb && !!sb.setId && hands.undo.includes(sb.setId);
     const says = hands.retrying ? `Not reported yet: ${hands.retrying.error}`
       : hands.hold ? `Not reported by itself: ${hands.hold}`
+      : isFriendlies() ? ""
       : back ? "Reported by hands-off" : named ? (sb && sb.byApp ? "Named by the app" : "Named by hand") : hands.on ? "Hands-off is on" : "";
     line.hidden = !says && !away;
     drawWhen(line, [says, named, back, away && n, sb && sb.setId], () => {
@@ -6641,8 +6643,8 @@
   /** A Wii that's on the network with nothing connected to it, for the lines under the header. */
   function wiiIssues() {
     if (!several()) return [];
-    return wiis.setups.filter((w) => w.tracking && w.unconnected)
-      .map((w) => ({ id: `wii:${w.id}`, level: "warn", text: `${w.name} is on the network and nothing is connected to it, so its games aren't followed. In the Slippi Launcher's console page, press Connect on ${w.nick}` }));
+    return wiis.setups.filter((w) => w.unconnected && (w.tracking || onStream().includes(w.id)))
+      .map((w) => ({ id: `wii:${w.id}`, level: "warn", text: `${w.name} is on the network and nothing is connected to it, so its games ${w.tracking ? "aren't followed" : "can't be shown"}. In the Slippi Launcher's console page, press Connect on ${w.nick}` }));
   }
 
   async function openTab(id) {
@@ -6674,9 +6676,10 @@
 
   async function putOnAir(id, { sure = false, camera = true } = {}) {
     const w = wiiOf(id);
+    const wasAuto = autoOn();
     const r = await api("/api/setups/on-air", { id, sure, camera });
     const on = `on stream${camera ? "" : " with no player camera"}`;
-    if (r.ok) return toast(r.already ? `${w.name} is already ${on}` : r.warning ? `${w.name} is ${on}, but ${r.warning}` : `${w.name} is ${on}`, !r.warning);
+    if (r.ok) return toast((r.already ? `${w.name} is already ${on}` : r.warning ? `${w.name} is ${on}, but ${r.warning}` : `${w.name} is ${on}`) + (wasAuto ? ". Auto is off now" : ""), !r.warning);
     if (!r.confirm) return toast(`Couldn't change it: ${r.error || "no answer from the app"}`, false);
     confirmIn($("air-confirm"), {
       html: rich({ b: w.name }, `: ${r.error}. Put it on anyway?`),
@@ -6700,8 +6703,16 @@
         pair.append(b, ...(bare ? [bare] : []));
         row.append(pair);
       }
-      row.append(severalKey);
+      row.append(severalKey, autoKey);
     }
+    const auto = wiis.auto || {};
+    autoKey.hidden = !wiis.auto;
+    light(autoKey, !!auto.overlay);
+    setTitle(autoKey, auto.overlay ? "The Wiis with a set being played go on stream by themselves. Press to stop, or put a Wii on yourself"
+      : "Let the app put the Wiis with a set being played on stream: one alone, or several together. Friendlies setups and closed mirrors are left out");
+    const note = $("air-note");
+    note.hidden = !rows.length || !auto.overlay || !auto.note;
+    if (!note.hidden && note.textContent !== `Auto: ${auto.note}`) note.textContent = `Auto: ${auto.note}`;
     const { changing } = wiis.air || {};
     const many = onStream().length > 1;
     for (const w of rows) {
@@ -6730,6 +6741,28 @@
   }
 
   $("btn-air-this").addEventListener("click", () => putOnAir(tab));
+
+  // ── What changes by itself (lib/setups/scene-switcher.js) ──
+  const autoOn = () => !!(wiis && wiis.auto && wiis.auto.overlay);
+  const setAuto = (o, said) => act("/api/setups/auto", o, said, "Couldn't change it");
+  const autoKey = button("key air-auto", "Auto");
+  autoKey.addEventListener("click", () => setAuto({ overlay: !autoOn() }, autoOn() ? "Auto overlay off: what's on stream stays" : "Auto overlay on"));
+  for (const [id, what] of [["scenes-cam", "playerCam"], ["scenes-overlay", "overlay"]]) {
+    $(id).addEventListener("change", async (e) => {
+      const on = e.target.checked;
+      const r = await setAuto({ [what]: on }, `${what === "overlay" ? "Auto overlay" : "Player camera between games"} ${on ? "on" : "off"}`);
+      if (!r.ok) e.target.checked = !on;
+    });
+  }
+  const renderScenes = guard("scene switcher", () => {
+    const a = wiis && wiis.auto;
+    if (!a) return;
+    $("scenes-cam").checked = a.playerCam;
+    $("scenes-overlay").checked = a.overlay;
+    setSum("sum-scenes", [a.playerCam && "Player camera", a.overlay && "Auto overlay"].filter(Boolean).join(", ") || "Off");
+    $("scenes-note").textContent = a.playerCam && a.plugin ? "Advanced Scene Switcher is running in OBS, so the player camera is left to it. Take the plugin out and this takes over."
+      : a.overlay && a.note ? `Auto overlay: ${a.note}` : a.overlay && !several() ? "Auto overlay starts once there's more than one Wii." : "";
+  });
 
   // Several at once: one big game with the others small beside it. Picked first and
   // put on together; from then on a press changes what's on stream there and then.
@@ -6821,7 +6854,7 @@
 
   /** What a tab says beside its name: the one thing worth knowing about that Wii now. */
   function tabSays(w) {
-    if (!w.tracking) return ["Not tracked", "Its games are ignored until Tracking is back on"];
+    if (!w.tracking) return ["Friendlies", "Its games aren't scored, named or reported"];
     if (w.missing) return ["No folder", `Its folder isn't there: ${w.folder || "none set"}`];
     if (w.unconnected) return ["Not connected", "It's on the network and nothing is connected to it: press Connect in the Slippi Launcher"];
     if (w.waiting) return [`${w.waiting} to name`, "Sets waiting for a name, under Waiting for a name on its tab"];
@@ -6831,6 +6864,7 @@
   }
 
   const renderWiis = guard("Wiis", () => {
+    renderScenes();
     const bar = $("wii-tabs");
     const rows = several() ? wiis.setups : [];
     bar.hidden = !rows.length;
@@ -6850,7 +6884,7 @@
       ui.air.classList.toggle("gone", !onStream().includes(w.id));
       put(ui.name, w.name);
       put(ui.say, say);
-      put(ui.left, none ? (s ? "No name yet" : "No set") : s.names[0] || "?");
+      put(ui.left, none ? (s ? "No name yet" : w.tracking ? "No set" : "Just the picture") : s.names[0] || "?");
       put(ui.score, s ? `${s.score[0]}–${s.score[1]}` : "");
       put(ui.right, none ? "" : s.names[1] || "?");
       setTitle(ui.b, `${w.name}${w.live ? ", in a game" : ""}. ${why ? `${why}. ` : ""}${w.id === tab ? "The dock, the hotkeys and the Stream Deck change this one" : "Press to change this one from the dock, the hotkeys and the Stream Deck"}`);
@@ -6864,11 +6898,21 @@
     $("off-air").hidden = !off;
     $("score-off").hidden = !off;
     if (off) {
-      $("off-air-text").textContent = `${open.name} isn't on stream: this is its own set.`;
+      $("off-air-text").textContent = `${open.name} isn't on stream${open.tracking ? ": this is its own set" : ""}.`;
+      $("btn-off-friendlies").hidden = !open.tracking; // the line under this one has the way back
       $("btn-air-this").disabled = !!(wiis.air && wiis.air.changing);
       setTitle($("btn-air-this"), `Show viewers ${open.name}'s game and this set`);
       $("score-off").textContent = `${open.name}, off air`;
-      $("wii-tracking").checked = open.tracking;
+    }
+    const now = wiiOf(tab);
+    const key = $("btn-friendlies");
+    key.classList.toggle("gone", !now);
+    $("friendlies-line").hidden = !isFriendlies();
+    if (now) {
+      light(key, !now.tracking);
+      setTitle(key, now.tracking ? `Make ${now.name} a friendlies setup: nothing is scored, named or reported, and it can still go on stream`
+        : `${now.name} is a friendlies setup. Press to follow its games again`);
+      $("friendlies-text").textContent = `${now.name}'s games aren't scored, named or reported. It can still go on stream.`;
     }
     renderSetsOn();
     renderWiiLines();
@@ -6876,12 +6920,23 @@
     renderSides();
   });
 
-  $("wii-tracking").addEventListener("change", async (e) => {
-    const on = e.target.checked;
-    const w = wiiOf(tab);
-    const r = await act("/api/setups/update", { id: w.id, tracking: on }, on ? `Following ${w.name}'s games again` : `${w.name}'s games are ignored until this is back on`, "Couldn't change that");
-    if (!r.ok) renderWiis();
-  });
+  /** The open tab's Wii is a friendlies setup. */
+  const isFriendlies = () => { const w = wiiOf(tab); return !!w && !w.tracking; };
+
+  /** A Wii made a friendlies setup, or a tournament one again. It asks in `slot` when that takes a set off its scoreboard. */
+  async function setFriendlies(w, on, slot, sure = false) {
+    const r = await api("/api/setups/update", { id: w.id, tracking: !on, sure });
+    if (r.ok) toast(on ? `${w.name} is a friendlies setup` : `Following ${w.name}'s games again, from its next one`, true);
+    else if (r.confirm) {
+      confirmIn(slot, {
+        html: rich({ b: r.error }, ". It comes off for friendlies."),
+        yes: "Friendlies", onYes: () => setFriendlies(w, on, slot, true), onNo: () => renderWiis(),
+      });
+    } else toast(`Couldn't change that: ${r.error || "no answer from the app"}`, false);
+    return r;
+  }
+  $("btn-friendlies").addEventListener("click", () => setFriendlies(wiiOf(tab), !isFriendlies(), $("clear-confirm")));
+  $("btn-sets-again").addEventListener("click", () => setFriendlies(wiiOf(tab), false, $("clear-confirm")));
 
   /**
    * Another tab is open, from here or from another dock: what was half typed or half
@@ -6958,17 +7013,27 @@
     const head = h("div", "side-row-head");
     head.append(h("span", "wii-name fit", w.name));
     if (onStream().includes(w.id)) head.append(h("span", "chip air", "On air"));
-    const track = h("label", "switch");
-    const box = Object.assign(h("input"), { type: "checkbox", checked: w.tracking, disabled: onStream().includes(w.id) || !several() });
-    box.dataset.key = `side:${w.id}:tracking`;
-    box.addEventListener("change", async () => {
-      const r = await sideAct("/api/setups/update", { id: w.id, tracking: box.checked }, null, "Couldn't change that");
-      if (!r.ok) box.checked = !box.checked;
-    });
-    track.append(box, h("span", "", "Tracking"));
-    track.title = box.disabled ? "The Wii on stream is always tracked" : "Off, its games are ignored: for a friendlies TV";
-    head.append(track);
-    row.append(head, h("div", "wii-line", [w.folder || "No folder", w.missing && "not there", w.nick && `nickname ${w.nick}`].filter(Boolean).join(" · ")));
+    const asks = h("div");
+    const flip = (name, label, title, checked, press) => {
+      const wrap = h("label", "switch");
+      const box = Object.assign(h("input"), { type: "checkbox", checked });
+      box.dataset.key = `side:${w.id}:${name}`;
+      box.addEventListener("change", async () => {
+        const r = await press(box.checked);
+        if (!r.ok) box.checked = !box.checked;
+      });
+      wrap.append(box, h("span", "", label));
+      wrap.title = title;
+      return wrap;
+    };
+    const flips = h("span", "side-flips");
+    flips.append(
+      flip("hands", "Hands-off", w.tracking ? `The app names, reports and clears ${w.name}'s sets by itself` : `Waits while ${w.name} is a friendlies setup`, w.handsOff,
+        (on) => act("/api/hands-off", { on }, `Hands-off ${on ? "on" : "off"} for ${w.name}`, "Hands-off", w.id)),
+      flip("friendlies", "Friendlies", `Nothing on ${w.name} is scored, named or reported, and it can still go on stream`, !w.tracking,
+        (on) => setFriendlies(w, on, asks)));
+    head.append(flips);
+    row.append(head, asks, h("div", "wii-line", [w.folder || "No folder", w.missing && "not there", w.nick && `nickname ${w.nick}`].filter(Boolean).join(" · ")));
     const fields = h("div", "side-fields");
     if (!main) fields.append(sideField(w, "name", "Name", w.name, (name) => ({ name }), { maxLength: 20 }));
     const station = sideField(w, "station", "Station", w.station ? String(w.station) : "", stationOf, { inputMode: "numeric", maxLength: 3, placeholder: "None" });
@@ -7005,7 +7070,7 @@
     const n = wiis.setups.length;
     setSum("sum-sides", aside.length ? `${aside.join(", ")} set aside` : n > 1 ? `${n} Wiis` : "Main only");
     // The names and scores change all night; the rows only when what they hold does.
-    const kept = wiis.setups.map(({ id, name, folder, nick, station, tracking, missing }) => ({ id, name, folder, nick, station, tracking, missing }));
+    const kept = wiis.setups.map(({ id, name, folder, nick, station, tracking, handsOff, missing }) => ({ id, name, folder, nick, station, tracking, handsOff, missing }));
     const list = $("sides-list");
     if (!list.contains(document.activeElement) && !list.querySelector(".confirm")) drawWhen(list, [kept, onStream()], () => wiis.setups.map(sideRow));
 

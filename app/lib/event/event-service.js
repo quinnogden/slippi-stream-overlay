@@ -55,6 +55,8 @@ const { normalizeBrackets, normalizeEventUrl, sameEvent, pickEvent, eventKinds }
 const { characterByName } = require("../char_map");
 const { setupsOf } = require("../setups/setups");
 
+const FRIENDLIES = "This Wii is a friendlies setup: press Back to sets first";
+
 // The timer: each poll asks start.gg only what changed in the phase groups
 // (one request for all of them, see _pollOnce), and reads the event itself —
 // new groups, their states — once a minute. Every 15s, slower when a poll had
@@ -959,7 +961,8 @@ class EventService extends EventEmitter {
       }
     }
 
-    const why = refuse?.(group.graph.sets[id]);
+    // It may have been made one while start.gg answered.
+    const why = into.isFriendlies() ? FRIENDLIES : refuse?.(group.graph.sets[id]);
     if (why) return { ok: false, refused: true, error: why };
 
     // The outgoing set's mains are learned first, so a player who was just in

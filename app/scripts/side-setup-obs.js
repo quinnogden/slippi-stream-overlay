@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * side-setup-obs.js — put the other Wiis in OBS, beside Main (docs/WII.md, "More than one Wii").
+ * side-setup-obs.js — put the other Wiis in OBS, beside Main (docs/SEVERAL-WIIS.md).
  *
  *   node scripts/side-setup-obs.js --list
  *       the scenes and inputs OBS has (changes nothing)

@@ -8,6 +8,8 @@
  *   const obs = await connected(w);           a real ObsClient on it
  *   w.on("GameScene")                         the names of the items that are on
  *   w.before = (request, data) => {}          throw to refuse it, return a promise to be slow
+ *   w.dark.add("Slippi side")                 that source has no picture
+ *   w.moves = true                            a cut is a transition: the scene is only told once w.land() ends it
  *   w.drop()                                  OBS goes away: everything still waiting is lost
  *   w.did                                     every request that changes something, in order
  */
@@ -22,16 +24,30 @@ const AT = { positionX: 0, positionY: 0, rotation: 0, scaleX: 1, scaleY: 1, alig
 /** The title and window a mirror has, as OBS lists them. */
 const mirrorWindow = (nick, version = "3.7.0") => `Faster Melee - Slippi (${version}) - Playback | JIT64 SC | Direct3D 11 | HLE | ${nick}:wxWindowNR:Slippi Dolphin.exe`;
 
+/** A 2×2 picture, black or bright, as a screenshot comes. */
+function shot(level) {
+  const b = Buffer.alloc(54 + 16, level);
+  b.write("BM", 0, "latin1");
+  b.writeUInt32LE(54, 10); b.writeInt32LE(2, 18); b.writeInt32LE(2, 22); b.writeUInt16LE(24, 28);
+  return `data:image/bmp;base64,${b.toString("base64")}`;
+}
+
 function world({ collection, program, scenes, inputs, filters = {}, windows = [] }) {
   let nextId = 100;
   const make = (source, o = {}) => ({ id: nextId++, source, enabled: o.enabled !== false, at: { ...AT, ...o.at } });
   const w = {
-    collection, program, windows, inputs: structuredClone(inputs), filters: structuredClone(filters), did: [], before: null,
+    collection, program, windows, inputs: structuredClone(inputs), filters: structuredClone(filters), did: [], before: null, dark: new Set(), hotkeys: [],
     scenes: Object.fromEntries(Object.entries(scenes).map(([name, items]) => [name, items.map((i) => (typeof i === "string" ? make(i) : make(i.source, i)))])),
     /** The items that are on in a scene, bottom first. */
     on: (scene) => w.scenes[scene].filter((i) => i.enabled).map((i) => i.source),
     item: (scene, source) => w.scenes[scene].find((i) => i.source === source),
-    socket: null,
+    socket: null, moves: false, landing: null,
+    land() {
+      if (!w.landing) return;
+      w.program = w.landing; w.landing = null;
+      w.socket.emit("CurrentProgramSceneChanged", { sceneName: w.program });
+      w.socket.emit("SceneTransitionEnded", { transitionName: "WebcamMove" });
+    },
     drop() { w.socket.gone = true; w.socket.emit("ConnectionClosed", { code: 1006 }); },
   };
   const scene = (name) => w.scenes[name] ?? (() => { throw refuse(`No source was found by the name of \`${name}\`.`); })();
@@ -41,6 +57,7 @@ function world({ collection, program, scenes, inputs, filters = {}, windows = []
 
   const answers = {
     GetVersion: () => ({}),
+    GetHotkeyList: () => ({ hotkeys: ["OBSBasic.StartStreaming", ...w.hotkeys] }),
     GetSceneCollectionList: () => ({ currentSceneCollectionName: w.collection, sceneCollections: [w.collection] }),
     GetSceneList: () => ({ scenes: Object.keys(w.scenes).map((sceneName) => ({ sceneName })), currentProgramSceneName: w.program }),
     GetInputList: () => ({ inputs: Object.entries(w.inputs).map(([inputName, i]) => ({ inputName, inputKind: i.kind })) }),
@@ -53,6 +70,8 @@ function world({ collection, program, scenes, inputs, filters = {}, windows = []
     GetInputSettings: (d) => ({ inputSettings: { ...input(d.inputName).settings }, inputKind: input(d.inputName).kind }),
     GetInputVolume: (d) => ({ inputVolumeMul: input(d.inputName).volume ?? 1 }),
     GetInputPropertiesListPropertyItems: (d) => { input(d.inputName); return { propertyItems: w.windows.map((value) => ({ itemName: value, itemValue: value, itemEnabled: true })) }; },
+    GetSourceActive: (d) => { input(d.sourceName); return { videoActive: true, videoShowing: true }; },
+    GetSourceScreenshot: (d) => ({ imageData: shot(w.dark.has(d.sourceName) ? 0 : 90) }),
     GetSourceFilterList: (d) => ({ filters: Object.entries(w.filters[d.sourceName] ?? {}).map(([filterName, f]) => ({ filterName, filterKind: f.kind, filterEnabled: true, filterSettings: f.settings })) }),
     GetSourceFilter: (d) => ({ filterEnabled: true, filterSettings: { ...filterOf(d).settings } }),
     SetSceneItemEnabled: (d) => { byId(d).enabled = d.sceneItemEnabled; },
@@ -75,7 +94,12 @@ function world({ collection, program, scenes, inputs, filters = {}, windows = []
       return { sceneItemId: i.id };
     },
     CreateSceneItem: (d) => { const i = make(d.sourceName, { enabled: d.sceneItemEnabled }); scene(d.sceneName).push(i); return { sceneItemId: i.id }; },
-    SetCurrentProgramScene: (d) => { scene(d.sceneName); w.program = d.sceneName; },
+    SetCurrentProgramScene: (d) => {
+      scene(d.sceneName);
+      if (!w.moves) { w.program = d.sceneName; return; }
+      w.landing = d.sceneName;
+      w.socket.emit("SceneTransitionStarted", { transitionName: "WebcamMove" });
+    },
   };
 
   w.newSocket = () => Object.assign(new EventEmitter(), {

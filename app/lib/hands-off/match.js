@@ -80,13 +80,13 @@ function off(known, pair) {
  * could be reported to it.
  * @param {Array<{ id: string, graph: object|null }>} groups — event-service groups()
  * @param {{ mainOf: (player: object) => { name: string, skin: number }|null, marked?: (set: object) => boolean }} o —
- *   marked: whether somebody put the set on our stream; done: the finished ones too;
+ *   marked: whether somebody put the set on our stream; done: the finished ones too; preview: only the preview ones;
  *   pairOf: the two characters a team (its entrant id) last played tonight, or null
  * @returns {Array<{ setId, phaseGroupId, roundName, identifier, lPlacement, isGrandFinal, isReset, state, marked, station,
  *                   entrantIds: [string, string], players: [{ playerId, tag, main }, …] }>}
  *   A team's `players` entry is { tag: "A / B", chars: [the characters they're known on] }.
  */
-function openSets(groups, { mainOf, marked = () => false, done = false, pairOf = () => null }) {
+function openSets(groups, { mainOf, marked = () => false, done = false, preview = false, pairOf = () => null }) {
   const sideOf = ({ id, players }) => {
     if (players.length === 1) return { playerId: players[0].playerId, tag: players[0].tag, main: mainOf(players[0]) ?? null };
     return { tag: players.map((p) => p.tag).join(" / "), chars: pairOf(id) ?? players.map((p) => mainOf(p)?.name).filter(Boolean) };
@@ -94,7 +94,7 @@ function openSets(groups, { mainOf, marked = () => false, done = false, pairOf =
   const out = [];
   for (const g of groups) {
     for (const set of Object.values(g.graph?.sets ?? {})) {
-      if ((set.state === "done" && !done) || set.preview) continue;
+      if ((set.state === "done" && !done) || !!set.preview !== preview) continue;
       const ents = set.slots.map((s) => (s.entrantId ? g.graph.entrants[s.entrantId] : null));
       const size = ents[0]?.players?.length;
       if (!(size === 1 || size === 2) || ents[1]?.players?.length !== size) continue; // waiting on a player, or a crew

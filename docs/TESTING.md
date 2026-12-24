@@ -18,7 +18,7 @@ Preflight checks the setup offline; drop `--offline` once the app (and OBS, if t
 ## Layer 0 — The automated checks
 
 ```bash
-node tests/run.js                              # everything, in parallel (~4s), no deps beyond the app's own
+node tests/run.js                              # everything, in parallel (~10s), no deps beyond the app's own
 node tests/run.js dock side-panel              # only the files whose name contains these
 node tests/side-panel.test.js                  # one file, with detail
 node tests/combo-detector.test.js              # run after touching the combo score, the finder or the detector
@@ -159,7 +159,7 @@ Payload shapes and the traps in each route are in [BRIDGE-API.md](BRIDGE-API.md)
 
 ## Layer 4 — The overlays and the dock
 
-The app serves every page, so there is nothing to stub: open `http://localhost:5001/o/<page>` in Chrome at 1920×1080 (or `/dock` at ~420px wide for the OBS dock, and again at 1280+), and drive it through the API or the dock. Headless Chrome is close to OBS 33's browser (Chromium 150); older pages still keep to Chromium 103 with fallbacks (CLAUDE.md, Known Gotchas).
+The app serves every page, so there is nothing to stub: open `http://localhost:5001/o/<page>` in Chrome at 1920×1080 (or `/dock` at ~420px wide for the OBS dock, and again at 1280+), and drive it through the API or the dock. Headless Chrome is close to OBS 33's browser (Chromium 150), which every page is built for (CLAUDE.md, Known Gotchas). The dock also has to run in a phone's browser.
 
 - **Screenshots:** headless Chrome with `--screenshot --window-size=1920,1080 --virtual-time-budget=4000` captures a page after load. Virtual time runs ahead of real time, so a change made *after* load won't be in it; for a live update use the DevTools protocol (`--remote-debugging-port`, Node's global `WebSocket`) and screenshot after the API call.
 - **The README's images:** `cd app && node scripts/screenshots/screenshots.js` retakes every one in `docs/images/` (name some to retake just those; `--out <dir>` to write elsewhere). It boots the app on port 5099 against the scrubbed `hundred-acres-51` capture with invented tags, so the running app and `app/data/` are untouched, and captures over the DevTools protocol in real time. Look at the results before committing them.
@@ -203,6 +203,15 @@ The app serves every page, so there is nothing to stub: open `http://localhost:5
 
 A past event can be played back, but start.gg's finished bracket gives the answer away twice, so take both out first: wind the sets back to each game's start (`tests/helpers/fake-startgg.js` `rewind`, by `completedAt`), and drop each set's `stream`, which the loads that night put there. The player list has learned from that night too, so also try it with those players' characters cleared and filled in from LuckyStats.
 
+### More than one Wii
+
+`tests/setups.test.js` runs the real setups on a captured bracket (`tests/helpers/setups-rig.js`), and `tests/on-air.test.js` puts them on stream against a stand-in OBS (`tests/helpers/fake-obs.js`) that can refuse a request, be slow or go away. Those two cover the logic. What needs more:
+
+- **OBS itself:** `node app/scripts/side-setup-obs.js --dry-run`, then each Wii on stream once, listening. Put a Wii on in the middle of its game too.
+- **A whole night with things going wrong:** saved replays played into several folders at once in a test copy of the app, with its own data, port and folders, and start.gg's mutations stubbed. Break something at random as it runs: a Wii's cable, start.gg, OBS, the app itself. At the end, every reported set must have the right winner and count, once, and everything else must be waiting. Four such nights (2026-12-24, 13 sets each) reported 17 of 52 sets by themselves, none wrong and none twice.
+- **The scene switcher:** Auto overlay and the player camera between games go by OBS's pictures and the clock, so the tests move both. On the real OBS, watch one set through, with a pause mid-game.
+- **The PC's load** with every mirror open, while streaming privately.
+
 ### Stream-set replays
 
 `tests/replays.test.js` covers the context.json and the upload journal against a stand-in LuckyStats. What it can't: LuckyStats' real importer. Without uploading anything, `buildBundle()` (`lib/replays/bundle.js`) can be pointed at a record built from two finished replays in `SLP_FOLDER` (`readReplay()` gives each file's ports and characters) to read the context.json a set would send. **An upload goes to the real tournament collection** — test it on a set from a tournament you run, and Cancel it from Stream sets if it was only a test (before the tournament is finished). Preflight's `Upload key` line is the safe live check.
@@ -243,7 +252,7 @@ Run these after touching `game-source.js`, `lib/modes/`, `lib/ports/port-map.js`
 |---|---|
 | **Combo clips in doubles** | Structurally impossible. slippi-js computes conversions only for 2-player games, so `stats.conversions` is permanently empty in doubles. Not a bug to chase. |
 | **The OBS save chain** | Needs OBS with Source Record and the clip feed (`app/scripts/clip-feed-obs.js`). `POST /api/clipper/save` (the dock's Save clip) is the smoke test; do it before a bracket, not during. `tests/bair.test.js` runs the chain against a faked socket only. |
-| **Buffer length adequacy** | `preflight.js` reads the feed filter's length via obs-websocket, but whether 30s is *enough* only shows up in a real clip. |
+| **Buffer length adequacy** | `preflight.js` reads the feed filter's length via obs-websocket, but whether 15s is *enough* only shows up in a real clip. |
 | **`uiohook-napi` hotkeys** | Native module; behaves differently per machine. Press them by hand; the dock's Hotkeys and the startup log say whether they bound globally or fell back to the app's own window. |
 | **A real Wii's link** | A cable pulled mid-game, a busy Wii, Nintendont's buffer outrun: the fake Wii does what Nintendont's source says it does, so confirm each once on the real one. |
 | **start.gg Start / Report** | Write to a real bracket. Test on a throwaway tournament, never a live one. |

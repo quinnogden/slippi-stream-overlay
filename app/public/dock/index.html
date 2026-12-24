@@ -39,6 +39,7 @@
     <div class="wii-tabs" id="wii-tabs" role="group" aria-label="Wiis" hidden></div>
     <!-- …and which one viewers see: OBS's picture and sound, and the overlays. -->
     <div class="air-row" id="air-row" role="group" aria-label="On stream" hidden></div>
+    <div class="u-note air-note" id="air-note" hidden></div>
     <div class="air-several" id="air-several" role="group" aria-label="Several on stream" hidden></div>
 
     <!-- What needs an answer, on every page: OBS's problems, one line each with its fix
@@ -144,7 +145,12 @@
           <b>Off air</b>
           <span id="off-air-text"></span>
           <button class="key mini" id="btn-air-this" type="button">Put it on stream</button>
-          <label class="switch" title="Off, this Wii's games are ignored: for a friendlies TV"><input type="checkbox" id="wii-tracking" /> <span>Tracking</span></label>
+          <button class="key mini" id="btn-off-friendlies" type="button" data-proxy="btn-friendlies">Friendlies</button>
+        </div>
+        <div class="off-air-line" id="friendlies-line" hidden>
+          <b>Friendlies</b>
+          <span id="friendlies-text"></span>
+          <button class="key mini" id="btn-sets-again" type="button" title="Follow this Wii's games again, from its next one">Back to sets</button>
         </div>
         <div class="side s0" id="side-0"></div>
         <div class="side s1" id="side-1"></div>
@@ -167,6 +173,7 @@
           <button class="key" type="button" data-score-key="playertv" data-proxy="bair-key-playerTv">Player TV</button>
           <button class="key" type="button" data-score-key="reload" data-proxy="btn-obs-reload">Reload overlays</button>
           <button class="key mode-key" id="btn-hands-off" data-score-key="handsoff" type="button" aria-pressed="false">Hands-off</button>
+          <button class="key mode-key gone" id="btn-friendlies" data-score-key="friendlies" type="button" aria-pressed="false">Friendlies</button>
           <button class="key ghost" id="btn-more-keys" type="button" title="The Scoreboard's keys that aren't in its row" aria-expanded="false" aria-controls="score-more">More keys</button>
         </div>
         <div class="score-keys" id="score-more" hidden></div>
@@ -849,6 +856,17 @@
       </div>
     </section>
 
+    <section class="card" data-block="scenes">
+      <div class="card-head">
+        <span class="label">Scene switcher</span>
+        <span class="fold-sum" id="sum-scenes"></span>
+      </div>
+      <label class="field check" title="Game to Player when a game leaves the screen, and back when the next one starts. A Wii shown with No cam goes there too, for its stats popup"><input type="checkbox" id="scenes-cam" /><span>Player camera between games</span></label>
+      <label class="field check" title="The Wiis with a set being played go on stream by themselves: one alone, or two to four together"><input type="checkbox" id="scenes-overlay" /><span>Auto overlay</span></label>
+      <div class="u-note" id="scenes-note"></div>
+      <div class="hint">Auto overlay shows whichever Wiis have a set being played, Main big. It skips friendlies setups and any Wii whose mirror is closed, and comes before the player camera. Putting a Wii on stream yourself turns it off. Neither one touches OBS while it's on another scene, such as a break.</div>
+    </section>
+
     <section class="card" data-block="accounts">
       <div class="card-head">
         <span class="label">Accounts and folders</span>
@@ -917,7 +935,7 @@
         </div>
         <button class="key" id="btn-side-add" type="button" title="Follow this Wii's games: it gets a tab, a scoreboard and hands-off of its own">Add this Wii</button>
       </div>
-      <div class="hint">Give each Wii its own nickname, and connect it in the Slippi Launcher first. Connect is enough to keep its score; Mirror is only for showing it on stream.</div>
+      <div class="hint">Give each Wii its own nickname, and connect it in the Slippi Launcher first. Connect is enough to keep its score; Mirror is only for showing it on stream. <b>Friendlies</b> makes one a picture to show and nothing else.</div>
     </section>
 
     <section class="card" data-block="wiis">

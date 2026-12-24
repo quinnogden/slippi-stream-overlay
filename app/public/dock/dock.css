@@ -309,6 +309,7 @@ body.stale .led::before { background: var(--d-led-off); box-shadow: none; }
 .air-one:has(.air-bare) { flex: 1.6 1 136px; }
 .air-one > .air-bare { flex: 0 0 auto; padding-inline: 8px; }
 .key.air-key.lit { color: #fff; background: #b3261e; border-color: var(--d-red); }
+.air-note { flex: none; padding: 0 var(--pad) 7px; }
 .key.air-key.open { border-color: var(--d-ink-dim); }
 /* Several at once: each Wii on or off, and which is the big one. */
 .air-several { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 0 var(--pad) 7px; }
@@ -1915,9 +1916,9 @@ kbd {
 .side-row { display: grid; gap: 4px; justify-items: start; padding: 10px 0; border-bottom: 1px solid var(--d-line); }
 .side-row > :not(.key) { width: 100%; }
 .side-row:first-child { padding-top: 0; }
-.side-row-head { display: flex; align-items: center; gap: 8px; }
+.side-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .side-row-head > .wii-name { min-width: 0; }
-.side-row-head > .switch { margin-left: auto; }
+.side-flips { display: flex; gap: 14px; margin-left: auto; }
 .side-fields { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 0 8px; }
 .side-row .side-fields:has(> :only-child) { grid-template-columns: 90px; }
 .side-fields > :nth-child(3) { grid-column: 1 / -1; }

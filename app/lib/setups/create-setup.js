@@ -9,7 +9,7 @@
  *
  * A setup, once finished:
  *   id, name, folder        folder: null is the app's own SLP_FOLDER (Main)
- *   station, tracking       its start.gg station (or null); whether its games are followed
+ *   station, tracking       its start.gg station (or null); whether its games are followed (false: a friendlies setup)
  *   store, persist, state, portMap
  *   ctx                     what each of its modules was given
  *   source                  its game folder, watched
@@ -70,6 +70,7 @@ function beginSetup({ id, name, folder = null, station = null, tracking = true, 
   const persist = createPersist(store, fileOf(dataDir, id, "live-state.json"));
   if (persist.restore()) console.log(`[bridge] Restored ${id === MAIN ? "the" : `${name}'s`} scoreboard from data/${path.basename(fileOf(dataDir, id, "live-state.json"))}`);
   persist.start();
+  store.setFriendlies(!tracking);
   return { id, name, folder, station, tracking, store, persist, state: createState(), portMap: new PortMap() };
 }
 
@@ -130,15 +131,19 @@ function finishSetup(setup, shared) {
   // that threw would read as a failed report, so the operator would send it again.
   // `own`: a set hands-off sets report from their waiting list, in a store of its own.
   async function report(own = store) {
+    const was = own.scoreboard();
     const result = await reportSet.reportCurrentSet(own);
     if (!result.ok) return result;
+    // The next set may be on the scoreboard by now: what follows is about the one reported.
+    const now = own.scoreboard();
+    const sb = String(now.setId) === result.setId ? now : { ...was, reported: result.scores };
     const after = {
-      "learning mains": () => mainsLearning.commit(own.scoreboard(), "reported"),
-      "bundling the replays": () => shared.replays.onSetReported(own.scoreboard()),
+      "learning mains": () => mainsLearning.commit(sb, "reported"),
+      "bundling the replays": () => shared.replays.onSetReported(sb),
       "reloading the stats": () => playerStats.onSetReported(),
       "showing it in the bracket": () => event.afterAction(result.setId, { state: 3, winnerId: result.winnerId, scores: result.scores }, result.sets),
       "telling the dock": () => own === store && io.emit("set_reported", { setId: result.setId }),
-      "remembering how to take it back": () => handsOff.onReported(own.scoreboard()),
+      "remembering how to take it back": () => handsOff.onReported(sb),
     };
     for (const [what, run] of Object.entries(after)) {
       try { run(); } catch (err) { console.error(`[bridge] Set reported, but ${what} failed: ${err?.stack ?? err}`); }
@@ -171,21 +176,30 @@ function finishSetup(setup, shared) {
       refresh();
       return result;
     },
-    /** Follow this Wii's games, or leave them alone (a friendlies TV). The set on its scoreboard stays as it is. */
+    /**
+     * Follow this Wii's games, or make it a friendlies setup: a picture that can go on stream,
+     * with nothing scored, named, reported, looked up or clipped. What's on its scoreboard comes off.
+     */
     setTracking(on) {
       setup.tracking = on;
       source.setPaused(!on);
-      if (!on && state.currentGameState) {
-        state.currentGameState = null;
-        io.emit("slippi_game_end", { winner: null });
+      if (!on) {
+        if (state.currentGameState) {
+          state.currentGameState = null;
+          io.emit("slippi_game_end", { winner: null });
+        }
+        handsOff.standAside();
       }
+      store.setFriendlies(!on);
       refresh();
     },
     /** What it does outside its own modules, undone (stopSide). */
     leave() { shared.setups.off("on-air", followAir); },
     start() {
       const { bracketOps, replays } = shared;
-      handsOff.start({ marked: bracketOps.markedByHand, autoReport, replays, report, reset: (setId) => bracketOps.act({ action: "reset", setId }) });
+      const nick = () => path.basename(source.folder() ?? "").toLowerCase(); // the folder's name is the Wii's
+      const calling = () => shared.wiiNetwork?.wiis().find((w) => String(w.nick ?? "").toLowerCase() === nick()) ?? null;
+      handsOff.start({ marked: bracketOps.markedByHand, autoReport, replays, report, source, calling, reset: (setId) => bracketOps.act({ action: "reset", setId }) });
       playerStats.start();
       setStats.start();
     },

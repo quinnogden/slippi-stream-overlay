@@ -14,7 +14,7 @@ OBS ──→ app (obs-client.js) ──→ lib/obs-scene.js ── obs_scene �
 
 - **The plugin is a dock client.** It connects to `http://127.0.0.1:<port>/dock` (Socket.io, reconnecting forever), mirrors `state:full` / `state:patch` the way the dock does, and listens to `status`, `series`, `obs-scene`, `bair-channel`, `bair-tv`, `bair-casters`, `bair-replay`, `bair-soon`, `clip-tv`, `tab` and `setups` ([BRIDGE-API.md](BRIDGE-API.md)). **It never talks to OBS**: the app holds that connection, so the deck follows only while **Watch OBS** or the clipper is on.
 - **Which page** (`streamdeck/src/pages.js`, pure, tested):
-  - **Hundred Acres**, by the program scene: **Game** ← Game, Player, PlayerRoom, Multi · **Replay** ← the dock's Break scene (`ReplayScene` when none is picked) · **Bracket** ← Bracket · **Talk** ← Commentators, Starting Soon Stages, Sponsor. Anything else (DesktopView, a nested scene) leaves the deck where it is.
+  - **Hundred Acres**, by the program scene: **Game** ← Game, Player, PlayerRoom · **Replay** ← the dock's Break scene (`ReplayScene` when none is picked) · **Bracket** ← Bracket · **Talk** ← Commentators, Starting Soon Stages, Sponsor · **Several** ← Multi (several Wiis on stream). Anything else (DesktopView, a nested scene) leaves the deck where it is.
   - **Bair**, by channel: where the camera is **going** while it moves, so the keys are there when it arrives; else the one on air. A page each: Gameplay, Player TV, Bracket, Casters, Replay, Starting Soon, Den.
 - **It pulls at every change of what's on air** (the program scene, or Bair's channel), even to a scene on the page it's already on: Room pressed from the More▸ folder brings the deck out to the Game page. Nothing else pulls, so a deck moved by hand stays until the scene next changes. A reconnect to the app, a deck plugged in or a change in the Dock key's settings pulls once. A Bair move and its arrival are one pull. Nothing pulls while the app is unreachable.
 - **Studio mode:** it's the program that counts, so the deck flips when a scene is taken to air, not when it's picked into preview. Hundred Acres' scene keys (Elgato's OBS plugin, copied from MeleeTournament) send to **preview**, as before.
@@ -46,7 +46,25 @@ One action, **Dock key**, with a command picked in its settings (`streamdeck/src
 
 ### More than one Wii
 
-Five keys for each Wii ([WII.md](WII.md), "More than one Wii"), under **Wiis** in the key's settings. None is on the starting layouts: put the ones you'll use where you want them. They're for Main, Side, Side 2 and Side 3, whatever you've named them; the key shows the name, and "not set up" when there's no such Wii.
+With several on stream (OBS on `Multi`) the deck goes to its **Several** page: a column for each Wii, its **big** key over its **small** one, each with that Wii's score.
+
+| | Main | Side | Side 2 | Side 3 | |
+|---|---|---|---|---|---|
+| top row | Game | Player | Replay | Comms | More ▸ |
+| **big** | big | big | big | big | All Wiis / Just the big one |
+| **small** | small | small | small | small | Auto overlay |
+
+To get there from any other page: **More ▸**, whose bottom row puts one Wii on stream (Main, Side, Side 2, Side 3) or **All Wiis**. **Auto overlay** and **Auto cam** are above it.
+
+Three keys are for all of them:
+
+| Key | What it does | Lit when |
+|---|---|---|
+| **All Wiis** / **Just** *the big one* | With one on: puts every Wii with a set on its scoreboard beside it (not a friendlies setup). With several on: takes all but the big one off | never |
+| **Auto overlay** | The Wiis with a set being played go on stream by themselves ([what it does](SEVERAL-WIIS.md#what-changes-by-itself)). Putting one on by hand, from the deck too, turns it off | it's on |
+| **Auto cam** | The player camera between games, on or off | it's on, and the app is doing it |
+
+And five for each Wii ([SEVERAL-WIIS.md](SEVERAL-WIIS.md)), all under **Wiis** in the key's settings. They're for Main, Side, Side 2 and Side 3, whatever you've named them; the key shows the name, and "not set up" when there's no such Wii.
 
 | Key | What it does | Lit when |
 |---|---|---|
@@ -72,14 +90,14 @@ cd streamdeck; npm install; npm run build; streamdeck link com.hundredacres.slip
 
 **The profiles install themselves the first time the plugin switches to one** (seen 2026-12-17 on Stream Deck 8.0 with the linked plugin: the profile appears with `InstalledByPluginUUID` and the deck lands on the page). So Hundred Acres appears the first time OBS shows one of its scenes with Hundred Acres on, Bair Necessities the first time a Bair channel is on air with Bair on.
 
-**The installed profiles are yours**: edit them in Stream Deck as you like (move keys, add any plugin's). Don't reorder or add pages without fixing the page table.
+**The installed profiles are yours**: edit them in Stream Deck as you like (move keys, add any plugin's). Don't reorder or add pages without fixing the page table. A Hundred Acres installed before 2026-12-24 has no Several page: `profiles.cjs --wiis` (below) adds it.
 
 ## Changing the starting layouts
 
 The bundled files (`…sdPlugin/Hundred Acres.streamDeckProfile`, `…/Bair Necessities.streamDeckProfile`) are the layouts a fresh install starts with. Two scripts, both from the repo root:
 
-- **`node streamdeck/scripts/export-profiles.cjs`** — saves the deck's current **Hundred Acres** and **Bair Necessities** into those files (Stream Deck's own export format, the deck's id left blank). Run it after editing a layout on the deck that the repo should keep.
-- **`node streamdeck/scripts/profiles.cjs`** — writes the layouts in its `LAYOUTS` table into the two profiles in Stream Deck's profile folder, **replacing every key on them**. Stream Deck must be closed, and the profiles must exist with the right number of pages. Hundred Acres' scene keys (and their pictures) and its **Videos** folder come from MeleeTournament. This is how the starting layouts were made; don't run it over layouts you've edited by hand. `tests/stream-deck.test.js` checks every Dock key in it names a real command.
+- **`node streamdeck/scripts/export-profiles.cjs`** (`--from <folder> "Hundred Acres"` for a profile unpacked somewhere else) — saves the deck's current **Hundred Acres** and **Bair Necessities** into those files (Stream Deck's own export format, the deck's id left blank). Run it after editing a layout on the deck that the repo should keep.
+- **`node streamdeck/scripts/profiles.cjs`** — writes the layouts in its `LAYOUTS` table into the two profiles in Stream Deck's profile folder, **replacing every key on them**. Stream Deck must be closed (Quit on its tray icon: closing the window only hides it), and the profiles must exist with the right number of pages. Hundred Acres' scene keys (and their pictures) and its **Videos** folder come from MeleeTournament. This is how the starting layouts were made; don't run it over layouts you've edited by hand. With **`--wiis`** it's for exactly those: it adds the Several page as Hundred Acres' fifth and the Wiis' keys in the empty places of its More ▸ folders, changes no key that's there, and adds nothing a second time (Stream Deck closed; it refuses a profile that hasn't the four pages it came with). `tests/stream-deck.test.js` checks every Dock key in it names a real command.
 
 Gotchas met building them:
 
@@ -93,6 +111,7 @@ Gotchas met building them:
 | The deck… | Check |
 |---|---|
 | doesn't flip | The plugin's log (`streamdeck/com.hundredacres.slippidock.sdPlugin/logs/`, `[follow]` lines). No `[link] connected`: the app isn't running, or the port in the key's settings is wrong. Connected but no `[follow]`: OBS isn't connected to the app (Watch OBS off), or the scene isn't in the table above. |
+| doesn't change for several Wiis | Hundred Acres has no fifth page, Several: `node streamdeck/scripts/profiles.cjs --wiis` with Stream Deck closed. |
 | flips to the wrong page | The page table in any Dock key's settings, against the profile's page order. |
 | shows dim keys | The app isn't reachable (all of them), or the key is the other series'. |
 | flipped once, now stays | It pulls when the scene changes, not on its own: it'll move at the next scene change. |
