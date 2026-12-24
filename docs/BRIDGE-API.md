@@ -304,7 +304,7 @@ Dock only, sticky; sent when it reads differently (`lib/setups/manage.js` `view(
   air: { changing, problem, clipHold }, // the Wii OBS is changing to (or null), what OBS isn't showing right, no clips yet after a change
   setups: [{                        // Main first
     id: "side", name, folder, nick, // nick: the folder's name, which is the Wii's nickname
-    station: 2 | null, tracking,    // tracking false: its games are ignored
+    station: 2 | null, tracking,    // tracking false: a friendlies setup, its games aren't read
     missing,                        // its folder can't be read
     live,                           // a game is on
     mirror: true | false | null,    // its mirror window is open on this PC (lib/console/mirrors.js); null: not known
@@ -324,7 +324,7 @@ Overlay only, sticky (from `multi_state`, `lib/setups/multi.js`); sent when seve
   covered: false,                   // true: hide every picture, OBS is about to move them
   cells: [{                         // the big one first, in the places of overlays/multi/geometry.js
     id: "side", card: false,        // card: its mirror is closed, so draw a score card
-    scoreboard: { round, bestOfLabel, isDoubles, sides: [{ score, losers, teamName, color, players: [{ tag, prefix, character }] }] },
+    scoreboard: { round, bestOfLabel, isDoubles, friendlies?, sides: [{ score, losers, teamName, color, players: [{ tag, prefix, character }] }] },
   }],
 }
 ```
@@ -722,7 +722,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/setups/open` | `{ id }`: open that Wii's tab. Never changes what's on stream |
 | `POST` | `/api/setups/on-air` | `{ id, beside?, camera?, sure? }`: show viewers that Wii, in OBS and the overlays, and open its tab (`lib/setups/on-air.js`); with `beside` (ids), it's the big one and those are small beside it, in OBS's `Multi` scene; `camera: false` shows one without the player camera (ignored for Main and with `beside`). `{ ok: false, confirm: true, error }` when its mirror is closed, until `sure`. A refusal by OBS changes nothing, except of the scene cut alone: that's a `warning`, and the same request again makes the cut. `warning` says what else didn't follow. Presses run one at a time |
 | `POST` | `/api/setups/add` | `{ folder, name?, station? }`: another Wii, by the folder the Launcher writes its games to. Refused when another has that folder, nickname, name or station, with Bair or the app's own Wii link on, or with four already. `{ ok, id }` |
-| `POST` | `/api/setups/update` | `{ id, name?, folder?, station?: number \| null, tracking? }` |
+| `POST` | `/api/setups/update` | `{ id, name?, folder?, station?: number \| null, tracking?, sure? }`. `tracking: false` makes it a **friendlies setup** (Main too, on stream or not): its games aren't read, its scoreboard is cleared, and `scoreboard.friendlies` is `true` (the key is absent otherwise) while nobody types a name or score on it. `{ ok: false, confirm: true, error }` when a set not reported yet would come off, until `sure`; one already won is still reported by hands-off. Refused with Bair on |
 | `POST` | `/api/setups/remove` | `{ id, sure? }`. `{ ok: false, confirm: true, error }` when an unreported set is on its scoreboard, until `sure`. Never Main, nor the one on stream. Its replays stay |
 | `GET` | `/api/state` | The overlays' state — the same object `state:full` sends |
 | `GET` | `/api/player-stats` | The `player_stats` snapshot above — for checking what the side panel is being fed |

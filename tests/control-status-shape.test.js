@@ -220,6 +220,10 @@ function ctxFor() {
     assert.deepStrictEqual(of({ gameLive: true, gameSince: T0, pictures: [black({ live: false })] }), [], "no game on it: nothing says what it should show");
     assert.deepStrictEqual(of({ gameLive: true, gameSince: T0, pictures: [black({ onAir: true })] }), [["black:Slippi side", "error", "restart-input"]]);
     assert.deepStrictEqual(of({ gameLive: true, gameSince: T0, pictures: [black({ onAir: true, shut: true })] }), [["black:Slippi side", "error", undefined]], "its mirror was closed: nothing in OBS to restart");
+    // A friendlies setup's games aren't followed, so only the closed mirror can be known.
+    const quiet = { gameLive: false, gameSince: null };
+    assert.deepStrictEqual(of({ ...quiet, pictures: [black({ onAir: true, live: false, friendlies: true, shut: true })] }).map((x) => x[0]), ["black:Slippi side"]);
+    assert.deepStrictEqual(of({ ...quiet, pictures: [black({ onAir: true, live: false, friendlies: true })] }), []);
     assert.deepStrictEqual(evaluate(facts, { airProblem: "OBS isn't showing Side's game", air: "side" }, t).issues.find((i) => i.id === "on-air").fix, { label: "Try again", action: "on-air", input: "side" });
   });
 

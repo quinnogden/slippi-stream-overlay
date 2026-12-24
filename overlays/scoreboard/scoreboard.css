@@ -197,6 +197,9 @@ body.meleePlayer { filter: none; }
   visibility: hidden;
 }
 
+/* A friendlies setup: only the round card is up. */
+.away { display: none !important; }
+
 .p1.chips {
   left: 380px;
   justify-content: left;

@@ -144,7 +144,12 @@
           <b>Off air</b>
           <span id="off-air-text"></span>
           <button class="key mini" id="btn-air-this" type="button">Put it on stream</button>
-          <label class="switch" title="Off, this Wii's games are ignored: for a friendlies TV"><input type="checkbox" id="wii-tracking" /> <span>Tracking</span></label>
+          <button class="key mini" id="btn-off-friendlies" type="button" data-proxy="btn-friendlies">Friendlies</button>
+        </div>
+        <div class="off-air-line" id="friendlies-line" hidden>
+          <b>Friendlies</b>
+          <span id="friendlies-text"></span>
+          <button class="key mini" id="btn-sets-again" type="button" title="Follow this Wii's games again, from its next one">Back to sets</button>
         </div>
         <div class="side s0" id="side-0"></div>
         <div class="side s1" id="side-1"></div>
@@ -167,6 +172,7 @@
           <button class="key" type="button" data-score-key="playertv" data-proxy="bair-key-playerTv">Player TV</button>
           <button class="key" type="button" data-score-key="reload" data-proxy="btn-obs-reload">Reload overlays</button>
           <button class="key mode-key" id="btn-hands-off" data-score-key="handsoff" type="button" aria-pressed="false">Hands-off</button>
+          <button class="key mode-key gone" id="btn-friendlies" data-score-key="friendlies" type="button" aria-pressed="false">Friendlies</button>
           <button class="key ghost" id="btn-more-keys" type="button" title="The Scoreboard's keys that aren't in its row" aria-expanded="false" aria-controls="score-more">More keys</button>
         </div>
         <div class="score-keys" id="score-more" hidden></div>
@@ -917,7 +923,7 @@
         </div>
         <button class="key" id="btn-side-add" type="button" title="Follow this Wii's games: it gets a tab, a scoreboard and hands-off of its own">Add this Wii</button>
       </div>
-      <div class="hint">Give each Wii its own nickname, and connect it in the Slippi Launcher first. Connect is enough to keep its score; Mirror is only for showing it on stream.</div>
+      <div class="hint">Give each Wii its own nickname, and connect it in the Slippi Launcher first. Connect is enough to keep its score; Mirror is only for showing it on stream. <b>Friendlies</b> makes one a picture to show and nothing else.</div>
     </section>
 
     <section class="card" data-block="wiis">

@@ -401,7 +401,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
         }
         follow(o.names);
       }
-      const none = list.filter((x) => x.store.scoreboard().setId == null && !x.store.scoreboard().crew && x.id !== MAIN);
+      const none = list.filter((x) => x.store.scoreboard().setId == null && !x.store.scoreboard().crew && x.tracking && x.id !== MAIN);
       for (const x of list) if (!before.includes(x) && x.store.scoreboard().setId != null) bracketOps()?.markLoaded(x.store.scoreboard().setId).catch(() => {});
       if (none.length) warnings.push(!several ? "it has no set on its scoreboard yet" : none.length > 1 ? `${theirs(none)} have no sets on their scoreboards yet` : `${none[0].name} has no set on its scoreboard yet`);
       return { ok: true, ...(warnings.length ? { warning: warnings.join("; ") } : {}) };

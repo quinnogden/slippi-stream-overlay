@@ -75,10 +75,16 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
     return { ok: true };
   }
 
-  /** Main is always followed when it's the only one, or the one on stream. */
+  /** What's on a scoreboard that nobody has reported, as a sentence's start, or null. */
+  function unreported(sb) {
+    const names = namesOf(sb).filter(Boolean);
+    if (sb.reported || !(names.length || sb.games.length)) return null;
+    return `${names.join(" vs ") || "Games with no name"} ${names.length ? "is" : "are"}`;
+  }
+
+  /** Bair has one Wii, and it's the one on stream. */
   function followMain() {
-    const { main } = setups;
-    if (!main.tracking && (setups.all().length === 1 || setups.onStream.includes(main))) main.setTracking(true);
+    if (!setups.main.tracking) setups.main.setTracking(true);
   }
 
   // ── Changes ───────────────────────────────────────────────────────────────
@@ -99,20 +105,26 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
     return { ...saved(), id };
   }
 
-  function update({ id, name, folder, station, tracking } = {}) {
+  /** `tracking: false` is a friendlies setup. `sure`: the operator has been told what comes off its scoreboard. */
+  function update({ id, name, folder, station, tracking, sure = false } = {}) {
     const s = setups.get(id);
     if (!s) return no("There's no such Wii");
     const why = (name === undefined ? null : id === MAIN ? "Main keeps its name" : nameError(name, id))
       ?? (folder === undefined ? null : id === MAIN ? "Main's folder is SLP_FOLDER, in Accounts and folders" : folderError(folder, id))
       ?? (station === undefined ? null : stationError(station, id))
-      ?? (tracking === false && setups.onStream.includes(s) ? `${s.name} is on stream, so its games are followed` : null);
+      ?? (tracking === false && series?.isBair() ? "Bair Necessities has no friendlies look: switch to Hundred Acres first" : null);
     if (why) return no(why);
+    if (tracking === false && s.tracking && !sure) {
+      const sb = s.store.scoreboard();
+      const on = s.autoReport.willReport(sb) ? null : unreported(sb);
+      if (on) return no(`${on} on ${s.name}'s scoreboard, not reported`, { confirm: true });
+    }
     if (name !== undefined) s.name = name.trim().slice(0, NAME_MAX);
     if (folder !== undefined) s.folder = folder.trim();
     if (station !== undefined) s.station = station;
     if (tracking !== undefined && tracking !== s.tracking) {
       s.setTracking(tracking);
-      log(`${s.name}: ${tracking ? "following its games again" : "its games are ignored until Tracking is back on"}`);
+      log(`${s.name}: ${tracking ? "following its games again" : "a friendlies setup, its games are ignored"}`);
     }
     return saved();
   }
@@ -125,17 +137,14 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
     if (setups.onStream.includes(s)) return no(`${s.name} is on stream: put another on first`);
     if (onAir?.snapshot().changing === id) return no(`${s.name} is going on stream`);
     const sb = s.store.scoreboard();
-    const names = namesOf(sb).filter(Boolean);
-    if (!sure && !sb.reported && (names.length || sb.games.length)) {
-      return no(`${names.join(" vs ") || "Games with no name"} ${names.length ? "is" : "are"} on ${s.name}'s scoreboard`, { confirm: true });
-    }
+    const on = sure ? null : unreported(sb);
+    if (on) return no(`${on} on ${s.name}'s scoreboard`, { confirm: true });
     s.store.clearSet();
     // Games waiting for a name, and sets still to be reported, outlive the Wii they were on.
     const waiting = s.handsOff.handOver();
     setups.main.handsOff.takeIn(waiting);
     if (waiting.length) log(`${waiting.length} waiting on ${s.name}: on Main's list now`);
     stopSide(setups.remove(id).setup);
-    followMain();
     log(`${s.name} removed. Its replays stay in ${s.folder}`);
     return saved();
   }
@@ -161,7 +170,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
       if (setups.get(was.onAir)) setups.setOnAir(was.onAir, was.beside.filter((id) => setups.get(id)), was.camera);
       if (setups.get(was.open)) setups.setOpen(was.open);
     }
-    followMain();
+    if (series?.isBair()) followMain();
     setInterval(look, LOOK_MS).unref();
     publish();
   }

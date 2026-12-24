@@ -27,7 +27,7 @@ function register(app, { manage = null, onAir = null }) {
   // { folder, name?, station? }
   app.post("/api/setups/add", (req, res) => answer(res, manage.add(req.body ?? {})));
 
-  // { id, name?, folder?, station?: number|null, tracking? }
+  // { id, name?, folder?, station?: number|null, tracking?, sure? }: tracking false, a friendlies setup; { confirm: true } with what's on its scoreboard, until `sure`.
   app.post("/api/setups/update", (req, res) => {
     const { tracking } = req.body ?? {};
     if (tracking !== undefined && typeof tracking !== "boolean") return res.status(400).json({ ok: false, error: "tracking must be true or false" });

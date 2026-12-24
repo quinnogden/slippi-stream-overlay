@@ -109,7 +109,7 @@
     { id: "wiinet",      group: "Settings",    name: "Wii network",            what: "The address to type into the Wii", settings: "Wii",
       find: "ip static cable switch" },
     { id: "sides",       group: "Settings",    name: "Side setups",            what: "More Wiis, each with its own set", settings: "Wii",
-      find: "second wii tabs tracking station add folder nickname friendlies" },
+      find: "second wii tabs tracking station add folder nickname friendlies hands-off" },
     { id: "wiis",        group: "Settings",    name: "Wiis",                   what: "The app's own link to each Wii", settings: "Wii",
       find: "console ip mirror" },
     { id: "art",         group: "Settings",    name: "Art packs",              what: "Portraits and stage pictures", settings: "This PC",
@@ -139,6 +139,7 @@
     { id: "playertv", name: "Player TV", series: BAIR },
     { id: "reload",   name: "Reload overlays" },
     { id: "handsoff", name: "Hands-off" },
+    { id: "friendlies", name: "Friendlies", series: HA },
   ];
 
   /** A block as a page holds it. */
@@ -290,6 +291,7 @@
       if (s.crew.empty.length) return { text: `Send in a player for ${s.crew.empty.join(" and ")}.`, open: "crew" };
       return { text: s.live ? "Game on. The stocks come off by themselves when it ends." : "Waiting for the next game. − and + fix the stocks." };
     }
+    if (s.friendlies && !s.named) return { text: "" }; // the line under the header says it
     const hands = s.hands ?? {};
     if (hands.state === "asking") return { text: "Is it still this set? Answer at the top." };
     if (!s.named) {

@@ -565,6 +565,15 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     assert.deepStrictEqual([...page.$$(".card")].map((c) => c.classList.contains("off")), [true, false, true, true], "side's mirror is closed");
     assert.ok(new Set(drawn()).size === 4);
 
+    // One made a friendlies setup says that, in place of two blank names and 0–0.
+    const said = () => [...page.$$(".cell")].map((c) => { const i = c.querySelector(".info"); return i.classList.contains("nobody") ? i.querySelector(".idle").textContent : ""; });
+    all[2].setTracking(false);
+    await until(() => said().join() === ",,Friendlies,", "friendlies in its own cell");
+    all[2].setTracking(true);
+    await until(() => said().join() === ",,Between sets,", "and between sets again");
+    await load(all[2], s.open[2]);
+    await until(() => drawn().join() === want().join(), "its set back");
+
     const was = drawn().join();
     s.multi.cover(true);
     s.setups.setOnAir("side3", ["side", "side2", "main"]);

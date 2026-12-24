@@ -93,7 +93,7 @@ What to check before doors, and what to press when something breaks. Written for
 | **A Stream Deck key says "No mirror. Sure?"** | That Wii's mirror is closed, so its game would be black. Open the mirror first, or press again within 3 seconds to put it on anyway. |
 | **"The dock is on … now, so nothing was changed"** | Somebody changed the tab as you pressed. Check which tab is open and press again. |
 | **A question with another Wii's name on it** | Answer it there: it goes to that Wii, and your tab stays. |
-| **Friendlies are about to be played on a tracked Wii** | Its tab → untick **Tracking**. Tick it again before its next set. |
+| **Friendlies are about to be played on a Wii** | Its tab → **Friendlies** (under More keys). Nothing is scored or reported, and it can still go on stream, with no names. **Back to sets** before its next set. |
 | **"That set is on side"** | It's already on that Wii's scoreboard. Clear it there first if it's the wrong one. |
 
 ### OBS and the app

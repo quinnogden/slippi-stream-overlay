@@ -25,6 +25,11 @@
   const ROUND_MIN_PX = 11; // below this the round stops being legible on stream
 
   ov.select("scoreboard", (sb) => {
+    // A friendlies setup: only the round card, which says so. No blank names, no 0–0.
+    for (const el of sides) {
+      presence(el.card, !sb.friendlies, { hiddenClass: "away" });
+      presence(el.chips, !sb.friendlies, { hiddenClass: "away" });
+    }
     sb.sides.forEach((side, i) => drawSide(sides[i], side, sb.isDoubles, crewChip(sb.crew, i)));
     drawRound(sb.round || "");
     // The dock's "None" is an empty label, which hides the pill entirely.

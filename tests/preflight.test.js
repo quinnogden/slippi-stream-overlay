@@ -69,6 +69,8 @@ test("the side setups are looked at, and Main alone is nothing to warn about", (
 
 test("a Wii with no folder warns; two with one nickname fail, Main's too, whatever its case", () => {
   assert.deepStrictEqual(wiis([side("side", path.resolve("/slp/side"))]), ["PASS side"]);
+  assert.deepStrictEqual(wiis([side("side", path.resolve("/slp/side"), { tracking: false })]), ["WARN side"], "left a friendlies setup");
+  assert.deepStrictEqual(wiis([], { was: { main: { tracking: false }, sides: [] } }), ["WARN Main", "INFO Wiis"]);
   assert.deepStrictEqual(wiis([side("side", path.resolve("/slp/side"))], { exists: () => false }), ["WARN side"]);
   assert.deepStrictEqual(wiis([side("side", path.resolve("/other/MAIN"))]), ["FAIL side"]);
   assert.deepStrictEqual(wiis([side("side", path.resolve("/a/side")), side("side2", path.resolve("/b/side"))]), ["FAIL side", "FAIL side2"]);

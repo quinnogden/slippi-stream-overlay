@@ -291,6 +291,7 @@ function createHandsOff(ctx, opts = {}) {
   }
   /** Why it leaves the scoreboard alone for now, or null. */
   function stoodDown() {
+    if (store.isFriendlies()) return "This is a friendlies setup";
     if (store.isCrew()) return "Standing down for the crew battle";
     // A game it's leaving alone (taking) turned the scoreboard to doubles by itself.
     if (offKind(store.scoreboard()) && taking !== "other") return "Standing down while the scoreboard is on doubles";
@@ -1387,6 +1388,15 @@ function createHandsOff(ctx, opts = {}) {
     callOff(key) { saved.calledOff = key; save(); },
     // For the other Wiis' (lib/setups/).
     claims, couldBe, contest, finishedLike,
+    /** This Wii is a friendlies setup from now on: its scoreboard is emptied, and a set won but not reported yet goes from the waiting list. */
+    standAside() {
+      const sb = store.scoreboard();
+      if (deps.autoReport?.willReport(sb)) {
+        setLast(sb);
+        park(sb, { ready: true });
+      } else store.clearSet();
+      publish();
+    },
     /** This Wii is being taken off: what's still waiting on it, given up. */
     handOver() {
       const { waiting, asking } = saved;

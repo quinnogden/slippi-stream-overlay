@@ -111,8 +111,9 @@
     const bestOfText = h("span", "text");
     bestOf.append(bestOfText);
     mid.append(round, bestOf);
-    host.append(sides[0].el, mid, sides[1].el, h("span", "text idle", "Between sets"));
-    return { host, sides, round, bestOf, bestOfText };
+    const idle = h("span", "text idle");
+    host.append(sides[0].el, mid, sides[1].el, idle);
+    return { host, sides, round, bestOf, bestOfText, idle };
   }
 
   // ── What's in them ──────────────────────────────────────────────────────────
@@ -128,6 +129,7 @@
 
   function drawBoard(b, sb) {
     // Nobody is on that Wii's scoreboard: two blank names and 0–0 would say there is.
+    b.idle.textContent = sb.friendlies ? "Friendlies" : "Between sets";
     b.host.classList.toggle("nobody", !sb.sides.some((s) => nameOf(s, sb.isDoubles) || s.score));
     swap(b.round, sb.round || "", (node) => {
       node.textContent = sb.round || "";

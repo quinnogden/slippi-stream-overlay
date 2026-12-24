@@ -16,7 +16,7 @@
 /** Only what the page draws: a pronoun corrected or a seed read again sends nothing. */
 function drawn(sb) {
   return {
-    round: sb.round, bestOfLabel: sb.bestOfLabel, isDoubles: sb.isDoubles,
+    ...(sb.friendlies ? { friendlies: true } : {}), round: sb.round, bestOfLabel: sb.bestOfLabel, isDoubles: sb.isDoubles,
     sides: sb.sides.map((s) => ({
       score: s.score, losers: s.losers, teamName: s.teamName, color: s.color,
       players: s.players.map((p) => ({ tag: p.tag, prefix: p.prefix, character: p.character })),

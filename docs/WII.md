@@ -60,7 +60,8 @@ Main and up to three more, each running its own sets ([the design](superpowers/s
 - **A nickname is how everything tells Wiis apart**: the folder, the mirror's window title (`… | HLE | side`), and the broadcast. Two Wiis never share one, and the dock refuses it.
 - **`mirrors.js`** reads the open mirror windows' titles with Windows' `tasklist`, every 5s and only with more than one Wii.
 - **"On the network and nothing is connected"**: a Wii only broadcasts while it has no client, so hearing one that's set up means its games aren't being saved. Press Connect in the Launcher.
-- **Before a Wii becomes a friendlies TV**, turn off **Tracking** on its tab, or disconnect it in the Launcher.
+- **Friendlies on a Wii:** press **Friendlies** on its tab (or its switch in Settings → Wii → Side setups), Main included. The app stops reading its games, so nothing is named, scored, reported, clipped or uploaded, and it can still go on stream as just a picture: the overlays say "Friendlies" with no names or score. **Back to sets** starts scoring with its next game. It's kept over a restart.
+- **Hands-off is per Wii too**, by the switch beside it: with it off, that Wii's games are still scored, on the set you load.
 
 ### Putting one on stream
 

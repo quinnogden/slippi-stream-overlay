@@ -177,7 +177,8 @@ function evaluate(f, app = {}, now = Date.now()) {
   for (const p of app.pictures || []) {
     const game = p.role === "game";
     const from = p.since ?? app.gameSince ?? 0;
-    if (game && !(p.live ?? gameLive)) continue;   // between games nothing says what it should show
+    // Between games nothing says what it should show. A friendlies setup's games aren't followed, but a closed mirror is still seen.
+    if (game && !(p.live ?? gameLive) && !(p.friendlies && p.shut)) continue;
     const black = p.darkSince != null && now - (game ? Math.max(p.darkSince, from) : p.darkSince) >= GRACE.black;
     const frozen = p.stillSince != null && now - (game ? Math.max(p.stillSince, from) : p.stillSince) >= GRACE.frozen;
     if (game && p.onAir === false) {

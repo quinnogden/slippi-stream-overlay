@@ -9,7 +9,7 @@
  *
  * A setup, once finished:
  *   id, name, folder        folder: null is the app's own SLP_FOLDER (Main)
- *   station, tracking       its start.gg station (or null); whether its games are followed
+ *   station, tracking       its start.gg station (or null); whether its games are followed (false: a friendlies setup)
  *   store, persist, state, portMap
  *   ctx                     what each of its modules was given
  *   source                  its game folder, watched
@@ -70,6 +70,7 @@ function beginSetup({ id, name, folder = null, station = null, tracking = true, 
   const persist = createPersist(store, fileOf(dataDir, id, "live-state.json"));
   if (persist.restore()) console.log(`[bridge] Restored ${id === MAIN ? "the" : `${name}'s`} scoreboard from data/${path.basename(fileOf(dataDir, id, "live-state.json"))}`);
   persist.start();
+  store.setFriendlies(!tracking);
   return { id, name, folder, station, tracking, store, persist, state: createState(), portMap: new PortMap() };
 }
 
@@ -175,14 +176,21 @@ function finishSetup(setup, shared) {
       refresh();
       return result;
     },
-    /** Follow this Wii's games, or leave them alone (a friendlies TV). The set on its scoreboard stays as it is. */
+    /**
+     * Follow this Wii's games, or make it a friendlies setup: a picture that can go on stream,
+     * with nothing scored, named, reported, looked up or clipped. What's on its scoreboard comes off.
+     */
     setTracking(on) {
       setup.tracking = on;
       source.setPaused(!on);
-      if (!on && state.currentGameState) {
-        state.currentGameState = null;
-        io.emit("slippi_game_end", { winner: null });
+      if (!on) {
+        if (state.currentGameState) {
+          state.currentGameState = null;
+          io.emit("slippi_game_end", { winner: null });
+        }
+        handsOff.standAside();
       }
+      store.setFriendlies(!on);
       refresh();
     },
     /** What it does outside its own modules, undone (stopSide). */

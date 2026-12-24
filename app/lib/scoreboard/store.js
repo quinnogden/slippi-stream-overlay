@@ -172,6 +172,7 @@ class ScoreboardStore extends SafeEmitter {
     // Held as JSON: it's rebuilt on every scoreboard change, mostly to the same numbers.
     this._setStatsJson = "null";
     this._statsShot = emptyStatsShot();
+    this._friendlies = false; // this Wii is a friendlies setup (setFriendlies)
     this._undo = null;   // { id, before, after, replaced } (undoable())
     this._undoSeq = 0;
   }
@@ -188,11 +189,13 @@ class ScoreboardStore extends SafeEmitter {
       ? crew.teams.map(Crew.teamTotal)
       : [0, 1].map((i) => s.games.filter((g) => g.winnerSide === i).length);
     const losers = crew ? [false, false] : losersMarks(s, s.overrides.losers);
-    const label = crew ? "" : bestOfLabel(s, { ...this._setRules[s.doubles ? "doubles" : "singles"], override: s.overrides.bestOf });
+    // A friendlies setup, until somebody puts something on it by hand.
+    const friendlies = this._friendlies && !crew && !s.setId && !s.games.length && !s.sides.some((x) => x.teamName || x.players.some((p) => p.tag));
+    const label = crew || friendlies ? "" : bestOfLabel(s, { ...this._setRules[s.doubles ? "doubles" : "singles"], override: s.overrides.bestOf });
     return {
       setId: s.setId,
       phaseGroupId: s.phaseGroupId,
-      round: s.overrides.round ?? (crew ? Crew.CREW_ROUND : s.roundName),
+      round: s.overrides.round ?? (crew ? Crew.CREW_ROUND : friendlies ? "Friendlies" : s.roundName),
       identifier: s.identifier,
       bestOfLabel: label,
       isWon: setIsWon(label, scores),
@@ -212,8 +215,12 @@ class ScoreboardStore extends SafeEmitter {
       byApp: !!s.byApp,
       overrides: clone(s.overrides),
       crew: crew ? Crew.crewView(crew) : null,
+      ...(friendlies ? { friendlies } : {}),
     };
   }
+
+  /** Whether its Wii is a friendlies setup. */
+  isFriendlies() { return this._friendlies; }
 
   /** Whether a crew battle is on the scoreboard. */
   isCrew() { return !!this._set.crew; }
@@ -707,6 +714,16 @@ class ScoreboardStore extends SafeEmitter {
     if (JSON.stringify(next) === JSON.stringify(this._tournament)) return;
     this._tournament = next;
     this._changed(["tournament"]);
+  }
+
+  /**
+   * This Wii is a friendlies setup, or a tournament one again (lib/setups/create-setup.js setTracking). With
+   * nothing on its scoreboard it says so, and the overlays show no names and no score. Its Wii's setting, so not saved here.
+   */
+  setFriendlies(on) {
+    if (on === this._friendlies) return;
+    this._friendlies = on;
+    this._changed(["scoreboard"]);
   }
 
   /** @param {Array<{ tag?: string, prefix?: string, pronoun?: string, twitter?: string }>} list */

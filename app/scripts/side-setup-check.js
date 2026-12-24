@@ -23,8 +23,10 @@ const list = (names) => names.map((n) => `"${n}"`).join(", ");
  * @param {boolean} [o.link] — the app's own Wii link is on
  */
 function checkWiis({ was, mainFolder, exists, bair = false, link = false }) {
-  if (!was.sides.length) return [{ status: "INFO", label: "Wiis", detail: "Main only (the dock's Settings, Wii, Side setups adds another)" }];
-  const rows = [];
+  const friendlies = (name) => ({ status: "WARN", label: name, detail: "a friendlies setup: its games aren't scored, named or reported", fix: "In the dock, on its tab: Back to sets" });
+  const mainOff = was.main?.tracking === false && !bair ? [friendlies("Main")] : [];
+  if (!was.sides.length) return [...mainOff, { status: "INFO", label: "Wiis", detail: "Main only (the dock's Settings, Wii, Side setups adds another)" }];
+  const rows = [...mainOff];
   const all = [...(mainFolder ? [{ name: "Main", folder: mainFolder }] : []), ...was.sides];
   for (const s of was.sides) {
     const nick = nickOf(s.folder);
@@ -32,7 +34,8 @@ function checkWiis({ was, mainFolder, exists, bair = false, link = false }) {
     const twin = all.find((x) => x !== s && nickOf(x.folder).toLowerCase() === nick.toLowerCase());
     if (twin) rows.push({ status: "FAIL", label: s.name, detail: `it and ${twin.name} are both called ${nick}, so the app can't tell them apart`, fix: "Give each Wii its own nickname in its Slippi settings and in the Launcher, then pick its new folder in Settings, Wii, Side setups" });
     else if (!exists(s.folder)) rows.push({ status: "WARN", label: s.name, detail: `its folder isn't there: ${s.folder}. None of its games are followed`, fix: "Connect it in the Slippi Launcher, which makes the folder, or pick another in Settings, Wii, Side setups" });
-    else rows.push({ status: "PASS", label: s.name, detail: `${nick}${s.station ? `, station ${s.station}` : ""}, reads ${s.folder}${s.tracking ? "" : " (its games are ignored: Tracking is off)"}` });
+    else if (!s.tracking) rows.push(friendlies(s.name));
+    else rows.push({ status: "PASS", label: s.name, detail: `${nick}${s.station ? `, station ${s.station}` : ""}, reads ${s.folder}` });
   }
   if (link) rows.push({ status: "WARN", label: "Wiis", detail: "the app's own Wii link is on, so only Main runs", fix: "Turn it off in Settings, Wii, Wiis" });
   else if (bair) rows.push({ status: "INFO", label: "Wiis", detail: "Bair Necessities runs Main alone; the others are back with Hundred Acres" });

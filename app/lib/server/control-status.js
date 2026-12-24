@@ -67,7 +67,7 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
       if (p.role !== "game" || !s) return p.role === "game" ? [] : [p];
       // Nothing is wrong with the picture of a Wii whose mirror is closed, in the background or on a score card.
       if ((s !== air || several) && wiiOnAir?.mirrorShut(s)) return [];
-      return [{ ...p, live: Boolean(s.state.currentGameState), since: gameSinceOf(s, now), onAir: seen.includes(s), of: s.name, shut: Boolean(wiiOnAir?.mirrorShut(s)) }];
+      return [{ ...p, live: Boolean(s.state.currentGameState), since: gameSinceOf(s, now), onAir: seen.includes(s), of: s.name, shut: Boolean(wiiOnAir?.mirrorShut(s)), friendlies: s.tracking === false }];
     });
   }
 
