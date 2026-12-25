@@ -568,7 +568,7 @@ function createHandsOff(ctx, opts = {}) {
     const options = saved.run?.options ?? [];
     const entry = wait({
       setId: sb.setId, left: sb.sides[0].entrantId, names: sb.setId ? tagsOf(sb) : null, games: sb.games,
-      options, ready, ...(won && { won }), error: error ?? saved.doubt,
+      options, ready, ...(sb.setId && { by: saved.by }), ...(won && { won }), error: error ?? saved.doubt,
     });
     // Won, whichever set it was. Named later, it says who these two are, should they meet again.
     const ports = lastPorts(sb.games);
@@ -678,6 +678,7 @@ function createHandsOff(ctx, opts = {}) {
       else { taking = "aside"; return; }
     }
 
+    misnamed();
     const sb = store.scoreboard();
     if (sb.setId) {
       if (saved.named === sb.setId && doneThere(sb.setId) && !samePeople(lastPorts(sb.games), live)) saved.elsewhere = sb.setId;
@@ -924,10 +925,38 @@ function createHandsOff(ctx, opts = {}) {
 
   const again = (tries) => (tries < SLOW_AFTER ? RETRY_MS : SLOW_MS);
 
+  /** Whether start.gg had this set's result before the first of these games was over: they're somebody else's. */
+  function tooLate(setId, games) {
+    const at = event.findSet(setId)?.set.completedAt, end = endOf(games.slice(0, 1));
+    return doneThere(setId) && at != null && end != null && at * 1000 < end - DONE_BEFORE_MS;
+  }
+
+  /**
+   * The app named the set on the scoreboard from a list that was behind (start.gg out), and it was over
+   * by then: the name comes off, and the games are named again. Returns whether it did.
+   */
+  function misnamed() {
+    const sb = store.scoreboard();
+    if (!sb.setId || saved.named !== sb.setId || saved.by === "hand" || finished(sb) || !tooLate(sb.setId, sb.games)) return false;
+    log(`${tagsOf(sb).join(" vs ")} was over before these games: they're another set's`);
+    const { doubt } = saved;
+    turn++;
+    put(null, { games: sb.games, keepPorts: true, quiet: true });
+    Object.assign(saved, { run: null, named: null, by: null, because: null, clash: null, asking: null, doubt });
+    ensureRun(sb.games);
+    if (over(saved.run.options, sb.games)) saved.run.overAt = now();
+    save();
+    return true;
+  }
+
   /** start.gg already had a result when it came to report: kept, and this set is over. */
   function onElsewhere(setId) {
     const sb = store.scoreboard();
     if (sb.setId !== String(setId)) return;
+    if (misnamed()) {
+      nameBoard({ ended: true });
+      return publish();
+    }
     saved.elsewhere = sb.setId;
     finishedAt = now();
     setLast(sb);
@@ -1004,6 +1033,13 @@ function createHandsOff(ctx, opts = {}) {
     const res = await startgg.getSetResult(entry.setId);
     if (!res.ok) return failedWith(res.error);
     let text;
+    if (res.state === COMPLETED && ["fit", "word"].includes(entry.by) && tooLate(entry.setId, entry.games)) {
+      const first = portsOfGame(entry.games[0]);
+      const options = first ? idsOf(nameSet(first, sets(), about(first, entry.games))).filter((x) => x !== entry.setId) : [];
+      Object.assign(entry, { setId: null, left: null, names: null, ready: false, options, error: `${names} was over before these games` });
+      save();
+      return { ok: false, error: entry.error };
+    }
     if (res.state === COMPLETED) {
       deps.replays.keep(own.scoreboard());
       text = `${names}: start.gg already had a result, so only the games were kept`;
@@ -1437,6 +1473,8 @@ function createHandsOff(ctx, opts = {}) {
     for (const o of [saved.last, saved.mainsWas, failed]) if (o?.setId === was) o.setId = is;
     if (saved.calledOff?.startsWith(`${was}|`)) saved.calledOff = saved.calledOff.replace(was, is);
     save();
+    // Won before it had a number, or during its countdown. One that was reported was reset by a TO: never sent again.
+    if (engaged() && finishedAt == null && !saved.undo[was]) deps.autoReport?.retry();
     publish();
   }
 

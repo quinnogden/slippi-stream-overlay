@@ -1545,6 +1545,83 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     assert.strictEqual(q.view().waiting[0].setId, "888888", "sent by its new number");
   });
 
+  await test("won as the bracket is renumbered, or before it had a number: reported under the new one; a result a TO reset isn't sent again", async () => {
+    const renumber = (r, a, to) => {
+      const from = r.store.scoreboard().setId;
+      const { sets } = r.event.graph(a.phaseGroupId);
+      sets[to] = { ...sets[from], id: to };
+      delete sets[from];
+      Object.values(r.capture.phaseGroupSets).flat().find((q) => String(q.id) === from).id = to;
+      r.store.relinkSet({ setId: to });
+      r.event.emit("set-relinked", { from, to });
+    };
+    const { r, a } = await night();
+    for (let i = 0; i < 2; i++) await r.game(PAIR, 0);
+    renumber(r, a, "777777"); // still counting down
+    await r.settle();
+    assert.deepStrictEqual(r.reports().map((x) => x.id), ["777777"]);
+
+    const { r: q, a: c } = await night();
+    await q.game(PAIR, 0);
+    renumber(q, c, "preview_1_1_1");
+    await q.game(PAIR, 0);
+    await q.settle();
+    assert.deepStrictEqual(q.reports(), []);
+    renumber(q, c, "777777");
+    await q.settle();
+    assert.deepStrictEqual(q.reports().map((x) => x.id), ["777777"]);
+
+    const { r: t, a: d } = await night();
+    for (let i = 0; i < 2; i++) await t.game(PAIR, 0);
+    await t.settle();
+    renumber(t, d, "777777");
+    await t.settle();
+    assert.deepStrictEqual(t.reports().map((x) => x.id), [d.setId]);
+  });
+
+  await test("named while start.gg was out, from a list that was behind: a set that was over before its games loses them, on the scoreboard or waiting", async () => {
+    for (const when of ["between games", "as it's won", "waiting"]) {
+      const { r, a } = await night();
+      const play = async () => {
+        const startMs = r.clock.t;
+        await r.start(...PAIR);
+        r.clock.t += 153000;
+        await r.end(0, { replay: { file: path.join(dir, `L_${startMs}.slp`), startMs, lastFrame: 9000, stageId: 31 } });
+        r.clock.t += 20000;
+      };
+      const over = (r.clock.t - 10 * 60000) / 1000;
+      const { getSetResult } = r.startgg;
+      await play();
+      assert.strictEqual(r.store.scoreboard().setId, a.setId);
+      const back = () => {
+        const node = r.event.graph(a.phaseGroupId).sets[a.setId];
+        Object.assign(node, { state: "done", completedAt: Math.round(over) });
+        r.startgg.getSetResult = async () => ({ ok: true, state: 3, winnerId: a.entrantIds[1], scores: {} });
+      };
+      if (when === "between games") { back(); r.event.emit("change"); }
+      else {
+        r.startgg.getSetResult = async () => ({ ok: false, error: "start.gg is out" });
+        if (when === "as it's won") back();
+        await play();
+        await r.settle();
+        if (when === "waiting") {
+          await r.start(...NEXT);
+          assert.strictEqual(r.view().waiting[0].setId, a.setId);
+          back();
+          await r.later(61000);
+        }
+      }
+      await r.handsOff.settled();
+      const sb = r.store.scoreboard();
+      assert.notStrictEqual(sb.setId, a.setId, when);
+      assert.deepStrictEqual([r.keptSets.length, r.reports()], [0, []], when);
+      const games = when === "between games" ? sb.games : when === "waiting" ? r.view().waiting[0] : sb;
+      if (when === "between games") assert.strictEqual(games.length, 1);
+      if (when === "waiting") assert.deepStrictEqual([games.setId ?? null, games.ready], [null, false]);
+      r.startgg.getSetResult = getSetResult;
+    }
+  });
+
   await test("start.gg out for hours: the report still goes once it's back", async () => {
     for (const waiting of [true, false]) {
       const { r, a } = await night();

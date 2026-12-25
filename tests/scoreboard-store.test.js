@@ -421,6 +421,14 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-store-"));
     assert.strictEqual(reports.length, 0, "an Undo puts the games back; none was played");
   });
 
+  await test("auto-report: a set renumbered in the countdown is reported under its new id", async () => {
+    const { store, reports, slippi, wait } = await autoRig("Winners Round 2");
+    slippi(0); slippi(0);
+    store.relinkSet({ setId: "777777" });
+    await wait();
+    assert.deepStrictEqual(reports.map((x) => x[0]), ["777777"]);
+  });
+
   await test("auto-report: a set already in progress isn't started again, and off does nothing", async () => {
     const { store, reports, starts, slippi, wait } = await autoRig("Losers Quarter-Final", { state: 2 });
     store.setSetRules({ autoReport: false });

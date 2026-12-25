@@ -170,7 +170,12 @@ function createAutoReport({ store, startgg, reportCurrentSet, startCurrentSet, e
   store.on("change", ({ keys, recorded }) => {
     if (!keys.includes("scoreboard")) return; // a rules change touches the scoreboard too
     const sb = store.scoreboard();
-    if (pending && (keyOf(sb) !== pending.key || !wonNow(sb))) cancel("the result changed");
+    if (pending && (keyOf(sb) !== pending.key || !wonNow(sb))) {
+      // start.gg renumbered it (event-service.js): the same games, so it counts down again under its new id.
+      const renumbered = sb.setId && sb.setId !== pending.setId && wonNow(sb) && keyOf({ ...sb, setId: pending.setId }) === pending.key;
+      cancel(renumbered ? "its set has a new number" : "the result changed");
+      if (renumbered) arm(sb);
+    }
     else if (pending && !on()) cancel("Auto-report turned off");
     if (recorded) {
       start(sb).catch(failed("start"));
