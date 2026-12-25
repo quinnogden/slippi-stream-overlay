@@ -510,7 +510,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
     snapshot: () => ({ changing, problem, clipHold: clipHold() !== null }),
     problem: () => problem,
     inUse,
-    mirrorOpen, mirrorShut,
+    mirrorOpen, mirrorShut, ownPlayer: (s) => players.has(s.id),
     /** The input the game's sound is on, for OBS's health; null for the one the operator `picked`: Main's, unless its sound has moved off its picture. */
     audioInput(picked) {
       const its = known?.wiis[setups.onAir.id];

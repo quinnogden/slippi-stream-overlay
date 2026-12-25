@@ -74,7 +74,7 @@ async function stage({ sides = SIDES, scripted = true, isOpen = () => true, look
   for (const s of sides) r.side(s.id);
   const obs = await connected(w);
   const said = [];
-  const multi = createMulti({ setups: r.setups, shut: (s) => air.mirrorShut(s), emit: r.channel.emit, ...(idle ? { idle, now } : {}) });
+  const multi = createMulti({ setups: r.setups, shut: (s) => air.mirrorShut(s), prompt: (s) => air.ownPlayer(s), emit: r.channel.emit, ...(idle ? { idle, now } : {}) });
   const air = createOnAir({
     setups: r.setups, obs, multi, coverMs: 0, panelMs: 20, names: (c) => names[c] ?? {}, nickOf: (s) => s.id, mirrors: { isOpen, look }, darkMs: 5, feedMs: 5,
     bracketOps: () => r.bracketOps, popupMs: 0, log: (m) => said.push(m), ...(now ? { now } : {}),
@@ -552,6 +552,13 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     playing.delete("side");
     assert.deepStrictEqual(await after(1200), [false, true, false], "a game that never got going");
     assert.deepStrictEqual(await after(2000), [false, true, false]);
+    // Our own player's picture is black the moment its game ends, and up as the next one starts.
+    s.w.inputs[picture("side2")] = { kind: "wii_player", volume: 1, settings: { wii: "side2" } };
+    await s.air.sync();
+    playing.delete("side2"); playing.delete("main");
+    assert.deepStrictEqual(await after(100), [false, true, true], "side2's card at once, and Main's waits for its mirror");
+    playing.add("side2");
+    assert.deepStrictEqual(await after(100), [false, true, false], "and off at once");
     s.done();
   });
 

@@ -219,6 +219,7 @@ const mirrors       = createMirrors({ wanted: () => onAir.inUse(), onChange: () 
 const multi         = createMulti({
   setups, emit: channel.emit, shut: (s) => onAir.mirrorShut(s),
   idle: (s) => s.tracking && !s.state.currentGameState, // a friendlies setup's games aren't read
+  prompt: (s) => onAir.ownPlayer(s),
 });
 const onAir         = createOnAir({
   setups, obs: ctx.obs, mirrors, multi, nickOf: (s) => manage.nickOf(s),
