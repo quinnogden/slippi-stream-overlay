@@ -216,8 +216,12 @@ const samePeople = (then, now) => sameSeats(then, now) && changed(then, now) <= 
 /** Whether these are the same characters on the same ports (costumes aside). */
 const samePair = (a, b) => samePeople(a, b) && changed(a, b) === 0;
 
-/** …in the same costumes: nobody has got up. */
-const sameLook = (a, b) => samePair(a, b) && a.every((p, i) => (p.chars ?? [p]).map((c) => c.skin).sort().join() === (b[i].chars ?? [b[i]]).map((c) => c.skin).sort().join());
+/** Whether nobody has got up: on each port the same name tag, or the same character in the same costume. */
+const stillThere = (a, b) => sameSeats(a, b) && !otherTags(a, b) && a.every((side, i) => {
+  const looks = (s) => (s.chars ?? [s]).map((c) => `${who(c.name)} ${c.skin}`).sort().join();
+  const tags = tagsOn(side);
+  return looks(side) === looks(b[i]) || (tags.length === (side.chars?.length ?? 1) && tags.sort().join() === tagsOn(b[i]).sort().join());
+});
 
 /**
  * Whether a team's two players are the wrong way round for what's on their
@@ -231,4 +235,4 @@ function crossed(chars, mains) {
   return hits(a, y) + hits(b, x) > hits(a, x) + hits(b, y);
 }
 
-module.exports = { openSets, nameSet, fit, lowerPortOf, sidesOf, portsOfGame, sameSeats, samePair, samePeople, sameLook, crossed };
+module.exports = { openSets, nameSet, fit, lowerPortOf, sidesOf, portsOfGame, sameSeats, samePair, samePeople, stillThere, crossed };

@@ -26,7 +26,7 @@ const { createAutoReport } = require("../app/lib/server/auto-report");
 const { createReportSet } = require("../app/lib/server/report-set");
 const { createMainsLearning } = require("../app/lib/players/mains-learning");
 const { Setups } = require("../app/lib/setups/setups");
-const { openSets, nameSet, sidesOf, samePair, samePeople } = require("../app/lib/hands-off/match");
+const { openSets, nameSet, sidesOf, samePair, samePeople, stillThere } = require("../app/lib/hands-off/match");
 const { NAME, REPORT } = require("../app/lib/hands-off/evidence");
 const { gamesOf, mark, summarise, byOldRule } = require("../app/scripts/hands-off-report");
 const { CHAR_MAP } = require("../app/lib/char_map");
@@ -1128,6 +1128,9 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     const ports = (tag) => [{ port: 0, name: "Fox", skin: 0, tag }, { port: 1, name: "Marth", skin: 0 }];
     assert.ok(!samePeople(ports("ZED"), ports("NAV!")));
     for (const [a, b] of [["NAV!", "NAV?"], ["ZED", undefined], [undefined, "ZED"]]) assert.ok(samePeople(ports(a), ports(b)), `${a} ${b}`);
+    const on = (tag, name) => [{ ...ports(tag)[0], name }, ports()[1]];
+    assert.ok(stillThere(on("ZED", "Fox"), on("ZED", "Falco")), "the same tag on another character is the same player");
+    assert.ok(!stillThere(on(undefined, "Fox"), on(undefined, "Falco")));
   });
 
   await test("a set named again without the games it had when two others sat down isn't reported by itself", async () => {
@@ -1140,6 +1143,21 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     for (let i = 0; i < 2; i++) await r.game([FOX1, MARTH2], 0);
     await r.settle();
     assert.deepStrictEqual([r.reports().map((x) => x.id), r.store.scoreboard().setId], [[other.setId], set.setId]);
+    assert.match(r.ctxHolds(), /on a scoreboard before/);
+  });
+
+  await test("a set named only after a long break isn't reported without the games before it, which wait with no name", async () => {
+    const r = await rig({ on: true });
+    const [set, last] = r.open();
+    r.main(last, 0, "Peach"); r.main(last, 1, "Luigi");
+    await r.game([raw(0, "Peach"), raw(1, "Luigi")], 0); // never finished: the next two are asked about
+    r.main(set, 0, "Fox"); r.main(set, 1, "Marth");
+    await r.game([FOX1, MARTH2], 1);
+    assert.strictEqual(r.view().state, "asking");
+    r.clock.t += 4 * 60000;
+    for (let i = 0; i < 2; i++) await r.game([FOX1, MARTH2], 0);
+    await r.settle();
+    assert.deepStrictEqual([r.reports(), r.store.scoreboard().setId], [[], set.setId]);
     assert.match(r.ctxHolds(), /on a scoreboard before/);
   });
 

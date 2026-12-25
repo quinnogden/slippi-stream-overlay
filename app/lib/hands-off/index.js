@@ -74,7 +74,7 @@ const { ScoreboardStore } = require("../scoreboard/store");
 const { bestOfLabel, setIsWon } = require("../scoreboard/set-text");
 const { writeFileAtomic } = require("../atomic-file");
 const { NAME, MAYBE, REPORT, crossedOver } = require("./evidence");
-const { openSets, nameSet, fit, lowerPortOf, sidesOf, portsOfGame, sameSeats, samePair, samePeople, sameLook, crossed } = require("./match");
+const { openSets, nameSet, fit, lowerPortOf, sidesOf, portsOfGame, sameSeats, samePair, samePeople, stillThere, crossed } = require("./match");
 const { tagOf } = require("../replays/slp-file");
 const { GAP_MS, MISSED_MS, readGame, filesAfter, endOf, isFinished, recentFiles } = require("./files");
 const { createTrial, oldRule } = require("./trial");
@@ -88,6 +88,7 @@ const SLOW_MS = 5 * 60000;
 const SENT_MS = 20000;    // a set taken over from a Wii just removed: its report may still be on its way
 const REAL_GAME_MS = 60000; // a game that stopped sooner, with another after it, was started again
 const BEFORE = "The game just before Start tournament wasn't counted";
+const SAME_NIGHT_MS = 30 * 60000; // games with no name that stopped this lately may be the start of the set two of them play now
 const KEEP_WAITING = 40;
 const KEEP_UNDO = 40;
 const COMPLETED = 3;
@@ -371,7 +372,7 @@ function createHandsOff(ctx, opts = {}) {
     const open = sets();
     const { last, friendly } = saved;
     if (friendly && !rested && samePair(ports, friendly.ports)) return { verdict: "friendly", set: null, flip: null, options: [], why: "the operator said they're friendlies" };
-    if (last && samePair(ports, last.ports)) {
+    if (last && (samePair(ports, last.ports) || stayed(ports))) {
       const pair = ports.map((p) => last.byPort[p.port]);
       const again = open.find((s) => pair.every((id) => id != null && s.entrantIds.includes(id)));
       if (again && (!rested || nameSet(ports, open, about(ports)).options.every((o) => o.setId === again.setId))) {
@@ -383,7 +384,7 @@ function createHandsOff(ctx, opts = {}) {
   }
 
   /** Whether these are the two who just finished a set, by everything there is to see. */
-  const stayed = (ports) => !!saved.last && !rested && sameLook(saved.last.ports, ports);
+  const stayed = (ports) => !!saved.last && !rested && stillThere(saved.last.ports, ports);
 
   /**
    * Which set it is by the clues. Never for two who stayed on after their set:
@@ -879,14 +880,19 @@ function createHandsOff(ctx, opts = {}) {
   const maybeLonger = (sb) => sb.isDoubles && sb.bestOfLabel === "Bo3" && !sb.overrides.bestOf && Math.max(...scoreOf(sb.games)) === 2 &&
     (event.eventInfo() ? event.findSet(sb.setId)?.set.lPlacement ?? Infinity : 0) <= 3;
 
-  /** A set's games that are waiting here, taken off the scoreboard before it was won. */
-  const parked = (setId) => saved.waiting.filter((e) => e.setId === setId && e !== sending?.entry).flatMap((e) => e.games);
+  /**
+   * A set's games that are waiting here, taken off the scoreboard before it was
+   * won; and the ones with no name that could be its, by the two playing it
+   * (`games`, the ones on the scoreboard) not long before.
+   */
+  const parked = (setId, games = []) => saved.waiting.filter((e) => e !== sending?.entry && (e.setId ? e.setId === setId
+    : games.length && e.options.includes(setId) && now() - e.at < SAME_NIGHT_MS && sameTwo(lastPorts(e.games), portsOfGame(games[0])))).flatMap((e) => e.games);
 
   /** Games this set had when it was taken off a scoreboard, that aren't on it now: it was carried on on another Wii. */
   function keptMore(sb) {
     const was = deps.replays?.sets.get(sb.setId);
     const kept = was?.games && !was.reported ? was.games : [];
-    const waiting = [{ parked }, ...others().map((s) => s.handsOff)].flatMap((h) => h.parked?.(sb.setId) ?? []);
+    const waiting = [{ parked }, ...others().map((s) => s.handsOff)].flatMap((h) => h.parked?.(sb.setId, sb.games) ?? []);
     const here = new Set(sb.games.map((g) => g.replay?.file));
     return [...kept, ...waiting].some((g) => g.replay?.file && !here.has(g.replay.file));
   }
