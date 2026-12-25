@@ -55,9 +55,9 @@ The questions are in the lines at the top of the dock, on every page. Another Wi
 |---|---|
 | **Which set is this?** | More than one set fits, none does, or a character isn't known |
 | **Who played … on port 1?** | It knows the set, but not who is on which port |
-| **Is it still …?** | Both characters or the ports changed before the set was won |
+| **Is it still …?** | Both characters or the ports changed before the set was won, or somebody plays under another name tag |
 
-Nobody has to answer. The games go on being scored, and a set that ends with no name goes to **Waiting for a name** (on Live and Wrap up). A tap there names it and reports it. **Is it still …?** answers itself once the two playing now have won the set the clues say they're in: theirs is reported and the unfinished one waits.
+Nobody has to answer. The games go on being scored, and a set that ends with no name goes to **Waiting for a name** (on Live and Wrap up). A tap there names it and reports it. **Is it still …?** answers itself once the two playing now have won the set the clues say they're in: theirs is reported and the unfinished one waits. When only the ports changed and the clues say it's the same two, it turns the ports round and carries on without an answer. **Yes, same set** pressed during that game turns them round too.
 
 ## The score during the set
 
@@ -79,9 +79,13 @@ It holds the report, says why, and waits for **Report** when:
 - a game was scored by hand;
 - it isn't 97% sure of the set with every game in. A set you named, or the TO's station or stream did, isn't held for this;
 - it's a winners or losers final in doubles won as a Bo3, since about half of those are played as Bo5. Picking the best-of by hand settles it;
-- a question about the set is still open.
+- a question about the set is still open;
+- the same set came back after others had sat down, and its earlier games are waiting without a name;
+- a game was missed while the app was off or asking.
 
 **The next pair doesn't have to wait for you.** When they start, a set that was won and held moves to **Waiting for a name** with the reason. A tap on it there reports it. None of its games or theirs get mixed.
+
+**When start.gg renumbers the bracket** as a set is being won, the countdown starts again on the new number. A result a TO has reset isn't sent a second time.
 
 If start.gg doesn't take a report, it's tried again every minute, then every 5 minutes after ten tries.
 
@@ -98,13 +102,15 @@ Once the tournament has started, the app never takes a game for a friendly by it
 - **A setup that's done with matches:** press **Friendlies** on that Wii ([SEVERAL-WIIS.md](SEVERAL-WIIS.md#friendlies)).
 - **One pair, between matches:** press **Friendlies** where it asks which set it is. Their games are dropped until somebody else sits down, or for 3 minutes without one. **It's a set** brings them back.
 
-The same two playing on after their set are judged like anybody. They get another set if one fits, or it asks. In a grand final reset, it's the reset.
+The same two playing on after their set are judged like anybody. They're never named as the set one of them plays next: that needs the other player in it. They get another set if the two of them have one, or it asks. In a grand final reset, it's the reset.
 
 ## The time between games
 
 Over 3 minutes between two games means a new group of players. Less says nothing, because the next set often starts within a minute or two.
 
 Time is a fallback. It ends a set with no name, picks up games played while the app was off, and matches a waiting set to one that somebody else reported. **It never names a set that would then be reported.**
+
+With start.gg down, the list of open sets gets old, and a name can be put up for a set that's already over. When start.gg is back and shows a result from before these games ended, the name comes off and the games wait without one.
 
 ## Before you trust it
 
