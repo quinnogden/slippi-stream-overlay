@@ -162,6 +162,24 @@ Each ends with numbers to look at. Stage 2 can end the project.
 5. **The sides**, up to four at once: their longer cushion, the change of delay when one goes on stream, the whole load test and the private stream.
 6. **Finish.** Preflight checks, the operator's guides (`TOURNAMENT-DAY.md`, `SEVERAL-WIIS.md`, `WII.md`, `OBS.md`), and Bair.
 
+## Results of stages 1 to 3 (2026-12-25)
+
+**Everything that can be tested without playing on a Wii passes, but for one recorded game in 2,370.** The real Wii session is still to do, and going on to stage 4 is the operator's call after it. Until then nothing in the app, the live OBS or the Launcher has changed. In full: `C:\Stream Stuff\wii-player\measure\results.md`.
+
+The Wiis' own recordings were fed in at the Wii's speed, in a separate copy of OBS.
+
+| | Got |
+|---|---|
+| Repeats and skips, three hours with four players and everything on | 3.47 repeats a minute (the clocks force 3.6). No skips in play; four single frames before GO |
+| The mirror, a minute at a time | 63 to 276 repeats and 60 to 272 skips at its best settings, 22 to 270 and 20 to 267 as it's set up today |
+| Accuracy | 2,370 console games: 2,368 exact, one out by a millionth of a unit, and one where a Bob-omb goes off a frame early and is put right within moments |
+| Picture | The mirror's on every stage, with its dimming, tags and arrows |
+| Sound | No clicks in the 20 of 30 minutes that could be compared, 12 to 15 ms behind the picture |
+| Load | OBS lost none of 648,000 frames. Each player: 0.28 of a core, about 3% of the graphics card, 0.55 GB and level |
+| Faults | 37 of 37 |
+
+The cushion is four frames, picked on made-up timing: the real Wiis' has the last word. For stage 4: whatever starts the players must start one again when it ends, which it does after every game and by itself when it loses the graphics card or hangs.
+
 ## Risks
 
 - **It may not win in OBS.** That's what stage 2 is for.
