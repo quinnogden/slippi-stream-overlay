@@ -993,6 +993,32 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     x.done();
   });
 
+  await test("a Wii shown by our own player has no mirror to be closed: it goes on by itself and by hand, and follows its nickname; the others still find their windows", async () => {
+    const x = await switching({ isOpen: (nick) => nick === "side3" });
+    const { w, setups } = x;
+    for (const id of ["main", "side", "side2"]) {
+      w.inputs[picture(id)] = { kind: "wii_player", volume: 1, settings: { wii: id === "side" ? "an old name" : id } };
+      w.inputs[`${picture(id)} · Sound`] = { kind: "wii_player_sound", volume: 1, settings: { wii: id } };
+    }
+    w.windows.push(mirrorWindow("side3"));
+    w.inputs["Slippi side3"].settings.window = "";
+    await x.air.sync();
+    assert.deepStrictEqual(["main", "side", "side2"].map((id) => w.inputs[picture(id)].settings), [{ wii: "main" }, { wii: "side" }, { wii: "side2" }]);
+    assert.strictEqual(w.inputs["Slippi side3"].settings.window, mirrorWindow("side3"));
+    const manage = createManage(x.shared, { log: () => {}, mirrors: { isOpen: () => false }, onAir: x.air });
+    assert.deepStrictEqual(setups.all().map((s) => x.air.mirrorOpen(s)), [null, null, null, true]);
+    assert.strictEqual(manage.view().setups[1].mirror, null, "the dock says nothing of a mirror");
+
+    for (const [i, s] of setups.all().entries()) await load(s, x.open[i]);
+    x.scenes.set({ overlay: true });
+    for (const s of setups.all().slice(0, 3)) x.start(s.id);
+    assert.deepStrictEqual(await x.later(MIN_MS), ["Multi", "main", "side", "side2"]);
+    whole(x);
+    assert.ok((await x.air.put({ id: "side" })).ok, "nothing to ask about");
+    whole(x);
+    x.done();
+  });
+
   await test("auto overlay leaves alone what the operator put on, a break, a popup and a closed mirror; and says why it's waiting", async () => {
     let shut = "side2";
     const x = await switching({ isOpen: (nick) => nick !== shut });

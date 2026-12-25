@@ -36,7 +36,8 @@
  * It also keeps two things right in OBS, for every Wii:
  *   - **each capture takes its own Wii's mirror and no other** (point()): the
  *     window whose title ends in exactly its nickname, so `side` never takes
- *     `side2`'s, and no window rather than somebody else's.
+ *     `side2`'s, and no window rather than somebody else's. A Wii that OBS shows
+ *     with our own player has no window, so no mirror of it can be closed.
  *   - **the clip feed shows the game on air**, the others' off its edge: still
  *     drawn there, so each stays hooked and is on screen the moment it's wanted.
  *     The clips never hold up a change (follow()). For CLIP_WAIT_MS after one none is
@@ -69,6 +70,8 @@ const FEED_MS = 3000;
 const FEED_TRIES = 20;
 /** "Window title must match" (libobs' WINDOW_PRIORITY_TITLE): no window, rather than another Wii's. */
 const TITLE_MUST_MATCH = 1;
+/** Our own player's sources (docs/superpowers/specs/2026-12-24-wii-player-design.md): a Wii by its nickname, and no window. */
+const PLAYER_KIND = /^wii_player/;
 const SCRIPT = "app/scripts/side-setup-obs.js";
 
 const offline = (error) => /not connected/i.test(error ?? "");
@@ -113,6 +116,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
   let feedWrong = false; // it shows another Wii's game: OBS refused
   let amiss = 0;         // looks at OBS since it refused to be put right
   let hand = () => {};   // told of each press by hand that went through
+  let players = new Set(); // the Wiis whose picture in OBS is our own player's
 
   /** One at a time: a slow OBS never ends on the older press. */
   const inTurn = (fn) => {
@@ -225,9 +229,29 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
   async function point(n) {
     const wiis = setups.all().filter((s) => n.wiis[s.id]);
     if (!wiis.length) return;
-    const list = await obs.captureWindows(n.wiis[wiis[0].id].picture);
-    if (!list.ok) return warn(`Couldn't read the windows OBS sees: ${list.error}`);
+    const own = new Set(), mirrored = [];
     for (const s of wiis) {
+      const { picture, sound } = n.wiis[s.id];
+      const is = await obs.inputSettings(picture);
+      if (is.ok ? !PLAYER_KIND.test(is.kind) : !players.has(s.id)) { mirrored.push(s); continue; }
+      own.add(s.id);
+      const nick = nickOf(s);
+      for (const input of nick ? [picture, sound] : []) {
+        const has = input && await obs.inputSettings(input);
+        if (!has?.ok || !PLAYER_KIND.test(has.kind) || has.settings.wii === nick) continue;
+        const r = await obs.setInputSettings(input, { wii: nick });
+        if (!r.ok) warn(`Couldn't point "${input}" at ${s.name}'s player: ${r.error}`);
+        else log(`"${input}" takes ${s.name}'s player`);
+      }
+    }
+    if ([...own].sort().join() !== [...players].sort().join()) {
+      players = own;
+      changed();
+    }
+    if (!mirrored.length) return;
+    const list = await obs.captureWindows(n.wiis[mirrored[0].id].picture);
+    if (!list.ok) return warn(`Couldn't read the windows OBS sees: ${list.error}`);
+    for (const s of mirrored) {
       const { picture, sound } = n.wiis[s.id];
       const w = windowOf(list.windows, nickOf(s));
       const want = { priority: TITLE_MUST_MATCH, ...(w ? { window: w.value } : {}) };
@@ -307,7 +331,9 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
 
   // ── Changes ─────────────────────────────────────────────────────────────────
 
-  const mirrorShut = (s) => mirrors?.isOpen(nickOf(s) ?? "") === false;
+  /** Whether its mirror is open; null when it isn't known, or it has our own player. */
+  const mirrorOpen = (s) => (players.has(s.id) ? null : mirrors?.isOpen(nickOf(s) ?? "") ?? null);
+  const mirrorShut = (s) => mirrorOpen(s) === false;
   /** Its mirror is open with a game on, and OBS has no picture of it, though it was given a moment. */
   async function dark(s, picture) {
     for (let i = 0; i < DARK_TRIES; i++) {
@@ -357,7 +383,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
       if (o.names) {
         await point(o.names);
         if (ask && await dark(s, o.names.wiis[id].picture)) {
-          return { ok: false, confirm: true, error: "its mirror is open, but its picture is still black in OBS" };
+          return { ok: false, confirm: true, error: players.has(id) ? "it has a game on, but its picture is still black in OBS" : "its mirror is open, but its picture is still black in OBS" };
         }
       }
       if (was !== s && was.store.statsShot().shown) {
@@ -484,7 +510,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
     snapshot: () => ({ changing, problem, clipHold: clipHold() !== null }),
     problem: () => problem,
     inUse,
-    mirrorShut,
+    mirrorOpen, mirrorShut,
     /** The input the game's sound is on, for OBS's health; null for the one the operator `picked`: Main's, unless its sound has moved off its picture. */
     audioInput(picked) {
       const its = known?.wiis[setups.onAir.id];

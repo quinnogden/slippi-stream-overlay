@@ -202,7 +202,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
       id: s.id, name: s.name, folder: folderOf(s) ?? null, nick, station: s.station, tracking: s.tracking,
       missing: !s.source.getStatus().connected,
       live: !!s.state.currentGameState,
-      mirror: nick ? mirrors?.isOpen(nick) ?? null : null,
+      mirror: nick ? (onAir?.mirrorOpen ? onAir.mirrorOpen(s) : mirrors?.isOpen(nick) ?? null) : null,
       // A Wii only calls out on the network while nothing is connected to it.
       unconnected: !!nick && !!wiiNetwork?.wiis().some((w) => w.heard && String(w.nick ?? "").toLowerCase() === nick.toLowerCase()),
       handsOff: hands.on, waiting: hands.waiting.length,
