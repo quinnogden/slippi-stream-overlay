@@ -956,7 +956,9 @@ body {
   display:         flex;
   flex-direction:  column;
   align-items:     center;
-  gap:             2px;
+  /* Both lines have to fit a row with seven sets, the rivalry line and the
+     projection up: about 43px. */
+  line-height:     1.2;
 }
 
 .recent-set-round {
