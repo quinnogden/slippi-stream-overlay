@@ -73,8 +73,8 @@ const { resolveCharacter } = require("../char_map");
 const { ScoreboardStore } = require("../scoreboard/store");
 const { bestOfLabel, setIsWon } = require("../scoreboard/set-text");
 const { writeFileAtomic } = require("../atomic-file");
-const { MAYBE, REPORT } = require("./evidence");
-const { openSets, nameSet, fit, lowerPortOf, sidesOf, portsOfGame, sameSeats, samePair, samePeople, crossed } = require("./match");
+const { NAME, MAYBE, REPORT, crossedOver } = require("./evidence");
+const { openSets, nameSet, fit, lowerPortOf, sidesOf, portsOfGame, sameSeats, samePair, samePeople, stillThere, crossed } = require("./match");
 const { tagOf } = require("../replays/slp-file");
 const { GAP_MS, MISSED_MS, readGame, filesAfter, endOf, isFinished, recentFiles } = require("./files");
 const { createTrial, oldRule } = require("./trial");
@@ -88,6 +88,7 @@ const SLOW_MS = 5 * 60000;
 const SENT_MS = 20000;    // a set taken over from a Wii just removed: its report may still be on its way
 const REAL_GAME_MS = 60000; // a game that stopped sooner, with another after it, was started again
 const BEFORE = "The game just before Start tournament wasn't counted";
+const SAME_NIGHT_MS = 30 * 60000; // games with no name that stopped this lately may be the start of the set two of them play now
 const KEEP_WAITING = 40;
 const KEEP_UNDO = 40;
 const COMPLETED = 3;
@@ -98,7 +99,7 @@ const DONE_AFTER_MS = 5 * 60000;
 const emptySaved = () => ({
   on: false,
   waiting: [],     // { id, at, event, setId|null, left, names, games, options, ready, won?, tries, nextAt, error } — won: it's over, and waits for Report
-  run: null,       // the games on the scoreboard with no name: { options: [setId], why, hold, early (the bracket wasn't up when it was judged), overAt, wrong: { ports } of the two whose name the operator took off }
+  run: null,       // the games on the scoreboard with no name: { options: [setId], why, hold, early (the bracket wasn't up when it was judged), overAt, stayed (the two who just finished their set are still sitting there), wrong: { ports } of the two whose name the operator took off }
   named: null,     // the set the games on the scoreboard were put on, by the app or by a tap: Wrong set takes it off
   by: null,        // what named it: "fit" (the clues alone), "word" (a TO's station or stream mark) or "hand"
   because: null,   // …and why, in words
@@ -106,7 +107,7 @@ const emptySaved = () => ({
   endedAt: null,   // when the last game on this Wii was over
   friendly: null,  // { games, ports } — what the operator said are friendlies: the ones not scored, and who plays them
   before: null,    // the last game played before Start tournament: { ports, at }
-  asking: null,    // is it still this set? { games, options }
+  asking: null,    // is it still this set? { games, options, doubt? (why those games may be short of one) }
   last: null,      // the last set over, for a grand final reset: { setId, ports, byPort: port → entrant id }, or with no name yet { setId: null, entry: its waiting id, … }
   elsewhere: null, // the set on the scoreboard, when start.gg had its result first
   doubt: null,     // why the score may be wrong, said instead of reporting it
@@ -127,7 +128,7 @@ function createHandsOff(ctx, opts = {}) {
   const trial = createTrial({ store, portMap, log, now, file: opts.trialFile === undefined ? path.join(DATA, "hands-off-trial.jsonl") : opts.trialFile });
 
   // Built after this is, handed over by start().
-  let deps = { marked: () => false, autoReport: null, report: null, reset: null, replays: null, source: null, calling: () => null };
+  let deps = { marked: () => false, flipPorts: () => false, autoReport: null, report: null, reset: null, replays: null, source: null, calling: () => null };
   const saved = { ...emptySaved(), ...read() };
 
   const heard = new Set(); // the files of the games it was told of
@@ -148,6 +149,7 @@ function createHandsOff(ctx, opts = {}) {
   let said = null;       // { ok, text, at }: the last thing it did, for the dock's toast
   let sentJson = null;
   let clock = null;
+  let moved = null;      // { port, side }: where the live game's lower port belongs, once its ports are on their sides
   let ours = false;      // the load landing now is this file's, not the operator's
   let closing = null;    // what a load by hand is replacing that has to wait: wait()'s entry
   let sent = null;       // { setId, players }: rememberMains() of the waiting set being reported
@@ -202,8 +204,13 @@ function createHandsOff(ctx, opts = {}) {
    * it's the same people's.
    */
   function about(ports, games = []) {
-    const mine = games.map(portsOfGame).filter((p) => sameSeats(p, ports));
-    if (state.currentGameState && live && live !== ports && sameSeats(live, ports) && !taking) mine.push(live);
+    // A finished game's say which side they were on, which holds when the players change ports. A live one's don't.
+    const { side } = ports[0];
+    const inOrder = (p) => (p && side != null && p[0].side !== side && !!p[0].chars === !!ports[0].chars ? [p[1], p[0]] : p);
+    const mine = games.map(portsOfGame).filter((p) => p && (side == null ? sameSeats(p, ports) : !!p[0].chars === !!ports[0].chars)).map(inOrder);
+    if (state.currentGameState && live && live !== ports && !taking && (side == null ? sameSeats(live, ports) : !!live[0].chars === !!ports[0].chars)) {
+      mine.push(inOrder(live.map((p) => ({ ...p, side: portMap.sideOf(p.port) }))));
+    }
     const tags = new Map();
     return {
       station: ctx.setups?.get(ctx.id)?.station ?? null,
@@ -304,7 +311,7 @@ function createHandsOff(ctx, opts = {}) {
   }
 
   /** The games here with no name yet, as a run: every set they could be, on any Wii. */
-  const runOf = (ports, why, games = []) => ({ options: idsOf(nameSet(ports, every(), about(ports, games))), why, hold: false, early: notUp() || coming(ports), overAt: null });
+  const runOf = (ports, why, games = []) => ({ options: idsOf(nameSet(ports, every(), about(ports, games))), why, hold: false, early: notUp() || coming(ports), overAt: null, stayed: stayed(ports) });
   const idsOf = (guess) => guess.options.map((s) => s.setId);
 
   /** A guess, less certain when another Wii has the set or games that fit it too. `clash`: the set the two are after. */
@@ -365,7 +372,7 @@ function createHandsOff(ctx, opts = {}) {
     const open = sets();
     const { last, friendly } = saved;
     if (friendly && !rested && samePair(ports, friendly.ports)) return { verdict: "friendly", set: null, flip: null, options: [], why: "the operator said they're friendlies" };
-    if (last && samePair(ports, last.ports)) {
+    if (last && (samePair(ports, last.ports) || stayed(ports))) {
       const pair = ports.map((p) => last.byPort[p.port]);
       const again = open.find((s) => pair.every((id) => id != null && s.entrantIds.includes(id)));
       if (again && (!rested || nameSet(ports, open, about(ports)).options.every((o) => o.setId === again.setId))) {
@@ -373,7 +380,39 @@ function createHandsOff(ctx, opts = {}) {
         return { verdict: "named", set: again, flip, options: [{ ...again, flip, fits: true, p: 1 }], why: "the same two meet again", sure: true };
       }
     }
-    return contested(nameSet(ports, open, about(ports, games)), ports, games);
+    return clues(ports, games, stayed(ports));
+  }
+
+  /** Whether these are the two who just finished a set, by everything there is to see. */
+  const stayed = (ports) => !!saved.last && !rested && stillThere(saved.last.ports, ports);
+
+  /**
+   * Which set it is by the clues. Never for two who stayed on after their set:
+   * they've no other together (judge() has looked), so it's friendlies, however
+   * well one of them fits the set they're in next. Only a person can say.
+   */
+  function clues(ports, games, same) {
+    const guess = contested(nameSet(ports, sets(), about(ports, games)), ports, games);
+    return guess.set && same ? { ...guess, verdict: "unsure", set: null, flip: null, clash: null, why: "these look like the two who just finished their set" } : guess;
+  }
+
+  /**
+   * Whether two on other ports or characters are still the two in the set on
+   * the scoreboard, and where they sit now: { lower, sure }, the entrant on the
+   * lower port, or null when the clues say it's somebody else, or nothing.
+   */
+  function stillThem(sb, ports, games = []) {
+    const top = nameSet(ports, sets(), { ...about(ports, games), station: null }).options[0];
+    return top?.setId === sb.setId && top.way >= NAME ? seatsNow(sb, ports, games) : null;
+  }
+
+  /** Who is on the lower port now, of the two in the set on the scoreboard: { lower, sure }. */
+  function seatsNow(sb, ports, games = []) {
+    const set = every({ done: true }).find((s) => s.setId === sb.setId);
+    if (!set) return { lower: null, sure: false };
+    const bySide = (g) => { const p = portsOfGame(g); return p && !!p[0].chars === !!ports[0].chars ? set.entrantIds.map((e) => p.find((x) => sb.sides[x.side].entrantId === e)) : null; };
+    const p = crossedOver(about(ports, games).games, set, sb.games.map(bySide).filter((x) => x?.every(Boolean)), about(ports).seen);
+    return { lower: set.entrantIds[p > .5 ? 1 : 0], sure: Math.max(p, 1 - p) >= REPORT };
   }
 
   /** Whether these games would win every set they could be. With no idea which, the longest format decides. */
@@ -413,7 +452,7 @@ function createHandsOff(ctx, opts = {}) {
       let guess;
       if (sb.games.length) {
         if (!saved.run || saved.run.hold || (!ended && over(saved.run.options, sb.games))) return;
-        guess = contested(nameSet(first, sets(), about(first, sb.games)), first, sb.games);
+        guess = clues(first, sb.games, saved.run.stayed);
         // The ones that have finished since stay: one of them may be this very set (onBracket).
         Object.assign(saved.run, { why: guess.why, options: [...new Set([...idsOf(guess), ...saved.run.options.filter(doneThere)])] });
       } else {
@@ -529,7 +568,7 @@ function createHandsOff(ctx, opts = {}) {
     const options = saved.run?.options ?? [];
     const entry = wait({
       setId: sb.setId, left: sb.sides[0].entrantId, names: sb.setId ? tagsOf(sb) : null, games: sb.games,
-      options, ready, ...(won && { won }), error: error ?? saved.doubt,
+      options, ready, ...(sb.setId && { by: saved.by }), ...(won && { won }), error: error ?? saved.doubt,
     });
     // Won, whichever set it was. Named later, it says who these two are, should they meet again.
     const ports = lastPorts(sb.games);
@@ -563,17 +602,21 @@ function createHandsOff(ctx, opts = {}) {
     turn++;
     warm = false;
     if (catching) catchUp(true);
-    const unended = state.currentGameState && !taking && liveAt != null && now() - liveAt >= REAL_GAME_MS ? live : null;
+    const unended = state.currentGameState && (!taking || taking === "aside") && liveAt != null && now() - liveAt >= REAL_GAME_MS ? live : null;
     live = portsOf(sorted);
     liveAt = now();
     makeWay();
-    if (!live || taking || !engaged()) return;
+    if (!live || (taking && taking !== "aside") || !engaged()) return;
     const sb = store.scoreboard();
+    const aside = taking ? saved.asking : null;
+    const { games } = aside ?? sb;
     const why = samePeople(unended, live) ? "A game on this Wii never finished"
       : cutOff() ? "Nothing was connected to this Wii for a while just before a game, so one may be missing"
-      : !sb.games.length ? (justBefore() ? BEFORE : missedBefore() ? "The game before these wasn't counted" : null)
-        : saved.endedAt != null && now() - saved.endedAt > MISSED_MS && samePeople(lastPorts(sb.games), live) ? "A long break between two games, so one may be missing" : null;
-    if (!why || saved.doubt || finished(sb)) return;
+      : !games.length && justBefore(aside ? {} : sb) ? BEFORE
+        : (aside || !games.length) && missedBefore() ? "The game before these wasn't counted"
+          : games.length && saved.endedAt != null && now() - saved.endedAt > MISSED_MS && samePeople(lastPorts(games), live) ? "A long break between two games, so one may be missing" : null;
+    if (why && aside) aside.doubt ??= why; // goes with those games, whoever's they turn out to be
+    if (!why || aside || saved.doubt || finished(sb)) return void save();
     saved.doubt = why;
     log(`${why}: the set won't be reported by itself`);
     save();
@@ -603,19 +646,22 @@ function createHandsOff(ctx, opts = {}) {
       if (!isFinished(f)) return true; // stopped partway: whose it was can't be told
       const g = readGame(f);
       if (!g.ok) continue;
-      if (!samePeople(g.ports, live)) return false;
+      if (!samePeople(g.ports, live) && !sameTwo(g.ports, live)) return false;
       if (!g.handwarmer) return true;
       from = g.startMs;
     }
     return false;
   }
-  const inASet = (f) => [saved.asking, saved.friendly, ...saved.waiting, ...(deps.replays?.sets.list() ?? [])]
+  /** …on whichever ports: they may have changed since. */
+  const sameTwo = (a, b) => [a, b].map((x) => x?.map((p) => p.name).sort().join()).every((x, _, [first]) => x && x === first);
+  const inASet = (f) => [store.scoreboard(), saved.asking, saved.friendly, ...saved.waiting, ...(deps.replays?.sets.list() ?? [])]
     .some((x) => x?.games?.some((g) => g.replay?.file && path.resolve(g.replay.file) === path.resolve(f)));
 
   /** The last set, or the last pair's games, off the scoreboard for the live game; or the live game kept off it. */
   function makeWay() {
     leftAlone();
     taking = null;
+    moved = null;
     rested = saved.endedAt != null && now() - saved.endedAt > GAP_MS;
     if (!engaged()) return;
     if (!live) {
@@ -632,6 +678,7 @@ function createHandsOff(ctx, opts = {}) {
       else { taking = "aside"; return; }
     }
 
+    misnamed();
     const sb = store.scoreboard();
     if (sb.setId) {
       if (saved.named === sb.setId && doneThere(sb.setId) && !samePeople(lastPorts(sb.games), live)) saved.elsewhere = sb.setId;
@@ -651,6 +698,12 @@ function createHandsOff(ctx, opts = {}) {
           park(sb, { won: true, quiet: true, error: saved.doubt ?? "Won, but not reported by itself: tap the set if it's right" });
         } else {
           if (same) return;
+          const now = stillThem(sb, live);
+          if (now?.sure) {
+            moved = { port: live[0].port, side: sb.sides.findIndex((s) => s.entrantId === now.lower) };
+            log(`Still ${tagsOf(sb).join(" vs ")}, by the clues, on other ports or characters`);
+            return;
+          }
           saved.asking = { games: [], options: idsOf(nameSet(live, sets(), about(live))) };
           taking = "aside";
           log(`Is this still ${tagsOf(sb).join(" vs ")}? Not scoring onto it until that's answered`);
@@ -717,6 +770,8 @@ function createHandsOff(ctx, opts = {}) {
       trial.none();
       return publish();
     }
+    if (moved && portMap.sideOf(moved.port) === 1 - moved.side) deps.flipPorts();
+    moved = null;
     const { games } = store.scoreboard();
     trial.started(live, judge(live, samePeople(lastPorts(games), live) ? games : []), saved.on, oldRule(live, sets()));
     if (engaged() && !taking) nameBoard();
@@ -755,9 +810,13 @@ function createHandsOff(ctx, opts = {}) {
       if (saved.asking) {
         const { games, options } = saved.asking;
         const first = games.length ? portsOfGame(games[0]) : null;
+        const now = first && stillThem(sb, first, games);
         const is = first && nameSet(first, sets(), about(first, games)).set?.setId;
         // Sure which set it is, that one's format says when it's over: a Bo5 they could be in but aren't would never let a 2–0 end.
-        if (games.length && over(is && is !== sb.setId ? [is] : options.filter((id) => id !== sb.setId), games)) moveOn();
+        if (now?.sure) {
+          log(`Still ${tagsOf(sb).join(" vs ")}, by the clues: the games kept apart are theirs`);
+          carryOn(now);
+        } else if (games.length && over(is && is !== sb.setId ? [is] : options.filter((id) => id !== sb.setId), games)) moveOn();
       } else if (!taking && !sb.setId && sb.games.length && mine(sb)) {
         ensureRun(sb.games);
         const ended = over(saved.run.options, sb.games);
@@ -775,16 +834,41 @@ function createHandsOff(ctx, opts = {}) {
    * unreported, and the games kept apart since take its place.
    */
   function moveOn() {
-    const { games, options } = saved.asking;
+    const { games, options, doubt = null } = saved.asking;
     const sb = store.scoreboard();
     // Quiet: whose games those were is what was in question.
     park(sb, { quiet: true, error: "Two others started playing before it was won" });
     put(null, { games, keepPorts: true, quiet: true });
     const could = options.filter((id) => id !== sb.setId);
     const ended = over(could, games);
-    Object.assign(saved, { run: { options: could, why: "", hold: false, overAt: ended ? now() : null }, clash: null });
+    Object.assign(saved, { run: { options: could, why: "", hold: false, overAt: ended ? now() : null }, clash: null, doubt });
     save();
     if (games.length) nameBoard({ ended });
+  }
+
+  /**
+   * The games kept apart are the set's on the scoreboard after all: they go on
+   * it, each side's to the player who was there, and so does the live game.
+   * @param {{ lower: string|null, sure: boolean }} now — seatsNow() of those games, or of the live one before any has ended
+   */
+  function carryOn({ lower, sure }) {
+    const sb = store.scoreboard();
+    const { games, doubt } = saved.asking;
+    if (doubt) saved.doubt ??= doubt;
+    const was = lastPorts(sb.games);
+    const is = games.length ? portsOfGame(games[0]) : live?.map((p) => ({ ...p, side: portMap.sideOf(p.port) }));
+    const belongs = sb.sides.findIndex((s) => s.entrantId === lower);
+    const crossed = !!is && belongs >= 0 && is[0].side === 1 - belongs;
+    // Not sure, and it matters: they've changed ports, or it looks as if they have.
+    if (is && !sure && (crossed || !sameSeats(was, is))) saved.doubt = "The players changed ports";
+    saved.asking = null;
+    taking = null;
+    if (crossed) deps.flipPorts();
+    save();
+    const at = sb.games.length;
+    store.addGames(games);
+    if (crossed) store.flipGames(games.map((_, i) => at + i));
+    deps.autoReport?.consider();
   }
 
   // ── Its set, reported ─────────────────────────────────────────────────────
@@ -797,12 +881,21 @@ function createHandsOff(ctx, opts = {}) {
   const maybeLonger = (sb) => sb.isDoubles && sb.bestOfLabel === "Bo3" && !sb.overrides.bestOf && Math.max(...scoreOf(sb.games)) === 2 &&
     (event.eventInfo() ? event.findSet(sb.setId)?.set.lPlacement ?? Infinity : 0) <= 3;
 
+  /**
+   * A set's games that are waiting here, taken off the scoreboard before it was
+   * won; and the ones with no name that could be its, by the two playing it
+   * (`games`, the ones on the scoreboard) not long before.
+   */
+  const parked = (setId, games = []) => saved.waiting.filter((e) => e !== sending?.entry && (e.setId ? e.setId === setId
+    : games.length && e.options.includes(setId) && now() - e.at < SAME_NIGHT_MS && sameTwo(lastPorts(e.games), portsOfGame(games[0])))).flatMap((e) => e.games);
+
   /** Games this set had when it was taken off a scoreboard, that aren't on it now: it was carried on on another Wii. */
   function keptMore(sb) {
     const was = deps.replays?.sets.get(sb.setId);
-    if (!was?.games || was.reported) return false;
+    const kept = was?.games && !was.reported ? was.games : [];
+    const waiting = [{ parked }, ...others().map((s) => s.handsOff)].flatMap((h) => h.parked?.(sb.setId, sb.games) ?? []);
     const here = new Set(sb.games.map((g) => g.replay?.file));
-    return was.games.some((g) => g.replay?.file && !here.has(g.replay.file));
+    return [...kept, ...waiting].some((g) => g.replay?.file && !here.has(g.replay.file));
   }
 
   /**
@@ -832,10 +925,38 @@ function createHandsOff(ctx, opts = {}) {
 
   const again = (tries) => (tries < SLOW_AFTER ? RETRY_MS : SLOW_MS);
 
+  /** Whether start.gg had this set's result before the first of these games was over: they're somebody else's. */
+  function tooLate(setId, games) {
+    const at = event.findSet(setId)?.set.completedAt, end = endOf(games.slice(0, 1));
+    return doneThere(setId) && at != null && end != null && at * 1000 < end - DONE_BEFORE_MS;
+  }
+
+  /**
+   * The app named the set on the scoreboard from a list that was behind (start.gg out), and it was over
+   * by then: the name comes off, and the games are named again. Returns whether it did.
+   */
+  function misnamed() {
+    const sb = store.scoreboard();
+    if (!sb.setId || saved.named !== sb.setId || saved.by === "hand" || finished(sb) || !tooLate(sb.setId, sb.games)) return false;
+    log(`${tagsOf(sb).join(" vs ")} was over before these games: they're another set's`);
+    const { doubt } = saved;
+    turn++;
+    put(null, { games: sb.games, keepPorts: true, quiet: true });
+    Object.assign(saved, { run: null, named: null, by: null, because: null, clash: null, asking: null, doubt });
+    ensureRun(sb.games);
+    if (over(saved.run.options, sb.games)) saved.run.overAt = now();
+    save();
+    return true;
+  }
+
   /** start.gg already had a result when it came to report: kept, and this set is over. */
   function onElsewhere(setId) {
     const sb = store.scoreboard();
     if (sb.setId !== String(setId)) return;
+    if (misnamed()) {
+      nameBoard({ ended: true });
+      return publish();
+    }
     saved.elsewhere = sb.setId;
     finishedAt = now();
     setLast(sb);
@@ -912,6 +1033,13 @@ function createHandsOff(ctx, opts = {}) {
     const res = await startgg.getSetResult(entry.setId);
     if (!res.ok) return failedWith(res.error);
     let text;
+    if (res.state === COMPLETED && ["fit", "word"].includes(entry.by) && tooLate(entry.setId, entry.games)) {
+      const first = portsOfGame(entry.games[0]);
+      const options = first ? idsOf(nameSet(first, sets(), about(first, entry.games))).filter((x) => x !== entry.setId) : [];
+      Object.assign(entry, { setId: null, left: null, names: null, ready: false, options, error: `${names} was over before these games` });
+      save();
+      return { ok: false, error: entry.error };
+    }
     if (res.state === COMPLETED) {
       deps.replays.keep(own.scoreboard());
       text = `${names}: start.gg already had a result, so only the games were kept`;
@@ -1102,19 +1230,16 @@ function createHandsOff(ctx, opts = {}) {
     if (!saved.asking) return no("Nothing is being asked");
     if (yes) {
       const { games } = saved.asking;
-      const [was, is] = [lastPorts(store.scoreboard().games), lastPorts(games)];
-      if (was && is && !sameSeats(was, is)) saved.doubt = "The players changed ports";
       saved.by = "hand"; // somebody's word now, whatever they've changed to
-      saved.asking = null;
-      taking = null;
-      save();
-      store.addGames(games);
-      deps.autoReport?.consider();
+      const ports = games.length ? portsOfGame(games[0]) : live;
+      carryOn(ports ? seatsNow(store.scoreboard(), ports, games) : { lower: null, sure: false });
     } else {
       taking = null;
       if (saved.asking.games.length) moveOn();
       else {
+        const { doubt = null } = saved.asking;
         park(store.scoreboard(), { quiet: true, error: "Two others started playing before it was won" });
+        saved.doubt = doubt;
         if (state.currentGameState) nameBoard();
       }
     }
@@ -1348,6 +1473,8 @@ function createHandsOff(ctx, opts = {}) {
     for (const o of [saved.last, saved.mainsWas, failed]) if (o?.setId === was) o.setId = is;
     if (saved.calledOff?.startsWith(`${was}|`)) saved.calledOff = saved.calledOff.replace(was, is);
     save();
+    // Won before it had a number, or during its countdown. One that was reported was reset by a TO: never sent again.
+    if (engaged() && finishedAt == null && !saved.undo[was]) deps.autoReport?.retry();
     publish();
   }
 
@@ -1472,6 +1599,7 @@ function createHandsOff(ctx, opts = {}) {
     gameStarted: guard("Naming the set", gameStarted),
     takeGame: guard("Keeping a game", takeGame),
     gameOver: guard("Ending the game", gameOver),
+    parked,
     /**
      * @param {{ marked: (set: object) => boolean, autoReport: object, replays: object,
      *   report: (own: ScoreboardStore) => Promise<object>, reset: (setId: string) => Promise<object>,

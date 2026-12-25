@@ -227,17 +227,19 @@ function createModes(ctx) {
    * rest of the set keeps the corrected mapping.
    */
   function swapPorts() {
-    if (!portMap.flip("manual")) {
+    if (!flipPorts("manual")) {
       console.log("[bridge] Nothing to swap yet — no port mapping established");
       return { ok: false, error: "No port mapping yet" };
     }
-    if (state.currentRawPlayers && state.currentGameState) {
-      const sorted = state.currentRawPlayers;
-      if (state.currentGameState.isDoubles) doubles.apply(sorted);
-      else singles.apply(sorted);
-    }
     earlierAsked = true;
     return { ok: true };
+  }
+
+  /** Every port to the other side, the live characters with it. @returns {boolean} false: there's no mapping yet */
+  function flipPorts(method = "character") {
+    if (!portMap.flip(method)) return false;
+    if (state.currentRawPlayers && state.currentGameState) (state.currentGameState.isDoubles ? doubles : singles).apply(state.currentRawPlayers);
+    return true;
   }
 
   store.on("set-loaded", ({ keepPorts }) => {
@@ -264,7 +266,7 @@ function createModes(ctx) {
     io.emit("slippi_game_start", game);
   });
 
-  return { onGameStart, onGameEnd, reresolvePorts, swapPorts, settleEarlier, portInfo };
+  return { onGameStart, onGameEnd, reresolvePorts, swapPorts, flipPorts, settleEarlier, portInfo };
 }
 
 module.exports = { createModes };

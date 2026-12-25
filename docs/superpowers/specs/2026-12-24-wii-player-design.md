@@ -180,6 +180,8 @@ The Wiis' own recordings were fed in at the Wii's speed, in a separate copy of O
 
 The cushion is four frames, picked on made-up timing: the real Wiis' has the last word. For stage 4: whatever starts the players must start one again when it ends, which it does after every game and by itself when it loses the graphics card or hangs.
 
+**Rehearsed with the app, 2026-12-25** (four players, a separate OBS, a copy of the app, Hundred Acres #60 played back): the auto overlay, the player camera, sound and score cards work with it. Still to build in stage 4: starting the players from the app, `side-setup-obs.js` making `wii_player` (`sound: false`) and `wii_player_sound` sources, and the dock's choice of player for each Wii.
+
 ## Risks
 
 - **It may not win in OBS.** That's what stage 2 is for.

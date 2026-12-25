@@ -100,7 +100,7 @@ Press its **On stream** key. The stats popup comes down, OBS changes to that Wii
 While it's up, each press on that line changes the stream straight away. An **On stream** key goes back to one Wii.
 
 - **Only the big one is heard.**
-- **A Wii with its mirror closed has a score card** in place of its game, so four sets can be shown while the PC draws one. So does one between games, whose mirror is black.
+- **A Wii with its mirror closed has a score card** in place of its game, so four sets can be shown while the PC draws one. So does one between games, whose mirror is black. The card waits up to 2 seconds for the mirror to catch up. With our own player (below) it comes and goes with the picture.
 - There's no player camera, stats popup, player stats or clips while several are on.
 - **"OBS has no scene for several yet"**: run the script again.
 
@@ -137,6 +137,14 @@ Off to start with: the **Auto** key, last of the On stream keys. The Wiis on str
 | **Turning it off** | Press **Auto** again, or any Wii's key: what you pick stays. |
 
 It comes before the player camera: when Main's game ends and another set is being played, that set goes on. It never changes the open tab. With several on there are no clips or player stats, as when you put them on yourself.
+
+### With our own Wii player
+
+Not in use yet: it waits for a test on real Wiis ([the design](superpowers/specs/2026-12-24-wii-player-design.md)). The app already knows it in OBS, where a Wii's picture is a `wii_player` source in place of a window capture:
+
+- There's no window, so there's no mirror to be closed. That Wii always counts as one that can be shown.
+- Each Wii needs two sources: the picture, with its sound off, and a `wii_player_sound`, which only the big one has on. The app points both at the Wii's nickname. `side-setup-obs.js` doesn't make them yet.
+- Mirrors and players can be mixed, Wii by Wii.
 
 **What OBS refuses is tried again:** a cut after 5s, a change after 15s, and a change left half done every 3s until it's right.
 

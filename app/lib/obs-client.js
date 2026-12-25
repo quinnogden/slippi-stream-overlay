@@ -633,8 +633,8 @@ class ObsClient {
   /** An input's settings, as OBS holds them. */
   inputSettings(inputName) {
     return this._ask(async () => {
-      const { inputSettings } = await this._call("GetInputSettings", { inputName });
-      return { settings: inputSettings };
+      const { inputKind, inputSettings } = await this._call("GetInputSettings", { inputName });
+      return { settings: inputSettings, kind: inputKind };
     });
   }
 

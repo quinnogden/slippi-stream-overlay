@@ -202,7 +202,7 @@ function finishSetup(setup, shared) {
       const { bracketOps, replays } = shared;
       const nick = () => path.basename(source.folder() ?? "").toLowerCase(); // the folder's name is the Wii's
       const calling = () => shared.wiiNetwork?.wiis().find((w) => String(w.nick ?? "").toLowerCase() === nick()) ?? null;
-      handsOff.start({ marked: bracketOps.markedByHand, autoReport, replays, report, source, calling, reset: (setId) => bracketOps.act({ action: "reset", setId }) });
+      handsOff.start({ marked: bracketOps.markedByHand, flipPorts: modes.flipPorts, autoReport, replays, report, source, calling, reset: (setId) => bracketOps.act({ action: "reset", setId }) });
       playerStats.start();
       setStats.start();
     },

@@ -74,7 +74,7 @@ async function stage({ sides = SIDES, scripted = true, isOpen = () => true, look
   for (const s of sides) r.side(s.id);
   const obs = await connected(w);
   const said = [];
-  const multi = createMulti({ setups: r.setups, shut: (s) => air.mirrorShut(s), emit: r.channel.emit, ...(idle ? { idle, now } : {}) });
+  const multi = createMulti({ setups: r.setups, shut: (s) => air.mirrorShut(s), prompt: (s) => air.ownPlayer(s), emit: r.channel.emit, ...(idle ? { idle, now } : {}) });
   const air = createOnAir({
     setups: r.setups, obs, multi, coverMs: 0, panelMs: 20, names: (c) => names[c] ?? {}, nickOf: (s) => s.id, mirrors: { isOpen, look }, darkMs: 5, feedMs: 5,
     bracketOps: () => r.bracketOps, popupMs: 0, log: (m) => said.push(m), ...(now ? { now } : {}),
@@ -552,6 +552,13 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     playing.delete("side");
     assert.deepStrictEqual(await after(1200), [false, true, false], "a game that never got going");
     assert.deepStrictEqual(await after(2000), [false, true, false]);
+    // Our own player's picture is black the moment its game ends, and up as the next one starts.
+    s.w.inputs[picture("side2")] = { kind: "wii_player", volume: 1, settings: { wii: "side2" } };
+    await s.air.sync();
+    playing.delete("side2"); playing.delete("main");
+    assert.deepStrictEqual(await after(100), [false, true, true], "side2's card at once, and Main's waits for its mirror");
+    playing.add("side2");
+    assert.deepStrictEqual(await after(100), [false, true, false], "and off at once");
     s.done();
   });
 
@@ -989,6 +996,32 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     assert.deepStrictEqual(await x.later(IDLE_MS - 1000), ["Player", "side3"], "where its stats popup is, still without the camera");
     assert.deepStrictEqual(await x.later(1500), ["Player", "main"]);
     assert.ok(setups.camera && !cuts(w).slice(-1).includes("Game"), "straight to the camera, not by way of a black game");
+    whole(x);
+    x.done();
+  });
+
+  await test("a Wii shown by our own player has no mirror to be closed: it goes on by itself and by hand, and follows its nickname; the others still find their windows", async () => {
+    const x = await switching({ isOpen: (nick) => nick === "side3" });
+    const { w, setups } = x;
+    for (const id of ["main", "side", "side2"]) {
+      w.inputs[picture(id)] = { kind: "wii_player", volume: 1, settings: { wii: id === "side" ? "an old name" : id } };
+      w.inputs[`${picture(id)} · Sound`] = { kind: "wii_player_sound", volume: 1, settings: { wii: id } };
+    }
+    w.windows.push(mirrorWindow("side3"));
+    w.inputs["Slippi side3"].settings.window = "";
+    await x.air.sync();
+    assert.deepStrictEqual(["main", "side", "side2"].map((id) => w.inputs[picture(id)].settings), [{ wii: "main" }, { wii: "side" }, { wii: "side2" }]);
+    assert.strictEqual(w.inputs["Slippi side3"].settings.window, mirrorWindow("side3"));
+    const manage = createManage(x.shared, { log: () => {}, mirrors: { isOpen: () => false }, onAir: x.air });
+    assert.deepStrictEqual(setups.all().map((s) => x.air.mirrorOpen(s)), [null, null, null, true]);
+    assert.strictEqual(manage.view().setups[1].mirror, null, "the dock says nothing of a mirror");
+
+    for (const [i, s] of setups.all().entries()) await load(s, x.open[i]);
+    x.scenes.set({ overlay: true });
+    for (const s of setups.all().slice(0, 3)) x.start(s.id);
+    assert.deepStrictEqual(await x.later(MIN_MS), ["Multi", "main", "side", "side2"]);
+    whole(x);
+    assert.ok((await x.air.put({ id: "side" })).ok, "nothing to ask about");
     whole(x);
     x.done();
   });

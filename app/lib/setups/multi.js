@@ -25,15 +25,16 @@ function drawn(sb) {
   };
 }
 
-/** A mirror runs up to this far behind its game's file: the card waits for the picture, both ways. */
+/** A mirror runs up to this far behind its game's file: the card waits for the picture, both ways.
+ *  Our own player doesn't: its picture is up, and black again, before the app has read as much. */
 const LAG_MS = 1500;
-const LOOK_MS = 500;
+const LOOK_MS = 100;
 
 /**
- * @param {{ setups: import("./setups").Setups, shut: (setup: object) => boolean, emit: (event: string, payload: object) => void, idle?: (setup: object) => boolean, now?: () => number }} deps
- *   shut: its mirror is known to be closed; idle: it's known to have no game on
+ * @param {{ setups: import("./setups").Setups, shut: (setup: object) => boolean, emit: (event: string, payload: object) => void, idle?: (setup: object) => boolean, prompt?: (setup: object) => boolean, now?: () => number }} deps
+ *   shut: its mirror is known to be closed; idle: it's known to have no game on; prompt: its picture is our own player's
  */
-function createMulti({ setups, shut, emit, idle = () => false, now = Date.now }) {
+function createMulti({ setups, shut, emit, idle = () => false, prompt = () => false, now = Date.now }) {
   let shown = [];       // ids, the big one first
   let covered = false;
   let sent = null;
@@ -45,7 +46,7 @@ function createMulti({ setups, shut, emit, idle = () => false, now = Date.now })
     const is = idle(s), t = now();
     const b = breaks.get(s) ?? { idle: is, since: t, card: is };
     if (b.idle !== is) { b.idle = is; b.since = t; }
-    if (t - b.since >= LAG_MS) b.card = is;
+    if (t - b.since >= (prompt(s) ? 0 : LAG_MS)) b.card = is;
     breaks.set(s, b);
     return b.card;
   }
