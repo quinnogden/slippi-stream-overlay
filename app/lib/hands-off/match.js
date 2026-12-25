@@ -196,11 +196,28 @@ const sameSeats = (a, b) => a?.length === 2 && b?.length === 2 &&
 /** How many characters changed between two games on the same ports. Partners who swapped controllers didn't change. */
 const changed = (a, b) => a.reduce((n, p, i) => n + off(p.chars ? p.chars.map((c) => c.name) : [p.name], b[i].chars ? b[i].chars.map((c) => c.name) : [b[i].name]), 0);
 
-/** Whether `now` can be the same people as `then`: the same ports, and no more than one of them on another character. */
-const samePeople = (then, now) => sameSeats(then, now) && changed(then, now) <= 1;
+/** A tag without its punctuation: a player with several often tells them apart by that (NAV!, NAV?). */
+const bare = (tag) => tag.toUpperCase().replace(/[^\p{L}\p{N}]/gu, "") || tag;
+const tagsOn = (side) => (side.chars ?? [side]).filter((c) => c.tag).map((c) => bare(c.tag));
+
+/**
+ * Whether somebody else has sat down, by the name tags: nobody changed theirs
+ * in the middle of a set on this stream's past nights (0 of 506). A team's two
+ * may have swapped controllers.
+ */
+const otherTags = (a, b) => a.some((side, i) => {
+  const [then, now] = [tagsOn(side), tagsOn(b[i])];
+  return then.length === (side.chars?.length ?? 1) && now.some((t) => !then.includes(t));
+});
+
+/** Whether `now` can be the same people as `then`: the same ports and name tags, and no more than one of them on another character. */
+const samePeople = (then, now) => sameSeats(then, now) && changed(then, now) <= 1 && !otherTags(then, now);
 
 /** Whether these are the same characters on the same ports (costumes aside). */
-const samePair = (a, b) => sameSeats(a, b) && changed(a, b) === 0;
+const samePair = (a, b) => samePeople(a, b) && changed(a, b) === 0;
+
+/** …in the same costumes: nobody has got up. */
+const sameLook = (a, b) => samePair(a, b) && a.every((p, i) => (p.chars ?? [p]).map((c) => c.skin).sort().join() === (b[i].chars ?? [b[i]]).map((c) => c.skin).sort().join());
 
 /**
  * Whether a team's two players are the wrong way round for what's on their
@@ -214,4 +231,4 @@ function crossed(chars, mains) {
   return hits(a, y) + hits(b, x) > hits(a, x) + hits(b, y);
 }
 
-module.exports = { openSets, nameSet, fit, lowerPortOf, sidesOf, portsOfGame, sameSeats, samePair, samePeople, crossed };
+module.exports = { openSets, nameSet, fit, lowerPortOf, sidesOf, portsOfGame, sameSeats, samePair, samePeople, sameLook, crossed };

@@ -26,7 +26,7 @@ const { createAutoReport } = require("../app/lib/server/auto-report");
 const { createReportSet } = require("../app/lib/server/report-set");
 const { createMainsLearning } = require("../app/lib/players/mains-learning");
 const { Setups } = require("../app/lib/setups/setups");
-const { openSets, nameSet, sidesOf, samePair } = require("../app/lib/hands-off/match");
+const { openSets, nameSet, sidesOf, samePair, samePeople } = require("../app/lib/hands-off/match");
 const { NAME, REPORT } = require("../app/lib/hands-off/evidence");
 const { gamesOf, mark, summarise, byOldRule } = require("../app/scripts/hands-off-report");
 const { CHAR_MAP } = require("../app/lib/char_map");
@@ -111,7 +111,7 @@ async function rig({ kind = "singles", from = "hundred-acres-50", frac = 0.4, st
     sets: { get: (id) => (uploaded.some((s) => s.setId === id) ? { upload: { state: "staged" } } : null), remove() {},
       list: () => uploaded.toReversed().map((s) => ({ ...s, doubles: s.isDoubles })), on: (_, fn) => { kept = fn; } } };
   const source = { folder: () => folder, file: () => null, quietMs: () => source.quiet, quiet: 0 };
-  ctx.handsOff.start({ marked: ops.markedByHand, autoReport: auto, replays, report, source, reset: (id) => ops.act({ action: "reset", setId: id }), calling: () => source.calling ?? null });
+  ctx.handsOff.start({ marked: ops.markedByHand, autoReport: auto, replays, report, source, reset: (id) => ops.act({ action: "reset", setId: id }), calling: () => source.calling ?? null, flipPorts: modes.flipPorts });
   if (on) assert.deepStrictEqual(ctx.handsOff.setOn(true), { ok: true });
 
   const knownOf = (p) => ctx.playerDb.knownOf(ctx.playerDb.find(p));
@@ -269,7 +269,7 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     assert.deepStrictEqual(store.scoreboard().sides.map((s) => s.score), [0, 1]);
   });
 
-  await test("after a report the same two are judged like anybody, unless the bracket has them meet again", async () => {
+  await test("after a report the same two aren't named as anybody else, unless the bracket has them meet again", async () => {
     // The grand final won from the losers side is the one case: its reset is on.
     for (const reset of [false, true]) {
       const { open, main, play, lines, event, store } = await rig(reset ? { from: "hundred-acres-49", frac: 0.97 } : {});
@@ -288,8 +288,13 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
       if (other) { main(other, 0, "Fox"); main(other, 1, "Marth"); }
       play(ports, 1);
       const starts = lines().filter((l) => l.t === "start");
-      assert.deepStrictEqual(starts.map((l) => l.verdict), ["named", "named"]);
-      if (!reset) { assert.strictEqual(starts[1].setId, other.setId); continue; }
+      assert.deepStrictEqual(starts.map((l) => l.verdict), ["named", reset ? "named" : "unsure"]);
+      if (!reset) {
+        main(other, 1, "Marth", 3);
+        play([raw(0, "Marth", 3), raw(1, "Fox")], 1); // another costume: somebody new
+        assert.strictEqual(lines().filter((l) => l.t === "start")[2].setId, other.setId);
+        continue;
+      }
       const next = event.findSet(starts[1].setId).set;
       assert.strictEqual(next.side, "GFR");
       assert.strictEqual(next.slots[starts[1].flip ? 1 : 0].entrantId, set.entrantIds[1], "the Marth on port 1 is the same player");
@@ -475,18 +480,18 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     assert.deepStrictEqual(scores(r.store), [1, 1]);
   });
 
-  await test("the same two again after their set play another one, or wait for a name: never friendlies", async () => {
-    for (const fits of [true, false]) {
+  await test("the same two playing on after their set are asked about, never named as the set one of them has next", async () => {
+    for (const look of [0, 3]) {
       const r = await rig({ on: true });
       const [a, b] = r.open();
       r.main(a, 0, "Fox"); r.main(a, 1, "Marth");
       for (let i = 0; i < 2; i++) await r.game([FOX1, MARTH2], 0);
       await r.settle();
-      if (fits) { r.main(b, 0, "Fox"); r.main(b, 1, "Marth"); }
-      for (let i = 0; i < 2; i++) await r.game([FOX1, MARTH2], 0);
+      r.main(b, 0, "Fox"); r.main(b, 1, "Marth", look);
+      for (let i = 0; i < 2; i++) await r.game([FOX1, raw(1, "Marth", look)], 0);
       await r.settle();
-      assert.deepStrictEqual(r.reports().map((x) => x.id), fits ? [a.setId, b.setId] : [a.setId]);
-      if (!fits) assert.deepStrictEqual([r.view().state, scores(r.store)], ["unsure", [2, 0]]);
+      assert.deepStrictEqual(r.reports().map((x) => x.id), look ? [a.setId, b.setId] : [a.setId], look ? "a new costume is somebody new" : "nobody got up");
+      if (!look) assert.deepStrictEqual([r.view().state, scores(r.store)], ["unsure", [2, 0]]);
     }
   });
 
@@ -1050,17 +1055,92 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     assert.strictEqual(r.playerDb.find(a.players[0]).learnedMains, undefined);
   });
 
-  await test("both changed ports before the answer: yes keeps the games but not the automatic report", async () => {
+  await test("the two in a set change ports, on the same two or others: it's still theirs, every game counts for whoever won it, and it's reported", async () => {
+    for (const [ports, fox] of [[[MARTH1, FOX2], 1], [[raw(2, "Fox"), raw(3, "Marth")], 2]]) {
+      const r = await rig({ on: true });
+      const [set] = r.open();
+      r.main(set, 0, "Fox"); r.main(set, 1, "Marth");
+      r.store.setSetRules({ singles: { topN: 0, topLabel: "Bo5", defaultLabel: "Bo5" } });
+      await r.game([FOX1, MARTH2], 0);
+      await r.game([FOX1, MARTH2], 1);
+      for (let i = 0; i < 2; i++) await r.game(ports, fox);
+      await r.settle();
+      const [a, b] = set.entrantIds;
+      assert.deepStrictEqual(r.reports(), [{ id: set.setId, winner: a, games: [a, b, a, a] }]);
+    }
+  });
+
+  await test("two on new ports and characters: kept apart until the clues say they're the set's, then counted on their own sides", async () => {
+    const r = await rig({ on: true });
+    const [set] = r.open();
+    const known = (i, chars) => { const p = r.playerDb.upsert({ playerId: set.players[i].playerId, tag: set.players[i].tag }); p.played = { chars, tags: i ? {} : { ZED: 8 }, ids: [] }; };
+    known(0, { Fox: { sets: 8, skins: { 0: 8 } }, Falco: { sets: 6, skins: { 0: 6 } } });
+    known(1, { Marth: { sets: 8, skins: { 0: 8 } }, Sheik: { sets: 6, skins: { 0: 6 } } });
+    r.store.setSetRules({ singles: { topN: 0, topLabel: "Bo5", defaultLabel: "Bo5" } });
+    await r.game([FOX1, MARTH2], 0);
+    // Another set's two play these, so one game doesn't say.
+    const [, other] = r.open();
+    r.main(other, 0, "Falco"); r.main(other, 1, "Sheik");
+    await r.start(raw(0, "Sheik"), raw(1, "Falco"));
+    assert.strictEqual(r.view().state, "asking");
+    await r.end(0);
+    assert.deepStrictEqual([r.view().state, scores(r.store).sort()], ["asking", [0, 1]]);
+    await r.game([raw(0, "Sheik"), { ...raw(1, "Falco"), nametag: "ZED" }], 1);
+    assert.deepStrictEqual([r.view().state, r.store.scoreboard().setId], ["named", set.setId]);
+    const { sides } = r.store.scoreboard();
+    assert.deepStrictEqual(set.entrantIds.map((e) => sides.find((x) => x.entrantId === e).score), [2, 1]);
+    assert.strictEqual(r.portMap.sideOf(1), sides.findIndex((x) => x.entrantId === set.entrantIds[0]), "and the next game's ports are right");
+  });
+
+  await test("yes, still them, on ports the clues can't settle: the games are kept, and it waits for Report", async () => {
+    for (const ended of [true, false]) {
+      const r = await rig({ on: true });
+      const [set] = r.open();
+      r.main(set, 0, "Fox"); r.main(set, 1, "Marth");
+      await r.game([FOX1, MARTH2], 0);
+      await r.start(raw(2, "Luigi"), raw(3, "Luigi"));
+      assert.strictEqual(r.view().state, "asking");
+      if (ended) await r.end(2);
+      assert.ok(r.handsOff.still(true).ok);
+      if (!ended) await r.end(2);
+      await r.settle();
+      assert.strictEqual(r.store.scoreboard().games.length, 2);
+      assert.deepStrictEqual(r.reports(), []);
+      assert.match(r.ctxHolds(), /changed ports/);
+    }
+  });
+
+  await test("yes, still them, in the middle of the game they changed ports for: its winner is the right one", async () => {
     const r = await rig({ on: true });
     const [set] = r.open();
     r.main(set, 0, "Fox"); r.main(set, 1, "Marth");
     await r.game([FOX1, MARTH2], 0);
-    await r.game([raw(2, "Fox"), raw(3, "Marth")], 2);
-    assert.strictEqual(r.view().state, "asking");
+    for (const s of r.open().slice(1)) { r.main(s, 0, "Fox"); r.main(s, 1, "Marth"); }
+    await r.start(MARTH1, FOX2);
+    assert.strictEqual(r.view().state, "asking", "half the bracket is on these two");
     assert.ok(r.handsOff.still(true).ok);
+    await r.end(1);
     await r.settle();
-    assert.deepStrictEqual([scores(r.store), r.reports()], [[2, 0], []]);
-    assert.ok(r.view().hold);
+    assert.deepStrictEqual(r.reports().map((x) => [x.id, x.winner, x.games.length]), [[set.setId, set.entrantIds[0], 2]]);
+  });
+
+  await test("another name tag on the same port and character is somebody else", async () => {
+    const ports = (tag) => [{ port: 0, name: "Fox", skin: 0, tag }, { port: 1, name: "Marth", skin: 0 }];
+    assert.ok(!samePeople(ports("ZED"), ports("NAV!")));
+    for (const [a, b] of [["NAV!", "NAV?"], ["ZED", undefined], [undefined, "ZED"]]) assert.ok(samePeople(ports(a), ports(b)), `${a} ${b}`);
+  });
+
+  await test("a set named again without the games it had when two others sat down isn't reported by itself", async () => {
+    const r = await rig({ on: true });
+    const [set, other] = r.open();
+    r.main(set, 0, "Fox"); r.main(set, 1, "Marth"); r.main(other, 0, "Peach"); r.main(other, 1, "Luigi");
+    await r.game([FOX1, MARTH2], 1);
+    for (let i = 0; i < 2; i++) await r.game([raw(0, "Peach"), raw(1, "Luigi")], 0);
+    await r.settle();
+    for (let i = 0; i < 2; i++) await r.game([FOX1, MARTH2], 0);
+    await r.settle();
+    assert.deepStrictEqual([r.reports().map((x) => x.id), r.store.scoreboard().setId], [[other.setId], set.setId]);
+    assert.match(r.ctxHolds(), /on a scoreboard before/);
   });
 
   // ── The clues, one at a time ──────────────────────────────────────────────
@@ -1379,12 +1459,27 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     const file = path.join(folder, "Game_1.slp"), at = Date.now() / 1000 - 30;
     fs.copyFileSync(path.join(__dirname, "fixtures", "slp", "short-game.slp"), file);
     fs.utimesSync(file, at, at);
-    const { r, a } = await night({ folder });
-    r.main(a, 1, "Peach");
-    for (let i = 0; i < 2; i++) await r.game([raw(0, "Fox"), raw(2, "Peach")], 0);
-    await r.settle();
-    assert.deepStrictEqual([r.store.scoreboard().setId, r.reports()], [a.setId, []]);
-    assert.match(r.ctxHolds(), /before these wasn't counted/);
+    for (const ports of [[raw(0, "Fox"), raw(2, "Peach")], [raw(0, "Peach"), raw(2, "Fox")]]) { // on the ports it had, or changed since
+      const { r, a } = await night({ folder });
+      r.main(a, 1, "Peach");
+      for (let i = 0; i < 2; i++) await r.game(ports, ports[0].characterId === FOX1.characterId ? 0 : 2);
+      await r.settle();
+      assert.deepStrictEqual([r.store.scoreboard().setId, r.reports()], [a.setId, []]);
+      assert.match(r.ctxHolds(), /before these wasn't counted/);
+    }
+    { // While it's asking whether the last set is still on: those two's games are short, not that set.
+      const { r, a } = await night({ folder });
+      const [b] = r.open().filter((s) => s.setId !== a.setId);
+      r.main(a, 1, "Peach"); r.main(b, 0, "Luigi"); r.main(b, 1, "Sheik");
+      const { t } = r.clock; r.clock.t = t - 3600000;
+      await r.game([raw(1, "Luigi"), raw(3, "Sheik")], 1);
+      r.clock.t = t;
+      assert.strictEqual(r.store.scoreboard().setId, b.setId);
+      for (let i = 0; i < 2; i++) await r.game([raw(0, "Fox"), raw(2, "Peach")], 0);
+      await r.settle();
+      assert.deepStrictEqual([r.store.scoreboard().setId, r.reports()], [a.setId, []]);
+      assert.match(r.ctxHolds(), /before these wasn't counted/);
+    }
   });
 
   await test("Cancel holds through a restart", async () => {

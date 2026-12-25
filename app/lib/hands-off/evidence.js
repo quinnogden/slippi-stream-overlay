@@ -145,6 +145,31 @@ function flipOf(games, set, seen) {
 }
 
 /**
+ * How likely a set's first player is to be on the second port by now, when it's
+ * known to be this set: what each has played in it so far counts as well.
+ * @param {Array<Array<object>>} games — as weigh()'s: the ones the question is about
+ * @param {Array<Array<object>>} before — the set's earlier games, its first player's side first
+ */
+function crossedOver(games, set, before, seen = () => 0) {
+  const tags = new Map();
+  const share = TONIGHT / (before.length || 1);
+  const players = set.players.map((p, i) => {
+    if (!before.length) return p;
+    if (p.known.length === 2) return { ...p, known: withTonight(p.known, before.at(-1)[i].chars.map((c) => c.name)) };
+    const mine = { ...p.known[0], characters: [...(p.known[0]?.characters ?? [])], tags: { ...p.known[0]?.tags } };
+    for (const { [i]: play } of before) {
+      mine.characters.push({ name: play.name, weight: share, sets: 0, skins: { [play.skin]: share } });
+      if (!play.tag) continue;
+      mine.tags[play.tag] = (mine.tags[play.tag] ?? 0) + share;
+      tags.set(play.tag, (tags.get(play.tag) ?? 0) + share);
+    }
+    return { ...p, known: [mine] };
+  });
+  const [straight, flipped] = waysOf(games, { ...set, players }, (tag) => seen(tag) + (tags.get(tag) ?? 0));
+  return 1 / (1 + Math.exp(straight - flipped));
+}
+
+/**
  * Every set's chance of being the one these games are.
  * @param {Array<Array<object>>} games — each game's two sides (match.js ports) on the same ports, first to last
  * @param {Array<object>} sets — match.js openSets(), singles or doubles as the games are
@@ -185,4 +210,4 @@ function reasons(games, set, flip, { seen = () => 0, started = false } = {}) {
   return [...said, ...(started ? ["started on start.gg"] : [])].join("; ");
 }
 
-module.exports = { NAME, REPORT, MAYBE, who, characterScore, tagScore, partners, withTonight, flipOf, weigh, reasons };
+module.exports = { NAME, REPORT, MAYBE, who, characterScore, tagScore, partners, withTonight, flipOf, crossedOver, weigh, reasons };
