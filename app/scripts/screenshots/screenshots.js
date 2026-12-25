@@ -17,10 +17,14 @@
  *         the real stats module, with start.gg's stats queries answered from
  *         the invented records in stand-ins.js and luckystats stood in for by its
  *         scrubbed fixture — no network, and stats-cache/ is never written.
+ *   stats The same set with three games played, each with invented numbers in
+ *         place of a replay's, for the stats popup.
  *   crew  A crew battle two games in, started and picked through /api/crew/*.
  *   mid   The same event wound back to mid-bracket (tests' rewind()), two
  *         sets in progress and a ready one loaded on stream — for Up Next.
  *         start.gg answers from the rewound copy from then on, so it's last.
+ *   bair  ../bair-showcase/ in a process of its own: the Bair pages composed as
+ *         OBS stacks them, with a stand-in for each picture.
  *
  * A shot's `before(app)` points the bracket overlay (the view, a held page)
  * through the store and the real bracket director, or gives the dock another
@@ -46,6 +50,7 @@ const { QUIET, closeBrowser, removeDir } = require("../headless");
 const APP  = path.resolve(__dirname, "..", "..");
 const REPO = path.resolve(APP, "..");
 const PORT = 5099;
+const BAIR_PORT = 5098;
 const DEBUG_PORT = 9333;
 
 const argv = process.argv.slice(2);
@@ -84,6 +89,8 @@ const SHOTS = [
   { name: "highlights", w: 960, h: 540, url: frame("/o/highlights?guides=1&animate=false", "&s=0.5") },
   { name: "theme-hundred-acres-panel", theme: "hundred-acres", w: 244, h: 432, url: frame("/o/side-panel?panel=logo-primary&animate=false", "&fw=611&w=611&h=1080&s=0.4"), wait: 9000 },
   { name: "theme-salty-suite-panel", theme: "salty-suite", w: 244, h: 432, url: frame("/o/side-panel?panel=logo-primary&animate=false", "&fw=611&w=611&h=1080&s=0.4"), wait: 9000 },
+  // The stats popup after game 3, in the art that's in the repo.
+  { name: "set-stats", scene: "stats", w: 1152, h: 648, url: frame("/o/set-stats?show=1&layout=spotlight&pack=full&stages=none&animate=false", "&s=0.6"), wait: 7000 },
   // The crew battle: the side panel's card for the left crew, and the dock's live rosters.
   { name: "crew-panel", scene: "crew", w: 367, h: 648, url: frame("/o/side-panel?panel=crew-1&animate=false", "&fw=611&w=611&h=1080&s=0.6"), wait: 9000 },
   { name: "dock-crew", scene: "crew", w: 440, h: 900, url: `http://localhost:${PORT}/dock`, wait: 3000,
@@ -104,7 +111,24 @@ const SHOTS = [
   // The set over: Report is the key to press, and the ready sets are under it.
   { name: "dock", scene: "mid", w: 440, h: 1000, url: `http://localhost:${PORT}/dock`, wait: 3000,
     before: ({ store, gameEnds }) => { store.setScore(0, 2); gameEnds(); }, script: onPage("Live"), after: 2000 },
+  // Three Wiis in the dock: a tab each, and the keys that put them on stream.
+  { name: "dock-wiis", scene: "mid", w: 440, h: 560, url: `http://localhost:${PORT}/dock`, wait: 3000,
+    before: ({ store, gameStarts, wiisInDock }) => { store.setScore(0, 1); gameStarts(); wiisInDock(true); }, script: onPage("Live"), after: 2000 },
+  // Hands-off with a set it isn't sure of: one tap names it.
+  { name: "dock-hands-off", scene: "mid", w: 440, h: 620, url: `http://localhost:${PORT}/dock`, wait: 3000,
+    before: ({ wiisInDock, unsure }) => { wiisInDock(false); unsure(); }, script: onPage("Live"), after: 2000 },
+  // Bair Necessities: the singles gameplay TV, and the wall every channel change goes through.
+  ...[["bair-gameplay", "gameplay"], ["bair-den", "den"]].map(([name, id]) => ({ name, scene: "bair", w: 1152, h: 648, url: `http://localhost:${BAIR_PORT}/showcase/`, wait: 5000, after: 7000, script: bairCut(id) })),
 ];
+
+/** A Bair shot's script: its scene alone on the page, and no photos in the holes. */
+function bairCut(id) {
+  // page.js fits the stage 16px inside the monitor, so the monitor hangs 16px over the edge.
+  return `document.querySelector(".desk").remove();
+    document.querySelectorAll(".hole img").forEach((img) => img.remove());
+    Object.assign(document.querySelector(".monitor").style, { position: "fixed", inset: "-16px", padding: 0 });
+    fetch("/showcase/cut", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "${id}" }) })`;
+}
 
 function fileUrl(name) {
   return "file:///" + path.join(__dirname, name).replace(/\\/g, "/");
@@ -140,7 +164,7 @@ const { registerRoutes }       = r("lib/server/routes");
 const { registerOverlays }     = r("lib/server/overlays");
 const { createPlayerStats }    = r("lib/stats");
 const { createMulti }          = r("lib/setups/multi");
-
+const { CHAR_MAP }             = r("lib/char_map");
 
 function bootApp() {
   const { app, io, start } = createServer(config);
@@ -167,7 +191,9 @@ function bootApp() {
   const controlStatus = createControlStatus(ctx, modes.portInfo);
   const clipRecorder = createClipRecorder(ctx, controlStatus.refresh);
   const playerStats = createPlayerStats(ctx, { cacheDir: null, lucky: luckyStandIn(), log() {} });
-  const setStats = createSetStats(ctx, { playerStats });
+  // What a replay's reading would be, for the games the stats scene plays.
+  const numbers = new Map();
+  const setStats = createSetStats(ctx, { playerStats, read: async (file) => numbers.get(file) ?? { ok: false, error: "no file" } });
   const reportSet = createReportSet(ctx, controlStatus.refresh);
   const { startCurrentSet } = createStartSet(ctx, controlStatus.refresh);
   // A Slippi folder that's "there", so the dock's Slippi light is on.
@@ -234,6 +260,26 @@ function bootApp() {
         return s.h2h?.state === "done" && s.lucky?.state === "done";
       }, "the side panel's stats");
     },
+    async stats() {
+      store.clearScore();
+      const idOf = (codename) => Number(Object.keys(CHAR_MAP).find((id) => CHAR_MAP[id].codename === codename));
+      const port = (n, codename, more) => ({
+        port: n, characterId: idOf(codename), costume: 0, kills: 4, damage: 402, opk: 5.2, dpo: 19.4, neutral: 21, counter: 6, punish: 78,
+        combo: 7, earliest: 62, avgkill: 104, lcancel: 91, ipm: 412, sd: 0, stocksLeft: 0, maxDeficit: 0, ...more,
+      });
+      const GAMES = [
+        [0, 31, 163, { stocksLeft: 1 }, { kills: 3, damage: 371, opk: 7.3, dpo: 16.1, neutral: 17, lcancel: 84, ipm: 301 }],
+        [1, 2, 184, { kills: 2, damage: 318, opk: 9.5, dpo: 16.7, neutral: 19, punish: 54 }, { stocksLeft: 2, damage: 431, opk: 4.8, dpo: 22.7, punish: 96, lcancel: 88, ipm: 296 }],
+        [1, 3, 221, { kills: 3, damage: 447, opk: 6.7, dpo: 22.4, neutral: 20 }, { stocksLeft: 1, damage: 488, opk: 5.5, dpo: 22.2, neutral: 22, punish: 112, lcancel: 90, ipm: 308 }],
+      ];
+      const played = (codename, name) => [{ codename, name, skin: 0 }];
+      GAMES.forEach(([winnerSide, stageId, seconds, left, right], i) => {
+        const file = path.join(TMP, `stats-${i + 1}.slp`);
+        numbers.set(file, { ok: true, complete: true, stageId, seconds, players: { 0: port(0, "fox", left), 1: port(1, "marth", right) } });
+        store.recordGame({ winnerSide, characters: [played("fox", "Fox"), played("marth", "Marth")], replay: { file, stageId, players: [[{ port: 0 }], [{ port: 1 }]] } });
+      });
+      await until(() => store.snapshot().setStats?.available, "the stats popup's numbers");
+    },
     async crew() {
       ctx.state.currentGameState = null;               // between games: a pick shows the member's main
       await post("/api/crew/start", { stocksEach: 4, teams: CREWS.map(([name, tags]) => ({ name, members: tags.map((tag) => ({ tag })) })) });
@@ -276,9 +322,35 @@ function bootApp() {
     const setups = { beside: wiis.slice(1), onStream: wiis, get: (id) => wiis.find((w) => w.id === id), on() {}, onEach() {} };
     createMulti({ setups, shut: (w) => w.id === "side2", emit: channel.emit }).soon();
   };
+  /** The dock's Wiis: the one on the scoreboard and two more, as lib/setups/manage.js says them. */
+  const wiisInDock = (on) => {
+    const sb = store.scoreboard();
+    const ready = ctx.event.openSets().filter((row) => row.status === "playable" && String(row.setId) !== String(sb.setId));
+    const wii = (id, name, more) => ({ id, name, folder: TMP, nick: id, station: null, tracking: true, missing: false, live: true, mirror: true, unconnected: false, handsOff: true, waiting: 0, set: null, ...more });
+    const its = (row, score) => ({ setId: row.setId, round: row.roundName, names: row.names, score, crew: false, won: false, reported: false, reportable: true });
+    const main = wii("main", "Main", { set: { setId: sb.setId, round: sb.round, names: sb.sides.map((s) => s.players[0].tag), score: sb.sides.map((s) => s.score), crew: false, won: false, reported: false, reportable: true } });
+    channel.emit("setups_state", {
+      onAir: "main", open: "main", beside: [], camera: true, tournament: { loaded: true, started: true, running: true }, room: on ? 1 : 3, blocked: null, aside: [],
+      auto: { playerCam: true, overlay: false, plugin: false, note: null }, air: { changing: null, problem: null, clipHold: false },
+      setups: on ? [main, wii("side", "Side", { set: its(ready[0], [1, 0]) }), wii("side2", "Back room", { mirror: false, set: its(ready[1], [2, 1]) })] : [main],
+    });
+  };
+  /** Hands-off part way through a set two others could also be. */
+  const unsure = () => {
+    const fits = ctx.event.openSets().filter((row) => row.status === "playable").slice(0, 2);
+    store.clearSet();
+    const chars = [{ codename: "fox", name: "Fox", skin: 0 }, { codename: "marth", name: "Marth", skin: 0 }];
+    store.recordGame({ winnerSide: 0, characters: chars.map((c) => [c]) });
+    chars.forEach((c, side) => store.setCharacter(side, 0, c));
+    channel.emit("hands_off", {
+      on: true, blocked: null, down: null, state: "unsure", named: false, because: null, hold: null, retrying: null, skipped: 0, noUpload: false, waiting: [], undo: [], said: null,
+      question: { kind: "which", why: null, early: false, score: [1, 0], over: false, chars, options: fits.map((row) => ({ setId: row.setId, round: row.roundName, names: row.names, done: false })) },
+    });
+  };
   let scene = null;
   const useScene = async (name) => {
-    if (scene === name) return;
+    if (scene === name || name === "bair") return;
+    if (name === "stats" && scene !== "set") await SCENES.set();
     await SCENES[name]();
     await controlStatus.refresh();
     scene = name;
@@ -293,7 +365,7 @@ function bootApp() {
     setStats.start();
     store.setCasters([{ tag: "Mossback", pronoun: "she/her" }, { tag: "Kestrel", pronoun: "he/him" }]);
     store.setBracketView("top8");
-    return { overlaysDir, useScene, store, director, addPage, gameEnds, showSeveral };
+    return { overlaysDir, useScene, store, director, addPage, gameStarts, gameEnds, showSeveral, wiisInDock, unsure };
   })();
 }
 
@@ -349,6 +421,16 @@ async function devtools() {
   return { send, close: () => { ws.close(); return closeBrowser(chrome, path.join(TMP, "chrome"), DEBUG_PORT); } };
 }
 
+/** The Bair showcase, serving: a process of its own, since it's an app of its own. */
+async function startBair() {
+  const child = spawn(process.execPath, [path.join(APP, "scripts", "bair-showcase", "showcase.js"), "--port", String(BAIR_PORT)], { stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise((res, rej) => {
+    child.stdout.on("data", (d) => { if (String(d).includes("[showcase] Open")) res(); });
+    child.once("exit", (code) => rej(new Error(`the Bair showcase exited ${code}`)));
+  });
+  return child;
+}
+
 // ── Run ───────────────────────────────────────────────────────────────────────
 (async () => {
   const unknown = ONLY.filter((n) => !SHOTS.some((s) => s.name === n));
@@ -361,10 +443,12 @@ async function devtools() {
   const onAir = activeThemePack(overlaysDir);
   fs.mkdirSync(OUT, { recursive: true });
   const chrome = await devtools();
+  let bair = null;
   try {
     for (const s of SHOTS) {
       if (ONLY.length && !ONLY.includes(s.name)) continue;
       await useScene(s.scene ?? "set");
+      if (s.scene === "bair") bair ??= await startBair();
       if (s.before) { await s.before(app); await sleep(100); }
       const pack = s.theme ?? onAir;
       if (activeThemePack(overlaysDir) !== pack) {
@@ -384,6 +468,7 @@ async function devtools() {
     }
   } finally {
     fs.writeFileSync(themeFile, themeBytes);
+    bair?.kill();
     await chrome.close();
   }
   console.log(`[screenshots] Done → ${OUT}`);

@@ -114,6 +114,7 @@ What to check before doors, and what to press when something breaks. For either 
 | **"OBS isn't answering"** | Look at OBS. If it's stuck, end it in Task Manager and open it again, then **start the stream again**. The app reconnects by itself. |
 | **OBS freezes as you close it** | Close it from the dock instead: **Close OBS** (its own block, on Wrap up). If it's frozen already, end it in Task Manager (its scenes are saved) and pick **Normal Mode** next time. |
 | **OBS crashed** | Open it again and start the stream. |
+| **OBS gets slower through the night, its memory climbing** | An Audio Monitor filter is set to a device that isn't plugged in. Turn that filter off, and restart OBS between sets ([why](OBS.md#what-has-gone-wrong)). |
 | **The app crashed** | Nothing: it starts again by itself in a few seconds, with the score kept. |
 | **The app's window was closed** | Run `start.bat`. The score is kept and the overlays reconnect. |
 | **The app says it stopped** | Its window says why. Fix that and run `start.bat`. |

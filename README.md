@@ -238,7 +238,7 @@ The hotkeys are **global**, so they work in whichever window has focus (OBS, Dol
 | Clips playing: back / next | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>,</kbd> / <kbd>.</kbd> |
 | Clips playing: slower / faster / normal | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>-</kbd> / <kbd>=</kbd> / <kbd>/</kbd> |
 | A Wii on stream | not set: `airMain`, `airSide`, `airSide2`, `airSide3` |
-| Bair channels (Bair on) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>3</kbd> <kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd> <kbd>1</kbd> <kbd>2</kbd> <kbd>0</kbd>, cameras <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd>, room <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> |
+| [Bair](#bair-necessities) channels (Bair on) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>3</kbd> <kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd> <kbd>1</kbd> <kbd>2</kbd> <kbd>0</kbd>, cameras <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd>, room <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> |
 
 <details>
 <summary>Changing hotkeys, and what happens if they can't load</summary>
@@ -338,6 +338,8 @@ With **Hands-off** on (on the Scoreboard, under **More keys**), sets run with no
 
 **Press Start tournament when matches are called.** Until then nothing is scored by itself, so people can play friendlies on the stream setups. After it, every game is a match.
 
+<img src="docs/images/dock-hands-off.png" alt="The dock asking Which set is this?, with Fox 1–0 Marth, two sets from the bracket to pick from, Another set and Friendlies" width="300" align="right">
+
 To name a set it weighs the characters each player is known on, their usual costume, their name tag, and when start.gg says the set started. It looks up tonight's entrants on LuckyStats by itself, so it knows most of them before they've played.
 
 - **It never reports on a guess.** When it isn't sure, it keeps scoring and asks **Which set is this?** One tap answers. Expect to tap about one set in seven, and up to half in the first rounds. A set nobody named waits under **Waiting for a name** with its games kept.
@@ -347,6 +349,8 @@ To name a set it weighs the characters each player is known on, their usual cost
 
 How it decides, how it did on past nights, and how to try it before trusting it: [docs/HANDS-OFF.md](docs/HANDS-OFF.md).
 
+<br clear="right">
+
 ---
 
 ## More than one Wii
@@ -354,6 +358,8 @@ How it decides, how it did on past nights, and how to try it before trusting it:
 <img src="docs/images/several-wiis.png" alt="Three Wiis on stream: one big game with its names and score under it, and two smaller ones beside it, one of them a score card with no picture" width="100%">
 
 Up to four Wiis can each run their own sets. Connect each one in the Slippi Launcher, then add it in the dock under **Settings → Wii → Side setups**. Each gets a tab with its own scoreboard, and its sets are scored, reported and uploaded whether or not it's on stream.
+
+<img src="docs/images/dock-wiis.png" alt="The dock with three Wiis: a tab for each with its set and score, and the On stream keys under them" width="300" align="right">
 
 | Key | What viewers see |
 |---|---|
@@ -368,6 +374,8 @@ Up to four Wiis can each run their own sets. Connect each one in the Slippi Laun
 - **The player camera** comes on between games by itself, and goes when the next one starts. No OBS plugin is needed.
 
 Hundred Acres only. Adding a Wii, setting OBS up and what changes by itself: [docs/SEVERAL-WIIS.md](docs/SEVERAL-WIIS.md).
+
+<br clear="right">
 
 ---
 
@@ -411,6 +419,8 @@ The scoreboard shows names, prefixes, pronouns, the live character and costume, 
 The same information in a bar along the bottom, with the tournament logo above the round. It's at `/o/scoreboard/players`.
 
 ### Set stats
+
+<img src="docs/images/set-stats.png" alt="The stats popup after game 3: Fox on the left, Marth on the right, seven stats for the game beside the set so far, a line on how it went and three callouts" width="100%">
 
 After each game, a popup puts the game just played beside the set so far: kills, damage, openings per kill, neutral wins, the biggest punish, a few callouts and a line on how it went. Once the set is won, it wraps up the whole set.
 
@@ -542,6 +552,24 @@ overlays/themes/hundred-acres/
 > [!CAUTION]
 > - **Switch back afterwards.** Nothing reminds you, and the wrong branding is only obvious once you're live.
 > - **When copying a pack**, the two logo URLs inside its `theme.css` contain the folder name and must be updated. Preflight fails if they don't resolve.
+
+---
+
+## Bair Necessities
+
+A second tournament series with overlays of its own, not a theme pack: a wall of old CRT TVs in a 70s den, where every scene is a different TV.
+
+<img src="docs/images/bair-den.png" alt="The den: a wood-panelled wall of old TVs, one for each scene, around a console TV with the game on it" width="100%">
+
+**Changing the channel** pulls the camera back to the wall and pushes it into the next TV, with the game and cameras still live on them. The channels are Gameplay, Player TV, Bracket, Casters, Replay, Starting Soon and the Den itself. Change them from the dock's **Channel** block, the [hotkeys](#hotkeys) or a [Stream Deck](#stream-deck).
+
+<img src="docs/images/bair-gameplay.png" alt="The gameplay TV: a large screen for the game, and beside it a walnut panel with the logo, both names on label tape, two player cameras, and knobs that point to each score" width="100%">
+
+The scores, names, bracket and stats are the same ones the other overlays use. The holes marked **Game** and **Camera** are where OBS shows through.
+
+**To use it:** pick **Bair Necessities** under the dock's **Series and theme**. Its OBS scenes are built by a script and need the [Move](https://obsproject.com/forum/resources/move.913/) plugin. To see every TV without OBS, run `node app/scripts/bair-showcase/showcase.js` and open <http://localhost:5096/>.
+
+It hasn't run at an event yet. How it works and the OBS checklist: [docs/BAIR.md](docs/BAIR.md).
 
 ---
 
