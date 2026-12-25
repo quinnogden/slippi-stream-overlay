@@ -134,8 +134,9 @@ Do that once for singles and once for doubles before leaving it alone. It says n
 | …with the app killed three times | 9 of 13 | 0 |
 | …four times with links, start.gg and the app failing | 11 of 49 | 0 |
 | Four doubles nights played back with nobody there | 17 of 22 | 0 |
+| 70 made-up nights, on one to four Wiis, with changed ports, resets, stale lists and restarts (2026-12-25) | what it was sure of | 0 |
 
-The nights knew only what earlier nights had taught, and **were played with the best-of they really had**: on the wrong Best-of rule, a Bo5 is reported as a Bo3, so check it before a doubles night. The test bracket is from before the clues were weighed. The past sets are the ones that could be matched to start.gg for certain by time and score, which leaves out about one in three and leans toward later rounds. The rest were waiting for a name or for **Report**, with their games kept.
+The nights knew only what earlier nights had taught, and **were played with the best-of they really had**: on the wrong Best-of rule, a Bo5 is reported as a Bo3, so check it before a doubles night. The test bracket is from before the clues were weighed. The past sets are the ones that could be matched to start.gg for certain by time and score, which leaves out about one in three and leans toward later rounds. The rest were waiting for a name or for **Report**, with their games kept: mostly early rounds where two open sets fit the same characters, sets with a game missing, and doubles finals won as a Bo3. No set was ever reported twice.
 
 **Not tried yet:** a live event, and a real LuckyStats upload started by hands-off. Watch the first one.
 

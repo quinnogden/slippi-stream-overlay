@@ -1,6 +1,6 @@
 # A second Wii (the Side setup): design
 
-Status: **approved** 2026-12-23, **widened 2026-12-24** (next section, which wins where it differs from the rest). Built after hands-off sets ([2026-12-23-hands-off-sets-design.md](2026-12-23-hands-off-sets-design.md)), on the branch `side-setup`.
+Status: **built**. Approved 2026-12-23, **widened 2026-12-24** (next section, which wins where it differs from the rest). How it works now is [SEVERAL-WIIS.md](../../SEVERAL-WIIS.md). Four real Wiis at once, and the load of a real stream, haven't been tried.
 
 ## Widened on 2026-12-24
 

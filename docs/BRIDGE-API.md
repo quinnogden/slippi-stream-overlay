@@ -8,7 +8,7 @@ This is the contract between `app/` and its clients — the dock ([public/dock/]
 
 ## Overlay channel — `/overlay` and `/dock`
 
-Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/side-panel`, `/o/bracket`, `/o/highlights`, `/o/set-stats` — uses the `/overlay` namespace (highlights only for `theme`) through [overlays/shared/overlay-client.js](../overlays/shared/overlay-client.js); the dock uses `/dock` through the same client. Built in [lib/overlay/channel.js](../app/lib/overlay/channel.js).
+Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/side-panel`, `/o/bracket`, `/o/highlights`, `/o/set-stats`, `/o/multi`, `/o/bair/*` — uses the `/overlay` namespace (highlights only for `theme`) through [overlays/shared/overlay-client.js](../overlays/shared/overlay-client.js); the dock uses `/dock` through the same client. Built in [lib/overlay/channel.js](../app/lib/overlay/channel.js).
 
 | Event | Direction | Payload |
 |---|---|---|
@@ -208,8 +208,7 @@ setStats: {                  // derived from the set's replays (lib/set-stats/se
 - **Stories are segments, not markup**: a name from start.gg is never parsed. The overlay builds its markup with `html```, which escapes every value.
 - **The page never goes up without stats**, whatever `statsShot` says.
 - **`setRules`** (saved) is the best-of rules, one per kind, and the auto-report switch: `{ singles: { topN: 6, defaultLabel: "Flex", topLabel: "Bo5" }, doubles: { topN: 2, defaultLabel: "Bo3", topLabel: "Bo5" }, autoReport: false }`. `scoreboard.isDoubles` picks the kind. `config.SET_TEXT` only seeds it (a flat `{ topN, … }` there, or in a save from before the split, is the singles rule). Changing it re-derives `scoreboard.bestOfLabel`, and with it `setStats.over`.
-- **The players bar draws it too**: `/o/scoreboard/players` frames `/o/set-stats` itself (`?stats=0` leaves it out), so the popup is the same page either way.
-- **The players bar reads it too**: `/o/scoreboard/players` tucks its logo into the round card while `statsShot.shown && setStats.available` (the popup's window lands where the logo stands). Change that condition on one page and not the other and the logo hides with no popup, or the window comes down over it.
+- **The players bar draws it and reads it**: `/o/scoreboard/players` frames `/o/set-stats` itself (`?stats=0` leaves it out), so the popup is the same page either way, and tucks its logo into the round card while `statsShot.shown && setStats.available` (the popup's window lands where the logo stands). Change that condition on one page and not the other and the logo hides with no popup, or the window comes down over it.
 - **So does the side panel**: its Last Game and Set Recap cards draw `setStats` (`game` and `set` readings: `rows`, `insights`, `stories`, `facts`, and `games[].stage.pics` for the stage picture), and stand down under the same condition, so the same numbers are never on screen twice.
 
 ---
@@ -325,7 +324,7 @@ Overlay only, sticky (from `multi_state`, `lib/setups/multi.js`); sent when seve
 {
   covered: false,                   // true: hide every picture, OBS is about to move them
   cells: [{                         // the big one first, in the places of overlays/multi/geometry.js
-    id: "side", card: false,        // card: its mirror is closed or it's between games, so draw a score card
+    id: "side", card: false,        // card: its mirror is closed or it's between games, so draw a score card (our own player has no mirror to close)
     scoreboard: { round, bestOfLabel, isDoubles, friendlies?, sides: [{ score, losers, teamName, color, players: [{ tag, prefix, character }] }] },
   }],
 }
@@ -465,7 +464,6 @@ Overlay and dock (`bair-replay`), sticky; sent on each change (`lib/clips/clip-t
 
 - **The names are the clip's**, kept at the save: a clip from an earlier set names that set's players. Every clip is banked, whatever was on air: it's the clip feed's picture, not the program's.
 - **`portraits` are looked up when it's sent**, so a pack installed later draws in.
-
 
 ### `bair_soon`
 
@@ -714,7 +712,7 @@ The dock's status snapshot. Identical shape to `GET /api/status`. Rebuilt every 
 
 ## HTTP routes
 
-All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the same convention as `lib/startgg-client.js` — except `/api/status`, `/api/state` and `/api/player-stats`, which return their object directly. The routes live in `lib/server/api/` by what they act on (`status`, `scoreboard`, `crew`, `event`, `players`, `casters`, `clipper`, `replays`, `set-stats`, `setup`, `bair-soon`, `settings`, `wii-network`, `wii-link`), and there is **no CORS**: the dock and every overlay are served from the app's own origin.
+All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the same convention as `lib/startgg-client.js` — except `/api/status`, `/api/state` and `/api/player-stats`, which return their object directly. The routes live in `lib/server/api/` by what they act on (`status`, `scoreboard`, `setups`, `hands-off`, `crew`, `event`, `players`, `casters`, `clipper`, `replays`, `set-stats`, `setup`, `dock-layout`, `bair-soon`, `settings`, `wii-network`, `wii-link`), and there is **no CORS**: the dock and every overlay are served from the app's own origin.
 
 | Method | Route | Purpose |
 |---|---|---|
@@ -858,6 +856,8 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `GET` | `/o/bracket[?view=…]` | The bracket (and Up Next). Follows the dock's view and shot unless `?view=` pins a view, which then tours its own pages |
 | `GET` | `/o/highlights` | The replay-scene frame. `?clip= ?cam= ?camx= ?pad= ?guides=1` |
 | `GET` | `/o/set-stats[?layout=][&style=][&pack=][&stages=][&show=1]` | The stats popup as its own 1920×1080 source. Each parameter pins what the dock would pick (`?stages=none` drops the stage pictures); `?show=1` keeps it up |
+| `GET` | `/o/multi` | Several Wiis at once: each one's frame, names and score, or its score card. Draws nothing until `multi` has cells |
+| `GET` | `/o/bair/gameplay`, `player-tv`, `bracket`, `casters`, `replay`, `soon`, `den` | The Bair Necessities pages, one per TV and the wall ([BAIR.md](BAIR.md)) |
 | `GET` | `/assets/icons/chara_2_<codename>_<NN>.png` | The stock character icons |
 | `GET` | `/assets/packs/<pack>/<file>.png` | The stats popup's portraits and stage pictures, from the art packs downloaded into `overlays/assets/packs/` |
 | `GET` | `/assets/bair-slides/<file>` | SHINEY's uploaded pictures, from `app/data/bair-slides/` (the urls in `bair_soon`'s items) |

@@ -1,6 +1,6 @@
 # Hands-off sets, and filling in missing characters: design
 
-Status: **built** for Main (stages 1 to 4, 2026-12-23). A LuckyStats upload from it hasn't been tried for real. The other Wiis get it in [2026-12-23-side-setup-design.md](2026-12-23-side-setup-design.md), stage 2.
+Status: **built**, for singles, doubles and every Wii. How it works now is [HANDS-OFF.md](../../HANDS-OFF.md); how it names a set was replaced by [better matching](2026-12-24-better-matching-design.md). A LuckyStats upload from it hasn't been tried for real.
 
 ## Why
 

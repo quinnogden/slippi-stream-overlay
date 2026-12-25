@@ -1,6 +1,6 @@
 # The stats popup
 
-Moved out of [CLAUDE.md](../CLAUDE.md) so it loads only when you work on this area. CLAUDE.md keeps the rules that bite from anywhere else; read them there too.
+The stats popup from the replay to the picture, for changing it. [CLAUDE.md](../CLAUDE.md) keeps the rules that bite from anywhere else; read them there too.
 
 After a game, the game just played against the set so far (slippi-set-stats' numbers, plus callouts and a summary); once the set is won, the wrap-up. Read from each counted game's `.slp`, drawn by `/o/set-stats` (a 1920×1080 page; **the Players bar draws it too** — `/o/scoreboard/players` holds it in a full-frame `<iframe class="stats-frame">` above the bar, passing its `?layout=`/`?style=`/`?pack=`/`?stages=`/`?show=` through, and `?stats=0` leaves it out for a scene that keeps `/o/set-stats` as its own source; never both, or it draws twice), driven from the dock's **Stats popup** block, the Scoreboard's **Stats** key and `Ctrl+Shift+G`.
 

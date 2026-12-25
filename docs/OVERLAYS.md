@@ -1,6 +1,6 @@
 # Overlays in detail
 
-Moved out of [CLAUDE.md](../CLAUDE.md) so it loads only when you work on this area. CLAUDE.md keeps the rules that bite from anywhere else; read them there too.
+Each overlay page, the motion helpers and the theme packs, for changing them. The stats popup has [its own guide](STATS-POPUP.md), and so has [Bair Necessities](BAIR.md). [CLAUDE.md](../CLAUDE.md) keeps the rules that bite from anywhere else; read them there too.
 
 ## Motion helpers
 

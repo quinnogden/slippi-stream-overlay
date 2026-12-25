@@ -1,6 +1,6 @@
 # Dock workspaces: design
 
-Status: **approved** 2026-12-23. Prototype: `.scratch/dock-workspaces/` (gitignored, throwaway; `node .scratch/dock-workspaces/serve.js`, then http://localhost:5066/).
+Status: **built**, approved 2026-12-23. How it works now is [DOCK.md](../../DOCK.md). Prototype: `.scratch/dock-workspaces/` (gitignored, throwaway; `node .scratch/dock-workspaces/serve.js`, then http://localhost:5066/).
 
 ## Why
 

@@ -7,6 +7,8 @@ Two blocks under **Settings → Wii** deal with the Wiis themselves:
 - **Wii network**: which setup the stream Wii is on today and the fixed address to give it. It's how to troubleshoot a Wii the Launcher can't reach. It never connects to a Wii.
 - **Wiis** (the app's own Wii link): the app connects to the Wiis itself, writes each one's games into a folder of its own, and scores the one on air. **Off until it's turned on**, and off it changes nothing. Running [several Wiis](SEVERAL-WIIS.md) doesn't need it: they go through the Launcher. While it's on, the Launcher can't reach a Wii the app holds.
 
+A player of our own, to draw the games in place of the mirror, is [designed and tested without a Wii](superpowers/specs/2026-12-24-wii-player-design.md) but not in use. It reads the files the Launcher writes, so nothing on this page changes with it.
+
 The research behind both is [research/wii-networking-and-slippi-mirroring.md](research/wii-networking-and-slippi-mirroring.md): Nintendont's, slippi-js's and the Launcher's source, jmlee337's and sticks-stuff's tools, and Wii network homebrew.
 
 ## Facts that hold whichever program connects

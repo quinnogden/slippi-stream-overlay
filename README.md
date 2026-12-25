@@ -24,7 +24,7 @@ serves every OBS overlay, and gives the stream operator one panel to drive it al
 
 - 🎮 **Scores update by themselves.** Characters, costumes and the winner of each game come straight from Slippi as the game is played.
 - 🏆 **The bracket comes from start.gg.** Load the next set in one tap, then press **Report** when it's done, or let the app report it. Nobody has to open the bracket page.
-- 🤖 **Sets can run with nobody at the desk.** [Hands-off](#hands-off-sets) works out which set is being played from the characters, scores it, reports it, uploads the replays and waits for the next. When it isn't sure, it asks.
+- 🤖 **Sets can run with nobody at the desk.** [Hands-off](#hands-off-sets) works out which set is being played from the characters, costumes and name tags, scores it, reports it, uploads the replays and waits for the next. When it isn't sure, it asks.
 - 🕹️ **Up to four Wiis at once.** [Each runs its own sets](#more-than-one-wii), and any of them can go on stream, by itself or together.
 - 🖥️ **One look for every overlay.** The scoreboard, players bar, side panel, bracket, casters, replay frame, stats popup and several-Wiis scene all share a theme pack you can swap.
 - 📈 **Set stats after every game.** A popup puts the game just played beside the set so far, read from the replays, and wraps up the set once it's won.
@@ -43,14 +43,12 @@ It replaced [Tournament Stream Helper (TSH)](https://github.com/joaorb64/Tournam
 
 | Getting started | Using it | Reference |
 |---|---|---|
-| [Requirements](#requirements) | [The dock](#the-dock) | [Theme packs](#theme-packs) |
-| [Quick start](#quick-start) | [How scoring works](#how-scoring-works) | [Combo clipper](#combo-clipper) |
-| [Adding it to OBS](#adding-it-to-obs) | [Reporting to start.gg](#reporting-to-startgg) | [Troubleshooting](#troubleshooting) |
-| | [Hands-off sets](#hands-off-sets) | [For developers](#for-developers) |
-| | [More than one Wii](#more-than-one-wii) | |
-| | [Crew battles](#crew-battles) | |
-| | [The overlays](#the-overlays) | |
-| | [Set stats](#set-stats) | |
+| [Requirements](#requirements) | [The dock](#the-dock) | [The overlays](#the-overlays) |
+| [Quick start](#quick-start) | [How scoring works](#how-scoring-works) | [Theme packs](#theme-packs) |
+| [Adding it to OBS](#adding-it-to-obs) | [Reporting to start.gg](#reporting-to-startgg) | [Bair Necessities](#bair-necessities) |
+| | [Hands-off sets](#hands-off-sets) | [Combo clipper](#combo-clipper) |
+| | [More than one Wii](#more-than-one-wii) | [Troubleshooting](#troubleshooting) |
+| | [Crew battles](#crew-battles) | [For developers](#for-developers) |
 
 ---
 
@@ -157,7 +155,7 @@ Add each overlay as a **Browser Source**. You don't need to type these: the dock
 | Casters | `http://localhost:5001/o/casters` | any |
 | Set stats | `http://localhost:5001/o/set-stats` | 1920 × 1080 (optional: the Players bar draws it too; as its own source, above the bar, with the bar on `?stats=0`) |
 
-[More than one Wii](#more-than-one-wii) adds `/o/multi`, in a scene a script makes. Bair Necessities' pages are made by a script too ([docs/BAIR.md](docs/BAIR.md)).
+[More than one Wii](#more-than-one-wii) adds `/o/multi`, in a scene a script makes. [Bair Necessities](#bair-necessities)' scenes are made by a script too.
 
 > [!IMPORTANT]
 > On **every** browser source, uncheck **"Shutdown source when not visible"** and **"Refresh browser when scene becomes active"**.
@@ -188,7 +186,7 @@ It's made of **pages**, one for each part of the night, and each page holds **bl
 | **Prep** | Before doors: tonight's event, OBS's health, the casters, the best-of rules, and everyone entered with their mains |
 | **Wrap up** | Stream sets and their uploads, and closing OBS safely |
 
-Bair Necessities has its own set of pages, with its channels on them and one more for the Starting Soon TV.
+[Bair Necessities](#bair-necessities) has its own set of pages, with its channels on them and one more for the Starting Soon TV.
 
 <br clear="right">
 
@@ -336,16 +334,18 @@ Every set played on stream keeps its `.slp` files and a `context.json` in [Repla
 
 ## Hands-off sets
 
-With **Hands-off** on (on the Scoreboard, under **More keys**), sets run with nobody at the desk. The app matches the characters being played to the open sets in the bracket, names the set, scores it, reports it, uploads its replays, clears the scoreboard and waits for the next.
+With **Hands-off** on (on the Scoreboard, under **More keys**), sets run with nobody at the desk. The app works out which open set in the bracket is being played, puts it on the scoreboard, scores it, reports it, uploads its replays, clears the scoreboard and waits for the next.
 
-- **It never reports on a guess.** When more than one set fits, or a character isn't known, it keeps scoring and asks **Which set is this?** One tap answers. A set nobody named waits under **Waiting for a name**.
-- **It holds the report when something's off**: a game that may be missing, a score changed by hand, new players on the ports.
+**Press Start tournament when matches are called.** Until then nothing is scored by itself, so people can play friendlies on the stream setups. After it, every game is a match.
+
+To name a set it weighs the characters each player is known on, their usual costume, their name tag, and when start.gg says the set started. It looks up tonight's entrants on LuckyStats by itself, so it knows most of them before they've played.
+
+- **It never reports on a guess.** When it isn't sure, it keeps scoring and asks **Which set is this?** One tap answers. Expect to tap about one set in seven, and up to half in the first rounds. A set nobody named waits under **Waiting for a name** with its games kept.
+- **It holds the report when something's off**: a game that may be missing, a score changed by hand, new players on the ports. The dock says why, and the next pair doesn't have to wait for you.
 - **A set you load yourself is left alone.**
 - **Wrong set** takes a result, its upload and what it learned back.
 
-Press **Fill in characters** on the Player list first. It looks up everyone with no character on LuckyStats, so more sets can be named. Expect to name around half of them with a tap.
-
-How it decides, and how to try it before trusting it: [docs/HANDS-OFF.md](docs/HANDS-OFF.md).
+How it decides, how it did on past nights, and how to try it before trusting it: [docs/HANDS-OFF.md](docs/HANDS-OFF.md).
 
 ---
 
@@ -359,7 +359,7 @@ Up to four Wiis can each run their own sets. Connect each one in the Slippi Laun
 |---|---|
 | A Wii's **On stream** key | That Wii's game, sound and set |
 | **No cam** | The same without the player camera, for a Wii in another room |
-| **Several** | Two to four at once: one big, the rest small. One with its mirror closed shows a score card |
+| **Several** | Two to four at once: one big, the rest small. One between games, or with its mirror closed, shows a score card |
 | **Auto** | Whichever Wiis have a set being played, changing by itself |
 
 - **The tab is what you change; the On stream keys are what viewers see.** The Scoreboard says **OFF AIR** when the two differ.
@@ -617,6 +617,7 @@ When the break scene comes on, it plays every clip saved since the last break, o
 | **The highlights frame doesn't line up** | Add `?guides=1` and compare the labels with OBS's Edit Transform values. |
 | **OFF AIR on the Scoreboard** | You're on the tab of a Wii that isn't on stream. The tab marked **On air** is the one viewers see. |
 | **"… is on the network and nothing is connected to it"** | Press **Connect** on that Wii in the Slippi Launcher's Console Mirror. |
+| **Hands-off is on and nothing is scored** | Press **Start tournament** at the top of the dock. Before it, only a set you load yourself is scored. |
 | **Hands-off didn't report a set** | The line under the Scoreboard says why. Check the score and press **Report**. |
 | **A warm-up game was scored** | Take it back with **−** (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd>/<kbd>2</kbd>). The warm-up cutoff is at the top of `app/lib/handwarmer.js`. |
 
@@ -651,26 +652,13 @@ Everything is served from one port (**5001** by default).
 | [`overlays/`](overlays/) | Every OBS page, the theme packs, and the character icons. Served at `/o/`. |
 | [`streamdeck/`](streamdeck/) | The Stream Deck plugin, Slippi Dock, and its two profiles. |
 | [`tests/`](tests/) | `node tests/run.js`. No framework, nothing to install. See [tests/README.md](tests/README.md). |
-| [`docs/`](docs/) | The longer guides below. |
+| [`docs/`](docs/) | The longer guides, the designs and the research. |
 | `start.bat` | Starts the app, and installs dependencies on the first run. |
 
 ### Further reading
 
-| Doc | Read it when you're… |
-|---|---|
-| [docs/TOURNAMENT-DAY.md](docs/TOURNAMENT-DAY.md) | running the stream tonight |
-| [docs/HANDS-OFF.md](docs/HANDS-OFF.md) | letting sets run by themselves |
-| [docs/SEVERAL-WIIS.md](docs/SEVERAL-WIIS.md) | running more than one Wii, or showing several |
-| [docs/STREAM-DECK.md](docs/STREAM-DECK.md) | setting up the Stream Deck |
-| [docs/FRESH-INSTALL.md](docs/FRESH-INSTALL.md) | setting up a machine step by step |
-| [docs/TESTING.md](docs/TESTING.md) | checking a change with no bracket running |
-| [docs/BRIDGE-API.md](docs/BRIDGE-API.md) | changing the state, events or `/api/*` routes the overlays and dock use |
-| [docs/OVERLAYS.md](docs/OVERLAYS.md) | changing an overlay page, its motion, or a theme pack |
-| [docs/STATS-POPUP.md](docs/STATS-POPUP.md) | changing the stats popup: reading the replays, the art packs, the layouts |
-| [docs/DOCK.md](docs/DOCK.md) | changing the dock |
-| [docs/REPLAYS.md](docs/REPLAYS.md) | changing how stream sets are archived and uploaded to LuckyStats.gg |
-| [docs/BAIR.md](docs/BAIR.md) | working on the Bair Necessities CRT set, or setting it up in OBS |
-| [docs/OBS.md](docs/OBS.md) | updating OBS or a plugin on the stream PC |
-| [docs/CLIP-FEED.md](docs/CLIP-FEED.md) | working on clips and the break scene's player |
-| [docs/WII.md](docs/WII.md) | setting up a Wii's network at a venue |
-| [CLAUDE.md](CLAUDE.md) | changing the code: the architecture and the non-obvious rules behind it |
+- **Running a stream:** [Tournament day](docs/TOURNAMENT-DAY.md) (the checks before doors, and what to press for each fault), [Hands-off sets](docs/HANDS-OFF.md), [One to four Wiis](docs/SEVERAL-WIIS.md), [Stream Deck](docs/STREAM-DECK.md).
+- **Setting up:** [Fresh install](docs/FRESH-INSTALL.md), [OBS and its plugins](docs/OBS.md), [a Wii's network](docs/WII.md).
+- **Changing the code:** start with [CLAUDE.md](CLAUDE.md), the architecture and the rules that aren't obvious from the code, then [Testing](docs/TESTING.md).
+
+**[docs/README.md](docs/README.md) lists every guide**, the designs behind the bigger features, and the research notes.

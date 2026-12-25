@@ -23,8 +23,9 @@ One Node app that runs a Melee tournament stream: it reads live Slippi games, ow
 - **[docs/BRIDGE-API.md](docs/BRIDGE-API.md)**: the state sections, events and `/api/*` routes, with their traps. Read it before changing anything a browser consumes: nothing validates, so a shape change fails silently in a source.
 - **[docs/STATS-POPUP.md](docs/STATS-POPUP.md)**: the stats popup end to end. **[docs/OVERLAYS.md](docs/OVERLAYS.md)**: each overlay page, the motion helpers, the theme packs. **[docs/DOCK.md](docs/DOCK.md)**: the dock's pages and blocks, editing them, what each block does. **[docs/REPLAYS.md](docs/REPLAYS.md)**: stream-set replays and the LuckyStats upload.
 - **[docs/WII.md](docs/WII.md)**: the Wii network card and the app's own Wii link (off; the Launcher's mirror is the stream's). Read it before touching how the app gets live games from a Wii.
-- **[docs/BAIR.md](docs/BAIR.md)**: the Bair Necessities CRT set: decisions, working notes, the stream PC's OBS checklist. **[docs/OBS.md](docs/OBS.md)**: OBS on the stream PC, its plugins, the move before OBS 34. **[docs/CLIP-FEED.md](docs/CLIP-FEED.md)**: the clip feed, the clip library, the break scene's player.
+- **[docs/BAIR.md](docs/BAIR.md)**: the Bair Necessities CRT set: decisions, how each TV works, the stream PC's OBS checklist. **[docs/OBS.md](docs/OBS.md)**: OBS on the stream PC, its plugins and load, faults seen before, the move before OBS 34. **[docs/CLIP-FEED.md](docs/CLIP-FEED.md)**: the clip feed, the clip library, the break scene's player.
 - **[docs/STREAM-DECK.md](docs/STREAM-DECK.md)**: the Stream Deck: the Slippi Dock plugin (`streamdeck/`), how the deck follows the scene (`obs-scene`, the Bair channel), the Dock key, the two profiles, building, linking and re-exporting them.
+- **[docs/README.md](docs/README.md)**: every guide, and the designs and research behind them. A design is kept for its reasons: where a guide differs, the guide is right. A new guide or design goes in that list.
 
 ---
 

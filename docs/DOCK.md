@@ -1,6 +1,6 @@
 # The dock
 
-Moved out of [CLAUDE.md](../CLAUDE.md) so it loads only when you work on this area. CLAUDE.md keeps the rules that bite from anywhere else; read them there too. Why it's built this way, and what was turned down: [the design](superpowers/specs/2026-12-23-dock-workspaces-design.md).
+The dock's reference, for changing it. [CLAUDE.md](../CLAUDE.md) keeps the rules that bite from anywhere else; read them there too. Why it's built this way, and what was turned down: [the design](superpowers/specs/2026-12-23-dock-workspaces-design.md).
 
 The dock is **pages of movable blocks**. A page is a moment of the night (Live, Break, Bracket, Prep, Wrap up; Bair adds Soon), and a block is one job (Scoreboard, Up next, Casters…). Each series has its own set of pages, everyone shares them, and anyone can rearrange them from the dock.
 

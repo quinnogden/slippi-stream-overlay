@@ -1,6 +1,6 @@
 # Our own Wii player, in place of Slippi's mirror: design
 
-Status: **approved** 2026-12-24.
+Status: **stages 1 to 3 built and tested without a Wii** ([results](#results-of-stages-1-to-3-2026-12-25)), approved 2026-12-24. Not in use: it waits for a session on a real Wii, then stage 4. The mirror is still the stream's.
 
 Words used here: the **player** is the new program that draws one Wii's game. The **mirror** is the Slippi Launcher's playback Dolphin window, which does that job today. The **OBS plugin** is the small add-on that puts the player's picture and sound into OBS. The **cushion** is the few frames the player holds back so that a late one doesn't show. A **repeat** is a game frame shown twice in OBS; a **skip** is one never shown.
 

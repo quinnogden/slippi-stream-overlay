@@ -69,7 +69,7 @@ Do this once, with the Hundred Acres collection open, and again after adding a W
    node app/scripts/side-setup-obs.js
    ```
 
-4. Put each Wii on stream once and listen to it, Main included. Main's sound moves off its picture onto an item of its own, "Slippi · Sound", with the same volume and filters. The other Wiis have no **Audio Monitor** filter, so only Main plays on the venue's TV.
+4. Put each Wii on stream once and listen to it, Main included. Main's sound moves off its picture onto an item of its own, "Slippi · Sound", with the same volume and filters. **Check that copy's Audio Monitor filter:** it's what plays Main's game on the venue's TV, and it has to be off whenever the TV isn't plugged in, or OBS slowly fills up its memory ([OBS.md](OBS.md#what-has-gone-wrong)). The other Wiis don't get the filter.
 
 The script takes nothing out, and running it again is safe. It remembers its names for each scene collection in `app/data/side-setup-obs.json`. In a collection it never ran on, only Main can be on stream.
 

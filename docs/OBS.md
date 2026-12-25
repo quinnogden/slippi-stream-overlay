@@ -1,6 +1,6 @@
 # OBS on the stream PC
 
-What OBS needs for this app, what the stream PC has (checked 2026-12-22), the plugin clean-up OBS 34 forces, and a reference for the plugins worth knowing. **The build steps themselves are elsewhere**, so they aren't kept in two places: [BAIR.md → Setting up OBS on the stream PC](BAIR.md#setting-up-obs-on-the-stream-pc) (parts C–F, both series) and [FRESH-INSTALL.md](FRESH-INSTALL.md) Phase 5 (browser sources, the dock, obs-websocket, the clip feed).
+What OBS needs for this app, what the stream PC has, what its load is, the plugin clean-up OBS 34 forces, and a reference for the plugins worth knowing. **The build steps themselves are elsewhere**, so they aren't kept in two places: [BAIR.md → Setting up OBS on the stream PC](BAIR.md#setting-up-obs-on-the-stream-pc) (parts C–F, both series) and [FRESH-INSTALL.md](FRESH-INSTALL.md) Phase 5 (browser sources, the dock, obs-websocket, the clip feed).
 
 ## What the app needs from OBS
 
@@ -17,13 +17,13 @@ What OBS needs for this app, what the stream PC has (checked 2026-12-22), the pl
 
 ## The two events in OBS
 
-Each event has a **scene collection of its own** on the stream PC (Scene Collection menu), and the app's **series** has to match the one loaded (dock: Series and theme). With Bair on, the app switches Bair's scenes and cameras, which don't exist in the Hundred Acres collection; with Hundred Acres on, it asks OBS nothing about Bair. BAIR.md's plan allowed both in one collection; the owner keeps them apart (2026-12-16).
+Each event has a **scene collection of its own** on the stream PC (Scene Collection menu), and the app's **series** has to match the one loaded (dock: Series and theme). With Bair on, the app switches Bair's scenes and cameras, which don't exist in the Hundred Acres collection; with Hundred Acres on, it asks OBS nothing about Bair.
 
 | | **Hundred Acres** | **Bair Necessities** |
 |---|---|---|
 | Scene collection | **MeleeTournament(HundredAcres)** | **BairSceneCollection** |
 | Dock: Series and theme | Hundred Acres (the `hundred-acres` pack) | Bair Necessities (the series; `theme.css` untouched) |
-| Scenes | Built by hand: Game, Player, Commentators, Bracket, PlayerRoom, ReplayScene, Starting Soon Stages, SideCam, Sponsor, MultiView, over nested GameScene, PlayerCamScene, CommentatorCamScene, PlayerRoomCamScene and OverlayScene | **Only the scripts' scenes** (rebuilt 2026-12-17: the TSH-era scenes, groups and meme overlays are gone; the old file is in the gitignored `.scratch/obs-backup/`): every "Bair …" scene from `app/scripts/bair-obs.js`, and "Clip Feed" and "Clip Feed · Playback". Re-run both after an app update |
+| Scenes | Built by hand: Game, Player, Commentators, Bracket, PlayerRoom, ReplayScene, Starting Soon Stages, SideCam, Sponsor, MultiView, over nested GameScene, PlayerCamScene, CommentatorCamScene, PlayerRoomCamScene and OverlayScene | **Only the scripts' scenes**: every "Bair …" scene from `app/scripts/bair-obs.js`, and "Clip Feed" and "Clip Feed · Playback". Re-run both after an app update |
 | The game | `Slippi`, a capture of the Launcher's Dolphin mirror, in GameScene (cropped L251 R243); its sound is `MeleeAudio` | `Slippi` too, its capture matching **Slippi Dolphin.exe** rather than the window's title (the title carries Dolphin's version and renderer, so an update unhooked it), cropped L306 R299 into the 73:60 frame, under `GameHDMI` (HDPro 3, the game off a capture card), which the app turns on between games and off during them ([BAIR.md](BAIR.md#the-games-source-and-the-auto-channel)). The mirror's sound is its own Capture Audio; the card's is `MeleeAudio` (HDPro Audio 3) |
 | More than one Wii | `node app/scripts/side-setup-obs.js`: a picture and a sound for each beside `Slippi` in GameScene, "Slippi · Sound" for Main's, the scene `Multi` for several at once, and the popup by itself in Player ("Stats · No camera", off) for a Wii with no camera ([SEVERAL-WIIS.md](SEVERAL-WIIS.md#putting-a-wii-on-stream)) | Main only |
 | Player cameras | **One**: `PlayerCam` (OBSBOT Tail Air) with both players side by side, shown whole | **Two**: `Player1Cam` (HDPro 1) and `Player2Cam` (HDPro 2), capture-card inputs. Plus `CommentatorCam` (Anker PowerConf C200) for TOSHIBAIR and `PlayerRoomCam` (the OBSBOT Tail Air) for the room |
@@ -31,15 +31,29 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 | Clip feed (`clip-feed-obs.js`) | `--cam-split "PlayerCam"`: its left half is the left player's camera, its right half the right's, each reaching ~50px past the middle so it fills the highlights frame's 466×504 camera hole. Clips go to `C:\Stream Stuff\Videos\Clip Feed`, 15s each | `--cam-left "Player1Cam" --cam-right "Player2Cam" --no-break` (no break scenes: ZAINITH is the break), into the same folder |
 | Where clips play | The break scene (**ReplayScene**): "Clip Feed · Break" nested under the highlights page (`ReplayOverlay`, `/o/highlights`); the dock's **Break scene** names it | ZAINITH, on the Den's wall and its own channel; no break scene |
 | Move plugin | Not used | `Bair Move`, the channel change's zoom (a fade without it) |
-| Hotkeys | The score, ports, sides, stats, Save clip and the clip queue (Ctrl+Shift+, . - = /) | The same, plus the Bair channels (Ctrl+Alt+3/4/5/6/1/0) and the player TV's cameras (Ctrl+Alt+7/8/9) |
+| Hotkeys | The score, ports, sides, stats, Save clip and the clip queue (Ctrl+Shift+, . - = /) | The same, plus the Bair channels (Ctrl+Alt+3/4/5/6/1/2/0), the player TV's cameras (Ctrl+Alt+7/8/9) and the room camera (Ctrl+Alt+R) |
 
-**The clip feed is built once per collection.** OBS keeps a scene collection's scenes to itself, so run `clip-feed-obs.js` with that collection loaded, once in each. Both scripts remember the names they were given **per collection** (`app/data/clip-feed-obs.json` and `bair-obs.json`, keyed by the collection's name: `app/scripts/obs-saved.js`), so a re-run in either needs none. Names saved before that (2026-12-17) are the fallback for a collection with none of its own: they were Hundred Acres'.
+**The clip feed is built once per collection.** OBS keeps a scene collection's scenes to itself, so run `clip-feed-obs.js` with that collection loaded, once in each. Both scripts remember the names they were given **per collection** (`app/data/clip-feed-obs.json` and `bair-obs.json`, keyed by the collection's name: `app/scripts/obs-saved.js`), so a re-run in either needs none.
 
-**Switching collections with the app running is fine.** OBS loading another collection is, to the app, a fresh connection (`obs-client.js` on `CurrentSceneCollectionChanged`): the Bair cameras and channels, the clip player and the health lights read the new collection at once. Before 2026-12-17 the clip player kept what it had been playing in the old collection and left the new one's empty until the app restarted. Then switch the dock's series to match (Series and theme).
+**Switching collections with the app running is fine.** OBS loading another collection is, to the app, a fresh connection (`obs-client.js` on `CurrentSceneCollectionChanged`): the Bair cameras and channels, the clip player and the health lights read the new collection at once. Then switch the dock's series to match (Series and theme).
 
-**Before the clip feed, the Hundred Acres replay scene was OBS's replay buffer**: `ReplaySource` playing the program output's clips, and two Source Clone inputs of it (`ReplaySourceCloneCam1`/`2`) cropping each half of the player camera out of the program picture, the left half mirrored. "Clip Feed · Break" replaces those three (and `InstantReplay`).
+## The load, and streaming to two places
 
-## The stream PC, checked 2026-12-22
+Measured on 2026-12-25 (Ryzen 5 7600X, 32 GB, RTX 2070 Super, which has one encoder chip):
+
+| | |
+|---|---|
+| OBS idle | About 2% CPU, 0.5 ms to draw a frame, 384 frames of 5 million skipped in 23 hours |
+| The clip feed's buffer, always running | 18% of the encoder |
+| …and one 1080p60 stream (preset P4) | 35%; 41% at P6 |
+| …and a second 1080p60 encode | 67% |
+| Four mirrors, the buffer and a recording | 60 fps, no frame lost, GPU 46%, CPU 20% |
+
+- **Twitch and YouTube from one encode is the cheap way**: a second output that shares the main encoder costs only upload. A relay such as Restream does the same with one upload. An output with an encoder of its own costs the second 32% above.
+- **Extra outputs aren't in OBS's stream status**, so the dock's Live light covers the main one only. With a relay, that's the one there is.
+- **VSync and supersampling off in the mirror don't make it steadier.** Leave them as they are.
+
+## The stream PC's plugins, checked 2026-12-22
 
 **OBS 33.0.3.** Read from the plugin files themselves. *Where*: **PF** is the legacy `C:\Program Files\obs-studio\obs-plugins\64bit`, **PD** the new `C:\ProgramData\obs-studio\plugins\<name>\`, **PD-old** ProgramData with the old `bin\64bit` layout. OBS 33 marks PF and PD-old plugins **Legacy**; they load until OBS 34. "Latest" is as of the 2026-11-20 plugin research (`docs/research/obs-plugins-for-melee-streams.md`, still in git at `5193549`), not re-checked.
 
@@ -51,9 +65,9 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 | DistroAV (NDI) | 6.2.2 | PD | 6.2.2 | no | Keep |
 | Composite Blur, Advanced Masks, Stroke Glow Shadow | 1.6.1 each | PD | 1.6.1 | no | Keep (the OBS 33 builds) |
 | Retro Effects, Noise | 1.1.1 each | PD | 1.1.1 | no | Keep |
-| obs-multi-rtmp | 0.7.3.0 | PD-old | 0.7.4.5 (targets OBS 32) | no | Retire it and keep Aitum Multistream: two multistream docks are two places to forget an output |
+| obs-multi-rtmp | 0.7.3.0 | PD-old | 0.7.4.5 (targets OBS 32) | no | It's what sends YouTube today, on the main encoder. Not needed with a relay. Use one multistream plugin, not two: two docks are two places to forget an output |
 | Stream Deck (Elgato) | 5.5.4.2 | PD-old | — | no | Update from the Stream Deck app when it offers one; reports of "failed to load" on OBS 32 |
-| Aitum Multistream | 1.0.7 | PF | 1.0.8 | no | Update and relocate |
+| Aitum Multistream | 1.0.7 | PF | 1.0.8 | no | Turned off. The one to move to if obs-multi-rtmp doesn't make it to OBS 34 |
 | obs-shaderfilter | 2.6.1 | PF | 2.6.1 ("OBS 33 support") | no | Relocate |
 | Downstream Keyer | 0.4.3 | PF | 0.4.5 | no | Update and relocate |
 | Transition Table | 0.3.1 | PF | 0.3.1 (OBS 33 unconfirmed) | no | Relocate when a build for OBS 33 appears |
@@ -66,7 +80,7 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 | Source Copy | 0.4.0 | PD | 0.4.0 | no | Keep |
 | Time Warp Scan | 0.1.8 | PF | 0.1.8 | no | Relocate |
 | Freeze Filter | 0.3.5 | PF | 0.3.5 | no | Relocate |
-| Audio Monitor | 0.10.1 | PF | 0.10.1 | no | Relocate; OBS 33 deprecates the monitoring APIs it likely uses |
+| Audio Monitor | 0.10.1 | PF | 0.10.1 | no | **Only on a source whose device is plugged in** ([it leaks](#what-has-gone-wrong)). Relocate; OBS 33 deprecates the monitoring APIs it likely uses |
 | Waveform | (no version) | PF | 1.9.1 (targets OBS 32) | no | Relocate |
 | Background Removal (royshil) | 1.1.13 | PF | 1.4.1 | no | Update, or drop it for OBS's own NVIDIA Background Removal (RTX) |
 | DroidCam | (no version) | PF | 2.5.0 | no | Keep only if a phone camera is used |
@@ -76,16 +90,21 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 
 **`C:\Program Files\obs-studio\obs-plugins\32bit` held old copies of 16 of these**; on 2026-12-22 only 3D Effect 0.1.5 is left in it. OBS has had no 32-bit build since 28.0, so nothing loads them; delete the folder's contents once OBS is backed up.
 
+## What has gone wrong
+
+- **OBS slowly eats memory and handles, until it dies after about two days: Audio Monitor set to a device that isn't plugged in.** The plugin (0.10.1) loses a handle for every packet of sound, 100 a second for a captured one: about 11 GB after 23 hours. Muting the source doesn't help. Turn the filter off, or plug the device in, then restart OBS with the dock's **Close OBS**: only that gives the memory back. It's off on "Slippi · Sound" since 2026-12-25, because its device is the TV. "Slippi" has the same filter, but makes no sound of its own, so it doesn't leak.
+- **A reopened mirror stays black in its capture.** A game capture with *Use anti-cheat compatibility hook* on (OBS's default) can go round in "attempting to hook" for minutes on a mirror whose game is paused. It's off on the captures the scripts make; leave it off. Unpausing the game brings the picture back.
+- **OBS freezes when it's closed with its X** while the clip buffer runs: [below](#source-record-the-clip-feed).
+
 ## Updating OBS, in order
 
-**Done on this PC** (steps 1 to 5 by 2026-12-22; what's left of 6 is in [BAIR.md](BAIR.md#where-the-checklist-stands-2026-12-22)). The full order, with a check after each step, is BAIR.md parts B–F. For the next OBS update it comes down to:
+The full order for a first setup, with a check after each step, is BAIR.md parts B–F. An update comes down to:
 
 1. **Back up** (BAIR.md step 4): Scene Collection → Export for **BairSceneCollection** and **MeleeTournamentHundredAcres**, Profile → Export, into a dated folder.
-2. **OBS 33.0.1 → 33.0.2 or newer** (step 5). Check Help → About.
-3. **Install Source Record, update Move** (step 6). Restart OBS: Move is in Scene Transitions → +, Source Record in a scene's Filters → +.
-4. **Replay buffer off, `auto_replays.py` removed** (step 8).
-5. **Tools → Plugin Manager**, then Help → Log Files → the current log, for anything that **failed to load** after the update.
-6. Then the app's part: BAIR.md parts D–F (the `Bair Move` transition, the clip feed script, the Bair script, preflight, the rehearsal).
+2. **Update OBS**, then check its release notes for the browser's version: the overlays are built for Chromium 150.
+3. **Check Move and Source Record** (step 6): Move is in Scene Transitions → +, Source Record in a scene's Filters → +.
+4. **Tools → Plugin Manager**, then Help → Log Files → the current log, for anything that **failed to load** after the update.
+5. Then `node app/scripts/preflight.js` with the app and OBS up, and press **Save clip** once.
 
 ## Before OBS 34: the plugins have to move
 
@@ -136,7 +155,7 @@ None of these is needed. They're here so a future idea starts from what's known.
 
 ### Advanced Scene Switcher (replaced)
 
-**The app's own scene switcher does this since 2026-12-24** ([SEVERAL-WIIS.md](SEVERAL-WIIS.md#what-changes-by-itself)): the player camera between games, and the overlay for one to four Wiis. **While the plugin is loaded the app leaves the player camera to it**, so nothing changes until it's gone. **It came out of the stream PC on 2026-12-24**: the plugin and a copy of both scene collections, macros included, are in `C:\Stream Stuff\obs-backup-2026-12-24`, with a note on putting them back. What follows is for anyone who does.
+**The app's own scene switcher does its job** ([SEVERAL-WIIS.md](SEVERAL-WIIS.md#what-changes-by-itself)): the player camera between games, and the overlay for one to four Wiis. It came out of the stream PC on 2026-12-24; the plugin and both scene collections, macros included, are in `C:\Stream Stuff\obs-backup-2026-12-24`, with a note on putting them back. **While the plugin is loaded the app leaves the player camera to it.** For anyone who puts it back:
 
 Everything is a macro, evaluated every **300ms**; conditions combine left to right. Trigger modes: always, only when the result changes, when any condition changes, when any condition rises. **Use "only when the result changes" on any macro that switches scenes**, or it re-switches every tick and fights the operator. A paused macro isn't evaluated at all (keep the costly Video condition paused when idle). **Its HTTP server binds 0.0.0.0**, which exposes it on venue Wi-Fi and Tailscale.
 
@@ -174,7 +193,6 @@ StreamFX is Patreon-only, with no confirmed OBS 32/33 build; the free FreeFX for
 - **Dynamic Delay** (at risk) rewinds a live source in slow motion; while it rewinds, the scoreboard runs ahead of the picture. **Freeze Filter** holds a source's current frame while enabled.
 - **DistroAV** sends a clean NDI feed: casters' monitors or a second capture PC, on wired gigabit only.
 - **Audio Monitor** builds a caster headphone mix without touching OBS's monitoring device; OBS 33 also added per-source monitoring hotkeys of its own.
-- **Extra outputs (Aitum, multi-rtmp) aren't in `GetStreamStatus`**: the dock's Live light covers the main output only.
 
 ### Not installed, and whether it earns a slot
 
@@ -192,5 +210,5 @@ There is **no Melee- or Slippi-specific OBS plugin**: grassroots Melee productio
 
 ## Still unverified
 
-- Transition Table, Scene as Transition, Audio Monitor and the Stream Deck plugin under OBS 33: check the log for "failed to load" after the update.
-- **Cost on this PC with a game and the cameras running**: without them, the clip feed's encode and the Den's moves skipped no frames (BAIR.md, 2026-12-22).
+- Transition Table, Scene as Transition and the Stream Deck plugin under OBS 33: check the log for "failed to load" after the update.
+- **The load of a real stream night**, with every game and camera running at once.

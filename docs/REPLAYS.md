@@ -1,6 +1,6 @@
 # Stream-set replays
 
-Moved out of [CLAUDE.md](../CLAUDE.md) so it loads only when you work on this area. CLAUDE.md keeps the rules that bite from anywhere else; read them there too.
+How stream sets' replays are kept, archived and uploaded, for changing it. [CLAUDE.md](../CLAUDE.md) keeps the rules that bite from anywhere else; read them there too.
 
 Replay Reporter for Slippi's job (github.com/jmlee337/replay-manager-for-slippi), for the sets played on stream: each set's `.slp` files and a `context.json` in **Replay Reporter's own format**, as one folder — copied to `REPLAY_ARCHIVE_FOLDER` and uploaded to LuckyStats.gg, whose importer reads exactly what Replay Reporter writes and validates its event, tournament, games and scores. Deliberately left out of Replay Reporter's feature set: USB detection, parry.gg, Offline Mode, Enforcer, DQ reports, writing names into the `.slp`.
 

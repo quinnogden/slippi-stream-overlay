@@ -1,6 +1,6 @@
 # Stream Deck profiles that follow the scene — design
 
-2026-12-17. Approved approach: **profiles per scene** (A below).
+2026-12-17. Status: **built**. How it works now is [STREAM-DECK.md](../../STREAM-DECK.md). Approved approach: **profiles per scene** (A below).
 
 ## Intent
 

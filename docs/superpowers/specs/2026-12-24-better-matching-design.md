@@ -1,6 +1,6 @@
 # Better matching for hands-off sets: design
 
-Status: **approved** 2026-12-24, not built yet. Builds on [hands-off sets](2026-12-23-hands-off-sets-design.md) and [several Wiis](2026-12-23-side-setup-design.md); their rules stand unless this says otherwise.
+Status: **built**, approved 2026-12-24. How it works now is [HANDS-OFF.md](../../HANDS-OFF.md). Still to do: one event run by hand with the log read afterwards (step 6). Builds on [hands-off sets](2026-12-23-hands-off-sets-design.md) and [several Wiis](2026-12-23-side-setup-design.md); their rules stand unless this says otherwise.
 
 ## Why
 

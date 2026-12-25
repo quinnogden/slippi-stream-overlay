@@ -1,5 +1,7 @@
 # Stream Deck profiles that follow the scene — Implementation Plan
 
+**Status: done.** Kept for its reasons; how it works now is [STREAM-DECK.md](../../STREAM-DECK.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A Stream Deck plugin, "Slippi Dock", whose keys drive the dock and whose two bundled profiles (Hundred Acres, Bair Necessities) follow OBS's program scene page by page.
