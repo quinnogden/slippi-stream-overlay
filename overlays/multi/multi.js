@@ -25,6 +25,8 @@
   const cellsEl = q(".cells");
   if (param("guides")) document.body.classList.add("guides");
 
+  const ROUND_MIN = 11; // px a round's name is never drawn smaller than
+
   let cells = [];      // the drawn ones, in place
   let drawnFor = null; // which Wiis are where, as drawn
 
@@ -67,6 +69,7 @@
       event.classList.toggle("line", places.title.h < 100);
       for (const el of event.querySelectorAll(".text")) fitText(el, 14);
     }
+    room?.disconnect(); // the old cells are gone
     cells = places.cells.map((p, i) => cell(p, i === 0));
     cellsEl.replaceChildren(...cells.map((c) => c.el));
   }
@@ -84,6 +87,10 @@
     el.append(ring, info, card);
     return { el, card, boards };
   }
+
+  const room = typeof ResizeObserver === "function"
+    ? new ResizeObserver((seen) => { for (const mid of new Set(seen.map((e) => e.target.closest(".mid")))) fitText(mid?.querySelector(".round"), ROUND_MIN); })
+    : null;
 
   /** The two sides with the round and best-of between them. */
   function board(host) {
@@ -111,6 +118,10 @@
     const bestOfText = h("span", "text");
     bestOf.append(bestOfText);
     mid.append(round, bestOf);
+    // A score card is drawn while it's hidden, with no width to fit a name to; and
+    // the best-of beside the name takes its share of the line whenever it changes.
+    room?.observe(mid);
+    room?.observe(bestOf);
     const idle = h("span", "text idle");
     host.append(sides[0].el, mid, sides[1].el, idle);
     return { host, sides, round, bestOf, bestOfText, idle };
@@ -134,7 +145,7 @@
     swap(b.round, sb.round || "", (node) => {
       node.textContent = sb.round || "";
       node.classList.toggle("empty", !sb.round);
-      fitText(node, 11);
+      fitText(node, ROUND_MIN);
     });
     text(b.bestOfText, sb.bestOfLabel || "", { emptyOn: b.bestOf });
     sb.sides.forEach((side, i) => drawSide(b.sides[i], side, sb.isDoubles));
