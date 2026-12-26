@@ -28,9 +28,9 @@ const nickOf = (folder) => path.basename(path.resolve(folder));
 
 /**
  * @param {object} shared — create-setup.js's, with `setups`, `config`, `channel`, `series` and `refresh`
- * @param {{ wiiLink?: object, wiiNetwork?: object, mirrors?: object, onAir?: object, log?: Function }} [deps] — onAir: on-air.js
+ * @param {{ wiiLink?: object, wiiNetwork?: object, mirrors?: object, players?: object, onAir?: object, log?: Function }} [deps] — onAir: on-air.js; players: console/players.js
  */
-function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = null, onAir = null, scenes = null, log = (m) => console.log(`[setups] ${m}`) } = {}) {
+function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = null, players = null, onAir = null, scenes = null, log = (m) => console.log(`[setups] ${m}`) } = {}) {
   const { setups, config, series, channel } = shared;
   const folderOf = (s) => s.folder ?? config.SLP_FOLDER;
   /** Every Wii there is, running or set aside. */
@@ -105,8 +105,22 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
     return { ...saved(), id };
   }
 
-  /** `tracking: false` is a friendlies setup. `sure`: the operator has been told what comes off its scoreboard. */
-  function update({ id, name, folder, station, tracking, sure = false } = {}) {
+  /** Why this Wii can't have our own player (`on`), or the mirror, now: { error, confirm? }, or null. */
+  function playerError(s, on, sure) {
+    const live = setups.onStream.includes(s) && s.state.currentGameState;
+    if (on) {
+      const why = !players?.configured() ? "Our own player isn't set up on this PC (WII_PLAYER in app/config.local.js)"
+        : series?.isBair() ? "Bair Necessities shows the mirror: switch to Hundred Acres first"
+        : players.why() ?? (onAir?.ownReady(s) === false ? "OBS has no source for it yet (run app/scripts/side-setup-obs.js again)" : null);
+      if (why) return { error: why };
+      return live && !sure ? { error: `${s.name} is on stream with a game on, and its picture goes black while the player catches up: up to 20 seconds, late in a game`, confirm: true } : null;
+    }
+    const shut = mirrors?.isOpen(nickOf(folderOf(s) ?? "")) === false;
+    return setups.onStream.includes(s) && shut && !sure ? { error: `${s.name} is on stream and its mirror isn't open, so its picture would be black: press Mirror in the Slippi Launcher first`, confirm: true } : null;
+  }
+
+  /** `tracking: false` is a friendlies setup; `player`, whether our own player draws its games. `sure`: the operator has been told what comes off its scoreboard, or off the stream. */
+  function update({ id, name, folder, station, tracking, player, sure = false } = {}) {
     const s = setups.get(id);
     if (!s) return no("There's no such Wii");
     const why = (name === undefined ? null : id === MAIN ? "Main keeps its name" : nameError(name, id))
@@ -114,6 +128,8 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
       ?? (station === undefined ? null : stationError(station, id))
       ?? (tracking === false && series?.isBair() ? "Bair Necessities has no friendlies look: switch to Hundred Acres first" : null);
     if (why) return no(why);
+    const refused = player !== undefined && player !== s.player ? playerError(s, player, sure) : null;
+    if (refused) return no(refused.error, refused.confirm ? { confirm: true } : {});
     if (tracking === false && s.tracking && !sure) {
       const sb = s.store.scoreboard();
       const on = s.autoReport.willReport(sb) ? null : unreported(sb);
@@ -122,6 +138,10 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
     if (name !== undefined) s.name = name.trim().slice(0, NAME_MAX);
     if (folder !== undefined) s.folder = folder.trim();
     if (station !== undefined) s.station = station;
+    if (player !== undefined && player !== s.player) {
+      s.player = player;
+      log(`${s.name}: ${player ? "our own player draws its games" : "the Slippi mirror draws its games"}`);
+    }
     if (tracking !== undefined && tracking !== s.tracking) {
       s.setTracking(tracking);
       log(`${s.name}: ${tracking ? "following its games again" : "a friendlies setup, its games are ignored"}`);
@@ -157,7 +177,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
 
   // ── Start, and Bair ───────────────────────────────────────────────────────
 
-  const settingsOf = ({ id, name, folder, station, tracking }) => ({ id, name, folder, station, tracking });
+  const settingsOf = ({ id, name, folder, station, tracking, player }) => ({ id, name, folder, station, tracking, player });
 
   /** The Wiis as they were left (setups.read()): which is on air, and which tab is open. */
   function start(was) {
@@ -203,6 +223,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
       missing: !s.source.getStatus().connected,
       live: !!s.state.currentGameState,
       mirror: nick ? (onAir?.mirrorOpen ? onAir.mirrorOpen(s) : mirrors?.isOpen(nick) ?? null) : null,
+      ...(players?.configured() || s.player ? { player: players?.of(s) ?? { on: true, up: false, why: null } } : {}),
       // A Wii only calls out on the network while nothing is connected to it.
       unconnected: !!nick && !!wiiNetwork?.wiis().some((w) => w.heard && String(w.nick ?? "").toLowerCase() === nick.toLowerCase()),
       handsOff: hands.on, waiting: hands.waiting.length,

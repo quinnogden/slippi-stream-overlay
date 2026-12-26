@@ -41,6 +41,10 @@ module.exports = {
   // Default: "Slippi Wii" in your home folder. Not under OneDrive.
   // WII_FOLDER: "D:/Slippi Wii",
 
+  // Optional: our own Wii player (docs/WII.md): the folder melee_source.exe is in, and
+  // your Melee 1.02 disc image. volume is what the mirror plays at (25 if left out).
+  // WII_PLAYER: { folder: "D:/Wii Player", iso: "D:/Melee.iso", volume: 25 },
+
   // Optional: point the dock's Singles/Doubles buttons at a different series.
   // The merge is shallow, so this replaces the WHOLE object from config.js —
   // copy both event kinds across, not just the one you're changing.

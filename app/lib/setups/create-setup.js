@@ -10,6 +10,7 @@
  * A setup, once finished:
  *   id, name, folder        folder: null is the app's own SLP_FOLDER (Main)
  *   station, tracking       its start.gg station (or null); whether its games are followed (false: a friendlies setup)
+ *   player                  our own player draws its games, not the Launcher's mirror (lib/console/players.js)
  *   store, persist, state, portMap
  *   ctx                     what each of its modules was given
  *   source                  its game folder, watched
@@ -64,14 +65,14 @@ function clipsWhile(onStream, detector) {
 
 /**
  * The scoreboard, as it was saved, and nothing that uses it yet.
- * @param {{ id: string, name: string, folder?: string|null, station?: number|null, tracking?: boolean, store: object, dataDir: string }} o
+ * @param {{ id: string, name: string, folder?: string|null, station?: number|null, tracking?: boolean, player?: boolean, store: object, dataDir: string }} o
  */
-function beginSetup({ id, name, folder = null, station = null, tracking = true, store, dataDir }) {
+function beginSetup({ id, name, folder = null, station = null, tracking = true, player = false, store, dataDir }) {
   const persist = createPersist(store, fileOf(dataDir, id, "live-state.json"));
   if (persist.restore()) console.log(`[bridge] Restored ${id === MAIN ? "the" : `${name}'s`} scoreboard from data/${path.basename(fileOf(dataDir, id, "live-state.json"))}`);
   persist.start();
   store.setFriendlies(!tracking);
-  return { id, name, folder, station, tracking, store, persist, state: createState(), portMap: new PortMap() };
+  return { id, name, folder, station, tracking, player, store, persist, state: createState(), portMap: new PortMap() };
 }
 
 /**
@@ -213,10 +214,10 @@ function finishSetup(setup, shared) {
 const resultOf = (sb) => JSON.stringify([sb.setId, sb.games.map((g) => sb.sides[g.winnerSide]?.entrantId)]);
 
 /** Another Wii beside Main, running. Its saved set comes back with it. */
-function addSide({ id, name, folder, station, tracking }, shared) {
+function addSide({ id, name, folder, station, tracking, player }, shared) {
   const { setups, dataDir } = shared;
   const store = new SideStore(setups.main.store);
-  const setup = setups.add(beginSetup({ id, name, folder, station, tracking, store, dataDir }));
+  const setup = setups.add(beginSetup({ id, name, folder, station, tracking, player, store, dataDir }));
   finishSetup(setup, shared).start();
   return setup;
 }

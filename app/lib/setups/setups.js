@@ -19,8 +19,9 @@
  * Main is always here, always first, and never saved: with nothing else added
  * the app is what it was with one Wii.
  *
- * Saved in data/setups.json: the other setups, each one's start.gg station and
- * whether its games are tracked, which is on air, which tab is open, and the
+ * Saved in data/setups.json: the other setups, each one's start.gg station,
+ * whether its games are tracked and whether our own player draws them
+ * (`player`: lib/console/players.js), which is on air, which tab is open, and the
  * tournament the operator has started (`begun`: from then on hands-off takes
  * every game for a match). Events: `begun` when that's changed,
  * `on-air` (also when only who's beside it has changed) and `open`, each (id, was); `changed` when the list, a name, a
@@ -206,7 +207,7 @@ class Setups extends SafeEmitter {
     if (!this._file) return;
     const sides = [...this._list.filter((s) => s.id !== MAIN), ...this.aside].map((s) => ({ id: s.id, name: s.name, folder: s.folder, ...ownOf(s) }));
     // Main alone, with nothing started, is the app with nothing added: no file to keep.
-    if (!sides.length && !this._playing && !fs.existsSync(this._file)) return;
+    if (!sides.length && !this._playing && !this.main.player && !fs.existsSync(this._file)) return;
     try {
       writeFileAtomic(this._file, JSON.stringify({ v: FILE_VERSION, main: ownOf(this.main), sides, onAir: this._onAir, ...(this._beside.length ? { beside: this._beside } : {}), ...(this._camera ? {} : { camera: false }), open: this._open, ...(this._playing ? { playing: this._playing } : {}) }, null, 2));
     } catch (err) {
@@ -215,8 +216,8 @@ class Setups extends SafeEmitter {
   }
 }
 
-/** The settings any setup has, Main too: the start.gg station it is, and whether its games are followed. */
-const ownOf = (s) => ({ station: Number.isInteger(s.station) ? s.station : null, tracking: s.tracking !== false });
+/** The settings any setup has, Main too: the start.gg station it is, whether its games are followed, and whether our own player draws them. */
+const ownOf = (s) => ({ station: Number.isInteger(s.station) ? s.station : null, tracking: s.tracking !== false, ...(s.player === true ? { player: true } : {}) });
 
 /** A module's setups: the app's, or just the one store it was given (the tests, the showcase scripts). */
 function setupsOf({ setups, store }) {

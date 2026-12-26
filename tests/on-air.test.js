@@ -17,6 +17,8 @@
  *   - **Main alone** having anything changed in OBS.
  *   - **The scene switcher** cutting to a black game, away from a break, off a set being played, or
  *     taking away what the operator put on; and fighting the OBS plugin it replaced.
+ *   - **Our own player and the mirror** of one Wii both shown, both heard, or neither, after
+ *     the dock turns one over to the other.
  *   - **The script** turning something on, or up, in a collection that's live.
  *
  * OBS is helpers/fake-obs.js, under the real ObsClient; the setups are the real ones.
@@ -33,12 +35,12 @@ const { createObsScene } = require("../app/lib/obs-scene");
 const { createSceneSwitcher, BREAK_MS, WON_MS, IDLE_MS, MIN_MS, START_MS } = require("../app/lib/setups/scene-switcher");
 const { layout } = require("../overlays/multi/geometry");
 const { createManage } = require("../app/lib/setups/manage");
-const { checkWiisInObs } = require("../app/scripts/side-setup-check");
+const { checkWiisInObs, checkPlayer } = require("../app/scripts/side-setup-check");
 const { byId, look } = require("../streamdeck/src/commands.js");
 const { createClipRecorder } = require("../app/lib/clip-recorder");
 const { createClipLibrary } = require("../app/lib/clips/library");
 const { createSeries } = require("../app/lib/series");
-const { hundredAcres, connected, mirrorWindow } = require("./helpers/fake-obs");
+const { hundredAcres, connected, mirrorWindow, OWN } = require("./helpers/fake-obs");
 const sandbox = require("./helpers/overlay-sandbox");
 const { PORTS, rig, routes, dock, until, load, play, tick, wait, wire, cleanUp } = require("./helpers/setups-rig");
 
@@ -60,11 +62,11 @@ const SIDES = [{ id: "side", nick: "side" }];
 const FOUR = ["side", "side2", "side3"].map((id) => ({ id, nick: id }));
 
 /** The app with Main and `sides`, and OBS as the script leaves it. */
-async function stage({ sides = SIDES, scripted = true, isOpen = () => true, look, w = hundredAcres(), now, idle } = {}) {
+async function stage({ sides = SIDES, scripted = true, isOpen = () => true, look, w = hundredAcres(), now, idle, player = false } = {}) {
   let names = {};
   if (scripted) {
     const s = await connected(w, { script: true });
-    const p = await plan(s, { sides, mainNick: "main", feedAudio: "MeleeAudio" });
+    const p = await plan(s, { sides, mainNick: "main", feedAudio: "MeleeAudio", player });
     await build(s, p, () => {});
     names = { [HA]: p.names };
     s.close();
@@ -822,6 +824,29 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     s.done();
   });
 
+  await test("preflight looks for our own player where one is set up, for Main alone too", async () => {
+    const w = hundredAcres();
+    const s = await stage({ sides: [], w, player: true });
+    const sock = w.newSocket();
+    const look = async (names) => (await checkWiisInObs({ was: { sides: [] }, names, collection: HA, feed: "Clip Feed", call: (q, d) => sock.call(q, d), player: true })).map((r) => `${r.status} ${r.detail}`);
+    assert.match((await look(s.names[HA])).join(), /^WARN OBS doesn't have its plugin$/);
+    w.plugins = OWN;
+    assert.match((await look(s.names[HA])).join(), /^WARN it has no picture of Main/);
+    s.done();
+    const t = await stage({ sides: [], w: Object.assign(hundredAcres(), { plugins: OWN }), player: true });
+    const has = t.w.newSocket();
+    const again = async () => (await checkWiisInObs({ was: { sides: [] }, names: t.names[HA], collection: HA, feed: "Clip Feed", call: (q, d) => has.call(q, d), player: true })).map((r) => `${r.status} ${r.detail}`);
+    assert.match((await again()).join(), /^PASS/);
+    t.w.scenes.GameScene = t.w.scenes.GameScene.filter((i) => i.source !== "Wii player main");
+    assert.match((await again()).join(), /^WARN "GameScene" has lost "Wii player main"$/);
+    t.done();
+    const why = () => "Our own player isn't where WII_PLAYER says";
+    assert.deepStrictEqual(checkPlayer({ was: { main: {}, sides: [] }, player: null, missing: why }), []);
+    assert.strictEqual(checkPlayer({ was: { main: { player: true }, sides: [] }, player: null, missing: why })[0].status, "FAIL");
+    assert.strictEqual(checkPlayer({ was: { main: {}, sides: [] }, player: {}, missing: why })[0].status, "WARN");
+    assert.strictEqual(checkPlayer({ was: { main: { player: true }, sides: [] }, player: {}, missing: () => null })[0].status, "PASS");
+  });
+
   await test("the script says what it will do, does only that, and turns nothing on or up", async () => {
     const w = hundredAcres();
     const obs = await connected(w, { script: true });
@@ -864,6 +889,95 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     w.scenes.Multi = [w.scenes.Player[0]];
     await assert.rejects(plan(obs, o), /already has a scene called "Multi"/);
     obs.close();
+  });
+
+  await test("our own player's sources are made for every Wii, off, and left out when OBS doesn't have the plugin", async () => {
+    const w = hundredAcres();
+    const obs = await connected(w, { script: true });
+    const o = { sides: [], mainNick: "main", feedAudio: "MeleeAudio", player: true };
+    const without = await plan(obs, o);
+    assert.match(without.warnings.join(), /doesn't have our own player's plugin/);
+    assert.ok(!without.names.wiis.main.own && !without.steps.some((s) => /Wii player/.test(s.say)));
+    w.plugins = OWN;
+    // One switched off stays off: it isn't copied.
+    w.filters.Slippi.Gain = { kind: "gain_filter", settings: { db: 2 } };
+    w.filters.Slippi["Audio Monitor"].enabled = false;
+    const was = w.on("GameScene");
+    const p = await plan(obs, o);
+    assert.deepStrictEqual(p.names.wiis.main.own, { picture: "Wii player main", sound: "Wii player main · Sound" });
+    assert.deepStrictEqual([p.names.multi, w.did], [undefined, []], "Main alone gets no scene for several");
+    await build(obs, p, () => {});
+    assert.deepStrictEqual(w.on("GameScene"), [...was, "Slippi · Sound"], "none of it on");
+    const [pic, snd] = [w.inputs["Wii player main"], w.inputs["Wii player main · Sound"]];
+    assert.deepStrictEqual([pic.kind, pic.settings, snd.kind, snd.settings, snd.volume], ["wii_player", { wii: "main", sound: false }, "wii_player_sound", { wii: "main" }, 0.778]);
+    assert.deepStrictEqual(Object.keys(w.filters["Wii player main · Sound"]), ["Gain"]);
+    const at = (scene, n) => { const { positionX, cropLeft, cropRight, boundsWidth } = w.item(scene, n).at; return { positionX, cropLeft, cropRight, boundsWidth }; };
+    assert.deepStrictEqual(at("GameScene", "Wii player main"), at("GameScene", "Slippi"));
+    assert.deepStrictEqual(at("Clip Feed", "Wii player main"), { ...at("Clip Feed", "Slippi"), positionX: 1920 });
+    assert.ok(w.scenes.GameScene.findIndex((i) => i.source === "Wii player main") < w.scenes.GameScene.findIndex((i) => i.source === "MeleeAudio"), "where Main's picture is in the stack");
+
+    // Run again with Main on it, and a Wii added: what's on stays on, and the mirror stays off.
+    for (const n of ["Slippi", "Slippi · Sound"]) w.item("GameScene", n).enabled = false;
+    for (const n of ["Wii player main", "Wii player main · Sound"]) w.item("GameScene", n).enabled = true;
+    w.item("Clip Feed", "Wii player main").at.positionX = 0;
+    w.item("Clip Feed", "Slippi").at.positionX = 1920;
+    const on = w.on("GameScene");
+    await build(obs, await plan(obs, { ...o, sides: SIDES }), () => {});
+    assert.deepStrictEqual([w.on("GameScene"), w.item("Clip Feed", "Wii player main").at.positionX, w.item("Clip Feed", "Slippi").at.positionX], [on, 0, 1920]);
+    assert.deepStrictEqual(w.on("Multi"), ["CommentaryMic", "Multi · Page"]);
+    for (const n of ["Wii player main", "Wii player side", "Wii player side · Sound"]) assert.ok(w.item("Multi", n), `${n} is in Multi`);
+    const count = w.did.length;
+    await build(obs, await plan(obs, { ...o, sides: SIDES }), () => {});
+    assert.ok(!w.did.slice(count).some(([q]) => /^Create/.test(q)), "a third time makes nothing");
+    obs.close();
+  });
+
+  await test("a Wii turned over to our own player has its picture, sound and clips from it alone, wherever it's shown, and the mirror's back after", async () => {
+    const w = hundredAcres();
+    w.plugins = OWN;
+    const s = await stage({ sides: FOUR, w, player: true, isOpen: (nick) => nick !== "side" });
+    await s.air.sync();
+    assert.deepStrictEqual(inGame(w), GAME.slice().sort(), "nobody chose it: as it was");
+    const set = async (id, player) => { s.setups.get(id).player = player; await s.air.sync(); await wait(20); };
+    const own = (id) => [`Wii player ${id}`, `Wii player ${id} · Sound`];
+    const feedNow = () => w.scenes["Clip Feed"].filter((i) => !i.source.startsWith("Clip Feed") && i.at.positionX === 0).map((i) => i.source);
+
+    await set("main", true);
+    assert.deepStrictEqual(inGame(w), [...own("main"), "MeleeAudio"].sort());
+    assert.deepStrictEqual([feedNow(), clipSound(w)], [["Wii player main"], "MeleeAudio"]);
+    assert.ok(w.scenes["Clip Feed"].every((i) => i.enabled), "the mirror is still drawn, off the feed's edge");
+    assert.deepStrictEqual([s.air.audioInput("Slippi"), s.air.audioInput("MeleeAudio"), s.air.mirrorOpen(s.setups.main)], ["Wii player main · Sound", null, null]);
+
+    // Its own mirror is closed: with our player there's nothing to ask about.
+    await set("side", true);
+    assert.deepStrictEqual(await s.air.put({ id: "side" }).then((r) => r.ok), true);
+    await wait(20);
+    assert.deepStrictEqual([inGame(w), feedNow(), clipSound(w)], [own("side"), ["Wii player side"], "Wii player side · Sound"]);
+    assert.ok((await s.air.put({ id: "side", beside: ["side2", "main"] })).ok, "one of the three on its mirror");
+    assert.deepStrictEqual(w.on("Multi").sort(), ["CommentaryMic", "Multi · Page", "Slippi side2", "Wii player main", "Wii player side", "Wii player side · Sound"].sort());
+    layout(3).cells.forEach((c, i) => assert.strictEqual(w.item("Multi", ["Wii player side", "Slippi side2", "Wii player main"][i]).at.positionX, c.game.x));
+
+    // Back to the mirror while it's one of several.
+    await set("main", false);
+    assert.deepStrictEqual(w.on("Multi").filter((n) => /main|^Slippi$/.test(n)), ["Slippi"]);
+    assert.ok((await s.air.put({ id: "main" })).ok);
+    await wait(20);
+    assert.deepStrictEqual([inGame(w), feedNow(), clipSound(w)], [GAME.slice().sort(), ["Slippi"], "MeleeAudio"]);
+
+    // OBS refuses halfway: the one that was on stays up, whole.
+    let n = 0;
+    s.setups.main.player = true;
+    w.before = (q) => { if (q === "SetSceneItemEnabled" && ++n === 3) throw new Error("no"); };
+    await s.air.sync();
+    w.before = null;
+    assert.deepStrictEqual(inGame(w), GAME.slice().sort());
+    assert.match(s.air.problem(), /isn't showing Main right/);
+    await until(() => inGame(w).includes("Wii player main") && !inGame(w).includes("Slippi"), "put right by itself");
+
+    // A collection the script gave no player's sources keeps its mirror.
+    delete s.names[HA].wiis.main.own;
+    assert.deepStrictEqual([s.air.ownReady(s.setups.main), s.air.ownReady(s.setups.get("side"))], [false, true]);
+    s.done();
   });
 
   /** The stage with the scene switcher on it, its clock run by hand. */

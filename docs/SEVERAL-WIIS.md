@@ -35,6 +35,7 @@ Each Wii's row there has:
 | **Name** | What the dock and the Stream Deck call it. The nickname stays the Wii's own. |
 | **Hands-off** | Names, reports and clears this Wii's sets by itself ([HANDS-OFF.md](HANDS-OFF.md)). Off, its games are still scored on the set you load. |
 | **Friendlies** | Ignores this Wii's games (below). |
+| **New player** | Our own player draws this Wii's games in place of the Launcher's mirror ([below](#with-our-own-wii-player)). Only there once it's set up on this PC. |
 | **Station** | Its start.gg station number, if the TOs use them. A set they put there is the first choice for this Wii. |
 | **Remove** | Takes it off the dock. Its game files stay, and its sets waiting for a name go to Main's list. Put another Wii on stream first if this one is on. |
 
@@ -140,11 +141,12 @@ It comes before the player camera: when Main's game ends and another set is bein
 
 ### With our own Wii player
 
-Not in use yet: it waits for a test on real Wiis ([the design](superpowers/specs/2026-12-24-wii-player-design.md)). The app already knows it in OBS, where a Wii's picture is a `wii_player` source in place of a window capture:
+A Wii with **New player** on is drawn by our own player, whose picture doesn't judder, in place of the Launcher's mirror. Off until it's set up on the PC ([how, and how to go back](WII.md#our-own-player-libconsoleplayersjs)). In OBS its picture is a `wii_player` source in place of a window capture:
 
 - There's no window, so there's no mirror to be closed. That Wii always counts as one that can be shown.
-- Each Wii needs two sources: the picture, with its sound off, and a `wii_player_sound`, which only the big one has on. The app points both at the Wii's nickname. `side-setup-obs.js` doesn't make them yet.
+- Each Wii has two more sources, made by `side-setup-obs.js`: "Wii player side", its picture, and "Wii player side · Sound", which only the big one has on. The app points both at the Wii's nickname, and the mirror's stay off.
 - Mirrors and players can be mixed, Wii by Wii.
+- A Wii that has just been turned over is black while its player catches up, up to 20 seconds late in a game, so the dock asks first when viewers would see that.
 
 **What OBS refuses is tried again:** a cut after 5s, a change after 15s, and a change left half done every 3s until it's right.
 
@@ -176,6 +178,7 @@ The rules are in [CLAUDE.md](../CLAUDE.md) ("The setups"), the routes and state 
 | `app/lib/setups/multi.js`, `overlays/multi/` | Several at once. OBS and the page share the places in `geometry.js` |
 | `app/lib/setups/scene-switcher.js` | What changes by itself |
 | `app/lib/console/mirrors.js` | Which mirrors are open: their window titles, read every 5s and only with more than one Wii |
+| `app/lib/console/players.js` | Our own player: starts one for each Wii that uses it |
 | `app/scripts/side-setup-obs.js`, `side-setup-check.js` | The OBS script, and preflight's look at it |
 
 `tests/setups.test.js` and `tests/on-air.test.js` cover it, the second against a stand-in OBS.

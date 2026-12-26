@@ -38,6 +38,9 @@
  *     window whose title ends in exactly its nickname, so `side` never takes
  *     `side2`'s, and no window rather than somebody else's. A Wii that OBS shows
  *     with our own player has no window, so no mirror of it can be closed.
+ *   - **a Wii's picture is the one its setting says** (`setup.player`): the mirror's, or
+ *     our own player's, and its sound with it. The other's items stay off, and off the
+ *     clip feed. A collection the script hasn't given a player's keeps the mirror's.
  *   - **the clip feed shows the game on air**, the others' off its edge: still
  *     drawn there, so each stays hooked and is on screen the moment it's wanted.
  *     The clips never hold up a change (follow()). For CLIP_WAIT_MS after one none is
@@ -87,6 +90,20 @@ function placing(t) {
   return Object.fromEntries(keys.filter((k) => t[k] !== undefined).map((k) => [k, t[k]]));
 }
 
+/**
+ * The names with each Wii's picture and sound the ones it uses now, and `spare`: the
+ * others'. A clip has the sound it had: only a mirror's own is swapped for the player's.
+ */
+function inUseOf(n, uses) {
+  const spare = [], wiis = {};
+  for (const [id, { own, ...its }] of Object.entries(n.wiis)) {
+    const mine = own && uses(id);
+    if (own) spare.push(mine ? { picture: its.picture, sound: its.sound } : own);
+    wiis[id] = mine ? { ...its, ...own, ...(its.clipSound ? { clipSound: its.clipSound === its.sound ? own.sound : its.clipSound } : {}) } : its;
+  }
+  return { ...n, wiis, spare };
+}
+
 /** The items one Wii's game is in GameScene: its picture, its sound, and any other input that goes with it. */
 const soundsOf = (wii) => [wii.sound, ...(wii.also ?? [])].filter(Boolean);
 const itemsOf = (wii) => [wii.picture, ...soundsOf(wii)];
@@ -96,7 +113,7 @@ const itemsOf = (wii) => [wii.picture, ...soundsOf(wii)];
  * @param {import("./setups").Setups} o.setups
  * @param {object} o.obs — obs-client.js
  * @param {(collection: string) => object} o.names — side-setup-obs.js's, for a scene collection:
- *   { gameScene, game, multi?: { scene, crop }, noCam?: { hide, show: [{ scene, source }] }, wiis: { <id>: { picture, sound, also?, clipSound? } } }, {} when it hasn't run there
+ *   { gameScene, game, multi?: { scene, crop }, noCam?: { hide, show: [{ scene, source }] }, wiis: { <id>: { picture, sound, also?, clipSound?, own?: { picture, sound } } } }, {} when it hasn't run there: `own`, our player's
  * @param {(setup: object) => string|null} o.nickOf
  * @param {{ isOpen: (nick: string) => boolean|null, look?: () => Promise<void> }} [o.mirrors]
  * @param {{ cover: (on: boolean) => void }} [o.multi] — multi.js
@@ -117,6 +134,8 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
   let amiss = 0;         // looks at OBS since it refused to be put right
   let hand = () => {};   // told of each press by hand that went through
   let players = new Set(); // the Wiis whose picture in OBS is our own player's
+  let open = null;       // the scene collection OBS has open, once it's known
+  const uses = (id) => setups.get(id)?.player === true;
 
   /** One at a time: a slow OBS never ends on the older press. */
   const inTurn = (fn) => {
@@ -139,13 +158,17 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
 
   // ── OBS ─────────────────────────────────────────────────────────────────────
 
+  /** What the script called things in a scene collection, {} where it never ran. */
+  function namesOf(collection) {
+    try { return names(collection) ?? {}; } catch (err) { log(`The names for "${collection}" couldn't be read: ${err.message}`); return {}; }
+  }
   /** What OBS has: { offline } | { error } | { collection, names }. */
   async function inObs() {
     const c = await obs.collection();
     if (!c.ok) return offline(c.error) ? { offline: true } : { error: c.error };
-    let n = {};
-    try { n = names(c.name) ?? {}; } catch (err) { log(`The names for "${c.name}" couldn't be read: ${err.message}`); }
-    known = n.wiis ? n : null;
+    open = c.name;
+    const n = namesOf(open);
+    known = n.wiis ? inUseOf(n, uses) : null;
     return { collection: c.name, names: known };
   }
 
@@ -164,6 +187,8 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
     const [big] = ids;
     const all = Object.entries(n.wiis);
     const out = all.flatMap(([wii, its]) => itemsOf(its).map((source) => ({ scene: n.gameScene, source, on: wii === big })));
+    const spare = (scene) => n.spare.flatMap((its) => itemsOf(its)).map((source) => ({ scene, source, on: false }));
+    out.push(...spare(n.gameScene));
     if (ids.length < 2) return out;
     const { scene, crop } = n.multi;
     const { cells } = layout(ids.length);
@@ -172,6 +197,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
       out.push({ scene, source: its.picture, on: i >= 0, ...(i >= 0 ? { at: placeIn(cells[i].game, crop) } : {}) });
       out.push(...soundsOf(its).map((source) => ({ scene, source, on: wii === big })));
     }
+    out.push(...spare(scene));
     return out;
   }
 
@@ -283,8 +309,14 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
       const r = await obs.moveSceneItem(FEED_NAMES.feed, picture, { positionX: wii === id ? FEED.game.x : FEED.w });
       if (!r.ok) return `The clip feed may show the wrong Wii: ${r.error}`;
     }
+    // The other picture of each Wii, the mirror's or the player's: off its edge as well, still drawn.
+    for (const { picture } of n.spare) {
+      if (!items.items.some((i) => i.source === picture)) continue;
+      const r = await obs.moveSceneItem(FEED_NAMES.feed, picture, { positionX: FEED.w });
+      if (!r.ok) return `The clip feed may show a picture that isn't in use: ${r.error}`;
+    }
     // The feed is the games and the cameras, nothing else.
-    const games = Object.values(n.wiis).map((w) => w.picture);
+    const games = [...Object.values(n.wiis), ...n.spare].map((w) => w.picture);
     const cams = items.items.filter((i) => !games.includes(i.source) && i.enabled !== setups.camera);
     if (cams.length && (n.noCam || setups.camera)) {
       const r = await obs.setSceneItemsEnabled(FEED_NAMES.feed, Object.fromEntries(cams.map((i) => [i.source, setups.camera])));
@@ -332,7 +364,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
   // ── Changes ─────────────────────────────────────────────────────────────────
 
   /** Whether its mirror is open; null when it isn't known, or it has our own player. */
-  const mirrorOpen = (s) => (players.has(s.id) ? null : mirrors?.isOpen(nickOf(s) ?? "") ?? null);
+  const mirrorOpen = (s) => (players.has(s.id) || (s.player && !known) ? null : mirrors?.isOpen(nickOf(s) ?? "") ?? null);
   const mirrorShut = (s) => mirrorOpen(s) === false;
   /** Its mirror is open with a game on, and OBS has no picture of it, though it was given a moment. */
   async function dark(s, picture) {
@@ -511,10 +543,15 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
     problem: () => problem,
     inUse,
     mirrorOpen, mirrorShut, ownPlayer: (s) => players.has(s.id),
+    /** Whether the collection OBS has open has our own player's picture of it; null when none is known. Read now: the script may have run since. */
+    ownReady: (s) => (open === null ? null : Boolean(namesOf(open).wiis?.[s.id]?.own)),
+    /** `names`, with each Wii's picture the one it uses. */
+    inUseOf: (n) => (n.wiis ? inUseOf(n, uses) : n),
     /** The input the game's sound is on, for OBS's health; null for the one the operator `picked`: Main's, unless its sound has moved off its picture. */
     audioInput(picked) {
       const its = known?.wiis[setups.onAir.id];
-      return its && several() && (setups.onAir.id !== MAIN || picked === its.picture) ? its.sound ?? null : null;
+      if (its && players.has(setups.onAir.id) && !its.also?.includes(picked)) return its.sound ?? null;
+      return its && (setups.onAir.id !== MAIN || picked === its.picture) ? its.sound ?? null : null;
     },
     start() {
       obs.onConnected(() => { sync(); });

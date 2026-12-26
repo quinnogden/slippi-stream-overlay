@@ -2329,6 +2329,7 @@
   const OBS_FIXES = {
     "refresh-source": (f) => act("/api/obs/refresh-source", { inputName: f.input }, `Refreshed "${f.input}" in OBS`, "Couldn't refresh it"),
     "restart-input": (f) => act("/api/obs/restart-input", { inputName: f.input }, `Restarted "${f.input}": give it a few seconds`, "Couldn't restart it"),
+    "restart-player": (f) => act("/api/setups/player/restart", { id: f.input }, "Its player is starting again: up to 20 seconds, late in a game", "Couldn't start its player"),
     "show-source": (f) => act("/api/obs/show-source", { scene: f.scene, source: f.input }, `"${f.input}" is showing again`, "Couldn't show it"),
     "bair-channel": (f) => act("/api/bair/channel", { channel: f.input }, null, "Couldn't change the channel"),
     "bair-on": () => act("/api/theme", { pack: "bair" }, "The app is on Bair Necessities", "Couldn't switch"),
@@ -6712,11 +6713,13 @@
     };
   }
 
-  /** A Wii that's on the network with nothing connected to it, for the lines under the header. */
+  /** A Wii whose player can't stay up, and one that's on the network with nothing connected to it, for the lines under the header. */
   function wiiIssues() {
-    if (!several()) return [];
-    return wiis.setups.filter((w) => w.unconnected && (w.tracking || onStream().includes(w.id)))
-      .map((w) => ({ id: `wii:${w.id}`, level: "warn", text: `${w.name} is on the network and nothing is connected to it, so its games ${w.tracking ? "aren't followed" : "can't be shown"}. In the Slippi Launcher's console page, press Connect on ${w.nick}` }));
+    const down = ((wiis && wiis.setups) || []).filter((w) => w.player && w.player.why)
+      .map((w) => ({ id: `player:${w.id}`, level: onStream().includes(w.id) ? "error" : "warn", text: `${w.name}'s player can't run: ${w.player.why}. Until it does, use the Slippi mirror (Settings, Wii, Side setups)`, fix: { label: "Try again", action: "restart-player", input: w.id } }));
+    if (!several()) return down;
+    return down.concat(wiis.setups.filter((w) => w.unconnected && (w.tracking || onStream().includes(w.id)))
+      .map((w) => ({ id: `wii:${w.id}`, level: "warn", text: `${w.name} is on the network and nothing is connected to it, so its games ${w.tracking ? "aren't followed" : "can't be shown"}. In the Slippi Launcher's console page, press Connect on ${w.nick}` })));
   }
 
   async function openTab(id) {
@@ -6930,6 +6933,10 @@
     if (w.missing) return ["No folder", `Its folder isn't there: ${w.folder || "none set"}`];
     if (w.unconnected) return ["Not connected", "It's on the network and nothing is connected to it: press Connect in the Slippi Launcher"];
     if (w.waiting) return [`${w.waiting} to name`, "Sets waiting for a name, under Waiting for a name on its tab"];
+    if (w.player && w.player.on) {
+      return w.player.why ? ["Player down", `Our own player can't run: ${w.player.why}`]
+        : w.player.up ? ["Player ready", "Our own player shows its games: no mirror is needed"] : ["Player starting", "Our own player is starting"];
+    }
     if (w.mirror === true) return ["Mirror open", "The Slippi Launcher's mirror of it is open"];
     if (w.mirror === false) return ["Mirror closed", "Its score is kept without a mirror. It needs one to go on stream"];
     return ["", ""];
@@ -7004,6 +7011,18 @@
       confirmIn(slot, {
         html: rich({ b: r.error }, ". It comes off for friendlies."),
         yes: "Friendlies", onYes: () => setFriendlies(w, on, slot, true), onNo: () => renderWiis(),
+      });
+    } else toast(`Couldn't change that: ${r.error || "no answer from the app"}`, false);
+    return r;
+  }
+  /** Our own player, or the mirror. Asks first when the picture on stream would go black. */
+  async function setPlayer(w, on, slot, sure = false) {
+    const r = await api("/api/setups/update", { id: w.id, player: on, sure });
+    if (r.ok) toast(on ? `${w.name}'s games are drawn by our own player` : `${w.name}'s games are drawn by the Slippi mirror`, true);
+    else if (r.confirm) {
+      confirmIn(slot, {
+        html: rich({ b: r.error }, "."),
+        yes: on ? "New player" : "Slippi mirror", onYes: () => setPlayer(w, on, slot, true), onNo: () => renderSides(),
       });
     } else toast(`Couldn't change that: ${r.error || "no answer from the app"}`, false);
     return r;
@@ -7105,6 +7124,10 @@
         (on) => act("/api/hands-off", { on }, `Hands-off ${on ? "on" : "off"} for ${w.name}`, "Hands-off", w.id)),
       flip("friendlies", "Friendlies", `Nothing on ${w.name} is scored, named or reported, and it can still go on stream`, !w.tracking,
         (on) => setFriendlies(w, on, asks)));
+    if (w.player) {
+      flips.append(flip("player", "New player", w.player.on ? `Our own player draws ${w.name}'s games. Off: back to the Slippi Launcher's mirror, which has to be open` : `Draw ${w.name}'s games with our own player, in place of the Slippi Launcher's mirror`, w.player.on,
+        (on) => setPlayer(w, on, asks)));
+    }
     head.append(flips);
     row.append(head, asks, h("div", "wii-line", [w.folder || "No folder", w.missing && "not there", w.nick && `nickname ${w.nick}`].filter(Boolean).join(" · ")));
     const fields = h("div", "side-fields");
@@ -7143,12 +7166,13 @@
     const n = wiis.setups.length;
     setSum("sum-sides", aside.length ? `${aside.join(", ")} set aside` : n > 1 ? `${n} Wiis` : "Main only");
     // The names and scores change all night; the rows only when what they hold does.
-    const kept = wiis.setups.map(({ id, name, folder, nick, station, tracking, handsOff, missing }) => ({ id, name, folder, nick, station, tracking, handsOff, missing }));
+    const kept = wiis.setups.map(({ id, name, folder, nick, station, tracking, handsOff, missing, player }) => ({ id, name, folder, nick, station, tracking, handsOff, missing, player: player && player.on }));
     const list = $("sides-list");
     if (!list.contains(document.activeElement) && !list.querySelector(".confirm")) drawWhen(list, [kept, onStream()], () => wiis.setups.map(sideRow));
 
     const why = blocked || (room ? "" : "That's all four: Main and three more.");
-    $("sides-note").textContent = [aside.length ? `${aside.join(" and ")} ${aside.length > 1 ? "come" : "comes"} back when this is cleared.` : "", why].filter(Boolean).join(" ");
+    $("sides-note").textContent = [aside.length ? `${aside.join(" and ")} ${aside.length > 1 ? "come" : "comes"} back when this is cleared.` : "", why,
+      wiis.setups.some((w) => w.player) && "New player draws a Wii's games by itself: it needs Connect in the Slippi Launcher, not Mirror."].filter(Boolean).join(" ");
     $("side-add").classList.toggle("gone", !!why);
     const free = folders && folders.filter((f) => !wiis.setups.some((w) => w.folder && samePath(w.folder, f.path)));
     drawWhen($("side-folders"), free, () => (!free ? [] : free.length ? free.slice(0, 8).map((f) => {

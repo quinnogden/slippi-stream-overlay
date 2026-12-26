@@ -39,6 +39,13 @@
  * same volume and with the same sound filters: a picture that brings its sound can't be shown
  * small and silent beside another.
  *
+ * **Our own player** (config.local.js WII_PLAYER, and its plugin in OBS; docs/WII.md): every Wii,
+ * Main too, gets its picture and sound from it beside the mirror's, all of it off until the dock's
+ * New player (Settings, Wii, Side setups) turns them over. With it, this runs with Main alone too:
+ *
+ *   "Wii player <nickname>"          placed and cropped as Main's mirror, wherever that is
+ *   "Wii player <nickname> · Sound"  as loud as Main's, with the same sound filters
+ *
  * It never takes anything out, and what it made is safe to make again. What everything is
  * called is kept in app/data/side-setup-obs.json, per scene collection (obs-saved.js): the app
  * reads it (lib/setups/on-air.js) and drives nothing in a collection that isn't in it.
@@ -60,6 +67,7 @@ const FEED_SAVED = path.join(APP, "data", "clip-feed-obs.json");
 
 const PICTURE = "game_capture";
 const SOUND = "wasapi_process_output_capture";
+const OWN = { picture: "wii_player", sound: "wii_player_sound" };
 const MULTI = "Multi";
 const MULTI_PAGE = "Multi · Page";
 const STATS_PAGE = "Stats · No camera";
@@ -71,6 +79,7 @@ const DEFAULTS = { gameScene: "GameScene", game: "Game", picture: "Slippi", also
 const SOUND_FILTERS = /audio|noise|compressor|limiter|expander|gain|polarity|eq_filter|vst/;
 
 const pictureName = (nick) => `Slippi ${nick}`;
+const ownName = (nick) => `Wii player ${nick}`;
 const soundName = (picture) => `${picture} · Sound`;
 const must = (r, what) => { if (!r.ok) throw new Error(`${what}: ${r.error}`); return r; };
 
@@ -79,9 +88,9 @@ const where = (t) => `at (${Math.round(t.positionX)}, ${Math.round(t.positionY)}
 /**
  * What there is to do, read from OBS and changing nothing: { steps: [{ say, run }], names, warnings }.
  * @param {object} obs — a connected ObsClient
- * @param {{ sides: Array<{ id: string, nick: string }>, mainNick: string|null, onAir?: string, opts?: object, feedAudio?: string|null, port?: number }} o
+ * @param {{ sides: Array<{ id: string, nick: string }>, mainNick: string|null, onAir?: string, opts?: object, feedAudio?: string|null, port?: number, player?: boolean }} o — player: our own player is set up on this PC
  */
-async function plan(obs, { sides, mainNick, onAir = MAIN, opts = {}, feedAudio = null, port = 5001 }) {
+async function plan(obs, { sides, mainNick, onAir = MAIN, opts = {}, feedAudio = null, port = 5001, player = false }) {
   const o = { ...DEFAULTS, ...opts };
   const layout = must(await obs.sceneLayout(), "reading OBS");
   const inputs = new Map(layout.inputs.map((i) => [i.name, i.kind]));
@@ -112,22 +121,26 @@ async function plan(obs, { sides, mainNick, onAir = MAIN, opts = {}, feedAudio =
     return { window: w?.value ?? or, priority: TITLE_MUST_MATCH };
   };
 
+  /** Whether a Wii's picture is our own player's now: its mirror's is off, and stays off. */
+  const ownOn = (nick) => Boolean(nick) && items.some((i) => i.source === ownName(nick) && i.enabled);
+  const mainOn = onAir === MAIN && !ownOn(mainNick);
+
   // ── Main's sound, on its own ──
   const mainSound = soundName(o.picture);
   const names = { gameScene: o.gameScene, game: o.game, wiis: { [MAIN]: { picture: o.picture, sound: mainSound, also } } };
   const aimed = aim(mainNick, its.window);
   if (!inputs.has(mainSound)) {
     const { volume } = must(await obs.inputVolume(o.picture), `reading "${o.picture}"'s volume`);
-    const filters = must(await obs.sourceFilters(o.picture), `reading "${o.picture}"'s filters`).filters.filter((f) => SOUND_FILTERS.test(f.kind));
+    const filters = must(await obs.sourceFilters(o.picture), `reading "${o.picture}"'s filters`).filters.filter((f) => f.enabled && SOUND_FILTERS.test(f.kind));
     step(`Make "${mainSound}" in "${o.gameScene}": ${o.picture}'s mirror's sound, as an item of its own, at the volume "${o.picture}" has (${(20 * Math.log10(volume || 1e-5)).toFixed(1)} dB)${filters.length ? `, with its ${filters.map((f) => `"${f.name}"`).join(", ")} filter${filters.length > 1 ? "s" : ""}` : ""}`, async () => {
       must(await obs.addInputOff(o.gameScene, mainSound, SOUND, aimed), `making "${mainSound}"`);
       must(await obs.inputVolume(mainSound, volume), `setting "${mainSound}"'s volume`);
       for (const f of filters) must(await obs.ensureSourceFilter(mainSound, f.name, f.kind, f.settings), `its "${f.name}" filter`);
     });
   }
-  if (its.capture_audio === true || !items.some((i) => i.source === mainSound && i.enabled === (onAir === MAIN))) {
-    step(`Take the sound off "${o.picture}" (its "Capture Audio" setting), and ${onAir === MAIN ? `turn "${mainSound}" on in its place` : `leave "${mainSound}" off while another Wii is on stream`}`, async () => {
-      must(await obs.setSceneItemsEnabled(o.gameScene, { [mainSound]: onAir === MAIN }), `turning "${mainSound}" on`);
+  if (its.capture_audio === true || !items.some((i) => i.source === mainSound && i.enabled === mainOn)) {
+    step(`Take the sound off "${o.picture}" (its "Capture Audio" setting), and ${mainOn ? `turn "${mainSound}" on in its place` : `leave "${mainSound}" off while ${onAir === MAIN ? "our own player has Main's" : "another Wii is on stream"}`}`, async () => {
+      must(await obs.setSceneItemsEnabled(o.gameScene, { [mainSound]: mainOn }), `turning "${mainSound}" on`);
       must(await obs.setInputSettings(o.picture, { capture_audio: false }), `taking the sound off "${o.picture}"`);
     });
   }
@@ -139,7 +152,7 @@ async function plan(obs, { sides, mainNick, onAir = MAIN, opts = {}, feedAudio =
   const feedAt = inFeed && placing(must(await obs.sceneItemTransform(FEED_NAMES.feed, inFeed.id), `reading the clip feed`).transform);
   // What the clips have for Main's sound now, unless that was its picture's.
   names.wiis[MAIN].clipSound = feedAudio && feedAudio !== o.picture ? feedAudio : mainSound;
-  if (inFeed && onAir === MAIN && feedAudio === o.picture) {
+  if (inFeed && mainOn && feedAudio === o.picture) {
     step(`Record the clips' sound from "${mainSound}" instead of "${o.picture}"`, async () => must(await obs.setFeedAudio(mainSound), "the clip feed's sound"));
   }
 
@@ -147,7 +160,7 @@ async function plan(obs, { sides, mainNick, onAir = MAIN, opts = {}, feedAudio =
   for (const { id, nick } of sides) {
     const picture = pictureName(nick), sound = soundName(picture);
     names.wiis[id] = { picture, sound };
-    const on = onAir === id;
+    const on = onAir === id && !ownOn(nick);
     const want = { ...its, ...aim(nick), capture_mode: "window", capture_audio: false, anti_cheat_hook: false };
     const has = inputs.get(picture);
     if (has && has !== PICTURE) throw new Error(`OBS already has a "${picture}", and it isn't a game capture: rename it first`);
@@ -187,13 +200,54 @@ async function plan(obs, { sides, mainNick, onAir = MAIN, opts = {}, feedAudio =
       });
     }
   }
+
+  // ── Our own player's, for every Wii ──
+  const canOwn = player && (layout.kinds ?? []).includes(OWN.picture) && layout.kinds.includes(OWN.sound);
+  if (player && !canOwn) warnings.push("This OBS doesn't have our own player's plugin, so it was left out (docs/WII.md: put the plugin in, start OBS again, then run this again)");
+  for (const { id, nick } of canOwn ? [...(mainNick ? [{ id: MAIN, nick: mainNick }] : []), ...sides] : []) {
+    const picture = ownName(nick), sound = soundName(picture);
+    names.wiis[id].own = { picture, sound };
+    for (const [name, kind] of [[picture, OWN.picture], [sound, OWN.sound]]) {
+      if (inputs.has(name) && inputs.get(name) !== kind) throw new Error(`OBS already has a "${name}", and it isn't our own player's: rename it first`);
+    }
+    if (!items.some((i) => i.source === picture)) {
+      step(`Put "${picture}" in "${o.gameScene}", our own player's picture of ${nick}, over "${o.picture}" and placed the same (${where(at)}), off`, async () => {
+        if (inputs.has(picture)) must(await obs.addItemOff(o.gameScene, picture), `adding "${picture}"`);
+        else must(await obs.addInputOff(o.gameScene, picture, OWN.picture, { wii: nick, sound: false }), `making "${picture}"`);
+        must(await obs.moveSceneItem(o.gameScene, picture, at), `placing "${picture}"`);
+        const { sceneItemId } = must(await obs.findSceneItem(o.gameScene, picture), `finding "${picture}"`);
+        must(await obs.sceneItemIndex(o.gameScene, sceneItemId, mainIndex + 1), `placing "${picture}"`);
+      });
+    }
+    if (!items.some((i) => i.source === sound)) {
+      const from = inputs.has(mainSound) ? mainSound : o.picture;
+      const { volume } = must(await obs.inputVolume(from), "reading the game's volume");
+      const filters = must(await obs.sourceFilters(from), `reading "${from}"'s filters`).filters.filter((f) => f.enabled && SOUND_FILTERS.test(f.kind));
+      step(`Put "${sound}" in "${o.gameScene}", its sound, as loud as Main's${filters.length ? ` and with its ${filters.map((f) => `"${f.name}"`).join(", ")} filter${filters.length > 1 ? "s" : ""}` : ""}, off`, async () => {
+        if (inputs.has(sound)) return void must(await obs.addItemOff(o.gameScene, sound), `adding "${sound}"`);
+        must(await obs.addInputOff(o.gameScene, sound, OWN.sound, { wii: nick }), `making "${sound}"`);
+        must(await obs.inputVolume(sound, volume), `setting "${sound}"'s volume`);
+        for (const f of filters) must(await obs.ensureSourceFilter(sound, f.name, f.kind, f.settings), `its "${f.name}" filter`);
+      });
+    }
+    if (inFeed && !feedItems.some((i) => i.source === picture)) {
+      step(`Put "${picture}" in "${FEED_NAMES.feed}" past its right edge, drawn but in no clip`, async () => {
+        must(await obs.addItemOff(FEED_NAMES.feed, picture), `adding "${picture}" to the clip feed`);
+        must(await obs.moveSceneItem(FEED_NAMES.feed, picture, { ...feedAt, positionX: FEED.w }), `placing "${picture}" in the clip feed`);
+        must(await obs.setSceneItemsEnabled(FEED_NAMES.feed, { [picture]: true }), `turning "${picture}" on in the clip feed`);
+      });
+    }
+  }
+  /** Main alone needs nothing of what several Wiis do. */
+  if (!sides.length) return { collection: layout.collection, steps, names, warnings: [...new Set(warnings)] };
+
   // ── Several at once ──
   const has = layout.scenes.includes(MULTI) ? must(await obs.sceneItems(MULTI), `reading "${MULTI}"`).items : null;
   if (has?.length && !has.some((i) => i.source === MULTI_PAGE)) throw new Error(`OBS already has a scene called "${MULTI}" that isn't the app's: rename it first`);
   const { cropLeft, cropRight, cropTop, cropBottom } = feedAt ?? CROP;
   names.multi = { scene: MULTI, crop: { cropLeft, cropRight, cropTop, cropBottom } };
   if (!has) step(`Make the scene "${MULTI}", for several Wiis at once`, async () => must(await obs.ensureScene(MULTI), `making "${MULTI}"`));
-  const missing = Object.values(names.wiis).flatMap((w) => [w.picture, w.sound, ...(w.also ?? [])]).filter((source) => !has?.some((i) => i.source === source));
+  const missing = Object.values(names.wiis).flatMap((w) => [w.picture, w.sound, ...(w.also ?? []), ...(w.own ? [w.own.picture, w.own.sound] : [])]).filter((source) => !has?.some((i) => i.source === source));
   if (missing.length) {
     step(`Put ${missing.map((m) => `"${m}"`).join(", ")} in "${MULTI}", off`, async () => {
       for (const source of missing) must(await obs.addItemOff(MULTI, source), `adding "${source}" to "${MULTI}"`);
@@ -277,7 +331,7 @@ async function main() {
       return;
     }
     const saved = new Setups({ file: path.join(APP, "data", "setups.json") }).read();
-    if (!saved.sides.length) throw new Error("there's no Wii beside Main yet: add it in the dock first (Settings, Wii, Side setups)");
+    if (!saved.sides.length && !config.WII_PLAYER) throw new Error("there's no Wii beside Main yet: add it in the dock first (Settings, Wii, Side setups)");
     const nickOf = (folder) => path.basename(path.resolve(folder));
     const { collection } = must(await obs.sceneLayout(), "reading OBS");
     const before = readSaved(SAVED, collection);
@@ -286,7 +340,7 @@ async function main() {
       ...(before.noCam ? { camera: before.noCam.hide[1].source, player: before.noCam.hide[1].scene, playersBar: before.noCam.hide[2].source } : {}) } : {};
     const p = await plan(obs, {
       sides: saved.sides.map((s) => ({ id: s.id, nick: nickOf(s.folder) })), mainNick: nickOf(config.SLP_FOLDER),
-      onAir: saved.onAir, opts: { ...kept, ...opts }, feedAudio: feed.audio ?? null, port: config.BRIDGE_PORT,
+      onAir: saved.onAir, opts: { ...kept, ...opts }, feedAudio: feed.audio ?? null, port: config.BRIDGE_PORT, player: Boolean(config.WII_PLAYER),
     });
     console.log(`"${p.collection}": ${dryRun ? "it would" : ""}\n`);
     if (dryRun) p.steps.forEach((s, i) => console.log(`  ${i + 1}. ${s.say}`));
@@ -295,7 +349,9 @@ async function main() {
     if (dryRun) return console.log("\nNothing was changed. Export the collection first (OBS, Scene Collection, Export), then run this without --dry-run.");
     writeSaved(SAVED, p.collection, { ...before, ...p.names });
     if (feed.audio && feed.audio === p.names.wiis[MAIN].picture) writeSaved(FEED_SAVED, p.collection, { ...feed, audio: p.names.wiis[MAIN].sound });
-    console.log("\nDone. The dock's On stream keys work now: put another Wii on once, and Main back, before an event.");
+    if (saved.sides.length) console.log("\nDone. The dock's On stream keys work now: put another Wii on once, and Main back, before an event.");
+    else console.log("\nDone. The app uses it within a few seconds.");
+    if (p.names.wiis[MAIN].own) console.log("New player, in the dock's Settings, Wii, Side setups, turns a Wii over to our own player, and back.");
   } finally {
     obs.close();
   }
@@ -305,4 +361,4 @@ if (require.main === module) {
   main().then(() => process.exit(0), (err) => { console.error(`[side-setup-obs] ${err.message}`); process.exit(1); });
 }
 
-module.exports = { plan, build, pictureName, soundName };
+module.exports = { plan, build, pictureName, soundName, ownName };

@@ -44,6 +44,7 @@ Config is [app/config.js](app/config.js) (committed defaults), with the gitignor
 - `LUCKYSTATS_UPLOAD_KEY` — **never in `config.js`**. A luckystats.gg *upload* key (`l7u_…`, Account → API → App uploads; a player-data key can't upload). Missing key: stream sets are still kept (and archived), just not uploaded.
 - `REPLAY_ARCHIVE_FOLDER` — where each stream set's replays + context.json are copied, one folder per set. `null` = no copy.
 - `WII_FOLDER` — where the app's own Wii link writes each Wii's games, one folder per Wii. `null` = `~/Slippi Wii`. Not under OneDrive.
+- `WII_PLAYER` — our own Wii player: `{ folder, iso, volume }`, only in `config.local.js`. `null` = there's none, and the dock says nothing of it.
 - `BAIR_VIDEO_FOLDER` — the folder the Soon page's break videos are picked from. `null` = the file set in OBS.
 - **`data/settings.json` wins over both** for `SLP_FOLDER`, `REPLAY_ARCHIVE_FOLDER`, `BAIR_VIDEO_FOLDER` and the three keys: Settings → Accounts writes it (`lib/settings.js applySaved`, from `config.js`), and the dock is only ever told a secret's last four.
 
@@ -108,7 +109,7 @@ lib/
   replays/                 index.js  stream-sets.js  context.js  bundle.js  archive.js  uploader.js  slp-file.js
   bair/                    scenes.js  gameplay-cams.js  player-tv-cams.js  casters-cam.js  channels.js  game-switch.js  auto-channel.js  soon.js  soon-rotation.js  obs-items.js
   clips/                   feed.js  library.js  clip-tv.js
-  console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-relay.js  mirrors.js
+  console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-relay.js  mirrors.js  players.js
   game-source.js  combo-detector.js  combo-score.js  combo-finder.js  clip-recorder.js  obs-client.js  obs-health.js  obs-close.js  obs-scene.js  picture-watch.js  overlay-rescue.js  log-file.js  clipper-settings.js  dock-layout.js  safe-emitter.js  atomic-file.js  series.js  slippi.js
   startgg-client.js  luckystats-account.js  settings.js  hotkey.js  lan-urls.js  port-guard.js  handwarmer.js
   char_map.js  slippi-launcher.js
@@ -298,10 +299,11 @@ The dock's **OBS · Streaming · Rec · Audio** lights and the problems bar ([do
 
 ### The Wiis — `lib/console/`
 
-**Settings → Wii → Wii network** says which setup the stream Wii is on today (direct cable over Windows ICS, or a switch) and the static address to type into Wii Network Tools; **Settings → Wii → Wiis** is the app's own Wii link, off until turned on. **The Slippi Launcher's console mirror is the stream's mirror** (through `SLP_FOLDER`): the app draws no game of its own. Both in full, and why: [docs/WII.md](docs/WII.md).
+**Settings → Wii → Wii network** says which setup the stream Wii is on today (direct cable over Windows ICS, or a switch) and the static address to type into Wii Network Tools; **Settings → Wii → Wiis** is the app's own Wii link, off until turned on. **The Slippi Launcher's console mirror is the stream's mirror** (through `SLP_FOLDER`), or **our own player** for each Wii it's turned on for (`setup.player`). Both in full, and why: [docs/WII.md](docs/WII.md).
 
 - **The network card never connects to a Wii**: it only hears Nintendont's `SLIP_READY` broadcast (UDP 20582). **A Wii takes one client**, and the Launcher is it: quit the Launcher's mirror before the link connects.
 - **SLIP_READY carries the Wii's built-in Wi-Fi hardware address, even on a USB adapter**: on the wire the adapter's own address answers, so a router reservation needs the adapter's.
+- **`players.js` runs one player per Wii that uses it**: a program of its own, started again after every game. It outlives the app during a game (`running.json` finds it again) and ends with it between games, so nothing else may start or stop one. A Wii's mirror and player sources are both in OBS: `on-air.js` `inUseOf()` says which pair is in use, and the other stays off.
 - With the link on, `game-source.js` follows the on-air Wii's folder (`setFolder`; files already there are ignored, so scoring starts with its next game). `app/scripts/fake-wii.js` stands in for a Wii (`tests/wii-link.test.js`).
 
 ### Port reclaim — `lib/port-guard.js`

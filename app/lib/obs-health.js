@@ -173,8 +173,10 @@ function evaluate(f, app = {}, now = Date.now()) {
   if (app.airProblem) add("obs", "error", "on-air", app.airProblem, { label: "Try again", action: "on-air", input: app.air });
 
   // ── The pictures ────────────────────────────────────────────────────────────
-  const restart = (name) => ({ label: "Restart", action: "restart-input", input: name });
+  const again = (name) => ({ label: "Restart", action: "restart-input", input: name });
   for (const p of app.pictures || []) {
+    // A picture of our own player's has nothing in OBS to restart: the player is.
+    const restart = (name) => (p.own ? { label: "Restart its player", action: "restart-player", input: p.own } : again(name));
     const game = p.role === "game";
     const from = p.since ?? app.gameSince ?? 0;
     // Between games nothing says what it should show. A friendlies setup's games aren't followed, but a closed mirror is still seen.

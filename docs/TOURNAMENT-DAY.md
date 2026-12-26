@@ -8,7 +8,7 @@ What to check before doors, and what to press when something breaks. For either 
 
 1. **Start the app, then OBS.** `start.bat`, wait for the dock's address, then open OBS. Leave the app's window open all night.
 2. **Match OBS to the series.** In OBS, Scene Collection → **MeleeTournament(HundredAcres)** or **BairSceneCollection**. In the dock, press the series' name at the top left → On stream → the same one.
-3. **Plug in every camera and start the Slippi mirror**, then run the check. It names anything missing:
+3. **Plug in every camera and start the Slippi mirror** (just **Connect** for a Wii on **New player**), then run the check. It names anything missing:
 
    ```powershell
    node app/scripts/preflight.js
@@ -23,7 +23,7 @@ What to check before doors, and what to press when something breaks. For either 
 
 **With more than one Wii** (Hundred Acres):
 
-1. In the Slippi Launcher's Console Mirror, press **Connect** on every Wii, and **Mirror** on the ones you'll show.
+1. In the Slippi Launcher's Console Mirror, press **Connect** on every Wii, and **Mirror** on the ones you'll show that aren't on **New player**.
 2. Play a game on each: its tab at the top of the dock shows the game live, then the score.
 3. Put each one you'll show on stream once, listen to it, and put Main back.
 4. Decide whether **Auto** picks what's on stream ([what it does](SEVERAL-WIIS.md#auto-overlay)). It's off until you press it.
@@ -38,6 +38,8 @@ What to check before doors, and what to press when something breaks. For either 
 |---|---|
 | **A camera is black, frozen or shows "No Video"** | Press **Restart** on its line. Still bad: check the camera is on and its HDMI and USB cables are in, then Restart again. |
 | **The game is black or stuck** | Press **Restart** on its line. Still bad: check the Slippi Launcher's mirror window is open and connected to the Wii. |
+| **"…'s player can't run"** | The line says why. Press **Try again**. Still bad: open the Slippi mirror, then Settings → Wii → Side setups and turn **New player** off for that Wii. |
+| **The game is black with New player on** | Press **Restart its player** on its line: the game is back in up to 20 seconds. No line: check the Slippi Launcher is connected to the Wii. |
 | **"No Video" bars where the game goes, between games** (Bair) | The capture card (`GameHDMI`) has no signal: check the console's HDMI cable into it. Games still show, off the mirror. |
 | **The game or cameras show with no TV around them** | Press **Show it**: the overlay was switched off in OBS. |
 | **An overlay is blank** | Wait a minute: the app refreshes it by itself, up to three times. Or press **Refresh** on its line. |

@@ -143,8 +143,8 @@ async function routes(r, more = {}) {
 
 /** The real dock page over the rig, with the side setups' own part of the app running. */
 async function dock(r, more = {}) {
-  const manage = createManage(r.shared, { log: () => {}, mirrors: { isOpen: (nick) => nick === "slp-side" }, wiiNetwork: { wiis: () => more.heard ?? [] }, onAir: more.onAir, scenes: more.scenes });
-  const web = await routes(r, { manage, onAir: more.onAir, scenes: more.scenes });
+  const manage = createManage(r.shared, { log: () => {}, mirrors: { isOpen: (nick) => nick === "slp-side" }, players: more.players, wiiNetwork: { wiis: () => more.heard ?? [] }, onAir: more.onAir, scenes: more.scenes });
+  const web = await routes(r, { manage, onAir: more.onAir, scenes: more.scenes, players: more.players });
   manage.start(r.setups.read());
   const public_ = path.join(__dirname, "..", "..", "app", "public");
   const page = await sandbox.loadOverlay({

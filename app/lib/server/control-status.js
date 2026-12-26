@@ -29,7 +29,7 @@ const emptyCurrentSet = (reason) => ({ setId: null, canReport: false, reason, ca
  *   heuristic that chose it, with each port's player name (a lone setup's;
  *   with `setups`, each brings its own)
  * @param {{ bairChannels?, obsScene?, pictures?, gameSwitch?, wiiOnAir? }} [air] — what's on air, for OBS's
- *   health; wiiOnAir: { problem(), audioInput(), mirrorShut(setup) } of lib/setups/on-air.js
+ *   health; wiiOnAir: { problem(), audioInput(), mirrorShut(setup), ownPlayer(setup) } of lib/setups/on-air.js
  */
 function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = null, pictures = null, gameSwitch = null, wiiOnAir = null } = {}) {
   const { store, event, startgg, clipperSettings, obs, io, state } = ctx; // store, state: Main's
@@ -67,7 +67,7 @@ function createControlStatus(ctx, portInfo, { bairChannels = null, obsScene = nu
       if (p.role !== "game" || !s) return p.role === "game" ? [] : [p];
       // Nothing is wrong with the picture of a Wii whose mirror is closed, in the background or on a score card.
       if ((s !== air || several) && wiiOnAir?.mirrorShut(s)) return [];
-      return [{ ...p, live: Boolean(s.state.currentGameState), since: gameSinceOf(s, now), onAir: seen.includes(s), of: s.name, shut: Boolean(wiiOnAir?.mirrorShut(s)), friendlies: s.tracking === false }];
+      return [{ ...p, live: Boolean(s.state.currentGameState), since: gameSinceOf(s, now), onAir: seen.includes(s), of: s.name, shut: Boolean(wiiOnAir?.mirrorShut(s)), friendlies: s.tracking === false, ...(wiiOnAir?.ownPlayer?.(s) ? { own: s.id } : {}) }];
     });
   }
 

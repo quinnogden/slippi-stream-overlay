@@ -23,6 +23,8 @@
  *   - **A score on start.gg that's the wrong set's**: Wrong set has to take it off there too.
  *   - **A friendlies setup** scoring, naming or reporting anything, holding on to a set, or going on
  *     stream under blank names and 0–0.
+ *   - **Our own player** left dead with a game on, two of them on one Wii, one running on for a Wii
+ *     that's gone back to its mirror, or a restart of the app cutting the game that's on stream.
  *   - **Main alone** being anything but the app as it was.
  *
  * The setups are the real ones (create-setup.js, as index.js builds them), on a
@@ -39,6 +41,8 @@ const { createManage } = require("../app/lib/setups/manage");
 const { createSeries } = require("../app/lib/series");
 const { createLiveScore } = require("../app/lib/server/live-score");
 const { nicksOf } = require("../app/lib/console/mirrors");
+const { createPlayers, argsFor, EXE } = require("../app/lib/console/players");
+const { EventEmitter } = require("events");
 const { createControlStatus } = require("../app/lib/server/control-status");
 const { loadCapture, startBracket } = require("./helpers/fake-startgg");
 const sandbox = require("./helpers/overlay-sandbox");
@@ -966,6 +970,172 @@ async function test(name, fn) {
     await starts(side, "Falco", "Peach");
     assert.ok(manage.remove({ id: "side", sure: true }).ok);
     assert.deepStrictEqual(main.handsOff.snapshot().waiting.map((w) => w.options.length), [2]);
+    r.done();
+  });
+
+  /** Our own players over a rig's Wiis, with processes that only exist here. */
+  const withPlayers = (r, o = {}) => {
+    const folder = path.join(root, "player"), iso = path.join(root, "melee.iso");
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, EXE), "");
+    fs.writeFileSync(iso, "");
+    const procs = o.procs ?? new Map();
+    const t = { now: 1e9 };
+    const spawned = [];
+    const p = createPlayers({
+      setups: r.setups, player: { folder, iso }, dir: path.join(r.dataDir, "wii-player"), log: () => {}, now: () => t.now, lookMs: 5, waits: [1, 1, 1], againMs: 1,
+      nickOf: (s) => s.id, folderOf: (s) => s.folder ?? "/slp/main",
+      run: (exe, args) => {
+        const child = Object.assign(new EventEmitter(), { pid: 1000 + procs.size, nick: args[args.indexOf("--wii") + 1], args });
+        procs.set(child.pid, child);
+        spawned.push(child.nick);
+        return child;
+      },
+      alive: (pid) => procs.has(pid) && !procs.get(pid).gone, check: async (pid) => !procs.get(pid).other,
+      end: (pid) => { const c = procs.get(pid); c.gone = c.ended = true; setImmediate(() => c.emit("exit", null)); }, ...o,
+    });
+    const up = () => [...procs.values()].filter((c) => !c.gone).map((c) => c.nick);
+    const ends = (nick, code, after) => { t.now += after; const c = [...procs.values()].findLast((x) => x.nick === nick && !x.gone); c.gone = true; c.emit("exit", code); };
+    return { p, procs, spawned, up, ends, t };
+  };
+
+  await test("our own player runs for the Wiis that use it, starts again after each game, and stops with the choice", async () => {
+    const r = await rig();
+    const side = r.side("side");
+    const x = withPlayers(r);
+    await x.p.start();
+    assert.deepStrictEqual([x.spawned, x.p.of(side)], [[], { on: false, up: false, why: null }], "nobody chose one");
+    side.player = r.setups.main.player = true;
+    r.setups.emit("changed");
+    r.setups.emit("changed");
+    assert.deepStrictEqual(x.up(), ["main", "side"], "one each, however often it's looked at");
+    x.ends("side", 0, 300_000);
+    await until(() => x.up().length === 2, "the next game's");
+    assert.deepStrictEqual(x.p.of(side), { on: true, up: true, why: null });
+    // Its folder changes: the one following the old one is no use.
+    side.folder = "/slp/other";
+    r.setups.emit("changed");
+    assert.strictEqual([...x.procs.values()].findLast((c) => c.nick === "side").args.includes("/slp/other"), true);
+    assert.deepStrictEqual(x.up().sort(), ["main", "side"]);
+    side.player = false;
+    r.setups.emit("changed");
+    await tick();
+    assert.deepStrictEqual(x.up(), ["main"]);
+    x.p.stop();
+    r.done();
+  });
+
+  await test("a player that can't stay up says why, is tried less often, and is well again once one stays", async () => {
+    const r = await rig();
+    const { main } = r.setups;
+    main.player = true;
+    const x = withPlayers(r);
+    await x.p.start();
+    for (let i = 0; i < 3; i++) {
+      assert.strictEqual(x.p.of(main).why, null, `end ${i}: not said yet`);
+      await until(() => x.up().length === 1, "another try");
+      x.ends("main", 2, 100);
+    }
+    assert.match(x.p.of(main).why, /disc image/);
+    await until(() => x.up().length === 1, "still tried");
+    x.ends("main", 4, 120_000); // a long game, then the graphics card
+    assert.strictEqual(x.p.of(main).why, null);
+    await until(() => x.up().length === 1, "straight on");
+    x.p.stop();
+    // Nothing to run at all: said at once, and nothing is started.
+    const gone = withPlayers(r, { player: { folder: path.join(root, "nowhere"), iso: "x" } });
+    await gone.p.start();
+    assert.match(gone.p.of(main).why, /isn't where WII_PLAYER says/);
+    assert.deepStrictEqual(gone.spawned, []);
+    r.done();
+  });
+
+  await test("a restart of the app keeps the player that has a game on, and never takes another program for it", async () => {
+    const r = await rig();
+    const side = r.side("side");
+    r.setups.main.player = side.player = true;
+    const x = withPlayers(r);
+    await x.p.start();
+    x.p.stop(); // the app goes; they play on
+    side.player = false; // turned back while it was away
+    const y = withPlayers(r, { procs: x.procs });
+    await y.p.start();
+    await tick();
+    assert.deepStrictEqual([y.spawned, y.up()], [[], ["main"]], "Main's is the same one; side's is ended");
+    [...x.procs.values()][0].gone = true; // its game ends: nobody is told
+    await until(() => y.spawned.join() === "main", "the next one");
+    y.p.stop();
+    // Windows gave its number to something else.
+    [...x.procs.values()].at(-1).other = true;
+    const z = withPlayers(r, { procs: x.procs });
+    await z.p.start();
+    assert.deepStrictEqual([z.spawned, [...x.procs.values()].at(-2).ended ?? false], [["main"], false]);
+    z.p.stop();
+    r.done();
+  });
+
+  await test("with Bair on no player runs", async () => {
+    const r = await rig();
+    r.setups.main.player = true;
+    let bair = true;
+    const x = withPlayers(r, { off: () => bair });
+    await x.p.start();
+    assert.deepStrictEqual([x.spawned, x.p.of(r.setups.main).why], [[], null]);
+    bair = false;
+    r.setups.emit("changed");
+    assert.deepStrictEqual(x.up(), ["main"]);
+    x.p.stop();
+    r.done();
+  });
+
+  await test("the player is told which Wii, which folder, and to end with the app when no game is on", () => {
+    const a = argsFor({ nick: "side", folder: "D:/slp/side", own: "D:/data/side", player: { folder: "D:/player", iso: "D:/m.iso" } });
+    const of = (flag) => a[a.indexOf(flag) + 1];
+    assert.ok(a.includes("--hidden"));
+    assert.deepStrictEqual([of("--wii"), of("--follow"), of("--iso"), of("--volume"), of("--owner")], ["side", "D:/slp/side", "D:/m.iso", "25", String(process.pid)]);
+  });
+
+  await test("New player is chosen for each Wii in the dock, asks when the picture on stream would go black, and is there after a restart", async () => {
+    const r = await rig();
+    const side = r.side("side");
+    const x = withPlayers(r);
+    await x.p.start();
+    let ready = false;
+    const d = await dock(r, { players: x.p, onAir: { ownReady: () => ready, snapshot: () => ({}) } });
+    const flip = (id) => d.$("#sides-list").querySelectorAll("input").find((i) => i.dataset.key === `side:${id}:player`);
+    const press = (id, on) => { const b = flip(id); b.checked = on; sandbox.fire(b, "change"); };
+    await until(() => flip("side"), "the switch");
+    press("side", true);
+    await until(() => !flip("side").checked, "refused: OBS has no source for it");
+    assert.strictEqual(side.player, false);
+    ready = true;
+    press("side", true);
+    await until(() => { d.manage.publish(); return x.up().join() === "side" && flip("side").checked; }, "side's player");
+    // Main is on stream with a game on: asked first.
+    r.setups.main.source.emit("game-start", PORTS, 31);
+    press("main", true);
+    await until(() => /goes black/.test(d.$("#sides-list").textContent), "the question");
+    assert.strictEqual(r.setups.main.player, false);
+    d.click(d.$("#sides-list"), "New player");
+    await until(() => x.up().includes("main"), "Main's player");
+    // Back to a mirror that isn't open, on stream: asked as well.
+    await until(() => { d.manage.publish(); return flip("main")?.checked; }, "Main's switch on");
+    press("main", false);
+    await until(() => /mirror isn't open/.test(d.$("#sides-list").textContent), "the question");
+    d.click(d.$("#sides-list"), "Slippi mirror");
+    await until(() => !x.up().includes("main"), "Main's player gone");
+    const was = new Setups({ file: path.join(r.dataDir, "setups.json"), log: () => {} }).read();
+    assert.deepStrictEqual([was.main.player, was.sides[0].player], [undefined, true]);
+
+    // One that can't run is said on every page, with a key that tries again.
+    for (let i = 0; i < 3; i++) { await until(() => x.up().length === 1, "a try"); x.ends("side", 2, 100); }
+    await until(() => { d.manage.publish(); return /side's player can't run/.test(d.page.window.document.body.textContent); }, "the line under the header");
+    const before = x.spawned.length;
+    assert.ok((await d.press("/api/setups/player/restart", { id: "side" })).ok);
+    assert.ok(x.spawned.length > before);
+    assert.strictEqual((await d.press("/api/setups/player/restart", { id: "main" })).ok, false, "Main isn't using one");
+    d.close();
+    x.p.stop();
     r.done();
   });
 

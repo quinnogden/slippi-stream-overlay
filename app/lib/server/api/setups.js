@@ -8,9 +8,9 @@ const answer = (res, r) => res.status(r.ok ? 200 : 409).json(r);
 
 /**
  * @param {import("express").Express} app
- * @param {object} deps — { manage?, onAir?, scenes? }
+ * @param {object} deps — { manage?, onAir?, scenes?, players? }
  */
-function register(app, { manage = null, onAir = null, scenes = null }) {
+function register(app, { manage = null, onAir = null, scenes = null, players = null }) {
   if (!manage) return;
 
   app.get("/api/setups", (req, res) => res.json({ ok: true, ...manage.view() }));
@@ -30,12 +30,17 @@ function register(app, { manage = null, onAir = null, scenes = null }) {
   // { folder, name?, station? }
   app.post("/api/setups/add", (req, res) => answer(res, manage.add(req.body ?? {})));
 
-  // { id, name?, folder?, station?: number|null, tracking?, sure? }: tracking false, a friendlies setup; { confirm: true } with what's on its scoreboard, until `sure`.
+  // { id, name?, folder?, station?: number|null, tracking?, player?, sure? }: tracking false, a friendlies setup; player, our own player in place of the mirror. { confirm: true } with what's on its scoreboard, or would go black on stream, until `sure`.
   app.post("/api/setups/update", (req, res) => {
-    const { tracking } = req.body ?? {};
-    if (tracking !== undefined && typeof tracking !== "boolean") return res.status(400).json({ ok: false, error: "tracking must be true or false" });
+    for (const field of ["tracking", "player"]) {
+      const v = req.body?.[field];
+      if (v !== undefined && typeof v !== "boolean") return res.status(400).json({ ok: false, error: `${field} must be true or false` });
+    }
     return answer(res, manage.update(req.body ?? {}));
   });
+
+  // { id }: that Wii's own player ended, and another started in its place.
+  app.post("/api/setups/player/restart", (req, res) => (players ? answer(res, players.restart(String(req.body?.id))) : res.status(503).json({ ok: false, error: "There are no players here" })));
 
   // { id, sure? }: { confirm: true } with what's on its scoreboard, until `sure`.
   app.post("/api/setups/remove", (req, res) => answer(res, manage.remove({ id: req.body?.id, sure: req.body?.sure === true })));

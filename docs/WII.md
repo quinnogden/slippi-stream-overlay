@@ -7,7 +7,7 @@ Two blocks under **Settings → Wii** deal with the Wiis themselves:
 - **Wii network**: which setup the stream Wii is on today and the fixed address to give it. It's how to troubleshoot a Wii the Launcher can't reach. It never connects to a Wii.
 - **Wiis** (the app's own Wii link): the app connects to the Wiis itself, writes each one's games into a folder of its own, and scores the one on air. **Off until it's turned on**, and off it changes nothing. Running [several Wiis](SEVERAL-WIIS.md) doesn't need it: they go through the Launcher. While it's on, the Launcher can't reach a Wii the app holds.
 
-A player of our own, to draw the games in place of the mirror, is [designed and tested without a Wii](superpowers/specs/2026-12-24-wii-player-design.md) but not in use. It reads the files the Launcher writes, so nothing on this page changes with it.
+[A player of our own](#our-own-player-libconsoleplayersjs) can draw a Wii's games in place of the mirror. It's off until it's set up. It reads the files the Launcher writes, so nothing else on this page changes with it.
 
 The research behind both is [research/wii-networking-and-slippi-mirroring.md](research/wii-networking-and-slippi-mirroring.md): Nintendont's, slippi-js's and the Launcher's source, jmlee337's and sticks-stuff's tools, and Wii network homebrew.
 
@@ -48,6 +48,25 @@ Built 2026-12-09/10. On a real Wii (quinn, Nintendont 1.13.3, 2026-12-10) it con
 - **The dock**: Settings → Wii → Wiis (the link's switch, each Wii's row with On air, Connect or Disconnect and Forget, add by address, the relay's two switches) and a **Wii** light in the header, shown only with the link on.
 - **Testing**: `app/scripts/fake-wii.js` plays a `.slp` out over Nintendont's protocol, one client at a time, with `SLIP_READY`. `tests/wii-link.test.js` runs the link against it.
 - **Preflight's "wii link" section** says whether the link is on, which Wiis, where their games go, and whether the firewall lets the Wiis be heard.
+
+## Our own player (`lib/console/players.js`)
+
+A program that draws a Wii's games for OBS in place of the Launcher's mirror: no window, no screen's clock in between, so the picture doesn't judder. It's off until it's set up on a PC and turned on for a Wii. The Launcher still connects to the Wii and writes its games, which is all the player reads: **Connect** is enough, **Mirror** isn't needed. [The design and its results](superpowers/specs/2026-12-24-wii-player-design.md).
+
+**Setting it up**, once per PC (the program and its plugin aren't in this repository, and neither is the disc image):
+
+1. Close OBS from the dock, and copy the plugin's folder to `C:\ProgramData\obs-studio\plugins\wii-player`. Start OBS.
+2. In `app/config.local.js`: `WII_PLAYER: { folder, iso, volume }`, the folder `melee_source.exe` is in and a Melee 1.02 disc image. `volume` is what the stream's mirror plays at (25). Start the app again.
+3. Export the scene collection, then run `node app/scripts/side-setup-obs.js --dry-run`, and without it. It works with Main alone, and is run once per collection.
+4. **Settings → Wii → Side setups → New player**, for each Wii. Play a game and listen to it.
+
+**Going back** is the same switch. Everything of the mirror's stays in OBS, off, so open the mirror first and nothing is lost.
+
+- **One runs per Wii that uses it**, waits for a game and ends with it, and the app starts the next. One that dies in the middle of a game is replaced by itself. The new one has to play up to where the game is: about 2 seconds early in a game, about 18 three and a half minutes in. It's black until then.
+- **An app restart doesn't touch the game that's on**: its player plays on, and the app finds it again (`data/wii-player/running.json`). With no game on, it ends when the app does.
+- **One that can't stay up** is said on the dock's top lines with why, and a **Try again** key. It's tried by itself too, every 30 seconds at the longest.
+- **Bair Necessities keeps the mirror.** No player runs with it on.
+- **Each Wii's log** is `app/data/wii-player/<id>/log.txt`.
 
 ## More than one Wii
 

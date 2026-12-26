@@ -62,6 +62,11 @@ const config = {
   // the scoreboard.
   WII_FOLDER: null,
 
+  // Our own player, which draws a Wii's games for OBS in place of the Slippi
+  // Launcher's mirror (docs/WII.md): { folder, iso, volume }. Per machine, so it
+  // goes in config.local.js. null = there's none, and the dock says nothing of it.
+  WII_PLAYER: null,
+
   // ── Secrets (do NOT put real values here — this file is committed to git) ────
   // The start.gg personal access token lives in config.local.js (gitignored),
   // which is merged over this object below. See config.local.example.js.

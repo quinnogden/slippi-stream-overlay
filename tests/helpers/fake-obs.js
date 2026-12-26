@@ -10,6 +10,7 @@
  *   w.before = (request, data) => {}          throw to refuse it, return a promise to be slow
  *   w.dark.add("Slippi side")                 that source has no picture
  *   w.moves = true                            a cut is a transition: the scene is only told once w.land() ends it
+ *   w.plugins = OWN                           our own player's plugin is in this OBS
  *   w.drop()                                  OBS goes away: everything still waiting is lost
  *   w.did                                     every request that changes something, in order
  */
@@ -41,7 +42,7 @@ function world({ collection, program, scenes, inputs, filters = {}, windows = []
     /** The items that are on in a scene, bottom first. */
     on: (scene) => w.scenes[scene].filter((i) => i.enabled).map((i) => i.source),
     item: (scene, source) => w.scenes[scene].find((i) => i.source === source),
-    socket: null, moves: false, landing: null,
+    socket: null, moves: false, landing: null, plugins: [],
     land() {
       if (!w.landing) return;
       w.program = w.landing; w.landing = null;
@@ -61,7 +62,7 @@ function world({ collection, program, scenes, inputs, filters = {}, windows = []
     GetSceneCollectionList: () => ({ currentSceneCollectionName: w.collection, sceneCollections: [w.collection] }),
     GetSceneList: () => ({ scenes: Object.keys(w.scenes).map((sceneName) => ({ sceneName })), currentProgramSceneName: w.program }),
     GetInputList: () => ({ inputs: Object.entries(w.inputs).map(([inputName, i]) => ({ inputName, inputKind: i.kind })) }),
-    GetInputKindList: () => ({ inputKinds: ["game_capture", "wasapi_process_output_capture", "browser_source"] }),
+    GetInputKindList: () => ({ inputKinds: ["game_capture", "wasapi_process_output_capture", "browser_source", ...w.plugins] }),
     GetVideoSettings: () => ({ baseWidth: 1920, baseHeight: 1080 }),
     GetSceneItemList: (d) => ({ sceneItems: scene(d.sceneName).map((i) => ({ sourceName: i.source, sceneItemId: i.id, sceneItemEnabled: i.enabled })) }),
     GetSceneItemId: (d) => ({ sceneItemId: (scene(d.sceneName).find((i) => i.source === d.sourceName) ?? (() => { throw refuse(`No scene items were found in the specified scene by that name or offset.`); })()).id }),
@@ -72,7 +73,7 @@ function world({ collection, program, scenes, inputs, filters = {}, windows = []
     GetInputPropertiesListPropertyItems: (d) => { input(d.inputName); return { propertyItems: w.windows.map((value) => ({ itemName: value, itemValue: value, itemEnabled: true })) }; },
     GetSourceActive: (d) => { input(d.sourceName); return { videoActive: true, videoShowing: true }; },
     GetSourceScreenshot: (d) => ({ imageData: shot(w.dark.has(d.sourceName) ? 0 : 90) }),
-    GetSourceFilterList: (d) => ({ filters: Object.entries(w.filters[d.sourceName] ?? {}).map(([filterName, f]) => ({ filterName, filterKind: f.kind, filterEnabled: true, filterSettings: f.settings })) }),
+    GetSourceFilterList: (d) => ({ filters: Object.entries(w.filters[d.sourceName] ?? {}).map(([filterName, f]) => ({ filterName, filterKind: f.kind, filterEnabled: f.enabled !== false, filterSettings: f.settings })) }),
     GetSourceFilter: (d) => ({ filterEnabled: true, filterSettings: { ...filterOf(d).settings } }),
     SetSceneItemEnabled: (d) => { byId(d).enabled = d.sceneItemEnabled; },
     SetSceneItemTransform: (d) => {
@@ -161,4 +162,7 @@ function attach(obs, w) {
   obs._obs = socket;
 }
 
-module.exports = { world, hundredAcres, connected, mirrorWindow };
+/** The input kinds our own player's plugin brings. */
+const OWN = ["wii_player", "wii_player_sound"];
+
+module.exports = { OWN, world, hundredAcres, connected, mirrorWindow };

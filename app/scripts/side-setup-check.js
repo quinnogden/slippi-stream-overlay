@@ -1,8 +1,8 @@
 /**
  * side-setup-check.js — preflight's look at the Wiis beside Main (docs/SEVERAL-WIIS.md): each one's folder and nickname, and everything
- * side-setup-obs.js made for them still being in OBS. Reads only.
+ * side-setup-obs.js made for them still being in OBS; and our own player, for any Wii (docs/WII.md). Reads only.
  *
- * Both answer with rows: { status: "PASS" | "WARN" | "FAIL" | "INFO", label, detail, fix? }.
+ * All answer with rows: { status: "PASS" | "WARN" | "FAIL" | "INFO", label, detail, fix? }.
  * Node built-ins only: preflight runs before `npm install` does.
  */
 "use strict";
@@ -42,23 +42,51 @@ function checkWiis({ was, mainFolder, exists, bair = false, link = false }) {
 }
 
 /**
+ * Our own player's files, where one is set up or a Wii is on it.
+ * @param {{ was: object, player: object|null, missing: (player: object|null) => string|null }} o — player: config.WII_PLAYER; missing: lib/console/players.js's
+ */
+function checkPlayer({ was, player, missing }) {
+  const on = [...(was.main?.player ? ["Main"] : []), ...was.sides.filter((s) => s.player).map((s) => s.name)];
+  if (!player && !on.length) return [];
+  const why = missing(player);
+  if (why) return [{ status: on.length ? "FAIL" : "WARN", label: "Own player", detail: `${why}${on.length ? `. ${on.join(" and ")} would be black on stream` : ""}`, fix: "Put WII_PLAYER right in app/config.local.js, or turn New player off in Settings, Wii, Side setups" }];
+  return [{ status: "PASS", label: "Own player", detail: on.length ? `draws ${on.join(", ")}` : "set up, and every Wii is on the Slippi mirror" }];
+}
+
+/** Our own player's sources, for the Wiis the script gave them to. */
+async function checkOwnInObs({ was, names, sourcesOf, call }) {
+  const { inputKinds } = await call("GetInputKindList");
+  const label = "Own player in OBS";
+  if (!inputKinds.includes("wii_player")) return [{ status: "WARN", label, detail: "OBS doesn't have its plugin", fix: "Put the plugin in and start OBS again (docs/WII.md)" }];
+  const bare = [["main", "Main"], ...was.sides.map((s) => [s.id, s.name])].filter(([id]) => !names.wiis?.[id]?.own).map(([, name]) => name);
+  const rows = bare.length ? [{ status: "WARN", label, detail: `it has no picture of ${bare.join(" and ")} from it`, fix: SCRIPT }] : [];
+  const own = Object.values(names.wiis ?? {}).flatMap((w) => (w.own ? [w.own.picture, w.own.sound] : []));
+  const has = own.length ? await sourcesOf(names.gameScene) : null;
+  const gone = own.filter((n) => has && !has.includes(n));
+  if (gone.length) rows.push({ status: "WARN", label, detail: `"${names.gameScene}" has lost ${list(gone)}`, fix: `Rename it back in OBS, or ${SCRIPT}` });
+  return rows.length ? rows : [{ status: "PASS", label, detail: "its plugin and every picture and sound are there" }];
+}
+
+/**
  * @param {object} o
  * @param {object} o.was — as above
  * @param {object} o.names — side-setup-obs.json's, for the scene collection OBS has open ({} when the script never ran on it)
  * @param {string} o.collection
  * @param {string} o.feed — the clip feed's scene
  * @param {(request: string, data?: object) => Promise<object>} o.call — obs-websocket's
+ * @param {boolean} [o.player] — our own player is set up on this PC
  */
-async function checkWiisInObs({ was, names, collection, feed, call }) {
-  if (!was.sides.length) return [];
-  if (!names.wiis) return [{ status: "WARN", label: "Wiis in OBS", detail: `"${collection}" isn't set up for them, so only Main can go on stream`, fix: SCRIPT }];
-  const rows = [];
-  const warn = (label, detail, fix = SCRIPT) => rows.push({ status: "WARN", label, detail, fix });
+async function checkWiisInObs({ was, names, collection, feed, call, player = false }) {
   const scenes = new Map(); // scene → its sources, or null when OBS has no such scene
   const sourcesOf = async (sceneName) => {
     if (!scenes.has(sceneName)) scenes.set(sceneName, await call("GetSceneItemList", { sceneName }).then((r) => r.sceneItems.map((i) => i.sourceName), () => null));
     return scenes.get(sceneName);
   };
+  const own = player ? await checkOwnInObs({ was, names, sourcesOf, call }) : [];
+  if (!was.sides.length) return own;
+  if (!names.wiis) return [...own, { status: "WARN", label: "Wiis in OBS", detail: `"${collection}" isn't set up for them, so only Main can go on stream`, fix: SCRIPT }];
+  const rows = [];
+  const warn = (label, detail, fix = SCRIPT) => rows.push({ status: "WARN", label, detail, fix });
 
   const added = was.sides.filter((s) => !names.wiis[s.id]);
   if (added.length) warn("Wiis in OBS", `${added.map((s) => s.name).join(" and ")} added since the script last ran, so OBS has no picture of ${added.length > 1 ? "them" : "it"}`);
@@ -85,7 +113,7 @@ async function checkWiisInObs({ was, names, collection, feed, call }) {
   // Main's own sound is an item of its own: with its picture bringing it too, it's heard twice.
   const main = await call("GetInputSettings", { inputName: names.wiis.main.picture }).then((r) => r.inputSettings, () => null);
   if (main?.capture_audio) warn("Main's sound", `"${names.wiis.main.picture}" has Capture Audio ticked again, so its game is heard twice, and under another Wii's`, "Untick it in the capture's properties in OBS");
-  return rows;
+  return [...own, ...rows];
 }
 
-module.exports = { checkWiis, checkWiisInObs };
+module.exports = { checkWiis, checkPlayer, checkWiisInObs };

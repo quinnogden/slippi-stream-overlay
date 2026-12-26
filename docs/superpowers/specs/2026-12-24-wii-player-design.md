@@ -1,6 +1,6 @@
 # Our own Wii player, in place of Slippi's mirror: design
 
-Status: **stages 1 to 3 built and tested without a Wii** ([results](#results-of-stages-1-to-3-2026-12-25)), approved 2026-12-24. Not in use: it waits for a session on a real Wii, then stage 4. The mirror is still the stream's.
+Status: **built, stages 1 to 4** ([the player's results](#results-of-stages-1-to-3-2026-12-26), [the app's](#stage-4-in-the-app-2026-12-26)), approved 2026-12-24. The player has been on real Wiis; the app starting it has only been in a separate OBS. Off until it's set up on the stream PC ([how](../../WII.md#our-own-player-libconsoleplayersjs)); the mirror is the stream's until then.
 
 Words used here: the **player** is the new program that draws one Wii's game. The **mirror** is the Slippi Launcher's playback Dolphin window, which does that job today. The **OBS plugin** is the small add-on that puts the player's picture and sound into OBS. The **cushion** is the few frames the player holds back so that a late one doesn't show. A **repeat** is a game frame shown twice in OBS; a **skip** is one never shown.
 
@@ -162,25 +162,63 @@ Each ends with numbers to look at. Stage 2 can end the project.
 5. **The sides**, up to four at once: their longer cushion, the change of delay when one goes on stream, the whole load test and the private stream.
 6. **Finish.** Preflight checks, the operator's guides (`TOURNAMENT-DAY.md`, `SEVERAL-WIIS.md`, `WII.md`, `OBS.md`), and Bair.
 
-## Results of stages 1 to 3 (2026-12-25)
+## Results of stages 1 to 3 (2026-12-26)
 
-**Everything that can be tested without playing on a Wii passes, but for one recorded game in 2,370.** The real Wii session is still to do, and going on to stage 4 is the operator's call after it. Until then nothing in the app, the live OBS or the Launcher has changed. In full: `C:\Stream Stuff\wii-player\measure\results.md`.
+**It beat the mirror in every game but one on the real Wiis, and matched its repeats in that one (10 seconds long).** In full: `C:\Stream Stuff\wii-player\measure\results.md`.
 
-The Wiis' own recordings were fed in at the Wii's speed, in a separate copy of OBS.
+**Live, 2026-12-26:** 12 games on Main and Side, 22.5 minutes of play, our player and a copy of the mirror (set up as today's) in one recording of a separate OBS. The table above asks for 20 games; every kind it names was played.
+
+| A minute | Our player | Mirror |
+|---|---|---|
+| Repeats (the clocks force 3.6) | 3.6 | 102.7 |
+| Skips | 0 | 98.8 |
+
+Ours is one frame behind the mirror, two at times. Pauses, quit-outs, doubles, games 10 seconds apart and a pulled cable all came through. The first five games found a real fault: a Wii writes a game's opening in pieces, and the player opened it too early, which cost a few frames of an entrance or, twice, the first 15 and 55 seconds. It waits now, and all seven games since showed from their start.
+
+**After the live games,** ours and the mirror played the same games side by side, and every difference was followed to its cause:
+
+| | Ours against the mirror |
+|---|---|
+| Picture | On six stages, 0.43 to 0.55 out of 255 apart; two mirrors are 0.37 to 0.52 apart |
+| Sound | The same loudness, balance and music, within 0.6 dB in every band. GAME! plays out and rings off alike |
+| Accuracy | Every recorded console game, 2,389 of them, 115 hours: 2,388 exact. The other was a millionth of a unit out for one frame, and is exact since that was fixed |
+
+What was found and fixed: GAME! cut short, random numbers drawn differently on Battlefield and a frozen Stadium, the Bob-omb that went off early, rounding that differed from the console's in the last digit, and shades and lighting that were slightly off.
+
+**One difference is on purpose: the stock icons.** Behind a character, the mirror's fade for 8 frames and then snap back to solid while the character is still there. Ours stay dimmed until the character leaves, which is what was asked for. The percents behave the same in both.
+
+**Before that, without a Wii,** the Wiis' own recordings were fed in at the Wii's speed (an earlier build):
 
 | | Got |
 |---|---|
 | Repeats and skips, three hours with four players and everything on | 3.47 repeats a minute (the clocks force 3.6). No skips in play; four single frames before GO |
 | The mirror, a minute at a time | 63 to 276 repeats and 60 to 272 skips at its best settings, 22 to 270 and 20 to 267 as it's set up today |
-| Accuracy | 2,370 console games: 2,368 exact, one out by a millionth of a unit, and one where a Bob-omb goes off a frame early and is put right within moments |
+| Accuracy | 2,370 console games: 2,368 exact. The other two are exact since the fixes above |
 | Picture | The mirror's on every stage, with its dimming, tags and arrows |
 | Sound | No clicks in the 20 of 30 minutes that could be compared, 12 to 15 ms behind the picture |
 | Load | OBS lost none of 648,000 frames. Each player: 0.28 of a core, about 3% of the graphics card, 0.55 GB and level |
 | Faults | 37 of 37 |
 
-The cushion is four frames, picked on made-up timing: the real Wiis' has the last word. For stage 4: whatever starts the players must start one again when it ends, which it does after every game and by itself when it loses the graphics card or hangs.
+The cushion is three frames, from the real Wiis' timing: 99% of frames come within 9 ms of even, and the worst was under four frames late. The players need `--volume 25`, the level of the stream's mirror.
 
-**Rehearsed with the app, 2026-12-25** (four players, a separate OBS, a copy of the app, Hundred Acres #60 played back): the auto overlay, the player camera, sound and score cards work with it. Still to build in stage 4: starting the players from the app, `side-setup-obs.js` making `wii_player` (`sound: false`) and `wii_player_sound` sources, and the dock's choice of player for each Wii.
+**Rehearsed with the app, 2026-12-25** (four players, a separate OBS, a copy of the app, Hundred Acres #60 played back): the auto overlay, the player camera, sound and score cards work with it.
+
+## Stage 4: in the app (2026-12-26)
+
+Built for every Wii at once, not Main first: a side needed nothing more. How it works and how to set it up are in [WII.md](../../WII.md#our-own-player-libconsoleplayersjs).
+
+**Tested end to end** (`measure/e2e.js`, 47 checks, all passed): a separate OBS, a copy of the app with its own data, and four Wiis' recordings fed in at game speed. It turns Main over to the player and back, on stream and with a game on; ends a player mid-game; restarts the app mid-game and between games; gives it a disc image that isn't there; puts a side on, and all four in `Multi`; takes a Wii off; saves a clip; and runs preflight. Pictures are judged from OBS's own screenshots.
+
+The finished build also passed every fault test again, and 200 recorded games on it were all exact.
+
+What differs from the plan above:
+
+- **A player ends with its game and the app starts the next**, rather than running all night. Nothing of one game can reach the next.
+- **One that joins a game late is black for longer than the trial's speed said**: about 18 seconds at three and a half minutes in, measured. So the dock asks before a change viewers would see.
+- **Both a Wii's mirror and its player stay in OBS**, one of them off, so going back is one switch.
+- **Bair Necessities keeps the mirror.**
+
+**Still open:** a session on a real Wii through the app, eight more real games than the twelve so far, and the player camera's delay lined up with the player, which is a frame or two behind the mirror.
 
 ## Risks
 

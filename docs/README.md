@@ -45,7 +45,7 @@ Written before the thing they're about was built. **Where a guide above differs,
 | [The dock's pages and blocks](superpowers/specs/2026-12-23-dock-workspaces-design.md) | Built: [DOCK.md](DOCK.md) |
 | [Hands-off sets](superpowers/specs/2026-12-23-hands-off-sets-design.md), then [better matching](superpowers/specs/2026-12-24-better-matching-design.md) | Built: [HANDS-OFF.md](HANDS-OFF.md) |
 | [More than one Wii](superpowers/specs/2026-12-23-side-setup-design.md) | Built: [SEVERAL-WIIS.md](SEVERAL-WIIS.md) |
-| [Our own Wii player](superpowers/specs/2026-12-24-wii-player-design.md), in place of Slippi's mirror | Tested without a Wii, not in use |
+| [Our own Wii player](superpowers/specs/2026-12-24-wii-player-design.md), in place of Slippi's mirror | Built, off until it's set up: [WII.md](WII.md#our-own-player-libconsoleplayersjs) |
 
 | Research | Read it before |
 |---|---|

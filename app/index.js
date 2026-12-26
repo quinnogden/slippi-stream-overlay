@@ -69,6 +69,7 @@ const { lanDockUrls }        = require("./lib/lan-urls");
 const { createWiiNetwork }   = require("./lib/console/wii-network");
 const { createWiiLink }      = require("./lib/console/wii-link");
 const { createMirrors }      = require("./lib/console/mirrors");
+const { createPlayers }      = require("./lib/console/players");
 const { createOnAir }        = require("./lib/setups/on-air");
 const { createSceneSwitcher } = require("./lib/setups/scene-switcher");
 const { createMulti }        = require("./lib/setups/multi");
@@ -196,7 +197,10 @@ const pictures      = createPictureWatch({
     if (typeof names.game === "string" && names.game) out.set(names.game, { name: names.game, role: "game" });
     // Every Wii's, each judged by its own game; now and then for one that isn't on stream.
     let wiis = {};
-    if (setups.all().length > 1) try { wiis = namesIn("side-setup-obs.json", collection).wiis ?? {}; } catch { /* on-air.js says so */ }
+    try { wiis = onAir.inUseOf(namesIn("side-setup-obs.json", collection)).wiis ?? {}; } catch { /* on-air.js says so */ }
+    // Main alone is the clip feed's own name, unless our player draws it.
+    if (setups.all().length < 2 && !main.player) wiis = {};
+    if (wiis.main && wiis.main.picture !== names.game) out.delete(names.game);
     for (const [id, { picture }] of Object.entries(wiis)) {
       const s = setups.get(id);
       if (s) out.set(picture, { name: picture, role: "game", wii: id, slow: !setups.onStream.includes(s) });
@@ -216,6 +220,11 @@ const autoChannel   = createAutoChannel({
 // Which Wii is on stream: OBS's picture and sound, and the overlays, together (their mirrors
 // tell which can be). `manage`, below, is the operator's side of the Wiis.
 const mirrors       = createMirrors({ wanted: () => onAir.inUse(), onChange: () => { manage.publish(); onAir.mirrorsChanged(); multi.soon(); } });
+// Our own player for each Wii that uses one, in place of its mirror.
+const players       = createPlayers({
+  setups, player: config.WII_PLAYER, dir: path.join(dataDir, "wii-player"), off: () => series.isBair(),
+  nickOf: (s) => manage.nickOf(s), folderOf: (s) => s.folder ?? config.SLP_FOLDER, changed: () => manage.publish(),
+});
 const multi         = createMulti({
   setups, emit: channel.emit, shut: (s) => onAir.mirrorShut(s),
   idle: (s) => s.tracking && !s.state.currentGameState, // a friendlies setup's games aren't read
@@ -226,6 +235,8 @@ const onAir         = createOnAir({
   names: (collection) => namesIn("side-setup-obs.json", collection),
   bracketOps: () => shared.bracketOps, changed: () => manage.publish(),
 });
+// The OBS script has just run: what it made is used at once.
+fs.watchFile(path.join(dataDir, "side-setup-obs.json"), { interval: 2000 }, () => onAir.sync()).unref();
 // What the app changes on stream by itself: the player camera between games, and which Wiis are on.
 const scenes        = createSceneSwitcher({
   setups, onAir, obs: ctx.obs, program: () => obsScene.snapshot().program, changing: obsScene.changing, wanted: () => !series.isBair(),
@@ -285,7 +296,7 @@ const wiiLink       = createWiiLink({
   root: config.WII_FOLDER, source: main.source, wiiNetwork, launcherConsoles, emit: channel.emit,
 });
 // Adding, changing and taking off the Wiis beside Main, and the dock's tabs.
-const manage        = createManage(shared, { wiiLink, wiiNetwork, mirrors, onAir, scenes });
+const manage        = createManage(shared, { wiiLink, wiiNetwork, mirrors, players, onAir, scenes });
 // Run the bracket's presses (call, start, stream, report, reset) on any set,
 // and the stream mark on each set loaded.
 const bracketOps    = shared.bracketOps = createBracketOps(ctx, {
@@ -407,7 +418,7 @@ registerRoutes(app, {
   setups,
   manage,
   onAir,
-  scenes,
+  scenes, players,
   store,
   event: ctx.event,
   startgg: ctx.startgg,
@@ -472,6 +483,7 @@ ctx.settings.onChange((changed) => {
   if (has("LUCKYSTATS_UPLOAD_KEY", "account")) replays.uploads.credentialsChanged();
   if (has("uploadsPaused")) replays.uploads.pausedChanged();
   if (has("SLP_FOLDER")) console.log(`[bridge] SLP_FOLDER is now ${config.SLP_FOLDER}`);
+  if (has("SLP_FOLDER")) players.sync();
   if (has("REPLAY_ARCHIVE_FOLDER")) replays.archiveChanged();
   controlStatus.refresh();
   channel.emit("settings_state", settingsView());
@@ -558,6 +570,7 @@ wiiLink.start();
 manage.start(saved);
 shared.liveScore.start(); // once every Wii's scoreboard is back: a score on none of them comes off
 mirrors.start();
+players.start();
 
 // Flush pending debounced writes on the way out, so the last score and the last
 // player-DB edit aren't lost to the debounce window. "exit" covers Ctrl+C in

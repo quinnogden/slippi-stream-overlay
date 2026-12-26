@@ -503,6 +503,7 @@ function checkSideSetups(config) {
     if (broken) return warn("setups.json", "not valid JSON: the app starts with Main alone", "Delete app/data/setups.json and add the Wiis again in Settings, Wii, Side setups");
     const link = !!parseJson(exists(path.join(APP_DIR, "data", "consoles.json")) ? fs.readFileSync(path.join(APP_DIR, "data", "consoles.json"), "utf8") : "")?.enabled;
     addRows(require("./side-setup-check").checkWiis({ was, mainFolder: config.SLP_FOLDER, exists, bair, link }));
+    addRows(require("./side-setup-check").checkPlayer({ was, player: config.WII_PLAYER, missing: require("../lib/console/players").missing }));
   } catch (e) {
     fail("Wiis", `could not check: ${errText(e)}`);
   }
@@ -693,7 +694,7 @@ const PROBE_MS = 30000;   // a live check with no answer by then is a FAIL, not 
  * *length*, the setting that quietly truncates clips (conversions run 6-9s and
  * the clipper waits saveDelayMs on top).
  */
-async function probeObs(settings) {
+async function probeObs(settings, config) {
   at("OBS (live)");
   if (!settings) { skip("OBS", "clipper settings unavailable"); return; }
 
@@ -762,7 +763,7 @@ async function probeObs(settings) {
       const { currentSceneCollectionName: collection } = await obs.call("GetSceneCollectionList");
       const { readSaved } = require(path.join(__dirname, "obs-saved.js"));
       addRows(await require("./side-setup-check").checkWiisInObs({
-        was, collection, feed: NAMES.feed, names: readSaved(path.join(APP_DIR, "data", "side-setup-obs.json"), collection), call: (request, data) => obs.call(request, data),
+        was, collection, feed: NAMES.feed, names: readSaved(path.join(APP_DIR, "data", "side-setup-obs.json"), collection), call: (request, data) => obs.call(request, data), player: Boolean(config.WII_PLAYER),
       }));
     }
     await probeBair(obs, sceneNames, currentProgramSceneName);
@@ -886,7 +887,7 @@ function report() {
     await probe("start.gg", () => probeStartgg(config, depsOk));
     await probe("LuckyStats", () => probeLuckystats(config));
     await probe("LuckyStats uploads", () => probeLuckystatsUploads(config));
-    await probe("OBS", () => probeObs(clipper));
+    await probe("OBS", () => probeObs(clipper, config));
     probeFirewall();
   }
 

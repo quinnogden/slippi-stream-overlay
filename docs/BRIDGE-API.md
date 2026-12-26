@@ -309,6 +309,7 @@ Dock only, sticky; sent when it reads differently (`lib/setups/manage.js` `view(
     missing,                        // its folder can't be read
     live,                           // a game is on
     mirror: true | false | null,    // its mirror window is open on this PC (lib/console/mirrors.js); null: not known
+    player: { on, up, why },        // our own player (lib/console/players.js): chosen; running now; why it can't stay up, or null. Absent where none is set up
     unconnected,                    // calling out on the network, so nothing is connected to it
     handsOff, waiting,              // hands-off on; how many sets wait for a name
     set: null | { setId, round, names: [a, b], score: [n, n], crew, won, reported, reportable },
@@ -687,7 +688,7 @@ The dock's status snapshot. Identical shape to `GET /api/status`. Rebuilt every 
       { id: "source:Side panel", light: "obs", level: "warn",     // error | warn | note (OBS health only)
         text: "The overlay \"Side panel\" didn't load",
         fix: { label: "Refresh", action: "refresh-source", input: "Side panel" } },  // fix: optional
-      // action: "refresh-source" | "restart-input" | "show-source" (with `scene`) | "bair-channel" (input: the channel) | "bair-on"
+      // action: "refresh-source" | "restart-input" | "restart-player" (input: the Wii's id) | "show-source" (with `scene`) | "bair-channel" (input: the channel) | "bair-on"
       //   | "open-block" (input: a block's id in public/dock/blocks.js: the dock goes to it)
     ],
     stream: { active: true, kbps: 6000, dropPct: 0.3 },
@@ -724,7 +725,8 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/setups/on-air` | `{ id, beside?, camera?, sure? }`: show viewers that Wii, in OBS and the overlays, and open its tab (`lib/setups/on-air.js`); with `beside` (ids), it's the big one and those are small beside it, in OBS's `Multi` scene; `camera: false` shows one without the player camera (ignored for Main and with `beside`). `{ ok: false, confirm: true, error }` when its mirror is closed, until `sure`. A refusal by OBS changes nothing, except of the scene cut alone: that's a `warning`, and the same request again makes the cut. `warning` says what else didn't follow. Presses run one at a time |
 | `POST` | `/api/setups/auto` | `{ playerCam?, overlay? }` (booleans): the scene switcher's two switches (`lib/setups/scene-switcher.js`), saved in `data/scene-switcher.json`. A 409 with Bair on. An `/api/setups/on-air` that goes through turns `overlay` off |
 | `POST` | `/api/setups/add` | `{ folder, name?, station? }`: another Wii, by the folder the Launcher writes its games to. Refused when another has that folder, nickname, name or station, with Bair or the app's own Wii link on, or with four already. `{ ok, id }` |
-| `POST` | `/api/setups/update` | `{ id, name?, folder?, station?: number \| null, tracking?, sure? }`. `tracking: false` makes it a **friendlies setup** (Main too, on stream or not): its games aren't read, its scoreboard is cleared, and `scoreboard.friendlies` is `true` (the key is absent otherwise) while nobody types a name or score on it. `{ ok: false, confirm: true, error }` when a set not reported yet would come off, until `sure`; one already won is still reported by hands-off. Refused with Bair on |
+| `POST` | `/api/setups/update` | `{ id, name?, folder?, station?: number \| null, tracking?, player?, sure? }`. `player: true` has our own player draw its games, `false` the Launcher's mirror; both ask (`confirm`) when viewers would see a black picture. `tracking: false` makes it a **friendlies setup** (Main too, on stream or not): its games aren't read, its scoreboard is cleared, and `scoreboard.friendlies` is `true` (the key is absent otherwise) while nobody types a name or score on it. `{ ok: false, confirm: true, error }` when a set not reported yet would come off, until `sure`; one already won is still reported by hands-off. Refused with Bair on |
+| `POST` | `/api/setups/player/restart` | `{ id }`: that Wii's own player ended, and another started. A 409 when it isn't using one |
 | `POST` | `/api/setups/remove` | `{ id, sure? }`. `{ ok: false, confirm: true, error }` when an unreported set is on its scoreboard, until `sure`. Never Main, nor the one on stream. Its replays stay |
 | `GET` | `/api/state` | The overlays' state — the same object `state:full` sends |
 | `GET` | `/api/player-stats` | The `player_stats` snapshot above — for checking what the side panel is being fed |
