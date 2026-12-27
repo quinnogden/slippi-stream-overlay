@@ -34,12 +34,11 @@
   const missing = Object.keys(D.faces).filter((id) => !seen.has(id));
   if (!PROBE && missing.length) throw new Error(`den: no set in the plate for ${missing.join(", ")}`);
 
-  // The VHS spine's tape.
+  // The VHS spine's tape, centred on its left and top.
   for (const el of room.querySelectorAll("[data-tape]")) {
     const text = el.dataset.tape;
+    el.style.marginLeft = `${-P.tapeWidth(text, "small") / 2}px`;
     el.appendChild(BairLive.tapeEl({ text, tone: "teal", size: "small", seed: 22, maxTilt: 3, x: 0, y: 0, w: P.tapeWidth(text, "small"), k: 1 }));
-    el.style.transform = "scale(0.6)";
-    el.style.transformOrigin = "0 0";
   }
   if (PROBE) document.body.insertAdjacentHTML("beforeend", `<pre id="probe">${JSON.stringify(probe)}</pre>`);
   } catch (err) {
