@@ -116,11 +116,12 @@ const OWN = ["scoreboard", "setStats", "statsShot"];
 
 /**
  * @param {{ io: import("socket.io").Server, store?: import("../scoreboard/store").ScoreboardStore,
- *           setups?: import("../setups/setups").Setups }} deps — setups, or Main's store alone
+ *           setups?: import("../setups/setups").Setups, build?: string|null }} deps — setups, or Main's store alone;
+ *        build: the version of the dock this app serves (lib/server/dock-build.js)
  * @returns {{ emit: (event: string, payload: any) => void, emitterFor: (id: string) => Function, pages: () => string[] }}
  */
 function createOverlayChannel(deps) {
-  const { io } = deps;
+  const { io, build = null } = deps;
   const setups = setupsOf(deps);
   const nsps = Object.fromEntries(NAMESPACES.map((n) => [n, io.of(`/${n}`)]));
   const sticky = new Map();   // original event name → last payload
@@ -265,6 +266,7 @@ function createOverlayChannel(deps) {
         }
       }
       const feed = feeds[name];
+      if (name === "dock" && build) socket.emit("build", build);
       if (name === "dock") socket.emit("tab", { id: feed.setup.id });
       socket.emit("state:full", feed.full());
       for (const [event, payload] of [...sticky, ...(stickyOf.get(feed.setup.id) ?? [])]) {

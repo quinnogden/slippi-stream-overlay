@@ -75,18 +75,18 @@ function rig({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "wii-link-")), darkMs
   let beacon = null;
   const heard = [];
   const wiiNetwork = { onBeacon(fn) { beacon = fn; }, wiis: () => heard };
-  const mirrored = [];
+  const bair = { on: false };
   const link = createWiiLink({
     file: path.join(dir, "consoles.json"), root: path.join(dir, "Wii"), wiiNetwork, darkMs,
-    setupOf: (nick) => (folders[nick] ? { id: nick, name: nick, folder: folders[nick] } : null), mirrored: () => mirrored,
-    launcherConsoles: () => ({ consoles: [] }), emit() {}, log: quiet, Client: FastClient,
+    setupOf: (nick) => (folders[nick] ? { id: nick, name: nick, folder: folders[nick] } : null), mirrorOnly: () => bair.on,
+    emit() {}, log: quiet, Client: FastClient,
   });
   link.start();
   const announce = (w) => {
     heard.splice(0, heard.length, { ...w, heard: true, seenAt: Date.now() });
     beacon(w);
   };
-  return { dir, folders, link, ends, announce, mirrored, view: () => link.snapshot(), wii: (nick) => link.snapshot().wiis.find((w) => w.nick === nick) };
+  return { dir, folders, link, ends, announce, bair, view: () => link.snapshot(), wii: (nick) => link.snapshot().wiis.find((w) => w.nick === nick) };
 }
 const slps = (folder) => fs.readdirSync(folder).filter((f) => f.endsWith(".slp")).map((f) => path.join(folder, f));
 const isWhole = (file) => rawOf(file).equals(rawOf(FIXTURE));
@@ -100,10 +100,12 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
     try {
       r.link.setEnabled(true);
       r.announce({ mac: "02:00:00:00:00:01", nick: "main", ip: "127.0.0.1" });
-      // Unknown until Connect: offered, not taken.
+      // Unknown until it's turned on: offered, not taken.
       assert.strictEqual(r.view().wiis.length, 0);
       assert.deepStrictEqual(r.view().fresh.map((w) => w.nick), ["main"]);
-      assert.ok(r.link.connect({ mac: "02:00:00:00:00:01", port: a.port }).ok);
+      assert.deepStrictEqual(r.link.find({ mac: "02:00:00:00:00:01" }), { mac: "02:00:00:00:00:01", nick: "main" });
+      assert.strictEqual(r.link.hasMain(), false);
+      assert.strictEqual(r.link.connect({ mac: "02:00:00:00:00:01", port: a.port }).key, "02:00:00:00:00:01");
       r.link.connect({ key: "02:00:00:00:00:01" }); // a second press is harmless
       for (const x of [b, c]) assert.ok(r.link.connect({ ip: "127.0.0.1", port: x.port }).ok);
       await until("both games to end", () => r.ends.main.length && r.ends.side.length);
@@ -116,9 +118,9 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
         assert.strictEqual(slps(w.folder).length, 1, w.nick);
         assert.ok(isWhole(slps(w.folder)[0]), `${w.nick}'s replay is the Wii's game byte for byte`);
       }
-      assert.match(r.view().notes.map((n) => n.text).join(), /spare is connected and only saving replays/);
-      r.mirrored.push("side");
-      assert.match(r.view().notes.map((n) => n.text).join(), /side is drawn by the Slippi mirror/, "nothing could draw it");
+      assert.deepStrictEqual([r.link.hasMain(), r.link.connected().map((w) => w.nick), r.view().notes], [true, ["main", "side", "spare"], []]);
+      r.bair.on = true;
+      assert.match(r.view().notes.map((n) => n.text).join(), /Bair Necessities shows the Slippi mirror/, "nothing could draw it");
       // Remembered with the address it was heard at.
       assert.strictEqual(JSON.parse(fs.readFileSync(path.join(r.dir, "consoles.json"), "utf8")).wiis["02:00:00:00:00:01"].ip, "127.0.0.1");
     } finally {
@@ -244,7 +246,7 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
     }
   });
 
-  await test("Disconnect sticks through a restart, and the link off lets every Wii go", async () => {
+  await test("a Wii turned off stays off through a restart, and the link off lets every Wii go", async () => {
     const [a, b] = [fake("main", { fps: 60 }), fake("side", { fps: 60 })];
     const r = rig();
     let again = null;
@@ -259,6 +261,8 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
       await until("Main back by itself", () => a.hasClient(), 3000);
       await sleep(300);
       assert.deepStrictEqual([again.wii("side").state, b.hasClient()], ["off", false]);
+      // Let go, and not heard since: another night's Wii isn't listed.
+      assert.deepStrictEqual([again.wii("main").here, again.wii("side").here, again.wii("side").inUse], [true, false, false]);
       again.link.setEnabled(false);
       await until("Main let go", () => !a.hasClient(), 2000);
       assert.deepStrictEqual(again.view().notes, [], "nothing to say while off");

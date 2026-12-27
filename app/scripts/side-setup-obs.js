@@ -10,7 +10,7 @@
  *                                  [--player "Player"] [--camera "PlayerCamScene"] [--players-bar "PlayerTSH"]
  *
  * Run it once with the Hundred Acres collection open, and again after adding a
- * Wii in the dock (Settings, Wii, Side setups). It knows the Wiis from there.
+ * Wii in the dock (Settings, Wii). It knows the Wiis from there.
  *
  *   --picture     Main's game capture, in --game-scene
  *   --also        Main's other sound inputs there, comma-separated ("" for none)
@@ -41,7 +41,7 @@
  *
  * **Our own player** (config.local.js WII_PLAYER, and its plugin in OBS; docs/WII.md): every Wii,
  * Main too, gets its picture and sound from it beside the mirror's, all of it off until the dock's
- * New player (Settings, Wii, Side setups) turns them over. With it, this runs with Main alone too:
+ * The dock (Settings, Wii) turns them over. With it, this runs with Main alone too:
  *
  *   "Wii player <nickname>"          placed and cropped as Main's mirror, wherever that is
  *   "Wii player <nickname> · Sound"  as loud as Main's, with the same sound filters
@@ -331,7 +331,7 @@ async function main() {
       return;
     }
     const saved = new Setups({ file: path.join(APP, "data", "setups.json") }).read();
-    if (!saved.sides.length && !config.WII_PLAYER) throw new Error("there's no Wii beside Main yet: add it in the dock first (Settings, Wii, Side setups)");
+    if (!saved.sides.length && !config.WII_PLAYER) throw new Error("there's no Wii beside Main yet: turn it on in the dock first (Settings, Wii)");
     const nickOf = (folder) => path.basename(path.resolve(folder));
     const { collection } = must(await obs.sceneLayout(), "reading OBS");
     const before = readSaved(SAVED, collection);
@@ -351,7 +351,7 @@ async function main() {
     if (feed.audio && feed.audio === p.names.wiis[MAIN].picture) writeSaved(FEED_SAVED, p.collection, { ...feed, audio: p.names.wiis[MAIN].sound });
     if (saved.sides.length) console.log("\nDone. The dock's On stream keys work now: put another Wii on once, and Main back, before an event.");
     else console.log("\nDone. The app uses it within a few seconds.");
-    if (p.names.wiis[MAIN].own) console.log("New player, in the dock's Settings, Wii, Side setups, turns a Wii over to our own player, and back.");
+    if (p.names.wiis[MAIN].own) console.log("In the dock's Settings, Wii: a Wii in use is drawn by our own player, and Use the Slippi Launcher instead goes back to the mirror.");
   } finally {
     obs.close();
   }

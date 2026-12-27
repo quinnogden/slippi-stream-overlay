@@ -476,12 +476,12 @@ function checkWiiLink(config) {
   }
   const folder = config.WII_FOLDER || path.join(require("os").homedir(), "Slippi Wii");
   const nickOf = (dir) => path.basename(path.resolve(dir)).toLowerCase();
-  const nicks = wiis.map((w) => String(w.nick || w.folder || "").toLowerCase());
+  const nicks = wiis.filter((w) => w.autoConnect !== false).map((w) => String(w.nick || w.folder || "").toLowerCase());
   const setups = [["Main", config.SLP_FOLDER], ...sideSetups().was.sides.map((s) => [s.name, s.folder])].filter(([, dir]) => dir);
   pass("Wiis", `on: ${wiis.length ? wiis.map((w) => w.nick || w.ip).join(", ") : "none added yet"}. The app connects to them, not the Slippi Launcher`);
   for (const [name, dir] of setups) {
     if (!nicks.includes(nickOf(dir))) {
-      warn(name, `none of these Wiis is called ${nickOf(dir)}, so nothing writes its games`, `Settings → Wii → Wiis: connect it${name === "Main" ? ", or press Use for Main on the one that is" : ""}`);
+      warn(name, `none of these Wiis is called ${nickOf(dir)}, so nothing writes its games`, `Settings → Wii: turn its Use on${name === "Main" ? ". The first one on is Main" : ""}`);
     }
   }
   if (/onedrive/i.test(folder)) {
@@ -508,9 +508,8 @@ function checkSideSetups(config) {
   at("side setups");
   try {
     const { was, broken, bair } = sideSetups();
-    if (broken) return warn("setups.json", "not valid JSON: the app starts with Main alone", "Delete app/data/setups.json and add the Wiis again in Settings, Wii, Side setups");
-    const link = !!parseJson(exists(path.join(APP_DIR, "data", "consoles.json")) ? fs.readFileSync(path.join(APP_DIR, "data", "consoles.json"), "utf8") : "")?.enabled;
-    addRows(require("./side-setup-check").checkWiis({ was, mainFolder: config.SLP_FOLDER, exists, bair, link }));
+    if (broken) return warn("setups.json", "not valid JSON: the app starts with Main alone", "Delete app/data/setups.json and turn the Wiis on again in Settings, Wii");
+    addRows(require("./side-setup-check").checkWiis({ was, mainFolder: config.SLP_FOLDER, exists, bair }));
     addRows(require("./side-setup-check").checkPlayer({ was, player: config.WII_PLAYER, missing: require("../lib/console/players").missing }));
   } catch (e) {
     fail("Wiis", `could not check: ${errText(e)}`);

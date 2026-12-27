@@ -24,8 +24,9 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `bracket-ops` | app → dock | The `bracket_ops` payload: Run the bracket and the Scoreboard's stream chip. Sticky |
 | `auto-report` | app → dock | The `auto_report` payload (`lib/server/auto-report.js`): `{ pending: { setId, winner, score, ms } \| null, last: { ok, text, at } \| null }` — the countdown at the top of the dock (`ms` left when sent) and the last outcome, which the dock toasts when `at` changes. Sticky |
 | `hands-off` | app → dock | The `hands_off` payload below: whether hands-off sets are on, what they're doing, the question to answer and the sets waiting for a name. Sticky |
-| `setups` | app → dock | The `setups` payload below (from `setups_state`): every Wii, for the tabs and Side setups. Sticky |
-| `tab` | app → dock | `{ id }`: whose set this page's state is, the open tab. Sent before anything else on connect, and just before the patch when the tab changes. A press sends it back as `X-Tab` |
+| `setups` | app → dock | The `setups` payload below (from `setups_state`): every Wii, for the tabs and the Wiis block. Sticky |
+| `tab` | app → dock | `{ id }`: whose set this page's state is, the open tab. Sent before anything else on connect (but `build`), and just before the patch when the tab changes. A press sends it back as `X-Tab` |
+| `build` | app → dock | The version of the dock the app serves (a string, `lib/server/dock-build.js`), first on every connect. One that differs from the page's first reloads it |
 | `asks` | app → dock | `[{ id, name, handsOff?, autoReport? }]` (their `hands_off` and `auto_report` payloads): what each Wii that isn't the open tab is asking or counting down, so it shows whichever tab is open. Sent only with more than one Wii |
 | `players-fill` | app → dock | `{ running, step, result, at }` (from `players_fill`, `lib/players/fill-mains.js`): Fill in characters' progress, then `result: { ok, error, asked, filled: [{ tag, codename, name }], noMain, notFound, shared, unknown }` (the last four are tags). Sticky |
 | `bair-channel` | app → page, dock | The `bair_channel` payload: the Channel block; ZAINITH's page plays its bank and shows PLAY when a push in lands on it. Sticky |
@@ -41,7 +42,7 @@ Every overlay — `/o/scoreboard`, `/o/scoreboard/players`, `/o/casters`, `/o/si
 | `set-reported` | app → dock | `{ setId }` (from `set_reported`): this app has just reported that set. A device with Follow on opens the page for it. Not sticky |
 | `sets:changed` | app → dock | `event_sets` `{ at }`: the set picker changed (a report's next set, a read that caught up). The dock fetches `/api/sets` again. Not sticky — a dock that connects fetches anyway |
 | `settings` | app → dock | `settings_state`: Accounts and folders and the LuckyStats login (`account`). Each secret only as set or not, where from and its last four, never the value. Sticky |
-| `wii-network` | app → dock | `wii_network`: the Wii network card's setup, its address and the Wiis heard; the same view `/api/wii-network` answers. Sticky |
+| `wii-network` | app → dock | `wii_network`: the Wii network block's setup, the address it suggests and a note for each Wii; the same view `/api/wii-network` answers. Sticky |
 | `wii-link` | app → dock | The `wii_link` payload below. Sticky |
 | `theme` | app → both | `{ pack }` (from `theme_changed`), after `POST /api/theme` changed the pack. **An overlay fades out and reloads** — `connect()` and `followTheme()` both listen; the dock only updates its select. Not sticky: a page that loads later reads the new `theme.css` anyway |
 
@@ -299,7 +300,7 @@ Dock only, sticky; sent when it reads differently (`lib/setups/manage.js` `view(
   camera: true,                     // false: the one on air is shown with no player camera
   tournament: { loaded, started, running }, // an event is loaded; Start tournament has been pressed for it; start.gg shows a set live or done
   room: 2,                          // how many more can be added
-  blocked: null | "…",              // why no other Wii can run now (Bair, the app's own Wii link)
+  blocked: null | "…",              // why no other Wii can run now (Bair)
   aside: ["side"],                  // set aside while Bair is on
   auto: { playerCam, overlay, plugin, note }, // the scene switcher: its two switches, Advanced Scene Switcher loaded in OBS, what the auto overlay waits for (or null)
   air: { changing, problem, clipHold }, // the Wii OBS is changing to (or null), what OBS isn't showing right, no clips yet after a change
@@ -522,7 +523,8 @@ Dock only (`wii-link`), sticky; sent on each change, and the same object is ever
   wiis: [{
     key: "d8:6b:f7:…",                // the MAC it announced, else "ip:port": the id every route takes
     mac, nick: "quinn", ip: "192.168.137.50", port: 51441,
-    autoConnect: true,                // false after Disconnect, until Connect
+    inUse: true,                      // false once it's let go, until it's turned on
+    here: true,                       // in use, tried since the app started, or announcing now: the rest aren't listed
     folder,                           // where its games go: its setup's folder, or its own under WII_FOLDER
     setup: "main",                    // the setup with its nickname; null: only recorded
     heard: true,                      // announcing now (so free)
@@ -532,7 +534,7 @@ Dock only (`wii-link`), sticky; sent on each change, and the same object is ever
     overflow: 0,                      // times this game the Wii's buffer was outrun: the replay has a gap
     relay: { port: 53741, lan: false, clients: 0, error: null } | null,
   }],
-  fresh: [{ mac, nick, ip }],         // heard, never connected: offered
+  fresh: [{ mac, nick, ip }],         // heard, never used: offered
   notes: [{ level: "warn" | "info", text }],
 }
 ```
@@ -725,7 +727,7 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/setups/open` | `{ id }`: open that Wii's tab. Never changes what's on stream |
 | `POST` | `/api/setups/on-air` | `{ id, beside?, camera?, sure? }`: show viewers that Wii, in OBS and the overlays, and open its tab (`lib/setups/on-air.js`); with `beside` (ids), it's the big one and those are small beside it, in OBS's `Multi` scene; `camera: false` shows one without the player camera (ignored for Main and with `beside`). `{ ok: false, confirm: true, error }` when its mirror is closed, until `sure`. A refusal by OBS changes nothing, except of the scene cut alone: that's a `warning`, and the same request again makes the cut. `warning` says what else didn't follow. Presses run one at a time |
 | `POST` | `/api/setups/auto` | `{ playerCam?, overlay? }` (booleans): the scene switcher's two switches (`lib/setups/scene-switcher.js`), saved in `data/scene-switcher.json`. A 409 with Bair on. An `/api/setups/on-air` that goes through turns `overlay` off |
-| `POST` | `/api/setups/add` | `{ folder, name?, station? }`: another Wii, by the folder the Launcher writes its games to. Refused when another has that folder, nickname, name or station, with Bair or the app's own Wii link on, or with four already. `{ ok, id }` |
+| `POST` | `/api/setups/add` | `{ folder, name?, station? }`: another Wii, by the folder its games go to. The dock does it through `/api/wii-link/use`; `name` and `station` have no field there. Refused when another has that folder, nickname, name or station, with Bair on, or with four already. `{ ok, id }` |
 | `POST` | `/api/setups/update` | `{ id, name?, folder?, station?: number \| null, tracking?, player?, sure? }`. `player: true` has our own player draw its games, `false` the Launcher's mirror; both ask (`confirm`) when viewers would see a black picture. `tracking: false` makes it a **friendlies setup** (Main too, on stream or not): its games aren't read, its scoreboard is cleared, and `scoreboard.friendlies` is `true` (the key is absent otherwise) while nobody types a name or score on it. `{ ok: false, confirm: true, error }` when a set not reported yet would come off, until `sure`; one already won is still reported by hands-off. Refused with Bair on |
 | `POST` | `/api/setups/player/restart` | `{ id }`: that Wii's own player ended, and another started. A 409 when it isn't using one |
 | `POST` | `/api/setups/remove` | `{ id, sure? }`. `{ ok: false, confirm: true, error }` when an unreported set is on its scoreboard, until `sure`. Never Main, nor the one on stream. Its replays stay |
@@ -837,18 +839,16 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/bair/soon/picture` | The picture's bytes as the body (any content type), its file name URI-encoded in `X-File-Name`. PNG, JPEG, GIF or WebP by its bytes, up to 15 MB. `{ ok, picture }`: send it as an item's `image`; one never saved with an item is deleted at the next start. Over the size limit, a **413 with no JSON** (express's own) |
 | `GET` | `/api/bair/soon/videos` | The videos in `BAIR_VIDEO_FOLDER`: `{ ok, folder, files }`; `folder: null` when it isn't set, `{ ok: false, error }` when it can't be read |
 | `POST` | `/api/bair/soon/video` | `{ file?, loop?, show? }` — the pick (a name from that list, nothing else), Loop, and the video on the glass from its start |
-| `GET` | `/api/wii-network` | The Wii network card's view (the setup, the address, the Wiis heard). Every `/api/wii-network/*` answer is the same view; 503 when the card isn't running |
+| `GET` | `/api/wii-network` | The Wii network block's view (the setup, this PC's network, the address, the notes). Every `/api/wii-network/*` answer is the same view; 503 when the card isn't running |
 | `POST` | `/api/wii-network/mode` | `{ mode: "direct" \| "switch" }`: the stream Wii's setup today, direct cable or through a switch |
 | `POST` | `/api/wii-network/adapter` | `{ name }`: the network adapter to plan for |
 | `POST` | `/api/wii-network/another` | Another address, when the one suggested won't do |
 | `POST` | `/api/wii-network/scan` | Sweep today's network again now |
 | `GET` | `/api/wii-link` | The `wii_link` object above |
-| `POST` | `/api/wii-link/enabled` | `{ on }` — the link on or off (off: every Wii let go, for the Launcher to have) |
-| `POST` | `/api/wii-link/connect` | `{ key }` a remembered Wii, `{ mac }` one heard, or `{ ip, port? }` one by address. Remembers it and connects; refused with the link off |
-| `POST` | `/api/wii-link/disconnect` | `{ key }` — let it go until Connect |
-| `POST` | `/api/wii-link/main` | `{ key }` — make it Main: its folder becomes `SLP_FOLDER`. Refused when it's another setup's |
-| `POST` | `/api/wii-link/forget` | `{ key }` — disconnect and forget it; its replays stay |
-| `POST` | `/api/wii-link/relay` | `{ on?, lan? }` — the relay (53741 + each Wii's place), and whether it answers other PCs |
+| `POST` | `/api/wii-link/use` | `{ key \| mac \| id \| folder, on, sure? }`: a Wii used on stream, or not (`manage.js` `use()`). `key`: one it knows; `mac`: one it only heard; `id`: a setup whose Wii isn't there; `folder`: one of the Launcher's, while it has the Wiis. On: connected, a tab (`id` in the answer; `main` when no Wii in use is Main), our own player's picture, with a `warning` when that can't be had. Off: its side setup removed and the Wii let go. A 409 with `{ ok: false, confirm: true, error }` for what would be lost, until `sure` |
+| `POST` | `/api/wii-link/enabled` | `{ on, sure? }`: off, every Wii is let go for the Slippi Launcher to have, and every setup is on its mirror; on, the link and our own player are back. Asks (`confirm`) when a picture on stream would go black |
+| `POST` | `/api/wii-link/connect` | `{ ip, port? }`: a Wii by its address, for one whose announcements don't reach this PC. Remembered and connected, and not used until its switch is on; refused with the link off |
+| `POST` | `/api/wii-link/relay` | `{ on?, lan? }` — the relay (53741 + each Wii's place), and whether it answers other PCs. It has no key in the dock |
 | `POST` | `/api/obs/refresh-source` | `{ inputName }` — press that browser source's "Refresh cache of current page" in OBS (an overlay that failed to load never retries) |
 | `POST` | `/api/obs/close` | Closes OBS on this PC, the clip buffer stopped first (`lib/obs-close.js`; why: [OBS.md](OBS.md)). Answers once OBS has gone (up to ~20s): `{ ok }`, or `{ ok: false, error }` while streaming, recording or on the virtual camera, with OBS on another PC, or if it stayed open. Never kills it |
 | `POST` | `/api/obs/reload-overlays` | Refreshes every overlay of this app in OBS, and with Bair on sets its cameras and asks for its scenes again |

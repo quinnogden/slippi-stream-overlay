@@ -16,7 +16,7 @@ Main and up to three more Wiis can each run their own bracket sets: the app read
 
 ## How it fits together
 
-- **Something connects to every Wii: the app, or the Slippi Launcher** ([which, and how to change](WII.md)). Connected is enough for the app to score a Wii. Showing it takes a picture too: [our own player](#with-our-own-wii-player), or the Launcher's **Mirror**, which opens its game in a window.
+- **The app connects to every Wii you use**, and [our own player](#with-our-own-wii-player) draws its games. The Slippi Launcher and its mirror can do both instead ([how to go back to them](WII.md#using-the-slippi-launcher-instead)).
 - **Each Wii has a tab in the dock.** The open tab is the one the dock, the hotkeys and the Stream Deck change. It has nothing to do with what viewers see: that's the **On stream** keys under the tabs.
 - **A Wii in the background costs little.** Its games and score are followed, and its set is reported and uploaded. Player stats, the stats popup and clips are only for a Wii that's on stream by itself.
 - **A nickname is how everything tells Wiis apart**: the folder of games, the mirror window's title and what the Wii says on the network. No two Wiis can share one, and the dock refuses it.
@@ -24,26 +24,27 @@ Main and up to three more Wiis can each run their own bracket sets: the app read
 ## Adding a Wii
 
 1. Give the Wii a nickname of its own (`side`, `side2`, `side3`) with slippi-wiiconf, and plug it into the switch.
-2. Connect it. **With the app:** Settings → Wii → Wiis, with **Link** on: it shows there within 10 seconds of Melee starting. Press **Connect**, once: from then on it connects by itself. **With the Slippi Launcher:** in its Console Mirror, add it and press **Connect**.
-3. Give it a tab. **With the app:** press **Add as a side** on its row. **With the Launcher:** under Side setups press **Find it**, then **Add this Wii**. It scores from its next game, with hands-off on if Main's is.
+2. Start Melee on it. Within 10 seconds it's listed under **Settings → Wii → Wiis**.
+3. Turn on **Use** on its row. The app connects to it, now and every time it's on, and gives it a tab. The first Wii you turn on is Main. It scores from its next game, with hands-off on if Main's is.
 4. To show it on stream, [set OBS up](#setting-obs-up) once more.
 
-Each Wii's row there has:
+Each Wii in use has three keys there. One is lit:
 
-| Setting | What it does |
+| Key | What it does |
 |---|---|
-| **Name** | What the dock and the Stream Deck call it. The nickname stays the Wii's own. |
-| **Hands-off** | Names, reports and clears this Wii's sets by itself ([HANDS-OFF.md](HANDS-OFF.md)). Off, its games are still scored on the set you load. |
+| **Hands-off** | Names, reports and clears this Wii's sets by itself ([HANDS-OFF.md](HANDS-OFF.md)). |
+| **By hand** | Its games are scored on the set you load. |
 | **Friendlies** | Ignores this Wii's games (below). |
-| **New player** | Our own player draws this Wii's games in place of the Launcher's mirror ([below](#with-our-own-wii-player)). Only there once it's set up on this PC. |
-| **Station** | Its start.gg station number, if the TOs use them. A set they put there is the first choice for this Wii. |
-| **Remove** | Takes it off the dock. Its game files stay, and its sets waiting for a name go to Main's list. Put another Wii on stream first if this one is on. |
 
-**"On the network and nothing is connected to it"** means the Wii is asking for a connection and its games aren't being saved. Press **Connect** on it, under Wiis with Link on, or in the Launcher.
+**Turning Use off** takes its tab off the dock and lets the Wii go. Its game files stay, and its sets waiting for a name go to Main's list. It asks first when a set on it hasn't been reported. Put another Wii on stream first if this one is on.
+
+**A Wii that isn't listed**: [WII.md](WII.md#a-wii-that-isnt-found).
+
+**A start.gg station:** when the TOs put a set at a station, that set can be the first choice for the Wii there. It has no field in the dock: set `station` with `/api/setups/update` ([BRIDGE-API.md](BRIDGE-API.md)).
 
 ## Friendlies
 
-Press **Friendlies** on a Wii's tab, or its switch in Settings. Main can be one too.
+Press **Friendlies** on a Wii's tab, or on its row in Settings → Wii. Main can be one too.
 
 - Its games aren't scored, named, reported, clipped or uploaded.
 - It can still go on stream. The overlays say "Friendlies" and show no names, characters or score.
@@ -141,11 +142,10 @@ It comes before the player camera: when Main's game ends and another set is bein
 
 ### With our own Wii player
 
-A Wii with **New player** on is drawn by our own player, whose picture doesn't judder, in place of the Launcher's mirror. Off until it's set up on the PC ([how, and how to go back](WII.md#our-own-player-libconsoleplayersjs)). In OBS its picture is a `wii_player` source in place of a window capture:
+Every Wii in use is drawn by our own player, whose picture doesn't judder, once it's set up on the PC ([how](WII.md#our-own-player-libconsoleplayersjs)). A Wii OBS has no source for yet is scored all the same, and the dock says it has no picture: [set OBS up](#setting-obs-up) again, then turn it off and on. In OBS its picture is a `wii_player` source in place of a window capture:
 
 - There's no window, so there's no mirror to be closed. That Wii always counts as one that can be shown.
 - Each Wii has two more sources, made by `side-setup-obs.js`: "Wii player side", its picture, and "Wii player side · Sound", which only the big one has on. The app points both at the Wii's nickname, and the mirror's stay off.
-- Mirrors and players can be mixed, Wii by Wii.
 - A Wii that has just been turned over is black while its player catches up, up to 20 seconds late in a game, so the dock asks first when viewers would see that.
 
 **What OBS refuses is tried again:** a cut after 5s, a change after 15s, and a change left half done every 3s until it's right.
@@ -173,7 +173,7 @@ The rules are in [CLAUDE.md](../CLAUDE.md) ("The setups"), the routes and state 
 |---|---|
 | `app/lib/setups/setups.js` | The list of Wiis; what's on air, what's beside it and the open tab |
 | `app/lib/setups/create-setup.js`, `side-store.js` | One Wii's own half of the app, and its scoreboard |
-| `app/lib/setups/manage.js` | Adding, removing, friendlies, stations |
+| `app/lib/setups/manage.js` | The Use switch, adding, removing, friendlies, stations |
 | `app/lib/setups/on-air.js` | The only way a Wii goes on stream |
 | `app/lib/setups/multi.js`, `overlays/multi/` | Several at once. OBS and the page share the places in `geometry.js` |
 | `app/lib/setups/scene-switcher.js` | What changes by itself |

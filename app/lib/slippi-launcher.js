@@ -24,7 +24,7 @@ const MAX_FILE_BYTES = 1024 * 1024;
 
 /**
  * @param {{ appData?: string, documents?: string }} [where] — for tests
- * @returns {{ ok: boolean, error?: string, folders: Array<{ path: string, label: string, newestMs: number|null }> }}
+ * @returns {{ ok: boolean, error?: string, folders: Array<{ path: string, label: string, nick: string|null, newestMs: number|null }> }}
  */
 function launcherFolders(where = {}) {
   const documents = where.documents ?? path.join(os.homedir(), "Documents");
@@ -32,10 +32,10 @@ function launcherFolders(where = {}) {
   if (error) return { ok: false, error, folders: [] };
 
   const found = [];
-  const add = (p, label) => {
+  const add = (p, label, nick = null) => { // nick: the Wii whose own folder it is
     if (typeof p !== "string" || !path.isAbsolute(p) || !isDirectory(p)) return;
     if (found.some((f) => samePath(f.path, p))) return;
-    found.push({ path: p, label, newestMs: newestSlp(p) });
+    found.push({ path: p, label, nick, newestMs: newestSlp(p) });
   };
 
   const connections = Array.isArray(config.connections) ? config.connections.slice(0, 32) : [];
@@ -45,7 +45,7 @@ function launcherFolders(where = {}) {
     const name = typeof c.consoleNick === "string" && c.consoleNick.trim() ? c.consoleNick.trim() : `Console ${i + 1}`;
     if (c.useNicknameFolders) {
       const subs = subfolders(base).map((p) => ({ p, t: newestSlp(p) })).sort((a, b) => (b.t ?? 0) - (a.t ?? 0));
-      for (const { p } of subs) add(p, `${name}'s mirror (${path.basename(p)})`);
+      for (const { p } of subs) add(p, `${name}'s mirror (${path.basename(p)})`, path.basename(p));
     }
     add(base, `${name}'s mirror`);
   }

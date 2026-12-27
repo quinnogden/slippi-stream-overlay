@@ -99,6 +99,20 @@ const levels = (notes, level) => notes.filter((n) => n.level === level).map((n) 
     const now = plan.plan({ ...base, neighbours: homeNeighbours(), launcher: [{ ip: "192.168.137.2" }] });
     assert.ok(levels(now.notes, "warn").some((t) => t.includes("Change it to 192.168.0.153")));
     assert.ok(!levels(plan.plan({ ...base, neighbours: homeNeighbours(), launcher: [{ ip: "192.168.0.153" }] }).notes, "warn").length);
+    // Two the Launcher is connected to are silent, and their addresses are fine.
+    assert.deepStrictEqual(levels(plan.plan({ ...base, wiis: [], neighbours: homeNeighbours(), launcher: [{ ip: "192.168.0.153" }, { ip: "192.168.0.207" }] }).notes, "warn"), []);
+  });
+
+  await test("several Wiis: each has its own line, and no address another has is suggested", () => {
+    const two = { mac: "02:00:00:00:00:02", nick: "side", ip: "192.168.0.225", heard: false, connected: true };
+    const lost = { mac: "02:00:00:00:00:03", nick: "spare", ip: "10.9.9.9", heard: true };
+    const p = plan.plan({ ...base, wiis: [two, WII, { ...WII, nick: "old", ip: "192.168.0.99", heard: false }, lost], neighbours: homeNeighbours() });
+    assert.notStrictEqual(p.settings.address, "192.168.0.225", "a Wii that didn't answer the scan is still on it");
+    assert.deepStrictEqual(p.notes.map((n) => [n.level, n.text.split(/[,:.]/)[0]]), [["ok", "side"], ["ok", "quinn"], ["ok", "old"], ["warn", "spare is at 10"]]);
+    assert.match(p.notes[0].text, /connected/);
+    assert.match(p.notes[2].text, /quiet now/);
+    // Two in the Launcher, both where they are: nothing to change.
+    assert.deepStrictEqual(levels(plan.plan({ ...base, wiis: [two, WII], neighbours: homeNeighbours(), launcher: [{ ip: two.ip }, { ip: WII.ip }] }).notes, "warn"), []);
   });
 
   await test("switch: the adapter the Wii is heard on, else wired before Wi-Fi; never ICS or a virtual one", () => {

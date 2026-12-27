@@ -43,6 +43,7 @@ const { EventService }       = require("./lib/event/event-service");
 const { createBracketFeed }  = require("./lib/event/bracket-feed");
 const { createBracketDirector } = require("./lib/event/bracket-director");
 const { createOverlayChannel } = require("./lib/overlay/channel");
+const { dockBuild } = require("./lib/server/dock-build");
 
 const { Setups, MAIN }       = require("./lib/setups/setups");
 const { beginSetup, finishSetup } = require("./lib/setups/create-setup");
@@ -118,7 +119,7 @@ const playersMissing = !fs.existsSync(playersFile);
 // The overlays' and dock's live feed. The feature modules emit through it (as
 // ctx.io), and it relays each event to /overlay (the setup on air) and /dock (the
 // open tab's) under its own names.
-const channel = createOverlayChannel({ io, setups });
+const channel = createOverlayChannel({ io, setups, build: dockBuild({ dockDir: path.join(__dirname, "public", "dock"), overlaysDir: path.join(__dirname, "..", "overlays") }) });
 
 // Hundred Acres or Bair Necessities: the dock's Series and theme. With
 // Hundred Acres on, nothing of Bair's runs (lib/series.js).
@@ -292,15 +293,16 @@ const wiiNetwork    = shared.wiiNetwork = createWiiNetwork({
   emit: channel.emit, probe: netProbe,
   // Where the Launcher points doesn't matter while the app has the Wiis.
   launcherConsoles: () => (wiiLink.enabled() ? { ok: true, consoles: [] } : launcherConsoles()),
+  connected: () => wiiLink.connected(),
 });
 // The app's own link to the Wiis, in the Launcher's place: each one's games go to its setup's folder.
 const wiiLink       = createWiiLink({
   file: path.join(__dirname, "data", "consoles.json"),
-  root: config.WII_FOLDER, setupOf: (nick) => manage.setupOf(nick), mirrored: () => manage.mirrored(),
-  wiiNetwork, launcherConsoles, emit: channel.emit,
+  root: config.WII_FOLDER, setupOf: (nick) => manage.setupOf(nick), mirrorOnly: () => series.isBair(),
+  wiiNetwork, emit: channel.emit,
 });
 // Adding, changing and taking off the Wiis beside Main, and the dock's tabs.
-const manage        = createManage(shared, { wiiNetwork, mirrors, players, onAir, scenes });
+const manage        = createManage(shared, { wiiLink, wiiNetwork, mirrors, players, onAir, scenes });
 // Run the bracket's presses (call, start, stream, report, reset) on any set,
 // and the stream mark on each set loaded.
 const bracketOps    = shared.bracketOps = createBracketOps(ctx, {

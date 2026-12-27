@@ -101,7 +101,7 @@ lib/
   overlay/                 channel.js
   modes/                   index.js  singles.js  doubles.js  game-end.js
   server/                  app.js  routes.js  overlays.js  control-status.js  report-set.js
-                           start-set.js  live-score.js  auto-report.js  set-gate.js  which-setup.js
+                           start-set.js  live-score.js  auto-report.js  set-gate.js  which-setup.js  dock-build.js
     api/                   status  hands-off  scoreboard  crew  event  players  casters  clipper  replays  set-stats  setup  bair-soon  settings  setups  dock-layout  wii-network  wii-link
   stats/                   index.js  set-history.js  normalize.js  queries.js  luckystats.js
   set-stats/               index.js  game-stats.js  worker.js  set-view.js  director.js  portraits.js
@@ -120,7 +120,7 @@ lib/
 
 ### The setups — `lib/setups/`
 
-A **setup** is one Wii with its own scoreboard, ports, live game, game folder, stats and hands-off ([the design](docs/superpowers/specs/2026-12-23-side-setup-design.md)). Main always; up to three more (`side`, `side2`, `side3`) in `data/setups.json`, added under Settings → Wii → Side setups (`manage.js`; steps in [docs/SEVERAL-WIIS.md](docs/SEVERAL-WIIS.md)). With Main alone the app does what it always did (compared message by message).
+A **setup** is one Wii with its own scoreboard, ports, live game, game folder, stats and hands-off ([the design](docs/superpowers/specs/2026-12-23-side-setup-design.md)). Main always; up to three more (`side`, `side2`, `side3`) in `data/setups.json`, each one's **Use** switch under Settings → Wii (`manage.js` `use()`: connected, a setup, our own player's picture; steps in [docs/SEVERAL-WIIS.md](docs/SEVERAL-WIIS.md)). With Main alone the app does what it always did (compared message by message).
 
 - **On air** is what the overlays show, **the open tab** what the dock and the hotkeys change. `setups.js` owns both, and is the only thing that changes either.
 - **A module that follows the scoreboard follows every setup's**: `setupsOf(ctx)` with `onEach(event, fn)`, never `store.on`. Given a lone `store` (tests, scripts) it's Main's alone.
@@ -271,6 +271,7 @@ one set, re-read fresh → enriched from the player DB → the store  loadSet(se
 - **Send someone to a block with `openBlock(id)`** (`data-open`, `openKey()`, a health fix's `open-block`): which page it's on is the operator's choice.
 - **What needs an answer goes in the lines under the header** (problems, Report, the countdown, Clear set, a changed name, late ports), which are on every page, never in a block. `confirmIn()` asks it, and hands the keyboard back.
 - **No `innerHTML`** (nodes built with `Overlay.h()`), and **every renderer is wrapped in `guard()`**, so one that throws is logged instead of freezing the dock. `tests/dock-static.test.js` checks every id the scripts look up and every route they call.
+- **An open dock reloads itself after an update** (`build`, `lib/server/dock-build.js`), unless `pages.unsaved()`: a new form or draft must count there.
 - **A layout that depends on a box's width is a container query on it** (`@container strip`, `@container dock`), never a class set from script.
 - **Every key has a `title` that says what it does**, and why when it's off: What's this? reads it out.
 - **Input survives pushes**: a name being typed isn't overwritten mid-word, nor its block moved (Escape sends nothing); the casters are a draft until Put on stream; the clipper form latches dirty.
@@ -299,7 +300,7 @@ The dock's **OBS · Streaming · Rec · Audio** lights and the problems bar ([do
 
 ### The Wiis — `lib/console/`
 
-**Settings → Wii → Wii network** says which setup the stream Wii is on today (direct cable over Windows ICS, or a switch) and the static address to type into Wii Network Tools; **Settings → Wii → Wiis** is the app's own Wii link, off until turned on, in place of the Slippi Launcher. The picture is **our own player** for each Wii it's turned on for (`setup.player`), or the Launcher's console mirror, which needs the Launcher connected. Both in full, and why: [docs/WII.md](docs/WII.md).
+**Settings → Wii → Wiis** lists the Wiis on the network: **Use** on one has the app's own link connect to it and **our own player** draw it (`setup.player`). **Use the Slippi Launcher instead** turns both off for every Wii: the Launcher connects, and its console mirror is the picture (Bair's always is). **Wii network** is for a Wii that isn't found: how they reach this PC (direct cable over Windows ICS, or a router or switch), where each one is, and the static address to type into Wii Network Tools. Both in full, and why: [docs/WII.md](docs/WII.md).
 
 - **The network card never connects to a Wii**: it only hears Nintendont's `SLIP_READY` broadcast (UDP 20582). **A Wii takes one client**: the link or the Launcher, never both.
 - **SLIP_READY carries the Wii's built-in Wi-Fi hardware address, even on a USB adapter**: on the wire the adapter's own address answers, so a router reservation needs the adapter's.

@@ -10,12 +10,12 @@
  * On:
  *   - A remembered Wii is connected at once, and whenever it's heard announcing
  *     itself (SLIP_READY, through wii-network.js): a Wii announces only while it
- *     has no client. A Wii not yet remembered is listed, and Connect remembers
- *     it. A Wii on another network, whose broadcasts can't reach this PC, is
+ *     has no client. A Wii not yet remembered is listed, and turning it on (the
+ *     dock's switch: setups/manage.js use()) remembers it. A Wii on another network, whose broadcasts can't reach this PC, is
  *     added by address.
  *   - Once connected, a Wii is kept connected (wii-client.js reconnects and
- *     resumes where it was) until the operator presses Disconnect, which
- *     sticks: it's not connected again until Connect.
+ *     resumes where it was) until the operator turns it off, which
+ *     sticks: it's not connected again until it's turned on.
  *   - A Wii's games go to the folder of the setup with its nickname
  *     (`setupOf`: Main's SLP_FOLDER, a side's own), and to <WII_FOLDER>/<its
  *     nickname>/ while it has none, named as the Launcher names them.
@@ -49,7 +49,7 @@ const DARK_MS = 45_000;
 const REASONS = {
   refused: "Refused: Melee isn't running under Slippi Nintendont",
   unreachable: "No answer: the Wii is off, or on another network",
-  busy: "Another program has it (the Slippi Launcher's mirror?)",
+  busy: "Another program has it: quit the Slippi Launcher",
   quiet: "The link went quiet",
   garbled: "The Wii sent something unreadable",
 };
@@ -62,12 +62,11 @@ function folderName(name) {
 
 /**
  * @param {{ file: string, root?: string, setupOf?: (nick: string) => { id: string, name: string, folder: string }|null,
- *           mirrored?: () => string[], wiiNetwork: { onBeacon: Function, wiis: Function },
- *           launcherConsoles: () => { consoles: Array<{ ip: string }> },
+ *           mirrorOnly?: () => boolean, wiiNetwork: { onBeacon: Function, wiis: Function },
  *           emit: (event: string, payload: any) => void, log?: Console, Client?: typeof WiiClient, darkMs?: number }} deps
- *        setupOf: the setup a Wii with that nickname is; mirrored: the setups whose picture is the Launcher's mirror
+ *        setupOf: the setup a Wii with that nickname is; mirrorOnly: only the Launcher's mirror can be shown (Bair)
  */
-function createWiiLink({ file, root, setupOf = () => null, mirrored = () => [], wiiNetwork, launcherConsoles, emit, log = console, Client = WiiClient, darkMs = DARK_MS }) {
+function createWiiLink({ file, root, setupOf = () => null, mirrorOnly = () => false, wiiNetwork, emit, log = console, Client = WiiClient, darkMs = DARK_MS }) {
   const folderRoot = root || path.join(os.homedir(), "Slippi Wii");
   const liveFile = path.join(path.dirname(file), "wii-link-live.json");
   const saved = { enabled: false, relay: { on: false, lan: false }, wiis: {} };
@@ -140,15 +139,16 @@ function createWiiLink({ file, root, setupOf = () => null, mirrored = () => [], 
 
   function compose() {
     const heard = new Map(wiiNetwork.wiis().map((w) => [w.mac, w]));
-    const launcher = new Set(launcherConsoles().consoles.map((c) => c.ip));
     const wiis = keys().map((key) => {
       const w = saved.wiis[key];
       const l = live.get(key);
       const c = l?.client;
       return {
         key, mac: w.mac ?? null, nick: c?.nick || w.nick || null, ip: w.ip, port: w.port ?? DEFAULT_PORT,
-        autoConnect: w.autoConnect !== false, folder: folderOf(key), setup: setupOf(nickOf(key))?.id ?? null,
+        inUse: w.autoConnect !== false, folder: folderOf(key), setup: setupOf(nickOf(key))?.id ?? null,
         heard: !!(w.mac && heard.get(w.mac)?.heard),
+        // On the network, as far as anyone can tell: a Wii let go on another night isn't listed.
+        here: w.autoConnect !== false || !!l || !!(w.mac && heard.get(w.mac)?.heard),
         state: saved.enabled && c ? c.state : "off",
         reason: saved.enabled && c?.reason ? REASONS[c.reason] ?? c.reason : null,
         version: c?.version ?? null,
@@ -163,17 +163,9 @@ function createWiiLink({ file, root, setupOf = () => null, mirrored = () => [], 
       .map((h) => ({ mac: h.mac, nick: h.nick, ip: h.ip }));
     const notes = [];
     if (saved.enabled) {
-      for (const w of wiis) {
-        if (launcher.has(w.ip) && w.reason === REASONS.busy) {
-          notes.push({ level: "warn", text: `The Slippi Launcher is set to connect to ${w.nick || w.ip}. Quit it: a Wii takes one client.` });
-        }
-        if (w.overflow) notes.push({ level: "warn", text: `${w.nick || w.ip} fell too far behind and skipped data ${w.overflow}× this game: its replay has a gap.` });
-      }
-      const idle = wiis.filter((w) => w.state === "connected" && !w.setup).map((w) => w.nick || w.ip);
-      if (wiis.length && !wiis.some((w) => w.setup === "main")) notes.push({ level: "warn", text: "None of these Wiis is Main: press Use for Main on the one that is." });
-      else if (idle.length) notes.push({ level: "info", text: `${idle.join(" and ")} ${idle.length > 1 ? "are" : "is"} connected and only saving replays: add ${idle.length > 1 ? "them" : "it"} as a side setup to score ${idle.length > 1 ? "them" : "it"}.` });
-      const needy = mirrored();
-      if (needy.length) notes.push({ level: "warn", text: `${needy.join(" and ")} ${needy.length > 1 ? "are" : "is"} drawn by the Slippi mirror, which needs the Launcher connected: turn New player on (Side setups), or turn Link off.` });
+      for (const w of wiis) if (w.overflow) notes.push({ level: "warn", text: `${w.nick || w.ip} fell too far behind and skipped part of this game: its replay has a gap.` });
+      if (wiis.length && !wiis.some((w) => w.inUse && w.setup === "main")) notes.push({ level: "warn", text: "No Wii is Main now: the next one you turn on is." });
+      if (mirrorOnly()) notes.push({ level: "warn", text: "Bair Necessities shows the Slippi mirror, and that needs the Slippi Launcher: turn it on below." });
       if (/onedrive/i.test(folderRoot)) notes.push({ level: "warn", text: `${folderRoot} is under OneDrive: a live replay synced mid-game can stall the scoreboard. Set WII_FOLDER outside it.` });
     }
     return { enabled: saved.enabled, folder: folderRoot, relay: saved.relay, wiis, fresh, notes };
@@ -363,14 +355,25 @@ function createWiiLink({ file, root, setupOf = () => null, mirrored = () => [], 
         log.log("[wii-link] On: the app connects to the Wiis itself");
         connectAll();
       } else {
-        log.log("[wii-link] Off: the Slippi Launcher can have the Wiis");
+        log.log("[wii-link] Off: the Slippi Launcher has the Wiis");
         for (const key of live.keys()) disconnect(key);
       }
       return done();
     },
+    /** A Wii, known or only heard, by its key or its hardware address: { key?, mac, nick }, or null. */
+    find({ key, mac }) {
+      key ||= mac && keys().find((k) => saved.wiis[k].mac === mac);
+      if (key) return saved.wiis[key] ? { key, mac: saved.wiis[key].mac ?? null, nick: live.get(key)?.client.nick || saved.wiis[key].nick || null } : null;
+      const h = wiiNetwork.wiis().find((w) => w.mac === mac);
+      return h ? { mac, nick: h.nick } : null;
+    },
+    /** Whether a Wii in use is Main. */
+    hasMain: () => keys().some((k) => saved.wiis[k].autoConnect !== false && setupOf(nickOf(k))?.id === "main"),
+    /** The Wiis this app is connected to now, for the network page: a Wii with a client doesn't announce itself. */
+    connected: () => (saved.enabled ? keys().filter((k) => live.get(k)?.client.state === "connected").map((k) => ({ mac: saved.wiis[k].mac ?? null, nick: nickOf(k), ip: saved.wiis[k].ip })) : []),
     /** Connect to a Wii: one heard (`mac`), one remembered (`key`), or one by address (`ip`). Remembered, and sticks. */
     connect({ key, mac, ip, port }) {
-      if (!saved.enabled) return fail("Turn the Wii link on first");
+      if (!saved.enabled) return fail("The Slippi Launcher has the Wiis: turn that off first");
       const p = port == null || port === "" ? DEFAULT_PORT : Number(port);
       if (!Number.isInteger(p) || p < 1 || p > 65535) return fail("The port must be 1–65535");
       if (!key) {
@@ -387,9 +390,9 @@ function createWiiLink({ file, root, setupOf = () => null, mirrored = () => [], 
       saved.wiis[key].autoConnect = true;
       save();
       connect(key);
-      return done();
+      return { ...done(), key };
     },
-    /** Lets a Wii go, and keeps it let go: it isn't connected again until Connect. */
+    /** Lets a Wii go, and keeps it let go: it isn't connected again until it's turned on. */
     disconnect(key) {
       if (!saved.wiis[key]) return fail("No such Wii");
       saved.wiis[key].autoConnect = false;
@@ -404,14 +407,6 @@ function createWiiLink({ file, root, setupOf = () => null, mirrored = () => [], 
       for (const [key, l] of live) {
         if (l.client.wanted) openRelay(key, l);
       }
-      return done();
-    },
-    forget(key) {
-      if (!saved.wiis[key]) return fail("No such Wii");
-      disconnect(key);
-      live.delete(key);
-      delete saved.wiis[key];
-      save();
       return done();
     },
   };

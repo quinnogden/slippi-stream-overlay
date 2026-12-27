@@ -2335,6 +2335,7 @@
     "bair-on": () => act("/api/theme", { pack: "bair" }, "The app is on Bair Necessities", "Couldn't switch"),
     "on-air": (f) => putOnAir(f.input, { sure: true, camera: wiis?.camera !== false }),
     "open-block": (f) => pages.openBlock(f.input),
+    reload: () => location.reload(),
   };
   async function obsFix(fix) {
     if (OBS_FIXES[fix.action]) await OBS_FIXES[fix.action](fix);
@@ -2358,8 +2359,17 @@
     return row;
   }
 
+  // The version of the dock the app serves, and whether this page is an older one.
+  let build = null;
+  let outdated = false;
+  const updated = () => (outdated ? [{ id: "outdated", level: "warn", text: "The app was updated, and this page is from before that. Refresh it when you've finished what you're typing", fix: { label: "Refresh", action: "reload" } }] : []);
+  /** An old page goes by itself, unless something on it is half done: then on the first status after that. */
+  function reloadIfOld() {
+    if (outdated && !pages.unsaved() && !formDirty()) location.reload();
+  }
+
   const renderAlerts = guard("alerts", () => {
-    const all = ((status && status.obsHealth && status.obsHealth.issues) || []).concat(wiiIssues());
+    const all = ((status && status.obsHealth && status.obsHealth.issues) || []).concat(wiiIssues(), updated());
     const now = new Set(all.map((i) => i.id));
     for (const id of hiddenAlerts) if (!now.has(id)) hiddenAlerts.delete(id);
     const shown = all.filter((i) => i.level !== "note" && !hiddenAlerts.has(i.id));
@@ -4383,6 +4393,7 @@
   }
   // Per card: typed into and not saved yet, so a push doesn't overwrite it.
   const dirty = { clipper: false, obs: false };
+  const formDirty = () => dirty.clipper || dirty.obs;
   const cardOf = (f) => f.card || "clipper";
 
   (function buildClipFields() {
@@ -5243,12 +5254,11 @@
 
   // ── Wii network ─────────────────────────────────────────────────────
   //
-  // Which setup the Wii is on today and the address to give its slot there
-  // (lib/console/wii-network.js). The app only listens for the Wii, so this
-  // card never gets in the Slippi Launcher's way.
+  // For when a Wii isn't found: how the Wiis reach this PC, where each one is,
+  // and an address to type into one (lib/console/wii-network.js).
 
   let wiiNet = null; // the `wii-network` event / GET /api/wii-network
-  const WII_MODES = { direct: "Direct cable", switch: "Through a switch" };
+  const WII_MODES = { direct: "Direct cable", switch: "Router or switch" };
   const WII_LEVELS = { error: "error", warn: "warn", ok: "ok", info: "note" };
 
   async function fetchWiiNet() {
@@ -5285,14 +5295,13 @@
 
     const n = v.network;
     $("wii-pc").replaceChildren(...(n
-      ? [fact("This PC", `${n.name} · ${n.address}` + (n.gateway ? ` · router ${n.gateway}` : "")),
-        fact("In use", `${n.devices} other device${n.devices === 1 ? "" : "s"} answered the scan`)]
+      ? [fact("This PC", `${n.name} · ${n.address}` + (n.gateway ? ` · router ${n.gateway}` : ""))]
       : v.scannedAt == null ? [h("div", "empty-note", v.scanning ? "Scanning this PC's network…" : "Not scanned yet.")] : []));
 
     const s = v.settings;
     const slot = $("wii-slot");
     slot.replaceChildren(...(s ? [
-      h("div", "wii-slot-head", `Set the Wii's ${v.mode === "direct" ? "direct cable" : "switch"} slot to`),
+      h("div", "wii-slot-head", "An address nothing else is using"),
       ...[["IP Address", s.address], ["Subnet Mask", s.mask], ["Gateway", s.gateway], ["Primary DNS", s.dns1], ["Secondary DNS", s.dns2]]
         .filter(([, val]) => val)
         .map(([k, val]) => {
@@ -5309,19 +5318,16 @@
       return row;
     }));
 
-    const time = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    $("wii-heard").replaceChildren(
-      ...(v.wiis || []).slice(0, 4).map((w) => fact(w.nick || "Wii",
-        `${w.ip} · ${w.heard ? "announcing, nothing connected" : `quiet since ${time(w.seenAt)}: connected, or off`}`)),
-      ...((v.launcher || []).length ? [fact("Launcher", v.launcher.map((c) => c.ip).join(", "))] : []),
-    );
-
     $("btn-wii-scan").disabled = !!v.scanning;
-    $("btn-wii-scan").textContent = v.scanning ? "Scanning…" : "Scan";
-    $("btn-wii-another").disabled = !!v.scanning || !s;
+    $("btn-wii-scan").textContent = v.scanning ? "Scanning…" : "Scan again";
+    $("btn-wii-another").disabled = !!v.scanning;
+    $("btn-wii-another").classList.toggle("gone", !s);
+    $("wii-slot-hint").textContent = !s ? "" : v.mode === "direct"
+      ? "Type it into the Wii's direct cable slot in Wii Network Tools and press Use on it. It's the same at every venue."
+      : "Type it into the Wii's switch slot in Wii Network Tools and press Use on it. Each Wii needs an address of its own. This one is remembered for this network.";
 
     const fix = (v.notes || []).filter((x) => x.level === "error" || x.level === "warn").length;
-    setSum("sum-wii", `${WII_MODES[v.mode] || v.mode} · ${s ? `Wii ${s.address}` : "no address"}` + (fix ? ` · ${fix} to fix` : ""));
+    setSum("sum-wii", (WII_MODES[v.mode] || v.mode) + (fix ? ` · ${fix} to fix` : ""));
   });
 
   $("wii-mode").addEventListener("click", (e) => {
@@ -5334,19 +5340,28 @@
     $("btn-wii-scan").textContent = "Scanning…";
     wiiAct("/api/wii-network/scan", {});
   });
+  $("btn-wii-help").addEventListener("click", () => {
+    const open = $("wii-help").hidden;
+    $("wii-help").hidden = !open;
+    $("btn-wii-help").setAttribute("aria-expanded", String(open));
+    light($("btn-wii-help"), open);
+  });
   $("btn-wii-another").addEventListener("click", () => wiiAct("/api/wii-network/another", {}));
 
   // ── Wiis ────────────────────────────────────────────────────────────
   //
-  // The app's own link to the Wiis (lib/console/wii-link.js): off, or each
-  // Wii's connection and the setup its games go to.
+  // Every Wii on the network, or in use: a switch that uses it on stream
+  // (connected, a tab, our own player's picture: lib/setups/manage.js use()),
+  // and what happens to its games.
 
   let wiiLink = null; // the `wii-link` event / GET /api/wii-link
   const WII_STATES = { connected: "Connected", connecting: "Connecting…", waiting: "Trying again", off: "Not connected" };
+  let folders = null; // the Slippi Launcher's folders, while it has the Wiis: once asked for
 
   async function fetchWiiLink() {
     const r = await api("/api/wii-link");
     if (r.ok) { wiiLink = r; renderWiiLink(); }
+    if (r.ok && !r.enabled) findFolders();
   }
 
   /** With the link on, the Wii that is this setup, or undefined. */
@@ -5355,103 +5370,169 @@
   function unlinked(w) {
     if (!wiiLink?.enabled) return null;
     const l = linkOf(w);
-    if (!l) return `No Wii called ${w.nick || "that"} in Settings, Wii, Wiis`;
-    return l.state === "connected" ? null : l.reason || (l.state === "off" ? "Let go: press Connect in Settings, Wii, Wiis" : WII_STATES[l.state]);
+    if (!l) return "Its Wii isn't on the network";
+    return l.state === "connected" ? null : l.reason || (l.state === "off" ? "Turned off in Settings, Wii, Wiis" : WII_STATES[l.state]);
   }
 
-  async function linkAct(path, body, said = null) {
-    const r = await act(path, body, said, "Wiis");
-    if (r.ok) { wiiLink = r; renderWiiLink(); }
+  /** The Launcher's folders for Wiis with no tab yet: with the link off, they're all the app knows of a Wii. */
+  async function findFolders() {
+    const r = await api("/api/settings/launcher");
+    folders = (r.ok && r.folders) || [];
+    renderWiiLink();
+  }
+
+  /** A press on the block; what it would lose is asked in `slot` (a node, or what finds it: a row can be redrawn meanwhile). */
+  async function wiiPress(path, body, slot, { said, yes, failed }) {
+    const r = await api(path, body);
+    if (r.ok) {
+      wiiLink = r;
+      if (!r.enabled) findFolders();
+      renderWiiLink();
+      toast(r.warning ? `${said(r)}, but ${r.warning}` : said(r), r.warning ? "note" : true);
+    } else if (r.confirm) {
+      confirmIn(typeof slot === "function" ? slot() : slot, { html: rich(`${r.error}. ${yes} anyway?`), yes, onYes: () => wiiPress(path, { ...body, sure: true }, slot, { said, yes, failed }), onNo: () => renderWiiLink() });
+    } else toast(`${failed}: ${r.error || "no answer from the app"}`, false);
+    if (!r.ok) renderWiiLink();
     return r;
   }
 
-  const renderWiiLink = guard("wii-link", () => {
-    if (!wiiLink) return;
-    const v = wiiLink;
-    const on = !!v.enabled;
-    $("wii-link-on").checked = on;
-    $("wii-link-status").textContent = on
-      ? "The app connects to the Wiis. The Slippi Launcher isn't needed: keep it closed, or it takes them."
-      : "Off: the Slippi Launcher connects to the Wiis.";
-
-    const key = (label, path, body, opts = {}) => {
-      const b = h("button", "key mini" + (opts.ghost ? " ghost" : ""), label);
-      b.type = "button";
-      if (opts.title) b.title = opts.title;
-      b.disabled = !!opts.disabled;
-      b.addEventListener("click", opts.press || (() => linkAct(path, body, opts.said)));
-      return b;
-    };
-    const row = (name, line, level, keys, setup = null) => {
-      const r = h("div", "wii-row" + (level ? " " + level : ""));
-      const text = h("div", "wii-row-text");
-      const head = h("span", "wii-name fit", name);
-      if (setup) head.append(" ", h("span", "chip", setup));
-      text.append(head, h("span", "wii-line", line));
-      const k = h("div", "wii-row-keys");
-      k.append(...keys);
-      r.append(text, k);
-      return r;
-    };
-    const ago = (ms) => { const s = Math.round((Date.now() - ms) / 1000); return s < 90 ? `${s}s` : `${Math.round(s / 60)} min`; };
-
-    const rows = (v.wiis || []).map((w) => {
-      const live = w.state !== "off";
-      const bits = [`${w.ip}${w.port !== 51441 ? `:${w.port}` : ""}`, WII_STATES[w.state] || w.state];
-      if (w.reason) bits.push(w.reason);
-      if (w.state === "connected" && w.version) bits.push(`Nintendont ${w.version}`);
-      if (w.game) bits.push(`in a game, ${ago(w.game.since)}`);
-      if (w.relay) bits.push(w.relay.error || `relay :${w.relay.port}${w.relay.clients ? ` (${w.relay.clients} reading)` : ""}`);
-      const level = w.state === "connected" ? "ok" : w.state === "waiting" ? "warn" : "";
-      if (on && !w.setup) bits.push("saving replays only");
-      const name = w.nick || w.ip;
-      const setup = w.setup && (((wiis && wiis.setups) || []).find((s) => s.id === w.setup)?.name || w.setup);
-      const room = !!wiis && !wiis.blocked && wiis.room > 0;
-      return row(name, bits.join(" · "), level, [
-        ...(on && !w.setup && w.state === "connected" ? [
-          key("Use for Main", "/api/wii-link/main", { key: w.key }, { said: `${name} is Main from its next game`, title: "Main's scoreboard follows this Wii, from its next game" }),
-          ...(room ? [key("Add as a side", null, null, { title: "Give this Wii a tab, a scoreboard and hands-off of its own",
-            press: () => sideAct("/api/setups/add", { folder: w.folder }, `${name} added. It has a tab at the top now`, `Couldn't add ${name}`) })] : []),
-        ] : []),
-        live
-          ? key("Disconnect", "/api/wii-link/disconnect", { key: w.key }, { ghost: true, disabled: !on, title: "Let this Wii go, and leave it until Connect" })
-          : key("Connect", "/api/wii-link/connect", { key: w.key }, { disabled: !on }),
-        key("Forget", "/api/wii-link/forget", { key: w.key }, { ghost: true, title: "Disconnect and forget this Wii. Its replays stay." }),
-      ], setup);
+  /**
+   * The block's rows: { id, name, who, use, on, line, level, setup }. `who` says
+   * which Wii to /api/wii-link/use; `setup` is its row in wiis.setups, in use only.
+   */
+  function wiiRows() {
+    const setups = (wiis && wiis.setups) || [];
+    const name = (nick, s) => nick || (s && s.name) || "A Wii";
+    const player = (s) => (!s || !s.player ? null
+      : !s.player.on ? "Its picture is off: turn it off and on again"
+      : s.player.why ? `No picture: ${s.player.why}` : null);
+    if (!wiiLink.enabled) {
+      // The Launcher keeps a folder for every Wii it has ever seen: only this fortnight's, one per nickname, newest first.
+      const nick = (x) => String(x || "").toLowerCase();
+      const free = (folders || []).filter((f) => f.nick && (f.newestMs == null || Date.now() - f.newestMs < 14 * 864e5))
+        .sort((a, b) => (b.newestMs || 0) - (a.newestMs || 0))
+        .filter((f, i, all) => all.findIndex((x) => nick(x.nick) === nick(f.nick)) === i && !setups.some((s) => nick(s.nick) === nick(f.nick)));
+      return [
+        ...setups.map((s) => ({ id: s.id, name: name(s.nick, s), who: { id: s.id }, on: true, setup: s, fixed: s.id === "main",
+          line: s.missing ? "Its folder isn't there" : s.unconnected ? "Press Connect on it in the Slippi Launcher" : s.live ? "In a game" : s.mirror === false ? "Its mirror is closed" : "The Slippi Launcher has it",
+          level: s.missing || s.unconnected || (s.mirror === false && onStream().includes(s.id)) ? "warn" : "ok" })),
+        ...free.slice(0, 8).map((f) => ({ id: `folder:${f.path}`, name: f.nick, who: { folder: f.path }, on: false, title: f.path,
+          line: f.newestMs ? `Last game ${new Date(f.newestMs).toLocaleDateString()}` : "No games yet", level: "" })),
+      ];
+    }
+    const known = wiiLink.wiis.filter((w) => w.here).map((w) => {
+      const s = w.inUse && w.setup ? setups.find((x) => x.id === w.setup) : null;
+      const bad = player(s);
+      const link = w.state === "connected" ? (w.game ? "In a game" : "Connected") : w.reason || WII_STATES[w.state];
+      return { id: w.key, name: name(w.nick, null) === "A Wii" ? w.ip : w.nick, who: { key: w.key }, on: !!s, setup: s, title: w.ip,
+        line: s ? (w.state === "connected" && bad) || link : w.state === "connected" ? "Connected, not used" : w.heard ? "On the network" : w.inUse ? link : "Not used",
+        level: !s ? "" : w.state === "connected" && !bad ? "ok" : "warn" };
     });
-    const fresh = (v.fresh || []).map((w) => row(w.nick || "Wii", `${w.ip} · announcing, nothing connected`, "", [
-      key("Connect", "/api/wii-link/connect", { mac: w.mac }, { disabled: !on }),
-    ]));
-    $("wii-list").replaceChildren(...rows, ...fresh,
-      ...(rows.length + fresh.length ? [] : [h("div", "empty-note", "No Wiis yet. A Wii running Slippi Nintendont on this network shows here when it's heard.")]));
+    const fresh = (wiiLink.fresh || []).map((w) => ({ id: w.mac, name: w.nick || w.ip, who: { mac: w.mac }, on: false, title: w.ip, line: "On the network", level: "" }));
+    // A tab whose Wii isn't there: only its switch is left to press.
+    const lone = setups.filter((s) => s.id !== "main" && !wiiLink.wiis.some((w) => w.setup === s.id))
+      .map((s) => ({ id: `setup:${s.id}`, name: name(s.nick, s), who: { id: s.id }, on: true, setup: s, line: "Not on the network", level: "warn" }));
+    return [...known, ...fresh, ...lone];
+  }
 
-    $("wii-link-notes").replaceChildren(...(v.notes || []).map((note) => {
+  const WII_WAYS = [
+    ["hands", "Hands-off", (n) => `The app names, reports and clears ${n}'s sets by itself`],
+    ["hand", "By hand", (n) => `${n}'s games are scored on the set you load`],
+    ["friendlies", "Friendlies", (n) => `${n} is only shown: nothing is scored, named or reported`],
+  ];
+  const wayOf = (s) => (!s.tracking ? "friendlies" : s.handsOff ? "hands" : "hand");
+
+  async function setWay(id, way, slot) {
+    const s = wiiOf(id);
+    if (!s || way === wayOf(s)) return;
+    if (way === "friendlies") return setFriendlies(s, true, slot);
+    if (!s.tracking && !(await act("/api/setups/update", { id, tracking: true }, null, "Couldn't change that")).ok) return;
+    const on = way === "hands";
+    await act("/api/hands-off", { on }, on ? `Hands-off is on for ${s.name}` : `${s.name}'s sets are run by hand`, "Couldn't change that", id);
+  }
+
+  function wiiRow(w) {
+    const s = w.setup;
+    const row = h("div", `wii-row${w.level ? ` ${w.level}` : ""}`);
+    const text = h("div", "wii-row-text");
+    const head = h("span", "wii-row-head");
+    head.append(h("span", "wii-name fit", w.name));
+    if (s && s.name.toLowerCase() !== w.name.toLowerCase()) head.append(h("span", "chip", s.name));
+    if (s && onStream().includes(s.id)) head.append(h("span", "chip air", "On air"));
+    text.append(head, h("span", "wii-line", w.line));
+    if (w.title) text.title = w.title;
+    row.dataset.wii = w.id;
+    const asks = () => ([...$("wii-list").children].find((x) => x.dataset.wii === w.id) || row).querySelector(".wii-row-ask");
+    const use = h("label", "switch");
+    const box = Object.assign(h("input"), { type: "checkbox", checked: w.on, disabled: !!w.fixed });
+    box.dataset.key = `wii:${w.id}:use`;
+    box.setAttribute("aria-label", `Use ${w.name}`);
+    use.title = w.fixed ? "Main is always followed" : w.on ? `Stop using ${w.name}: its tab goes, and the app lets it go. Its replays stay`
+      : `Use ${w.name} on stream: the app connects to it, scores its games and draws them`;
+    box.addEventListener("change", () => {
+      box.disabled = true; // one press at a time: adding one takes a moment
+      wiiPress("/api/wii-link/use", { ...w.who, on: box.checked }, asks, box.checked
+        ? { said: (r) => (r.id === "main" ? `${w.name} is Main` : `${w.name} is in use. It has a tab at the top`), yes: "Use it", failed: `Couldn't use ${w.name}` }
+        : { said: () => `${w.name} isn't used any more`, yes: "Turn it off", failed: `Couldn't turn ${w.name} off` });
+    });
+    use.append(box, h("span", "", "Use"));
+    row.append(text, use);
+    if (s) {
+      const seg = h("div", "seg wii-ways");
+      seg.setAttribute("role", "group");
+      seg.setAttribute("aria-label", `What happens to ${w.name}'s games`);
+      for (const [way, label, title] of WII_WAYS) {
+        const b = button("key mini", label);
+        b.dataset.key = `wii:${w.id}:${way}`;
+        b.title = title(w.name);
+        light(b, wayOf(s) === way);
+        b.addEventListener("click", () => setWay(s.id, way, asks));
+        seg.append(b);
+      }
+      row.append(seg);
+    }
+    row.append(h("div", "wii-row-ask"));
+    return row;
+  }
+
+  const renderWiiLink = guard("Wiis block", () => {
+    if (!wiiLink) return;
+    const on = !!wiiLink.enabled;
+    const rows = wiiRows();
+    const list = $("wii-list");
+    if (!list.querySelector(".confirm")) {
+      const says = rows.map((w) => ({ ...w, setup: w.setup && [w.setup.id, w.setup.name, wayOf(w.setup), onStream().includes(w.setup.id)] }));
+      // A box pressed and refused is drawn again too, though the row reads the same.
+      if ([...list.querySelectorAll("input")].some((b, i) => !rows[i] || b.checked !== rows[i].on || b.disabled !== !!rows[i].fixed)) delete list.dataset.says;
+      drawWhen(list, says, () => (rows.length ? rows.map(wiiRow)
+        : [h("div", "empty-note", on ? "No Wii found yet. Start Melee on one and it's here within 10 seconds. If it isn't, look at Wii network, below." : "No Wii yet: connect one in the Slippi Launcher's Console Mirror.")]));
+    }
+    $("wii-link-notes").replaceChildren(...(wiiLink.notes || []).map((note) => {
       const r = h("div", "obs-check " + (WII_LEVELS[note.level] || "note"));
       r.append(h("span", "issue-text", note.text));
       return r;
     }));
+    $("wii-hint").textContent = on ? "The first Wii you turn on is Main; each one after it gets its own tab. Give every Wii a nickname of its own, and keep the Slippi Launcher closed."
+      : "The Slippi Launcher has the Wiis: press Connect, then Mirror, on each one there.";
+    if (!$("wii-launcher-ask").firstChild) $("wii-launcher").checked = !on;
     $("btn-wii-add").disabled = !on;
-    $("wii-relay").checked = !!v.relay?.on;
-    $("wii-relay-lan").checked = !!v.relay?.lan;
-    $("wii-relay-lan").disabled = !v.relay?.on;
-
-    const linked = (v.wiis || []).filter((w) => w.state === "connected").length;
-    setSum("sum-wiis", on ? `${linked} of ${(v.wiis || []).length} connected` : "Off");
+    const used = rows.filter((w) => w.on);
+    const bad = used.filter((w) => w.level === "warn").length;
+    setSum("sum-wiis", `${used.length} in use${bad ? ` · ${bad} to look at` : ""}${on ? "" : " · Slippi Launcher"}`);
   });
 
-  $("wii-link-on").addEventListener("change", (e) => linkAct("/api/wii-link/enabled", { on: e.target.checked }));
-  $("wii-relay").addEventListener("change", (e) => linkAct("/api/wii-link/relay", { on: e.target.checked }));
-  $("wii-relay-lan").addEventListener("change", (e) => linkAct("/api/wii-link/relay", { lan: e.target.checked }));
+  $("wii-launcher").addEventListener("change", (e) => wiiPress("/api/wii-link/enabled", { on: !e.target.checked }, $("wii-launcher-ask"),
+    { said: (r) => (r.enabled ? "The app has the Wiis: keep the Slippi Launcher closed" : "The Slippi Launcher can have the Wiis: press Connect, then Mirror, on each one"), yes: "Change it", failed: "Couldn't change it" }));
   const addWii = async () => {
     const [ip, port] = $("wii-add-ip").value.trim().split(":");
     if (!ip) return;
-    const r = await linkAct("/api/wii-link/connect", { ip, port: port || undefined });
+    const r = await wiiPress("/api/wii-link/connect", { ip, port: port || undefined }, null, { said: () => `Connecting to ${ip}. Turn it on under Wiis once its name is there`, failed: "Couldn't connect" });
     if (r.ok) $("wii-add-ip").value = "";
   };
   $("btn-wii-add").addEventListener("click", addWii);
   $("wii-add-ip").addEventListener("keydown", (e) => { if (e.key === "Enter") addWii(); });
 
-  // The header's Wii light, only with the link on: green with every setup's Wii
+  // The header's Wii light, only while the app has the Wiis: green with every setup's
   // connected; red when one on stream isn't, amber when another isn't.
   const renderWiiLed = guard("wii-led", () => {
     const el = $("led-wii");
@@ -6731,12 +6812,12 @@
   /** A Wii whose player can't stay up, and one that's on the network with nothing connected to it, for the lines under the header. */
   function wiiIssues() {
     const down = ((wiis && wiis.setups) || []).filter((w) => w.player && w.player.why)
-      .map((w) => ({ id: `player:${w.id}`, level: onStream().includes(w.id) ? "error" : "warn", text: `${w.name}'s player can't run: ${w.player.why}. Until it does, use the Slippi mirror (Settings, Wii, Side setups)`, fix: { label: "Try again", action: "restart-player", input: w.id } }));
-    const taken = !wiiLink?.enabled ? [] : ((wiis && wiis.setups) || []).filter((w) => /^Another program/.test(linkOf(w)?.reason || "") && linkOf(w).state !== "off")
+      .map((w) => ({ id: `player:${w.id}`, level: onStream().includes(w.id) ? "error" : "warn", text: `${w.name}'s player can't run: ${w.player.why}. If it stays down: Settings, Wii, Wiis, Use the Slippi Launcher instead`, fix: { label: "Try again", action: "restart-player", input: w.id } }));
+    const taken = !wiiLink?.enabled ? [] : ((wiis && wiis.setups) || []).filter((w) => /^Another program/.test(unlinked(w) || ""))
       .map((w) => ({ id: `taken:${w.id}`, level: onStream().includes(w.id) ? "error" : "warn", text: `Another program has ${w.name}'s Wii, so its games aren't followed. Quit the Slippi Launcher` }));
     if (!several()) return down.concat(taken);
-    return down.concat(taken,wiis.setups.filter((w) => w.unconnected && (w.tracking || onStream().includes(w.id)))
-      .map((w) => ({ id: `wii:${w.id}`, level: "warn", text: `${w.name} is on the network and nothing is connected to it, so its games ${w.tracking ? "aren't followed" : "can't be shown"}. In ${wiiLink?.enabled ? "Settings, Wii, Wiis" : "the Slippi Launcher's console page"}, press Connect on ${w.nick}` })));
+    return down.concat(taken,wiis.setups.filter((w) => w.unconnected && !(wiiLink?.enabled && unlinked(w) === null) && (w.tracking || onStream().includes(w.id)))
+      .map((w) => ({ id: `wii:${w.id}`, level: "warn", text: `${w.name} is on the network and nothing is connected to it, so its games ${w.tracking ? "aren't followed" : "can't be shown"}. ${wiiLink?.enabled ? "The app is connecting to it" : `In the Slippi Launcher's console page, press Connect on ${w.nick}`}` })));
   }
 
   async function openTab(id) {
@@ -6801,7 +6882,7 @@
     autoKey.hidden = !wiis.auto;
     light(autoKey, !!auto.overlay);
     setTitle(autoKey, auto.overlay ? "The Wiis with a set being played go on stream by themselves. Press to stop, or put a Wii on yourself"
-      : "Let the app put the Wiis with a set being played on stream: one alone, or several together. Friendlies setups and closed mirrors are left out");
+      : "Let the app put the Wiis with a set being played on stream: one alone, or several together. Friendlies setups and Wiis with no picture are left out");
     const note = $("air-note");
     note.hidden = !rows.length || !auto.overlay || !auto.note;
     if (!note.hidden && note.textContent !== `Auto: ${auto.note}`) note.textContent = `Auto: ${auto.note}`;
@@ -6956,6 +7037,7 @@
       return w.player.why ? ["Player down", `Our own player can't run: ${w.player.why}`]
         : w.player.up ? ["Player ready", "Our own player shows its games: no mirror is needed"] : ["Player starting", "Our own player is starting"];
     }
+    if (wiiLink?.enabled && !w.mirror) return ["No picture", "Its games are scored. Our own player isn't drawing them: Settings, Wii"];
     if (w.mirror === true) return ["Mirror open", "The Slippi Launcher's mirror of it is open"];
     if (w.mirror === false) return ["Mirror closed", "Its score is kept without a mirror. It needs one to go on stream"];
     return ["", ""];
@@ -7016,32 +7098,20 @@
     renderSetsOn();
     renderWiiLines();
     renderAlerts();
-    renderSides();
+    renderWiiLink();
   });
 
   /** The open tab's Wii is a friendlies setup. */
   const isFriendlies = () => { const w = wiiOf(tab); return !!w && !w.tracking; };
 
-  /** A Wii made a friendlies setup, or a tournament one again. It asks in `slot` when that takes a set off its scoreboard. */
+  /** A Wii made a friendlies setup, or a tournament one again. It asks in `slot` (a node, or what finds it) when that takes a set off its scoreboard. */
   async function setFriendlies(w, on, slot, sure = false) {
     const r = await api("/api/setups/update", { id: w.id, tracking: !on, sure });
     if (r.ok) toast(on ? `${w.name} is a friendlies setup` : `Following ${w.name}'s games again, from its next one`, true);
     else if (r.confirm) {
-      confirmIn(slot, {
+      confirmIn(typeof slot === "function" ? slot() : slot, {
         html: rich({ b: r.error }, ". It comes off for friendlies."),
         yes: "Friendlies", onYes: () => setFriendlies(w, on, slot, true), onNo: () => renderWiis(),
-      });
-    } else toast(`Couldn't change that: ${r.error || "no answer from the app"}`, false);
-    return r;
-  }
-  /** Our own player, or the mirror. Asks first when the picture on stream would go black. */
-  async function setPlayer(w, on, slot, sure = false) {
-    const r = await api("/api/setups/update", { id: w.id, player: on, sure });
-    if (r.ok) toast(on ? `${w.name}'s games are drawn by our own player` : `${w.name}'s games are drawn by the Slippi mirror`, true);
-    else if (r.confirm) {
-      confirmIn(slot, {
-        html: rich({ b: r.error }, "."),
-        yes: on ? "New player" : "Slippi mirror", onYes: () => setPlayer(w, on, slot, true), onNo: () => renderSides(),
       });
     } else toast(`Couldn't change that: ${r.error || "no answer from the app"}`, false);
     return r;
@@ -7074,148 +7144,6 @@
     followed = true; // a game already on over there isn't one starting
     renderWiis();
   }
-
-  // ── Side setups ──
-  // Settings, Wii: the Wiis beside Main (lib/setups/manage.js).
-
-  let folders = null; // the Wiis connected with no setup, and the Launcher's, once asked for
-
-  async function sideAct(path, body, ok, failed) {
-    const r = await act(path, body, ok, failed);
-    if (r.ok) folders = null;
-    return r;
-  }
-
-  async function findFolders() {
-    const r = await api("/api/settings/launcher");
-    const linked = wiiLink?.enabled ? wiiLink.wiis.filter((w) => !w.setup && w.state === "connected").map((w) => ({ path: w.folder, label: `${w.nick || w.ip} (connected)`, newestMs: null })) : [];
-    folders = linked.concat(((r.ok && r.folders) || []).filter((f) => !linked.some((l) => samePath(l.path, f.path))));
-    if (!r.ok && !linked.length) toast(r.error || "Couldn't read the Slippi Launcher's settings", false);
-    renderSides();
-  }
-
-  /** One field of a Wii's row: sent when it's left, put back by Escape or a refusal. */
-  function sideField(w, name, label, value, send, attrs = {}) {
-    const wrap = h("label", "field");
-    const input = h("input", "");
-    Object.assign(input, { type: "text", spellcheck: false, autocomplete: "off", ...attrs });
-    input.dataset.key = `side:${w.id}:${name}`;
-    input.value = value;
-    input.dataset.was = value;
-    const back = () => { input.value = input.dataset.was; };
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") input.blur();
-      if (e.key === "Escape") { back(); input.blur(); }
-    });
-    input.addEventListener("change", async () => {
-      const v = input.value.trim();
-      if (v === input.dataset.was) return;
-      const r = await sideAct("/api/setups/update", { id: w.id, ...send(v) }, `${w.name}: ${label.toLowerCase()} saved`, `Couldn't save the ${label.toLowerCase()}`);
-      if (r.ok) input.dataset.was = v;
-      else back();
-    });
-    wrap.append(h("span", "", label), input);
-    return wrap;
-  }
-  const stationOf = (v) => ({ station: v === "" ? null : Number.isInteger(Number(v)) ? Number(v) : v }); // the app says what's wrong with the rest
-
-  function sideRow(w) {
-    const row = h("div", "side-row");
-    const main = w.id === "main";
-    const head = h("div", "side-row-head");
-    head.append(h("span", "wii-name fit", w.name));
-    if (onStream().includes(w.id)) head.append(h("span", "chip air", "On air"));
-    const asks = h("div");
-    const flip = (name, label, title, checked, press) => {
-      const wrap = h("label", "switch");
-      const box = Object.assign(h("input"), { type: "checkbox", checked });
-      box.dataset.key = `side:${w.id}:${name}`;
-      box.addEventListener("change", async () => {
-        const r = await press(box.checked);
-        if (!r.ok) box.checked = !box.checked;
-      });
-      wrap.append(box, h("span", "", label));
-      wrap.title = title;
-      return wrap;
-    };
-    const flips = h("span", "side-flips");
-    flips.append(
-      flip("hands", "Hands-off", w.tracking ? `The app names, reports and clears ${w.name}'s sets by itself` : `Waits while ${w.name} is a friendlies setup`, w.handsOff,
-        (on) => act("/api/hands-off", { on }, `Hands-off ${on ? "on" : "off"} for ${w.name}`, "Hands-off", w.id)),
-      flip("friendlies", "Friendlies", `Nothing on ${w.name} is scored, named or reported, and it can still go on stream`, !w.tracking,
-        (on) => setFriendlies(w, on, asks)));
-    if (w.player) {
-      flips.append(flip("player", "New player", w.player.on ? `Our own player draws ${w.name}'s games. Off: back to the Slippi Launcher's mirror, which has to be open` : `Draw ${w.name}'s games with our own player, in place of the Slippi Launcher's mirror`, w.player.on,
-        (on) => setPlayer(w, on, asks)));
-    }
-    head.append(flips);
-    row.append(head, asks, h("div", "wii-line", [w.folder || "No folder", w.missing && "not there", w.nick && `nickname ${w.nick}`].filter(Boolean).join(" · ")));
-    const fields = h("div", "side-fields");
-    if (!main) fields.append(sideField(w, "name", "Name", w.name, (name) => ({ name }), { maxLength: 20 }));
-    const station = sideField(w, "station", "Station", w.station ? String(w.station) : "", stationOf, { inputMode: "numeric", maxLength: 3, placeholder: "None" });
-    station.title = "Its station number on start.gg, if you use them: a set assigned there is tried first";
-    fields.append(station);
-    if (!main) {
-      fields.append(sideField(w, "folder", "Folder", w.folder || "", (folder) => ({ folder })));
-      const slot = h("div");
-      const off = key("Remove", "ghost mini");
-      off.title = `Take ${w.name} off the app. Its replays stay in its folder`;
-      off.addEventListener("click", () => removeSide(w, slot));
-      row.append(fields, off, slot);
-    } else row.append(fields);
-    return row;
-  }
-
-  /** Always asks: with what's on its scoreboard, when something is. */
-  function removeSide(w, slot) {
-    const go = () => sideAct("/api/setups/remove", { id: w.id, sure: true }, `${w.name} removed. Its replays are still in its folder`, `Couldn't remove ${w.name}`);
-    const { set } = wiiOf(w.id) || w; // as it is now, not when the row was drawn
-    const s = set && !set.reported ? set : null;
-    const on = s && (s.names.some(Boolean) ? vs(s.names) : "Games with no name");
-    confirmIn(slot, {
-      html: on ? rich({ b: on }, ` ${s.names.some(Boolean) ? "is" : "are"} on its scoreboard, not reported. Remove `, { b: w.name }, " anyway? Its replays stay.")
-        : rich("Remove ", { b: w.name }, "? Its replays stay in its folder."),
-      yes: "Remove it",
-      onYes: go,
-    });
-  }
-
-  const renderSides = guard("side setups", () => {
-    if (!wiis) return;
-    const { blocked, room, aside } = wiis;
-    const n = wiis.setups.length;
-    setSum("sum-sides", aside.length ? `${aside.join(", ")} set aside` : n > 1 ? `${n} Wiis` : "Main only");
-    // The names and scores change all night; the rows only when what they hold does.
-    const kept = wiis.setups.map(({ id, name, folder, nick, station, tracking, handsOff, missing, player }) => ({ id, name, folder, nick, station, tracking, handsOff, missing, player: player && player.on }));
-    const list = $("sides-list");
-    if (!list.contains(document.activeElement) && !list.querySelector(".confirm")) drawWhen(list, [kept, onStream()], () => wiis.setups.map(sideRow));
-
-    const why = blocked || (room ? "" : "That's all four: Main and three more.");
-    $("sides-note").textContent = [aside.length ? `${aside.join(" and ")} ${aside.length > 1 ? "come" : "comes"} back when this is cleared.` : "", why,
-      !wiiLink?.enabled && wiis.setups.some((w) => w.player) && "New player draws a Wii's games by itself: it needs Connect in the Slippi Launcher, not Mirror."].filter(Boolean).join(" ");
-    $("side-add").classList.toggle("gone", !!why);
-    const free = folders && folders.filter((f) => !wiis.setups.some((w) => w.folder && samePath(w.folder, f.path)));
-    drawWhen($("side-folders"), free, () => (!free ? [] : free.length ? free.slice(0, 8).map((f) => {
-      const b = key(f.label, "mini");
-      b.dataset.key = `side-folder:${f.path}`;
-      b.title = f.path + (f.newestMs ? `, newest replay ${new Date(f.newestMs).toLocaleString()}` : ", no replays yet");
-      b.addEventListener("click", () => { $("side-folder").value = f.path; $("side-name").focus(); });
-      return b;
-    }) : [h("span", "u-note", "No other Wii's folder on this PC. Connect the Wii first, under Wiis.")]));
-  });
-
-  $("sides-list").addEventListener("focusout", () => setTimeout(renderSides)); // what changed while it was being typed in
-  $("btn-side-find").addEventListener("click", findFolders);
-  $("btn-side-add").addEventListener("click", async () => {
-    const folder = $("side-folder").value.trim();
-    if (!folder) return toast("Pick its folder first", false);
-    $("btn-side-add").disabled = true;
-    const name = $("side-name").value.trim();
-    const r = await sideAct("/api/setups/add", { folder, ...(name && { name }), ...stationOf($("side-station").value.trim()) }, "Added. It has a tab at the top now", "Couldn't add it");
-    $("btn-side-add").disabled = false;
-    if (r.ok) for (const id of ["side-folder", "side-name", "side-station"]) $(id).value = "";
-    renderSides();
-  });
 
   // ── This device ─────────────────────────────────────────────────────────────
   // How the dock is on this screen: kept in this browser, never in the layout.
@@ -7267,7 +7195,6 @@
     art: () => fetchArt(),
     wiinet: () => fetchWiiNet(),
     wiis: () => fetchWiiLink(),
-    sides: () => renderSides(),
     theme: () => fetchSetup(),
     sources: () => fetchSetup(),
     hotkeys: () => fetchSetup(),
@@ -7284,7 +7211,7 @@
 
   // Said before anything of that tab's, so what follows is drawn for it.
   ov.on("tab", (t) => turnTo(t.id));
-  ov.on("setups", (v) => { wiis = v; renderWiis(); renderWiiLink(); renderWiiLed(); });
+  ov.on("setups", (v) => { wiis = v; renderWiis(); renderWiiLed(); });
   ov.on("asks", (list) => {
     asks = list;
     for (const { id, name, handsOff, autoReport } of list) {
@@ -7343,7 +7270,14 @@
   ov.select("setStats", (d) => { statsData = d; renderStats(); });
   ov.select("setRules", (r) => { setRules = r; renderRules(); renderNext(); });
 
+  ov.on("build", (id) => {
+    outdated = build != null && id !== build;
+    build ??= id;
+    renderAlerts();
+    reloadIfOld();
+  });
   ov.on("status", (s) => {
+    reloadIfOld();
     status = s;
     statusAt = Date.now();
     document.body.classList.remove("stale");
@@ -7377,7 +7311,7 @@
   ov.on("crew:notice", (n) => toast((n && n.text) || "Crew battle: check the stocks", !!(n && n.ok)));
   ov.on("settings", (st) => { settingsState = st; renderSettings(); renderFill(); });
   ov.on("wii-network", (v) => { wiiNet = v; renderWiiNet(); });
-  ov.on("wii-link", (v) => { wiiLink = v; renderWiiLink(); renderWiiLed(); renderWiis(); renderAlerts(); });
+  ov.on("wii-link", (v) => { wiiLink = v; renderWiiLink(); renderWiiLed(); if (wiis) renderWiis(); renderAlerts(); });
   ov.on("replays", (r) => { replays = r; renderReplays(); });
   ov.on("bracket-ops", (o) => { ops = o; renderOps(); renderSets(); renderActions(); renderWiiLines(); });
   ov.on("auto-report", renderAutoReport);

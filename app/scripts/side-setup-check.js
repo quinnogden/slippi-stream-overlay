@@ -19,25 +19,23 @@ const list = (names) => names.map((n) => `"${n}"`).join(", ");
  * @param {string|null} o.mainFolder — SLP_FOLDER
  * @param {(dir: string) => boolean} o.exists
  * @param {boolean} [o.bair] — the series is Bair Necessities
- * @param {boolean} [o.link] — the app's own Wii link is on
  */
-function checkWiis({ was, mainFolder, exists, bair = false, link = false }) {
+function checkWiis({ was, mainFolder, exists, bair = false }) {
   const friendlies = (name) => ({ status: "WARN", label: name, detail: "a friendlies setup: its games aren't scored, named or reported", fix: "In the dock, on its tab: Back to sets" });
   const mainOff = was.main?.tracking === false && !bair ? [friendlies("Main")] : [];
-  if (!was.sides.length) return [...mainOff, { status: "INFO", label: "Wiis", detail: "Main only (the dock's Settings, Wii, Side setups adds another)" }];
+  if (!was.sides.length) return [...mainOff, { status: "INFO", label: "Wiis", detail: "Main only (turning a second one on in the dock's Settings, Wii, adds it)" }];
   const rows = [...mainOff];
   const all = [...(mainFolder ? [{ name: "Main", folder: mainFolder }] : []), ...was.sides];
   for (const s of was.sides) {
     const nick = nickOf(s.folder);
     // Its window in OBS and its folder both go by the nickname: with two the same, one Wii's game is shown as the other's.
     const twin = all.find((x) => x !== s && nickOf(x.folder).toLowerCase() === nick.toLowerCase());
-    if (twin) rows.push({ status: "FAIL", label: s.name, detail: `it and ${twin.name} are both called ${nick}, so the app can't tell them apart`, fix: "Give each Wii its own nickname in its Slippi settings and in the Launcher, then pick its new folder in Settings, Wii, Side setups" });
-    else if (!exists(s.folder)) rows.push({ status: "WARN", label: s.name, detail: `its folder isn't there: ${s.folder}. None of its games are followed`, fix: "Connect it in the Slippi Launcher, which makes the folder, or pick another in Settings, Wii, Side setups" });
+    if (twin) rows.push({ status: "FAIL", label: s.name, detail: `it and ${twin.name} are both called ${nick}, so the app can't tell them apart`, fix: "Give each Wii its own nickname in its Slippi settings, then turn it off and on again in Settings, Wii" });
+    else if (!exists(s.folder)) rows.push({ status: "WARN", label: s.name, detail: `its folder isn't there: ${s.folder}. None of its games are followed`, fix: "Turn its Use off and on again in Settings, Wii, with the Wii on. With the Slippi Launcher, connect it there" });
     else if (!s.tracking) rows.push(friendlies(s.name));
     else rows.push({ status: "PASS", label: s.name, detail: `${nick}${s.station ? `, station ${s.station}` : ""}, reads ${s.folder}` });
   }
-  if (link) rows.push({ status: "WARN", label: "Wiis", detail: "the app's own Wii link is on, so only Main runs", fix: "Turn it off in Settings, Wii, Wiis" });
-  else if (bair) rows.push({ status: "INFO", label: "Wiis", detail: "Bair Necessities runs Main alone; the others are back with Hundred Acres" });
+  if (bair) rows.push({ status: "INFO", label: "Wiis", detail: "Bair Necessities runs Main alone; the others are back with Hundred Acres" });
   return rows;
 }
 
@@ -49,7 +47,7 @@ function checkPlayer({ was, player, missing }) {
   const on = [...(was.main?.player ? ["Main"] : []), ...was.sides.filter((s) => s.player).map((s) => s.name)];
   if (!player && !on.length) return [];
   const why = missing(player);
-  if (why) return [{ status: on.length ? "FAIL" : "WARN", label: "Own player", detail: `${why}${on.length ? `. ${on.join(" and ")} would be black on stream` : ""}`, fix: "Put WII_PLAYER right in app/config.local.js, or turn New player off in Settings, Wii, Side setups" }];
+  if (why) return [{ status: on.length ? "FAIL" : "WARN", label: "Own player", detail: `${why}${on.length ? `. ${on.join(" and ")} would be black on stream` : ""}`, fix: "Put WII_PLAYER right in app/config.local.js, or tick Use the Slippi Launcher instead in Settings, Wii" }];
   return [{ status: "PASS", label: "Own player", detail: on.length ? `draws ${on.join(", ")}` : "set up, and every Wii is on the Slippi mirror" }];
 }
 

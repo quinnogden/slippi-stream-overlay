@@ -56,7 +56,7 @@ const config = {
   // null = the file picked in OBS. Usually set from the dock's Accounts and folders.
   BAIR_VIDEO_FOLDER: null,
 
-  // Where the app's own Wii link (the dock's Wiis, off until turned on) writes
+  // Where the app's own Wii link (the dock's Wiis) writes
   // the games of a Wii that's neither Main nor a side setup, one folder per Wii
   // (theirs go to their own). null = "Slippi Wii" in your home
   // folder. Keep it out of OneDrive: a live replay synced mid-game can stall

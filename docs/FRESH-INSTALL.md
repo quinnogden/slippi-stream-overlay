@@ -99,7 +99,7 @@ You don't need any old data. You need **one** file: `config.local.js`, for `SLP_
 | `app/data/crews.json` | the dock's Crew battle block, on Save | none | Leave it absent. |
 | `app/data/dock-layout.json` | the dock's Edit pages, on Save | none | Leave it absent: each series opens on its own pages. Copy it from another machine to bring your pages along. |
 | `app/data/settings.json` | the dock's Settings → Accounts | none | Leave it absent. Holds the keys and folders set there, and wins over `config.local.js`. **Secret**: don't copy it around. |
-| `app/data/setups.json`, `live-state-<id>.json` | the dock's Side setups | none | Leave them absent. The other Wiis, and each one's scoreboard. |
+| `app/data/setups.json`, `live-state-<id>.json` | the dock's Wiis | none | Leave them absent. The other Wiis, and each one's scoreboard. |
 | `app/data/live-scores.json` | the score sent during a set | none | Leave it absent. It lists the scores the app has up on start.gg, so a restart can still take a wrong one off |
 | `app/data/hands-off.json`, `hands-off-<id>.json` | hands-off sets | none | Leave them absent. Whether it's on, and the sets waiting for a name: don't delete them mid-event. |
 | `app/data/scene-switcher.json` | the dock's Scene switcher | none | Leave it absent. |
@@ -136,7 +136,7 @@ Then replace the three sample players with your own. **Don't leave them in**: a 
 
 ## Phase 3 — Slippi **[you]**
 
-- [ ] The Wii connected, one way or the other ([WII.md](WII.md)): **Settings → Wii → Wiis → Link** on and the Slippi Launcher closed (the picture then needs our own player), or the Slippi Launcher running, connected in **mirror/spectate** mode
+- [ ] The Wii connected, one way or the other ([WII.md](WII.md)): **Settings → Wii**, **Use the Slippi Launcher instead** unticked, **Use** on for the Wii and the Launcher closed (the picture then needs our own player), or that box ticked and the Launcher connected in **mirror/spectate** mode
 - [ ] It is writing a live `.slp` into `SLP_FOLDER` (start a game and watch a file appear)
 - [ ] **[claude]** With the app running, the dock's **Slippi** light is green and a game start logs `[bridge] New game file: …`
 
@@ -171,7 +171,7 @@ The dock's **Settings → This PC** lists every url with a copy button. All are 
 - [ ] Canvas **1920 × 1080** (Settings → Video)
 - [ ] On each source: **uncheck "Shutdown source when not visible"** and **"Refresh browser when scene becomes active"** — otherwise the side panel's rotation and the socket restart on every scene change
 - [ ] **Stats popup art**: not in the repo apart from the VS screen pack (committed upscaled, already installed) — the dock's **Settings → This PC → Art packs → Download all** fetches the portrait sets and stage pictures (~250 MB from GitHub) into `overlays/assets/packs/`. Do it before the event, on a good connection, not on venue Wi-Fi. Preflight lists any that are missing. The app logs `[set-stats] Portraits: …` at startup; Settings → Stats popup says when none is downloaded and picks which set draws the characters. Without them the popup works, just without characters and stage pictures
-- [ ] *More than one Wii:* add them in the dock, then `node app/scripts/side-setup-obs.js --dry-run`, then without it ([SEVERAL-WIIS.md](SEVERAL-WIIS.md#setting-obs-up)). Export the scene collection first
+- [ ] *More than one Wii:* turn them on in the dock (Settings → Wii), then `node app/scripts/side-setup-obs.js --dry-run`, then without it ([SEVERAL-WIIS.md](SEVERAL-WIIS.md#setting-obs-up)). Export the scene collection first
 - [ ] *Our own Wii player, in place of the Slippi mirror:* its plugin, `WII_PLAYER` and the OBS script ([WII.md](WII.md#our-own-player-libconsoleplayersjs))
 - [ ] **Highlights geometry** must match the clip and cam sources' transforms or you get a visible gap between frame and footage. Don't edit CSS — copy the numbers out of OBS's **Edit Transform** and pass them on the URL (`?clip=x,y,w,h&cam=y,w,h&camx=leftX,rightX`), then load it once with `?guides=1` to check the labelled rectangles against OBS. Defaults assume clip `480,140 960×800` and cams at `0,288` / `1454,288`, each `466×504` (running right up to the clip's frame). The clip feed script's `--clip/--cam/--camx` take the same numbers when they differ.
 

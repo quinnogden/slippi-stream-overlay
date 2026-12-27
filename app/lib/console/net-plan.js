@@ -123,13 +123,11 @@ function networkKey(adapter, neighbours) {
  */
 function plan({ mode, adapter, adapters, neighbours, wiis, remembered, reject = null, launcher }) {
   const notes = [];
-  const wii = wiis[0] ?? null;
-
   if (!adapter) {
     notes.push(mode === "direct"
       ? { level: "error", text: "No adapter here is at 192.168.137.1, so this PC isn't sharing its connection over the cable (or the cable's out, or the Wii's off). In Network Connections, open the adapter with the internet → Properties → Sharing, tick \"Allow other network users to connect\", and pick the adapter the Wii's cable is in." }
       : { level: "error", text: "This PC isn't on a network with a router. Plug it into the venue's router or switch (or join its Wi-Fi), then Scan." });
-    if (wii) notes.push(wiiWhere(wii, adapters, null));
+    for (const wii of wiis) notes.push(wiiWhere(wii, adapters, null));
     // The cable's address doesn't depend on today's network: the slot can be
     // typed before sharing is on.
     const settings = mode === "direct"
@@ -153,7 +151,7 @@ function plan({ mode, adapter, adapters, neighbours, wiis, remembered, reject = 
     address = null;
   }
   if (!address) {
-    const picked = pickAddress(range, (n) => !holder(intToIp(n)) && intToIp(n) !== reject && intToIp(n) !== adapter.address);
+    const picked = pickAddress(range, (n) => !holder(intToIp(n)) && !wiis.some((w) => w.ip === intToIp(n)) && intToIp(n) !== reject && intToIp(n) !== adapter.address);
     address = picked == null ? null : intToIp(picked);
   }
   if (!address) notes.push({ level: "error", text: `Every address from ${intToIp(range[0])} to ${intToIp(range[1])} answered the scan. Use the slot's automatic setting here.` });
@@ -167,27 +165,30 @@ function plan({ mode, adapter, adapters, neighbours, wiis, remembered, reject = 
     dns2: dns[1] ?? "",
   };
 
-  if (wii) notes.push(wiiWhere(wii, adapters, adapter, address));
-  else notes.push({ level: "info", text: "No Wii heard yet. A Wii in Slippi Nintendont announces itself every 10 seconds while nothing's connected to it: boot Melee on it, or check that Windows Firewall lets Node receive on this network." });
+  for (const wii of wiis) notes.push(wiiWhere(wii, adapters, adapter));
+  if (!wiis.length) notes.push({ level: "info", text: launcher.length ? "No Wii is looking for a connection. One the Slippi Launcher is connected to doesn't show here." : "No Wii found yet. Start Melee on it in Slippi Nintendont: it's found within 10 seconds. If it isn't, look at its cable and its address, and check that Windows Firewall lets Node receive on this network." });
 
-  // Where the Launcher should point: the Wii where it is now, if it's in reach.
-  const target = wii && inSubnet(net, wii.ip) ? wii.ip : address;
+  // Where the Launcher should point: a Wii where it is now, if one's in reach. An address on
+  // this network that nothing is heard at may well be right: a Wii with a client is silent.
+  const near = wiis.filter((w) => inSubnet(net, w.ip)).map((w) => w.ip);
+  const target = near[0] ?? address;
   for (const c of launcher) {
-    if (target && c.ip !== target) notes.push({ level: "warn", text: `The Slippi Launcher's console mirror points at ${c.ip}. Change it to ${target} (Launcher → Console Mirror → the connection's Edit).` });
+    const lost = !inSubnet(net, c.ip) || (near.length === 1 && launcher.length === 1);
+    if (target && lost && c.ip !== target && !near.includes(c.ip)) notes.push({ level: "warn", text: `The Slippi Launcher's console mirror points at ${c.ip}. Change it to ${target} (Launcher → Console Mirror → the connection's Edit).` });
   }
   return { key, settings, remember: address, notes };
 }
 
-/** One note on where the last Wii heard is, against this setup's network. */
-function wiiWhere(wii, adapters, adapter, address) {
-  const name = `The Wii "${wii.nick || "?"}"`;
+/** One note on where a Wii is, against this setup's network. */
+function wiiWhere(wii, adapters, adapter) {
+  const name = wii.nick || "A Wii";
+  if (wii.connected) return { level: "ok", text: `${name}: connected, at ${wii.ip}` };
   if (adapter && inSubnet(subnetOf(adapter.address, adapter.mask), wii.ip)) {
-    if (wii.ip === address) return { level: "ok", text: `${name} is on its address, ${wii.ip}.` };
-    return { level: "info", text: `${name} is at ${wii.ip} right now. Give its slot the address below so it stays there.` };
+    return { level: "ok", text: wii.heard ? `${name}: ready to connect, at ${wii.ip}` : `${name}: quiet now, last at ${wii.ip}. It's off, or another program is connected to it` };
   }
   const other = adapters.find((a) => inSubnet(subnetOf(a.address, a.mask), wii.ip));
-  if (other) return { level: "warn", text: `${name} is on ${other.name}'s network (${wii.ip}), not this setup's. Switch the card to the other setup, or press Use on the right slot in Wii Network Tools.` };
-  return { level: "warn", text: `${name} is announcing itself from ${wii.ip}, which isn't on any of this PC's networks, so nothing here can reach it. Its slot is still set for another network: type the address below into the slot this setup uses.` };
+  if (other) return { level: "warn", text: `${name} is on ${other.name}'s network (${wii.ip}), not this setup's. Pick the other setup above, or press Use on the right slot in Wii Network Tools.` };
+  return { level: "warn", text: `${name} is at ${wii.ip}, which isn't on any of this PC's networks, so nothing here can reach it. Its slot is still set for another network: type the address below into the slot this setup uses.` };
 }
 
 /**

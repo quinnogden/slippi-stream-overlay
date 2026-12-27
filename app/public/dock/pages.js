@@ -247,6 +247,12 @@
     const FOLLOWED = { game: "A game started", report: "The set was reported" };
     /** Something on the page is half done: a question, a drag, a form, names not sent. */
     const HALF_DONE = [".sheet.open", ...["report-confirm", "clear-confirm", "name-confirm", "auto-report", "edit-ask"].map((id) => `#${id} .confirm`), ...[".confirm", ".dragging", ".dirty", ".soon-form", ".pl-edit", ".ops-actions"].map((s) => `#cols ${s}`), ".choosing"].join(", ");
+    /** Whether a reload would lose something, on this page or any other. */
+    const unsaved = () => {
+      const el = document.activeElement;
+      return !!draft() || typing() || !!document.querySelector(HALF_DONE) || !!document.querySelector("[data-dirty], .dirty, .soon-form, .pl-edit")
+        || !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !["checkbox", "radio"].includes(el.type));
+    };
 
     /** @param {"game"|"report"} what — has just happened: its page opens, unless that would pull this one from under someone */
     function follow(what) {
@@ -900,6 +906,6 @@
       place();
     }
 
-    return { openBlock, closeSheet, isShown, goTo, follow, setSeries, setLayouts, renderScoreLine, start() { renderBar(); place(); } };
+    return { openBlock, closeSheet, isShown, unsaved, goTo, follow, setSeries, setLayouts, renderScoreLine, start() { renderBar(); place(); } };
   };
 })();

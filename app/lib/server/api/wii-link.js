@@ -1,35 +1,31 @@
 /**
- * The dock's Wiis (lib/console/wii-link.js): the app's own link to
- * the Wiis on or off, connecting and letting go of each, which one is Main,
- * the relay. Every answer is the block's whole view.
+ * The dock's Wiis (lib/console/wii-link.js, lib/setups/manage.js): each one
+ * used on stream or not, and who connects to them. Every answer that's done is
+ * the block's whole view.
  */
 
-function register(app, { wiiLink, manage = null, settings = null }) {
-  if (!wiiLink) {
+function register(app, { wiiLink, manage = null }) {
+  if (!wiiLink || !manage) {
     app.use("/api/wii-link", (req, res) => res.status(503).json({ ok: false, error: "The Wii link isn't running" }));
     return;
   }
-  const view = (res, r) => (r && !r.ok
-    ? res.status(400).json(r)
-    : res.json({ ok: true, ...wiiLink.snapshot() }));
-  const key = (req) => String(req.body?.key ?? "");
+  const view = (res, r = { ok: true }) => (r.ok ? res.json({ ...r, ...wiiLink.snapshot() }) : res.status(409).json(r));
 
   app.get("/api/wii-link", (req, res) => view(res));
-  app.post("/api/wii-link/enabled", (req, res) => view(res, wiiLink.setEnabled(req.body?.on === true)));
-  app.post("/api/wii-link/connect", (req, res) => {
-    const b = req.body ?? {};
-    view(res, wiiLink.connect({ key: b.key || null, mac: b.mac || null, ip: b.ip || null, port: b.port }));
+
+  // { key | mac | id | folder, on, sure? }: a Wii used on stream, or not: connected, given a tab (the first is Main), drawn by our own player. { confirm: true } with what would be lost, until `sure`.
+  app.post("/api/wii-link/use", (req, res) => {
+    const { key, mac, id, folder, on, sure } = req.body ?? {};
+    view(res, manage.use({ key, mac, id, folder, on: on === true, sure: sure === true }));
   });
-  app.post("/api/wii-link/disconnect", (req, res) => view(res, wiiLink.disconnect(key(req))));
-  // Main is whichever Wii's games go to SLP_FOLDER, so this one's folder becomes it.
-  app.post("/api/wii-link/main", (req, res) => {
-    const folder = wiiLink.folder(key(req));
-    const error = !folder ? "No such Wii" : manage?.mainFolderError(folder);
-    if (error) return view(res, { ok: false, error });
-    const r = settings.save({ SLP_FOLDER: folder });
-    view(res, r.ok ? null : r);
-  });
-  app.post("/api/wii-link/forget", (req, res) => view(res, wiiLink.forget(key(req))));
+
+  // { on, sure? }: off, the Slippi Launcher connects to the Wiis and its mirror draws them.
+  app.post("/api/wii-link/enabled", (req, res) => view(res, manage.setLink(req.body?.on === true, req.body?.sure === true)));
+
+  // { ip, port? }: a Wii whose announcements don't reach this PC.
+  app.post("/api/wii-link/connect", (req, res) => view(res, wiiLink.connect({ ip: String(req.body?.ip ?? ""), port: req.body?.port })));
+
+  // { on?, lan? }: each Wii's game passed on to other programs (console/wii-relay.js). It has no key in the dock.
   app.post("/api/wii-link/relay", (req, res) => {
     const b = req.body ?? {};
     view(res, wiiLink.setRelay({ on: typeof b.on === "boolean" ? b.on : null, lan: typeof b.lan === "boolean" ? b.lan : null }));

@@ -74,7 +74,6 @@ test("a Wii with no folder warns; two with one nickname fail, Main's too, whatev
   assert.deepStrictEqual(wiis([side("side", path.resolve("/slp/side"))], { exists: () => false }), ["WARN side"]);
   assert.deepStrictEqual(wiis([side("side", path.resolve("/other/MAIN"))]), ["FAIL side"]);
   assert.deepStrictEqual(wiis([side("side", path.resolve("/a/side")), side("side2", path.resolve("/b/side"))]), ["FAIL side", "FAIL side2"]);
-  assert.deepStrictEqual(wiis([side("side", path.resolve("/slp/side"))], { link: true }), ["PASS side", "WARN Wiis"]);
 });
 
 test("--offline touches nothing live", () => {

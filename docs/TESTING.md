@@ -121,7 +121,7 @@ src.getStatus = () => ({ connected: true, detail: "mock" });
 node app/scripts/fake-wii.js "C:/path/to/Game.slp" --nick "Fake Wii" --loop
 ```
 
-With the app up, turn on **Settings → Wii → Wiis → Link**: the fake Wii is heard on this PC, Connect it, press **Use for Main** (or **Add as a side**), and its games score like a real Wii's. A second at once needs its own `--port 51442 --mac 02:00:00:00:00:02`, and is added by address (`127.0.0.1:51442`): an announcement doesn't say which port, so Connect on a heard one tries 51441. `tests/wii-link.test.js` drives the link against it.
+With the app up, the fake Wii is listed under **Settings → Wii → Wiis**. Turn on **Use** (the first is Main, the next gets a tab), and its games score like a real Wii's. A second at once needs its own `--port 51442 --mac 02:00:00:00:00:02`, and is added by address (**Wii network → A Wii isn't found**, `127.0.0.1:51442`) before its Use is turned on: an announcement doesn't say which port, so a heard one is tried on 51441. `tests/wii-link.test.js` drives the link against it.
 
 ---
 

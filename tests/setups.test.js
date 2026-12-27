@@ -46,7 +46,7 @@ const { EventEmitter } = require("events");
 const { createControlStatus } = require("../app/lib/server/control-status");
 const { loadCapture, startBracket } = require("./helpers/fake-startgg");
 const sandbox = require("./helpers/overlay-sandbox");
-const { root, PORTS, rig, play, routes, dock, until, plays, starts, ends, onIt, load, score, tick, wait, cleanUp } = require("./helpers/setups-rig");
+const { root, PORTS, rig, play, routes, linked, dock, until, plays, starts, ends, onIt, load, score, tick, wait, cleanUp } = require("./helpers/setups-rig");
 
 let failed = 0;
 const say = console.log;
@@ -594,35 +594,69 @@ async function test(name, fn) {
     d.close(); r.done();
   });
 
-  await test("Side setups adds, names and removes a Wii from the dock", async () => {
+  /** A Wii's row in the dock's Wiis, its switch pressed, and one of its three keys. */
+  const wiiList = (d) => {
+    const row = (nick) => d.$("#wii-list").querySelectorAll(".wii-row").find((x) => x.querySelector(".wii-name").textContent === nick);
+    const box = (nick) => row(nick)?.querySelector("input");
+    return { row, box, text: () => d.$("#wii-list").textContent,
+      use: (nick, on) => { const b = box(nick); b.checked = on; sandbox.fire(b, "change"); },
+      way: (nick, label) => d.click(row(nick).querySelector(".wii-ways"), label),
+      ways: (nick) => row(nick).querySelectorAll(".wii-ways .key").filter((b) => b.classList.contains("lit")).map((b) => b.textContent) };
+  };
+
+  await test("the dock lists the Wiis on the network, and one switch uses each: the first is Main, the next has its own tab, and off lets it go", async () => {
+    const r = await rig();
+    const wiiLink = linked(r, ["back", "slp-main", "side"]);
+    const d = await dock(r, { wiiLink });
+    const w = wiiList(d);
+    await until(() => w.row("side"), "the Wiis that were heard");
+    assert.ok(["back", "slp-main", "side"].every((n) => !w.box(n).checked));
+    // The first turned on is Main, whatever it's called: its games go where Main reads.
+    w.use("back", true);
+    await until(() => w.box("back").checked && !w.box("back").disabled, "in use");
+    assert.deepStrictEqual([path.basename(r.shared.config.SLP_FOLDER), r.setups.all().length], ["back", 1]);
+    w.use("side", true);
+    await until(() => r.setups.get("side") && w.box("side").checked, "a setup of its own");
+    assert.deepStrictEqual(wiiLink.snapshot().wiis.map((x) => [x.nick, x.setup, x.state]), [["back", "main", "connected"], ["side", "side", "connected"]]);
+    await until(() => !d.$("#wii-tabs").hidden, "its tab");
+    // On stream it stays; with a set on its scoreboard it's asked about.
+    r.setups.setOnAir("side");
+    w.use("side", false);
+    await until(() => /is on stream/.test(d.$("#toast").textContent) && w.box("side").checked, "refused, and still on");
+    r.setups.setOnAir("main");
+    await load(r.setups.get("side"), r.open[0]);
+    w.use("side", false);
+    await until(() => /on Side's scoreboard/.test(w.text()), "it asks");
+    assert.ok(r.setups.get("side"));
+    d.click(w.row("side").querySelector(".confirm"), "Turn it off");
+    await until(() => !r.setups.get("side") && !w.box("side")?.checked, "gone");
+    await until(() => d.$("#wii-tabs").hidden, "and no tabs");
+    assert.strictEqual(wiiLink.clients.get("side").state, "off", "let go");
+    // Main off is only let go; the next one turned on is Main.
+    w.use("back", false);
+    await until(() => w.row("back") && !w.box("back").checked, "Main's Wii let go");
+    await until(() => /No Wii is Main/.test(d.$("#wii-link-notes").textContent), "and that the next one will be");
+    w.use("slp-main", true);
+    await until(() => path.basename(r.shared.config.SLP_FOLDER) === "slp-main", "another Wii is Main");
+    d.close(); r.done(); wiiLink.stop();
+  });
+
+  await test("a dock left open across an update reloads itself, once nothing on it is half typed", async () => {
     const r = await rig();
     const d = await dock(r);
-    d.D.openBlock("sides");
-    const folder = path.join(r.dataDir, "spectate", "side");
-    const add = () => sandbox.fire(d.$("#btn-side-add"), "click");
-    d.$("#side-folder").value = folder;
-    add();
-    await until(() => /isn't there yet/.test(d.$("#toast").textContent), "why it wasn't added");
-    fs.mkdirSync(folder, { recursive: true });
-    d.$("#side-station").value = "x2";
-    add();
-    await until(() => /station is a number/.test(d.$("#toast").textContent), "a station that isn't one");
-    d.$("#side-station").value = "";
-    add();
-    await until(() => r.setups.get("side"), "added");
-    const row = () => d.$("#sides-list").querySelectorAll(".side-row")[1];
-    await until(() => row() && row().textContent.includes("nickname side"), "its row");
-    const name = row().querySelectorAll("input")[2]; // after Hands-off and Friendlies
-    name.value = "Back room"; sandbox.fire(name, "change");
-    await until(() => r.setups.get("side").name === "Back room", "renamed");
-    await load(r.setups.get("side"), r.open[0]);
-    await until(() => d.D.wiis.setups[1].set, "its set known");
-    d.click(row(), "Remove");
-    assert.match(row().textContent, /on its scoreboard, not reported/);
-    assert.ok(r.setups.get("side"));
-    d.click(row(), "Remove it");
-    await until(() => !r.setups.get("side"), "removed");
-    await until(() => d.$("#wii-tabs").hidden, "and no tabs");
+    await until(() => d.D.wiis, "the Wiis");
+    const say = (id) => { for (const s of r.net.nsps["/dock"].sockets) s.deliver ? s.deliver("build", id) : s.emit("build", id); };
+    const { location } = d.page.window;
+    say("one"); say("one");
+    assert.strictEqual(location.reloads, 0, "the app started again, the same");
+    const field = d.$("#wii-add-ip");
+    field.focus();
+    say("two");
+    assert.strictEqual(location.reloads, 0, "not from under someone typing");
+    assert.match(d.$("#alerts").textContent, /app was updated/);
+    d.page.window.document.activeElement = null;
+    r.shared.channel.emit("control_status", {});
+    assert.strictEqual(location.reloads, 1);
     d.close(); r.done();
   });
 
@@ -711,7 +745,9 @@ async function test(name, fn) {
   await test("Hands-off and Friendlies are switched for each Wii from the dock, Main alone too", async () => {
     const r = await rig();
     const { main } = r.setups;
-    const d = await dock(r);
+    const wiiLink = linked(r, []);
+    wiiLink.setEnabled(false); // the Slippi Launcher has the Wiis: the tabs are the list
+    const d = await dock(r, { wiiLink });
     const key = () => d.$("#btn-friendlies"), line = () => d.$("#friendlies-line");
     await until(() => !key().classList.contains("gone"), "the key");
     sandbox.fire(key(), "click");
@@ -721,24 +757,28 @@ async function test(name, fn) {
 
     const side = r.side("side");
     d.manage.publish();
-    d.D.openBlock("sides");
-    const row = () => d.$("#sides-list").querySelectorAll(".side-row")[1];
-    const flip = (i, on) => { const box = row().querySelectorAll("input")[i]; box.checked = on; sandbox.fire(box, "change"); };
-    await until(() => row(), "its row");
-    flip(0, true);
+    d.manage.publish();
+    const w = wiiList(d);
+    await until(() => w.row("slp-side"), "its row");
+    assert.deepStrictEqual(w.ways("slp-side"), ["By hand"]);
+    w.way("slp-side", "Hands-off");
     await until(() => side.handsOff.snapshot().on, "hands-off on that Wii");
     assert.strictEqual(main.handsOff.snapshot().on, false, "and only there");
     d.manage.publish();
-    await until(() => row().querySelectorAll("input")[0].checked, "drawn");
+    await until(() => w.ways("slp-side").join() === "Hands-off", "drawn");
     await load(side, r.open[0]);
     await until(() => d.D.wiis.setups[1].set, "its set known");
-    flip(1, true);
-    await until(() => /on side's scoreboard, not reported/.test(row().textContent), "it asks");
+    w.way("slp-side", "Friendlies");
+    await until(() => /on side's scoreboard, not reported/.test(w.row("slp-side").textContent), "it asks");
     assert.ok(side.tracking);
-    d.click(row().querySelector(".confirm"), "Friendlies");
+    d.click(w.row("slp-side").querySelector(".confirm"), "Friendlies");
     await until(() => !side.tracking, "a friendlies setup");
     await until(() => d.$("#wii-tabs").textContent.includes("Friendlies"), "its tab says so");
-    assert.deepStrictEqual([main.tracking, onIt(side), side.handsOff.snapshot().on], [true, null, true]);
+    assert.deepStrictEqual([main.tracking, onIt(side)], [true, null]);
+    // Straight from Friendlies to By hand: one press.
+    await until(() => w.ways("slp-side").join() === "Friendlies", "drawn");
+    w.way("slp-side", "By hand");
+    await until(() => side.tracking && !side.handsOff.snapshot().on, "both changed");
     d.close(); r.done();
   });
 
@@ -775,32 +815,24 @@ async function test(name, fn) {
     d.close(); r.done();
   });
 
-  await test("with the app's own link on, the dock says which Wii isn't connected, and gives a connected one a tab", async () => {
+  await test("with the app's own link on, the dock says which Wii isn't connected", async () => {
     const r = await rig();
-    const d = await dock(r);
-    await until(() => d.D.wiis, "the Wiis");
-    const main = path.basename(r.config.SLP_FOLDER);
-    const folder = path.join(r.dataDir, "Slippi Wii", "side");
-    fs.mkdirSync(folder, { recursive: true });
-    const wii = (nick, more) => ({ key: nick, mac: null, nick, ip: "192.168.0.9", port: 51441, autoConnect: true, folder: "", setup: null, heard: false, state: "connected", reason: null, version: null, game: null, overflow: 0, relay: null, ...more });
-    const link = (...wiis) => r.shared.channel.emit("wii_link", { enabled: true, folder: "", relay: {}, wiis, fresh: [], notes: [] });
-    const rows = () => d.$("#wii-list").querySelectorAll(".wii-row");
+    const wiiLink = linked(r, ["slp-main", "side"]);
+    const d = await dock(r, { wiiLink });
+    const w = wiiList(d);
     const led = () => d.$("#led-wii");
-    const off = "No answer: the Wii is off, or on another network";
-    link(wii(main, { setup: "main", state: "waiting", reason: off }), wii("side", { folder }));
-    await until(() => led().classList.contains("down") && led().title.includes(off), "the light, red: Main is on stream");
-    assert.strictEqual(d.key(rows()[0], "Use for Main"), undefined, "it is");
-    d.click(rows()[1], "Add as a side");
-    await until(() => r.setups.get("side"), "a setup of its own");
-    assert.strictEqual(r.setups.get("side").folder, folder);
-    link(wii(main, { setup: "main" }), wii("side", { folder, setup: "side", state: "waiting", reason: "Another program has it (the Slippi Launcher's mirror?)" }));
-    d.manage.publish();
+    await until(() => w.row("side"), "the Wiis");
+    for (const nick of ["slp-main", "side"]) { w.use(nick, true); await until(() => w.box(nick).checked && !w.box(nick).disabled, nick); }
+    wiiLink.clients.get("slp-main").drop("unreachable");
+    await until(() => led().classList.contains("down") && led().title.includes("No answer: the Wii is off"), "the light, red: Main is on stream");
+    wiiLink.clients.get("slp-main").open();
+    wiiLink.clients.get("side").drop("busy");
     await until(() => /Another program has Side's Wii/.test(d.$("#alerts").textContent), "what to do about it");
     await until(() => led().classList.contains("warn"), "amber: Side isn't on stream");
     assert.match(d.$("#wii-tabs").textContent, /Not connected/);
-    link(wii(main, { setup: "main" }), wii("side", { folder, setup: "side" }));
+    wiiLink.clients.get("side").open();
     await until(() => led().classList.contains("up") && !/Not connected/.test(d.$("#wii-tabs").textContent) && !d.$("#alerts").textContent, "all well");
-    d.close(); r.done();
+    d.close(); r.done(); wiiLink.stop();
   });
 
   await test("a Wii is added, changed and taken off by its nickname, with the others left alone", async () => {
@@ -1121,41 +1153,41 @@ async function test(name, fn) {
     assert.deepStrictEqual([of("--wii"), of("--follow"), of("--iso"), of("--volume"), of("--owner")], ["side", "D:/slp/side", "D:/m.iso", "25", String(process.pid)]);
   });
 
-  await test("New player is chosen for each Wii in the dock, asks when the picture on stream would go black, and is there after a restart", async () => {
+  await test("a Wii in use is drawn by our own player, and the Slippi Launcher takes them all back, asking when the picture on stream would go black", async () => {
     const r = await rig();
-    const side = r.side("side");
     const x = withPlayers(r);
     await x.p.start();
-    let ready = false;
-    const d = await dock(r, { players: x.p, onAir: { ownReady: () => ready, snapshot: () => ({}) } });
-    const flip = (id) => d.$("#sides-list").querySelectorAll("input").find((i) => i.dataset.key === `side:${id}:player`);
-    const press = (id, on) => { const b = flip(id); b.checked = on; sandbox.fire(b, "change"); };
-    await until(() => flip("side"), "the switch");
-    press("side", true);
-    await until(() => !flip("side").checked, "refused: OBS has no source for it");
-    assert.strictEqual(side.player, false);
-    ready = true;
-    press("side", true);
-    await until(() => { d.manage.publish(); return x.up().join() === "side" && flip("side").checked; }, "side's player");
-    // Main is on stream with a game on: asked first.
-    r.setups.main.source.emit("game-start", PORTS, 31);
-    press("main", true);
-    await until(() => /goes black/.test(d.$("#sides-list").textContent), "the question");
-    assert.strictEqual(r.setups.main.player, false);
-    d.click(d.$("#sides-list"), "New player");
-    await until(() => x.up().includes("main"), "Main's player");
-    // Back to a mirror that isn't open, on stream: asked as well.
-    await until(() => { d.manage.publish(); return flip("main")?.checked; }, "Main's switch on");
-    press("main", false);
-    await until(() => /mirror isn't open/.test(d.$("#sides-list").textContent), "the question");
-    d.click(d.$("#sides-list"), "Slippi mirror");
-    await until(() => !x.up().includes("main"), "Main's player gone");
-    const was = new Setups({ file: path.join(r.dataDir, "setups.json"), log: () => {} }).read();
-    assert.deepStrictEqual([was.main.player, was.sides[0].player], [undefined, true]);
+    const wiiLink = linked(r, ["slp-main", "side", "spare"]);
+    const none = new Set(["side2"]); // OBS has no source for a third Wii yet
+    const d = await dock(r, { wiiLink, players: x.p, onAir: { ownReady: (s) => !none.has(s.id), snapshot: () => ({}) } });
+    const w = wiiList(d);
+    await until(() => w.row("spare"), "the Wiis");
+    for (const nick of ["slp-main", "side"]) { w.use(nick, true); await until(() => w.box(nick).checked && !w.box(nick).disabled, nick); }
+    await until(() => x.up().sort().join() === "main,side", "a player each");
+    none.add(r.setups.all().length === 2 ? "side2" : "");
+    w.use("spare", true);
+    await until(() => /has no picture yet: OBS has no source/.test(d.$("#toast").textContent), "used, and what it's missing");
+    assert.strictEqual(r.setups.all().length, 3);
+    // Main is on stream and its mirror isn't open: asked first.
+    const launcher = d.$("#wii-launcher");
+    const press = (on) => { launcher.checked = on; sandbox.fire(launcher, "change"); };
+    press(true);
+    await until(() => /mirror isn't open/.test(d.$("#wii-launcher-ask").textContent), "the question");
+    assert.ok(wiiLink.enabled() && x.up().length === 2);
+    d.click(d.$("#wii-launcher-ask"), "Change it");
+    await until(() => !wiiLink.enabled() && !x.up().length, "every Wii let go, and no player");
+    assert.ok(["slp-main", "side", "spare"].every((n) => wiiLink.clients.get(n).state === "off"));
+    await until(() => w.row("side") && launcher.checked, "still listed, by their tabs");
+    press(false);
+    await until(() => wiiLink.enabled() && x.up().length === 2, "and back, connected and drawn");
+    await until(() => wiiLink.snapshot().wiis.every((v) => v.state === "connected"), "all three");
+    r.setups.main.player = false; // so the lines below are about Side alone
+    r.setups.emit("changed");
+    await until(() => x.up().join() === "side", "Main's player gone");
 
     // One that can't run is said on every page, with a key that tries again.
     for (let i = 0; i < 3; i++) { await until(() => x.up().length === 1, "a try"); x.ends("side", 2, 100); }
-    await until(() => { d.manage.publish(); return /side's player can't run/.test(d.page.window.document.body.textContent); }, "the line under the header");
+    await until(() => { d.manage.publish(); return /Side's player can't run/.test(d.page.window.document.body.textContent); }, "the line under the header");
     const before = x.spawned.length;
     assert.ok((await d.press("/api/setups/player/restart", { id: "side" })).ok);
     assert.ok(x.spawned.length > before);
