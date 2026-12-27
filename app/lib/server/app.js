@@ -7,6 +7,7 @@ const express = require("express");
 const { Server } = require("socket.io");
 
 const { reclaimPort } = require("../port-guard");
+const { squeeze } = require("./squeeze");
 
 /**
  * @param {{ BRIDGE_PORT: number }} config
@@ -17,6 +18,7 @@ function createServer(config) {
 
   // No CORS: the dock and every overlay are served from this origin. (The old
   // control panel needed it when an OBS dock opened its .html as a file://.)
+  app.use(squeeze());
   app.use(express.json());
 
   const httpServer = http.createServer(app);

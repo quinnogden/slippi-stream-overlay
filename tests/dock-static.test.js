@@ -205,5 +205,47 @@ test("no innerHTML anywhere in the script", () => {
   assert.ok(!/\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML\s*\(/.test(js));
 });
 
-console.log(failed === 0 ? "dock-static: all passed" : `dock-static: ${failed} failed`);
-process.exit(failed === 0 ? 0 : 1);
+// Squeezed for a phone (lib/server/squeeze.js): a byte wrong is a dock that doesn't open there, and works here.
+async function squeezed() {
+  const express = require("../app/node_modules/express");
+  const { squeeze } = require("../app/lib/server/squeeze");
+  const name = "a phone gets every file whole, squeezed; this PC gets them as they are";
+  const serve = (here) => new Promise((ok) => {
+    const app = express();
+    app.use(squeeze({ here: () => here }));
+    app.get("/api/x", (req, res) => (req.query.no ? res.status(409).json({ ok: false }) : res.json({ ok: true })));
+    app.use(express.static(ROOT));
+    const s = app.listen(0, "127.0.0.1", () => ok(s));
+  });
+  const servers = [await serve(false), await serve(true)];
+  try {
+    const [phone, pc] = servers.map((s) => async (url) => {
+      const r = await fetch(`http://127.0.0.1:${s.address().port}${url}`);
+      return { status: r.status, how: r.headers.get("content-encoding"), etag: r.headers.get("etag"), body: Buffer.from(await r.arrayBuffer()) };
+    });
+    const icon = fs.readdirSync(path.join(ROOT, "overlays/assets/icons")).find((f) => f.endsWith(".png"));
+    for (const [url, how] of [["/app/public/dock/dock.js", "gzip"], ["/app/public/dock/index.html", "gzip"], [`/overlays/assets/icons/${icon}`, null]]) {
+      const [a, b] = [await phone(url), await pc(url)];
+      const file = fs.readFileSync(path.join(ROOT, url));
+      assert.ok(a.body.equals(file) && b.body.equals(file), url);
+      assert.deepStrictEqual([a.how, b.how], [how, null], url);
+    }
+    // As a browser asks again: fetch() would add no-cache to it.
+    const { etag } = await phone("/app/public/dock/dock.js");
+    const again = await new Promise((ok, no) => require("http").get({ port: servers[0].address().port, host: "127.0.0.1", path: "/app/public/dock/dock.js",
+      headers: { "If-None-Match": etag, "Accept-Encoding": "gzip" } }, (r) => { r.resume(); ok(r.statusCode); }).on("error", no));
+    assert.strictEqual(again, 304, "nothing is sent twice");
+    assert.deepStrictEqual([await phone("/api/x"), await phone("/api/x?no=1")].map((r) => [r.status, JSON.parse(r.body).ok]), [[200, true], [409, false]]);
+    console.log(`  ok   ${name}`);
+  } catch (err) {
+    failed++;
+    console.error(`  FAIL ${name}\n       ${err.message}`);
+  } finally {
+    for (const s of servers) s.close();
+  }
+}
+
+squeezed().then(() => {
+  console.log(failed === 0 ? "dock-static: all passed" : `dock-static: ${failed} failed`);
+  process.exit(failed === 0 ? 0 : 1);
+});

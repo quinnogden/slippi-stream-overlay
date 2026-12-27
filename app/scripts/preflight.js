@@ -111,10 +111,16 @@ function tshFolders() {
 
 // ── Checks: environment + dependencies ────────────────────────────────────────
 
+/** When each long-term Node stops getting security fixes (nodejs.org/en/about/previous-releases). */
+const NODE_ENDS = { 18: "2025-04-30", 20: "2026-04-30", 22: "2027-04-30", 24: "2028-04-30", 26: "2029-04-30" };
+const NODE_SOON_MS = 120 * 86400000;
+
 function checkNode() {
   at("environment");
   const major = Number(process.versions.node.split(".")[0]);
-  if (major >= 18) pass("Node.js", `v${process.versions.node}`);
+  const left = Date.parse(NODE_ENDS[major]) - Date.now(); // NaN: one that isn't listed
+  if (major >= 18 && left < NODE_SOON_MS) warn("Node.js", `v${process.versions.node}: its security fixes ${left < 0 ? "ended" : "end"} on ${NODE_ENDS[major]}`, "Install the LTS version from https://nodejs.org, then start the app again: nothing else changes");
+  else if (major >= 18) pass("Node.js", `v${process.versions.node}`);
   else fail("Node.js", `v${process.versions.node} — the app needs 18+`, "Install Node 18 or newer from https://nodejs.org");
 }
 

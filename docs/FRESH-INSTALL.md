@@ -53,7 +53,7 @@ Not a fresh install — just these, in order:
 
 ## Phase 1 — Prerequisites **[you]**
 
-- [ ] **Node.js 18+** — `node -v`
+- [ ] **Node.js 18+**, best the current LTS (tested on 22 and 26) — `node -v`
 - [ ] **Slippi Desktop App** installed
 - [ ] **OBS 33.0.2+** — the overlays are built for its browser (Chromium 150); obs-websocket is built in
 - [ ] **Source Record** (Exeldro's OBS plugin, 0.5 or newer) — for combo clips and the break scene's clips (Phase 5). VLC and Python aren't needed: no OBS script is.
