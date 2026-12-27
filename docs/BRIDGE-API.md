@@ -424,7 +424,7 @@ Overlay and dock (`bair-tv`), sticky; sent on each change and at the start (`lib
 
 - **A page that hears it first draws the view at once**; a later one with a new `seq` is a change, the channel flip. The cameras switch in OBS `TV_FLIP.switchAtMs` after it (`overlays/bair/geometry.js`).
 - **Left and right are the cameras**, the scoreboard's columns: no player id.
-- **`room` covers the cameras**, which stay as they were under it; `error` is why the room isn't showing (no "Bair Room camera" in OBS, OBS away), for the dock, and clears when the room comes down.
+- **`room` covers the cameras**, which stay as they were under it; `error` is why the room isn't showing (no "Part · Room cam" in OBS, OBS away), for the dock, and clears when the room comes down.
 
 ### `bair_casters`
 

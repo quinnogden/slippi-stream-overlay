@@ -14,6 +14,8 @@
  * second between stocks, a page loading.
  */
 
+const { isBairScene } = require("./bair/scenes");
+
 const GRACE = {
   down: 5000,        // OBS unreachable this long before it's a problem
   zeroKbps: 10000,   // "streaming" and sending nothing
@@ -196,7 +198,7 @@ function evaluate(f, app = {}, now = Date.now()) {
     const onAir = app.program || "";
     const put = (id, label) => ({ label: `Put ${label} on air`, action: "bair-channel", input: id });
     if (!b.on) {
-      if (onAir.startsWith("Bair")) {
+      if (isBairScene(onAir)) {
         add("obs", "error", "bair-off", "A Bair scene is on air, but the app is set to Hundred Acres: the channel keys and cameras are off", { label: "Switch to Bair", action: "bair-on", input: "" });
       }
     } else if (b.connected && !b.hasScenes) {
@@ -209,7 +211,7 @@ function evaluate(f, app = {}, now = Date.now()) {
       else if (app.hiddenPage && app.hiddenPage.scene === onAir) {
         const { scene, source } = app.hiddenPage;
         add("obs", "error", "bair-hidden", `"${source}" is switched off in OBS's "${scene}" scene`, { label: "Show it", action: "show-source", input: source, scene });
-      } else if (gameLive && gameFor >= GRACE.scene && onAir && !onAir.startsWith("Bair")) {
+      } else if (gameLive && gameFor >= GRACE.scene && onAir && !isBairScene(onAir)) {
         add("obs", "warn", "bair-other-scene", `A game is on, and OBS is showing "${onAir}", not a Bair scene`, put("gameplay", "Gameplay"));
       }
     }

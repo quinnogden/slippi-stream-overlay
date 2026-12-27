@@ -1,5 +1,5 @@
 /**
- * casters-cam.js — whether TOSHIBAIR, the commentary TV ("Bair Commentary", CH 6),
+ * casters-cam.js — whether TOSHIBAIR, the commentary TV ("Bair Casters", CH 6),
  * shows the casters' camera or the room's.
  *
  * The OBS script (app/scripts/bair-obs.js) puts the room camera (scenes.js

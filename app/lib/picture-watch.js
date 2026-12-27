@@ -22,6 +22,8 @@
  */
 "use strict";
 
+const { isBairScene } = require("./bair/scenes");
+
 const LOOK_MS = 5000;
 const SLOW = 6;         // rounds
 const DARK_LEVEL = 2;   // of 255: a lit room or any stage is far above it
@@ -63,7 +65,7 @@ function createPictureWatch({ obs, inputs, program = () => null, enabled = () =>
         });
       }
       const scene = program();
-      const r = scene?.startsWith("Bair") ? await obs.sceneItems(scene) : null;
+      const r = isBairScene(scene) ? await obs.sceneItems(scene) : null;
       const off = r?.ok ? r.items.find((i) => BAIR_PAGE.test(i.source) && !i.enabled) : null;
       hidden = off ? { scene, source: off.source } : null;
     } finally {

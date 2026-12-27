@@ -8,7 +8,7 @@
  *                            [--cam-top "<input>"] [--cam-bottom "<input>"] [--cam-casters "<input>"] [--cam-room "<input>"]
  *                            [--game-card "<input>" --card-audio "<input>"] [--audio "<input>,<input>,…"] [--dry-run]
  *       make or update "Bair Gameplay", "Bair Player TV", "Bair Bracket",
- *       "Bair Commentary", "Bair Replay", "Bair Starting Soon", the Den's
+ *       "Bair Casters", "Bair Replay", "Bair Starting Soon", the Den's
  *       wall, "Bair Den" and the channels' camera scenes
  *
  * Every number comes from overlays/bair/geometry.js, the same file the page is
@@ -29,7 +29,12 @@
  * and "Bair · Wii player sound", as loud as the mirror. Both off: the app turns
  * them on, and the mirror off, while our player draws Main.
  *
- * It touches only scenes and inputs whose names start with "Bair", and adds
+ * What goes on air is called "Bair …", what sits inside those "Part · …", and
+ * a channel seen from the wall "Zoom · …" (lib/bair/scenes.js; a scene with
+ * its name from before 2026-12-27 is renamed, with all that's in it). OBS
+ * can't be told the order of its scene list: drag them, in SCENE_ORDER's.
+ *
+ * It touches only scenes and inputs with those names, and adds
  * the existing game and camera inputs to them by reference: nothing of the
  * Hundred Acres scenes changes. The one thing it puts elsewhere is the player's
  * picture, in "Clip Feed". The names given are kept in
@@ -37,7 +42,7 @@
  * re-run needs none; a first run takes the game and cameras the clip feed's
  * script was given.
  *
- * "Bair Audio" is the stream's sound: the inputs --audio names (the game's
+ * "Part · Sound" is the stream's sound: the inputs --audio names (the game's
  * and the mics; the clip feed's game audio unless given), nested at the
  * bottom of every channel's scene, so every channel, the Den and the camera
  * moves (the wall nests the channels) carry it. With --game-card it holds the
@@ -45,18 +50,18 @@
  * lib/obs-client.js, at the dock's OBS connection.
  *
  * "Bair Gameplay" holds each layout's cameras as a nested scene of its own:
- * "… · Singles cams" (the left and right cameras in the split screen) and
- * "… · Doubles cams" (a camera per team screen: --cam-top and --cam-bottom,
+ * "Part · Gameplay singles cams" (the left and right cameras in the split screen) and
+ * "Part · Gameplay doubles cams" (a camera per team screen: --cam-top and --cam-bottom,
  * the left and right ones unless given; swap them in OBS freely). The app
  * turns on the one the set on the scoreboard needs (lib/bair/gameplay-cams.js);
  * the script leaves singles on.
  *
- * "Bair Player TV" holds its camera views the same way (phase 6): "… · Both
- * cams" (split down the middle), "… · Left cam" and "… · Right cam" (one on
+ * "Bair Player TV" holds its camera views the same way (phase 6), "Part · Player
+ * TV both cams" (split down the middle), "… left cam" and "… right cam" (one on
  * the whole glass, a 16:9 camera uncropped). The app turns on the one the
  * operator asks for (lib/bair/player-tv-cams.js); the script leaves both on.
  *
- * "Bair Commentary" (phase 6) is TOSHIBAIR, the casters' TV: their camera
+ * "Bair Casters" (phase 6) is TOSHIBAIR, the casters' TV: their camera
  * (--cam-casters) in the glass's hole, under the page. Without one the glass
  * stays black.
  *
@@ -71,7 +76,7 @@
  * glass, off until the dock's Video key turns it on: lib/bair/soon.js; pick
  * its file in OBS), then the page.
  *
- * The room camera (--cam-room) is a scene of its own, "Bair Room camera",
+ * The room camera (--cam-room) is a scene of its own, "Part · Room cam",
  * the camera filling the frame; SHINEY, TOSHIBAIR and the player TV each hold it
  * over everything else in their glass, cropped to the glass's shape and off.
  * The app turns it on when the operator switches a TV to the room
@@ -101,7 +106,7 @@ const path = require("path");
 
 const APP = path.resolve(__dirname, "..");
 const { FRAME, gameplay, gameplayDoubles, casters, replay, soon, den, splitCams, tvViews } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
-const { AUDIO, CHANNELS, GAMEPLAY_CAMS: CAMS, PLAYER_TV_CAMS: TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, SOON_VIDEO, ROOM_CAM, MOVE, OWN_PLAYER } = require(path.join(APP, "lib", "bair", "scenes.js"));
+const { AUDIO, CHANNELS, GAMEPLAY_CAMS: CAMS, PLAYER_TV_CAMS: TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, SOON_VIDEO, ROOM_CAM, MOVE, OWN_PLAYER, OLD_NAMES } = require(path.join(APP, "lib", "bair", "scenes.js"));
 const { FEED, NAMES: FEED_NAMES, cropsInto } = require(path.join(APP, "lib", "clips", "feed.js"));
 
 const { placing } = require(path.join(APP, "lib", "setups", "on-air.js"));
@@ -240,7 +245,7 @@ function roomIn(glass, what) {
 }
 
 /**
- * "Bair Audio": the stream's sound, nested in every channel's scene. The
+ * "Part · Sound": the stream's sound, nested in every channel's scene. The
  * mirror is in it for the sound its capture brings, off the frame's right edge
  * (it has to be shown to be heard; a nested scene draws nothing past the frame).
  * `wii`: our own player's sound of that Wii too, as loud as the mirror, off.
@@ -395,6 +400,24 @@ async function buildScene(obs, { name, plan, enabled, drop = [] }) {
   if (enabled) must(await obs.setSceneItemsEnabled(name, enabled), `turning "${name}"'s cameras on or off`);
 }
 
+/**
+ * The scenes made before 2026-12-27 take the names they have now
+ * (scenes.js OLD_NAMES), with everything in them. Returns the scene list as it
+ * is after; `dryRun` only says so.
+ */
+async function renameOld(obs, names, dryRun = false) {
+  const list = [...names];
+  for (const [from, to] of Object.entries(OLD_NAMES)) {
+    const at = list.indexOf(from);
+    if (at < 0) continue;
+    if (list.includes(to)) { console.warn(`"${from}" is left as it is: OBS has a "${to}" too. Delete the one that isn't used`); continue; }
+    console.log(`${dryRun ? "Would rename" : "Renaming"} "${from}" → "${to}"`);
+    if (!dryRun) must(await obs.renameScene(from, to), `renaming "${from}"`);
+    list[at] = to;
+  }
+  return list;
+}
+
 /** What an entry will do, for --dry-run. */
 function describe(p) {
   if (p.note) return `${p.source} → ${p.note}`;
@@ -442,6 +465,7 @@ async function main() {
       throw new Error(`OBS's canvas is ${layout.canvas.w}×${layout.canvas.h}; the Bair pages are ${FRAME.w}×${FRAME.h}`);
     }
 
+    layout.scenes = await renameOld(obs, layout.scenes, opts.dryRun);
     const saved = readSaved(SAVED, layout.collection);
     // A first run takes the game and cameras the clip feed's script was given (it runs first).
     const feed = readSaved(path.join(APP, "data", "clip-feed-obs.json"), layout.collection);
@@ -516,7 +540,7 @@ async function main() {
       ], enabled: { [TV_CAMS.both]: true, [TV_CAMS.left]: false, [TV_CAMS.right]: false, ...(room ? { [ROOM_CAM]: false } : {}) } },
       { name: "Bair Bracket", plan: [page("Bair · Bracket page", "/o/bair/bracket", port)] },
       // TOSHIBAIR: the casters' camera in the glass, under the page.
-      { name: "Bair Commentary", plan: [
+      { name: "Bair Casters", plan: [
         ...(pick.camCasters ? [{ source: pick.camCasters, hole: casters.glass }] : []),
         ...(room ? [roomIn(casters.glass, "the casters' camera")] : []),
         page("Bair · Commentary page", "/o/bair/casters", port),
@@ -560,4 +584,4 @@ if (require.main === module) {
   main().then(() => process.exit(0), (err) => { console.error(`[bair-obs] ${err.message}`); process.exit(1); });
 }
 
-module.exports = { coverCrop, halfCrop, fitTransform, describe, holeTransform, exactTransform, cropScene, buildScene, denScenes, replayScenes, replayHoles, soonScene, soundScene, gameplayScene, feedPicture, roomIn };
+module.exports = { renameOld, coverCrop, halfCrop, fitTransform, describe, holeTransform, exactTransform, cropScene, buildScene, denScenes, replayScenes, replayHoles, soonScene, soundScene, gameplayScene, feedPicture, roomIn };

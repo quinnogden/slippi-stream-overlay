@@ -294,7 +294,7 @@ function ctxFor() {
     assert.deepStrictEqual(say({ program: "Bair Gameplay", bair: { ...bair, on: false } }), ["bair-off bair-on"]);
     assert.deepStrictEqual(say({ program: "Gameplay", bair: { ...bair, on: false } }), [], "a Hundred Acres night");
     assert.deepStrictEqual(say({ program: "Gameplay", bair: { ...bair, hasScenes: false } }), ["bair-no-scenes"]);
-    assert.deepStrictEqual(say({ program: "Bair Den · Bracket camera", bair: { ...bair, between: { id: "bracket", label: "Bracket" } } }), ["bair-between bair-channel bracket"]);
+    assert.deepStrictEqual(say({ program: "Zoom · Bracket", bair: { ...bair, between: { id: "bracket", label: "Bracket" } } }), ["bair-between bair-channel bracket"]);
     const game = { gameLive: true, gameSince: T0 };
     assert.deepStrictEqual(say({ program: "Phone", bair }), [], "between games any scene is fine");
     assert.deepStrictEqual(say({ program: "Phone", bair, ...game }), ["bair-other-scene bair-channel gameplay"]);

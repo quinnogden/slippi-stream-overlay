@@ -87,6 +87,13 @@ function world({ collection, program, scenes, inputs, filters = {}, windows = []
     SetSourceFilterSettings: (d) => { Object.assign(filterOf(d).settings, d.filterSettings); },
     SetSourceFilterEnabled: (d) => { filterOf(d); },
     CreateSourceFilter: (d) => { (w.filters[d.sourceName] ??= {})[d.filterName] = { kind: d.filterKind, settings: { ...d.filterSettings } }; },
+    SetSceneName: (d) => {
+      const { sceneName: from, newSceneName: to } = d;
+      if (w.scenes[to]) throw refuse("A source already exists by that new scene name.", 601);
+      w.scenes[to] = scene(from); delete w.scenes[from];
+      for (const items of Object.values(w.scenes)) for (const i of items) if (i.source === from) i.source = to;
+      if (w.program === from) w.program = to;
+    },
     CreateScene: (d) => { w.scenes[d.sceneName] = []; },
     CreateInput: (d) => {
       if (w.inputs[d.inputName]) throw refuse("A source already exists by that input name.", 601);
@@ -153,10 +160,10 @@ const bairNecessities = (o = {}) => {
   return world({
     collection: "BairSceneCollection", program: "Bair Gameplay", windows: [],
     scenes: {
-      "Bair Gameplay · Singles cams": [], "Bair Gameplay · Doubles cams": [],
-      "Bair Audio": ["MeleeAudio", "CommentaryMic", { source: "Slippi", at: { positionX: 1920 } }],
-      "Bair Gameplay": ["Bair Audio", { source: "Slippi", at: { positionX: 8, positionY: 12, ...hole(1285, 1056, 306, 299) } }, { source: "GameHDMI", at: { positionX: 8, positionY: 12, ...hole(1285, 1056, 302, 303) } },
-        "Bair Gameplay · Singles cams", { source: "Bair Gameplay · Doubles cams", enabled: false }, "Bair · Gameplay page"],
+      "Part · Gameplay singles cams": [], "Part · Gameplay doubles cams": [],
+      "Part · Sound": ["MeleeAudio", "CommentaryMic", { source: "Slippi", at: { positionX: 1920 } }],
+      "Bair Gameplay": ["Part · Sound", { source: "Slippi", at: { positionX: 8, positionY: 12, ...hole(1285, 1056, 306, 299) } }, { source: "GameHDMI", at: { positionX: 8, positionY: 12, ...hole(1285, 1056, 302, 303) } },
+        "Part · Gameplay singles cams", { source: "Part · Gameplay doubles cams", enabled: false }, "Bair · Gameplay page"],
       "Clip Feed": [{ source: "Slippi", at: hole(1314, 1080, 306, 299) }, { source: "GameHDMI", at: hole(1314, 1080, 303, 303) }, "Player1Cam", "Player2Cam"],
     },
     inputs: {

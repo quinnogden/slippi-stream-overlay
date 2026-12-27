@@ -302,7 +302,7 @@ The wall, bottom to top (each camera scene holds these pieces itself; there is n
 2. **"Bair · Den page"**, the plate.
 3. **Every channel's scene nested whole** on its set's front (`geometry.js` `den.faces`, `den.nested`; see [The wall nests whole scenes](#the-wall-nests-whole-scenes), phase 7).
 
-**"Bair Den"** is the wall at 1:1, and each **camera** ("Bair Den · Gameplay camera", "· Player TV camera", "· Bracket camera", "· Commentary camera", "· Replay camera", "· Starting Soon camera") is the wall scaled until its set fills the frame. **A camera holds the wall's pieces, each at its place composed with the camera's** (`denScenes` in `scripts/bair-obs.js`), never the wall nested as a scene of its own. **OBS draws every nested scene into a texture the canvas's size first** (`item_texture_enabled` in libobs' `obs-scene.c`: true for any scene item that is a scene), so until 2026-12-17, when each camera held one "Bair Den · Wall", the zoom was the wall at 1920×1080 blown up 2.5–6×: the push-in ended on a soft, pixelated TV, and the rest jumped to the sharp real scene. Now each channel's scene is its own canvas-sized texture drawn at the camera's scale, so at full zoom it is 1:1, the same picture as the rest (checked on the stream PC: every camera's frame against its real scene, no pixel different). Only the plate (the den page, a 1920×1080 browser source) is still blown up on the way in, round the set.
+**"Bair Den"** is the wall at 1:1, and each **camera** ("Zoom · Gameplay", "Zoom · Player TV", "Zoom · Bracket", "Zoom · Casters", "Zoom · Replay", "Zoom · Starting Soon") is the wall scaled until its set fills the frame. **A camera holds the wall's pieces, each at its place composed with the camera's** (`denScenes` in `scripts/bair-obs.js`), never the wall nested as a scene of its own. **OBS draws every nested scene into a texture the canvas's size first** (`item_texture_enabled` in libobs' `obs-scene.c`: true for any scene item that is a scene), so until 2026-12-17, when each camera held one "Bair Den · Wall", the zoom was the wall at 1920×1080 blown up 2.5–6×: the push-in ended on a soft, pixelated TV, and the rest jumped to the sharp real scene. Now each channel's scene is its own canvas-sized texture drawn at the camera's scale, so at full zoom it is 1:1, the same picture as the rest (checked on the stream PC: every camera's frame against its real scene, no pixel different). Only the plate (the den page, a 1920×1080 browser source) is still blown up on the way in, round the set.
 
 Move matches items by name and moves each on its own path, from one camera's place to the other's. With every piece on a straight line and the same easing, that is the whole wall zooming as one; **a curve would bend a near piece's path more than a far one's and warp the wall mid-move**, so the script sets **"Bair Move"**'s `curve_match` to 0, turns off part-of-name matching and leaves nested scenes whole (`MOVE_PATH`; the easing and duration are the app's, set on each hop: The channel change, below). obs-websocket only reaches the current transition's settings, so the script makes "Bair Move" current for that and puts the operator's back. A re-run takes the old "Bair Den · Wall" out of each camera and removes the scene.
 
@@ -323,8 +323,8 @@ Since 2026-12-22, Bair only (Hundred Acres has no capture card, and `lib/setups/
 
 - **The game as this PC draws it during a game, the capture card between games**, picture and sound together, whatever channel is on air. What draws it is Main's setting, as with Hundred Acres: **our own player** ([WII.md](WII.md#our-own-player-libconsoleplayersjs)), or the Slippi Launcher's mirror with **Use the Slippi Launcher instead** ticked. The one not in use is off everywhere, or both would be heard, and the clip feed records the sound of the one that is.
 - **Our own player needs its two sources in Bair's scenes**, "Bair · Wii player" and "Bair · Wii player sound": `bair-obs.js` makes them once `WII_PLAYER` is set and the plugin is in OBS. Without them Bair shows the mirror, and Settings → Wii and preflight say so.
-- **Both are black between games**, so the card can't just sit under them: it lies over them in "Bair Gameplay" and "Clip Feed", and the app turns it on and off, with its sound (`--card-audio`) in "Bair Audio".
-- **While the mirror draws the game, it is never hidden**: OBS unhooks a game capture that shows nowhere, and hooking it again takes seconds. "Bair Audio" holds it too, off the frame's right edge, so its sound is on every channel; it's silent with no game on. OBS mixes a source once however many scenes hold it (33.0.3's `audio_is_duplicated`).
+- **Both are black between games**, so the card can't just sit under them: it lies over them in "Bair Gameplay" and "Clip Feed", and the app turns it on and off, with its sound (`--card-audio`) in "Part · Sound".
+- **While the mirror draws the game, it is never hidden**: OBS unhooks a game capture that shows nowhere, and hooking it again takes seconds. "Part · Sound" holds it too, off the frame's right edge, so its sound is on every channel; it's silent with no game on. OBS mixes a source once however many scenes hold it (33.0.3's `audio_is_duplicated`).
 - **Items are switched, never mutes**, so a mute in the mixer stays the operator's.
 - **On:** a game has started and there's a picture of it. **Off:** the game is over and has left the picture, 4s after the end at the latest. Our own player ends with its game, 1 to 2s after the file does, and OBS holds its last picture for 3s more: the card goes over that, so black is never seen. The mirror holds its last frame, then goes black (1.8s after the end, measured). A picture gone for 2s mid-game gives way to the card, so a player that dies is covered until the next one has caught up. A `.slp` that hasn't grown for 20s (a pause, a Wii reset, which writes no end) counts as no game until it grows.
 - **Follow the game** (the switch at the end of the Channel block, on by default): with the Player TV on air a game's start puts Gameplay on, and its end brings the Player TV back, as the source changes. **No other channel is ever left**, the Den included; going to the Player TV with a game live sends the camera on to Gameplay. So the Player TV can't be held during a game with it on. A pause changes the source, never the channel.
@@ -347,7 +347,7 @@ The player TV's channels, from the canvas's `PlayerTV-Stats` and `PlayerTV-OneCa
 ### The camera channels
 
 - **A press** (the Glass row, Ctrl+Alt+7 both, 8 left, 9 right, `POST /api/bair/tv`) sends `bair_tv` at once. The page rolls black down over the glass behind the roll bar (60ms), with the tuner's one 420ms pulse of static, SAMUSUNG's (`staticSteps`, `Tuner.STATIC_MS`, one length for every screen); the app switches the cameras in OBS 110ms in, under the black; and the page rolls the black off downwards from 260ms, inside the static, done by 480ms, the picture locking with a small lift (the cameras are under the page, so only what's drawn over them moves), and brings the next channel up with its number on screen ("CH 08" and the player's tag) for a few seconds. A second press while the glass is black waits out the switch again.
-- **In OBS** each view is a nested scene of "Bair Player TV": "… · Both cams", "… · Left cam", "… · Right cam". The app turns on the one asked for and the others off; the script leaves Both on.
+- **In OBS** each view is a nested scene of "Bair Player TV": "Part · Player TV both cams", "… left cam", "… right cam". The app turns on the one asked for and the others off; the script leaves Both on.
 - **Left and right are the cameras**, not the players: the left camera is the scoreboard's left column. The keys and the screen name whoever is in that column now.
 - **A new set goes back to both cameras.** The row shows while the player TV is on air or the camera is heading for it; the hotkeys work any time.
 
@@ -368,7 +368,7 @@ From the canvas's `CastersTV-Bruin` board: the wall's graphite TV/DVD combo, pus
 | `overlays/bair/bake/casters-tv.html`, `kit.js toshibairBody` | The plate, `plates/casters-tv.png`: everything but the camera, with the glass cut out and its scanlines, dust and shade over the hole. |
 | `overlays/bair/casters.html`, `casters.js` | `/o/bair/casters`: the names, and the room camera's channel change on the glass. `BairCasters.state()` in devtools. |
 
-- **"Bair Commentary"** is the casters' camera (`--cam-casters`) in the glass, under the page. The wall nests the whole scene as its TOSHIBAIR.
+- **"Bair Casters"** is the casters' camera (`--cam-casters`) in the glass, under the page. The wall nests the whole scene as its TOSHIBAIR.
 - **The names are on whenever the Casters block has them.** On the wall, only while TOSHIBAIR is the channel picked (Labels on the wall, below). Arriving on air shows no channel number: only the room camera's change does (below).
 - **The names** are the Casters block's: the tag, the prefix above it and the pronouns under it, as on the player TV. One or two casters, one each side of the speaker; three or four, two a side, a size down. A caster with no tag has none. An edit while TOSHIBAIR is on air reprints the name in place.
 
@@ -385,7 +385,7 @@ From the canvas's `ReplayTV-Ursa` board: the wall's pearl set with speaker strip
 | `app/lib/clips/clip-tv.js` | Which clip the clip feed's media source plays: the bank, the last 20, the dump. Shared with Hundred Acres' break scene. Sends `bair_replay` ([BRIDGE-API.md](BRIDGE-API.md)). |
 | `app/data/clips.json`, `clip-tv.json` | The clip library (each clip's file, names and characters, the combo's side) and the bank (gitignored: this machine's). Deleting `clip-tv.json` empties the bank, brings back a cleared last 20 and resets **Play last 20 off air**. |
 
-- **One clip, three crops.** A clip is the **clip feed** ([CLIP-FEED.md](CLIP-FEED.md)): the game and the two cameras, clean, at a fixed layout, recorded by Source Record whatever is on air. "Bair Replay" shows it three times: the game in the middle at the glass's full height (the feed's game is the glass's shape exactly), and each player's camera, its middle cropped to its band's hole. No stickers, bezel or page are in a clip any more. In OBS each crop is a scene of its own ("Bair Replay · Game", "· Left cam", "· Right cam"), each holding **"Clip Feed · Playback"**: the media source "Clip Feed · Clip" (muted) stretched to the frame, so a clip saved at a smaller output size crops the same.
+- **One clip, three crops.** A clip is the **clip feed** ([CLIP-FEED.md](CLIP-FEED.md)): the game and the two cameras, clean, at a fixed layout, recorded by Source Record whatever is on air. "Bair Replay" shows it three times: the game in the middle at the glass's full height (the feed's game is the glass's shape exactly), and each player's camera, its middle cropped to its band's hole. No stickers, bezel or page are in a clip any more. In OBS each crop is a scene of its own ("Part · Replay game", "… left cam", "… right cam"), each holding **"Clip Feed · Playback"**: the media source "Clip Feed · Clip" (muted) stretched to the frame, so a clip saved at a smaller output size crops the same.
 - **What's banked:** every clip saved from the feed, by the clipper or by hand (Ctrl+Shift+C, the dock's Save clip), whatever is on air. A clip keeps both sides' names and characters as they were at the save, and when the clipper saved it, the side whose combo it was. A hand-saved clip has no combo. In doubles each side is its team's name, with no character.
 - **Two lists:** the **last 20** (the wall's) and the **bank**, the clips since the last showing (the newest 60 if it never is). Both survive a restart.
 - **Off air** (with Clip playback's **Play last 20 off air** on, as it is for Bair until turned off) the source loops the last 20, oldest first, from where it was. The wall's ZAINITH is that picture, characters included, with no names.
@@ -459,7 +459,7 @@ One camera on the room (the crowd, the venue), a channel of its own on three TVs
 
 | Path | What it is |
 |---|---|
-| `app/lib/bair/scenes.js` `ROOM_CAM` | **"Bair Room camera"**: the room camera filling the frame, nested in each TV's glass over everything else there, off. |
+| `app/lib/bair/scenes.js` `ROOM_CAM` | **"Part · Room cam"**: the room camera filling the frame, nested in each TV's glass over everything else there, off. |
 | `app/lib/bair/player-tv-cams.js` | The player TV's `room` view, over the cameras, which stay as they were under it. `bair_tv`. |
 | `app/lib/bair/casters-cam.js` | TOSHIBAIR's room, over the casters' camera. `bair_casters`, `POST /api/bair/casters-tv`. |
 | `app/lib/bair/soon.js` | SHINEY's `glass`: cards, video or room. `bair_soon`. |
@@ -523,24 +523,35 @@ node scripts/bair-obs.js --game "<capture>" --cam-left "<cam>" --cam-right "<cam
 - **The full command** makes or updates every scene below; `--dry-run` prints the plan without changing anything. `--cam-top` and `--cam-bottom` pick the doubles team cameras (they default to `--cam-left` and `--cam-right`; either can be swapped in OBS afterwards, decision 15). Without `--cam-casters` TOSHIBAIR's glass stays black; without `--cam-room` there's no room scene and the dock's Room keys say so. `--game-card` names a capture card with the game on it, placed over `--game` (the mirror) in the same hole, and `--card-audio` the input its sound comes in on; the app turns the two on and off with the game. With a card and our own player set up on this PC, its picture and sound go in too, off, between the mirror and the card ([The game's source](#the-games-source-and-the-auto-channel)). `--audio` names the stream's sound (the game's and the mics; the clip feed's game sound alone if not given). The script's header has the full usage.
 - **Holes:** each source goes into its hole from `geometry.js`, cropped evenly from the middle to the hole's shape and stretched to it. A camera that overflowed its hole would show in the other camera's.
 - **Crops:** an item's own crop is kept when it's already the hole's shape, so an operator's framing survives a re-run. `--crop-from` borrows the game's crop (the capture card's bars) from a scene that has it, read only.
-- **Names:** it touches only names starting with "Bair", and adds the game and camera inputs by reference. The inputs given are kept in `app/data/bair-obs.json`, per OBS scene collection (`scripts/obs-saved.js`), so a re-run needs none; a first run takes the game and cameras the clip feed's script was given.
+- **Names:** it touches only its own scenes and inputs ("Bair …", "Part · …", "Zoom · …", below), and adds the game and camera inputs by reference. The inputs given are kept in `app/data/bair-obs.json`, per OBS scene collection (`scripts/obs-saved.js`), so a re-run needs none; a first run takes the game and cameras the clip feed's script was given.
 - **Refusals:** a canvas that isn't 1920×1080, and no "Clip Feed · Playback" (run `node scripts/clip-feed-obs.js` first, [CLIP-FEED.md](CLIP-FEED.md)). An input with no picture yet (a camera that isn't active) is left where it is, with a warning.
 - **It never removes anything** (but the old "Bair Den · Wall", above): a re-run adds what's new, and whatever is left over is deleted by hand.
 - **At the end it checks for "Bair Move"**, which only OBS's own UI can add, and says what to do when it's missing.
+
+**How a scene's name starts says what it's for**, and that's the order of OBS's scene list, top to bottom (`lib/bair/scenes.js` `SCENE_ORDER`; since 2026-12-27):
+
+| Starts with | What it is | Click it? |
+|---|---|---|
+| **"Bair …"** | What goes on air: Gameplay, Player TV, Bracket, Casters, Replay, Starting Soon, and Bair Den, the wall of all the TVs. | Yes |
+| **"Part · …"** | A piece inside those: cameras, the replay's crops, the room camera, the sound. | No |
+| **"Zoom · …"** | A TV seen from the wall, on air only while the picture travels to or from it. The app shows it. | No |
+| **"Clip Feed"**, **"Clip Feed · Playback"** | What clips are recorded from, and where they play ([CLIP-FEED.md](CLIP-FEED.md)). The same names as in the Hundred Acres collection. | No |
+
+A re-run of the script gives a scene from before its new name, with everything in it. OBS lets no script order the list: drag a scene the script has just made to its place.
 
 What it builds, each scene bottom to top:
 
 | Scene | What's in it |
 |---|---|
-| "Bair Audio" | The inputs `--audio` names, nested at the bottom of every channel's scene below. |
-| "Bair Gameplay" | The game; **"Bair Gameplay · Singles cams"** (the left and right cameras in the split screen) and **"· Doubles cams"** (a camera per team screen), nested whole, singles on (the app sets the right one when it connects); "Bair · Gameplay page". |
-| "Bair Player TV" | **"Bair Player TV · Both cams"**, **"· Left cam"**, **"· Right cam"**, nested whole, Both on; the room camera, off; "Bair · Player TV page". Both's holes are 808×911 each, so a 16:9 camera loses its sides; Left and Right fill the whole 1620×911 glass uncropped. |
+| "Part · Sound" | The inputs `--audio` names, nested at the bottom of every channel's scene below. |
+| "Bair Gameplay" | The game; **"Part · Gameplay singles cams"** (the left and right cameras in the split screen) and **"Part · Gameplay doubles cams"** (a camera per team screen), nested whole, singles on (the app sets the right one when it connects); "Bair · Gameplay page". |
+| "Bair Player TV" | **"Part · Player TV both cams"**, **"… left cam"**, **"… right cam"**, nested whole, Both on; the room camera, off; "Bair · Player TV page". Both's holes are 808×911 each, so a 16:9 camera loses its sides; Left and Right fill the whole 1620×911 glass uncropped. |
 | "Bair Bracket" | Only "Bair · Bracket page". |
-| "Bair Commentary" | The casters' camera in the glass; the room camera, off; "Bair · Commentary page". |
-| "Bair Replay" | **"Bair Replay · Game"**, **"· Left cam"**, **"· Right cam"**, each "Clip Feed · Playback" cropped into one of ZAINITH's holes; "Bair · Replay page". |
+| "Bair Casters" | The casters' camera in the glass; the room camera, off; "Bair · Commentary page". |
+| "Bair Replay" | **"Part · Replay game"**, **"… left cam"**, **"… right cam"**, each "Clip Feed · Playback" cropped into one of ZAINITH's holes; "Bair · Replay page". |
 | "Bair Starting Soon" | Black; **"Bair Starting Soon · Video"** fitted inside the glass, off (made to loop, restart when shown and close when hidden; pick its file in OBS); the room camera, off; "Bair · Starting Soon page". |
-| "Bair Room camera" | The room camera filling the frame (only with `--cam-room`). |
-| "Bair Den" and each channel's camera | The wall's pieces ("Bair Den · Screen black", "Bair · Den page", every channel's scene nested whole on its set's front), at 1:1 or scaled until that set fills the frame (`den.cameras`), never cropped ([The Den in OBS](#the-den-in-obs)). |
+| "Part · Room cam" | The room camera filling the frame (only with `--cam-room`). |
+| "Bair Den" and each "Zoom · …" | The wall's pieces ("Bair Den · Screen black", "Bair · Den page", every channel's scene nested whole on its set's front), at 1:1 or scaled until that set fills the frame (`den.cameras`), never cropped ([The Den in OBS](#the-den-in-obs)). |
 
 ## The collection on the stream PC
 
@@ -555,11 +566,11 @@ What it builds, each scene bottom to top:
   | `GameHDMI` | HDPro 3: the game off a capture card | over `Slippi` in the gameplay's tube and the clip feed, on between games (`--game-card`). It has no sound of its own (OBS's log: "Audio configuration failed") |
   | `Player1Cam`, `Player2Cam` | HDPro 1 and 2 (capture-card inputs) | the gameplay's cams (both layouts), the player TV, the clip feed |
   | `CommentatorCam` | Anker PowerConf C200 | TOSHIBAIR's glass |
-  | `PlayerRoomCam` | OBSBOT Tail Air | "Bair Room camera" |
-  | `MeleeAudio`, `CommentaryMic`, `Yeti` | the capture card's sound (**HDPro Audio 3**, the same card as `GameHDMI`) and the two mics | "Bair Audio", with `Slippi` for the mirror's sound (its Capture Audio). `Slippi` is also the clip feed's sound: clips are of games |
-  | `Bair · Wii player`, `Bair · Wii player sound` | our own player's picture and sound of Main, made by `bair-obs.js` (since 2026-12-27) | between `Slippi` and `GameHDMI` in the gameplay's tube and the clip feed; the sound in "Bair Audio". On, with `Slippi` off, while our player draws Main; its sound is then the clip feed's |
+  | `PlayerRoomCam` | OBSBOT Tail Air | "Part · Room cam" |
+  | `MeleeAudio`, `CommentaryMic`, `Yeti` | the capture card's sound (**HDPro Audio 3**, the same card as `GameHDMI`) and the two mics | "Part · Sound", with `Slippi` for the mirror's sound (its Capture Audio). `Slippi` is also the clip feed's sound: clips are of games |
+  | `Bair · Wii player`, `Bair · Wii player sound` | our own player's picture and sound of Main, made by `bair-obs.js` (since 2026-12-27) | between `Slippi` and `GameHDMI` in the gameplay's tube and the clip feed; the sound in "Part · Sound". On, with `Slippi` off, while our player draws Main; its sound is then the clip feed's |
 
-- **"Bair Audio"** (`bair-obs.js --audio`): the stream's sound, nested at the bottom of every channel's scene. The wall nests the channels, so the Den and every camera move carry it too, and OBS mixes each source once however many scenes on air hold it.
+- **"Part · Sound"** (`bair-obs.js --audio`): the stream's sound, nested at the bottom of every channel's scene. The wall nests the channels, so the Den and every camera move carry it too, and OBS mixes each source once however many scenes on air hold it.
 - **SHINEY's break video** is the series trailer, `C:\Stream Stuff\Bair\BAIRNECESSITIESVIDEO.mp4` (the old Trailer scene's).
 - **Left out on purpose:** the old collection's mirrored cameras (each camera was flipped; the Bair holes show them unflipped, and a flip made in OBS survives a re-run of the script); the music playlist (a VLC folder on the old Starting Soon and BRB) — the wall is in every move, so music there would play for a moment in every channel change; the meme overlays; the sponsor slide (CavClash, January's) — SHINEY's main screen, on the Soon page, takes a sponsor's.
 

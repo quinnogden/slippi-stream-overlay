@@ -860,6 +860,11 @@ class ObsClient {
     });
   }
 
+  /** A scene under a new name; every scene that holds it goes on holding it. */
+  renameScene(sceneName, newSceneName) {
+    return this._ask(async () => { await this._call("SetSceneName", { sceneName, newSceneName }); return {}; });
+  }
+
   /** The scene's item showing `sourceName`, or ok: false when it isn't in it. Changes nothing. */
   findSceneItem(sceneName, sourceName) {
     return this._ask(async () => {

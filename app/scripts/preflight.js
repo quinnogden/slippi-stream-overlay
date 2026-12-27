@@ -793,10 +793,10 @@ async function probeObs(settings, config) {
  */
 async function probeBair(obs, sceneNames, onAir, ownPlayer = false) {
   const { createSeries } = require(path.join(APP_DIR, "lib", "series.js"));
-  const { CHANNELS, MOVE } = require(path.join(APP_DIR, "lib", "bair", "scenes.js"));
+  const { CHANNELS, MOVE, isBairScene } = require(path.join(APP_DIR, "lib", "bair", "scenes.js"));
   const { readSaved } = require(path.join(__dirname, "obs-saved.js"));
   const bair = createSeries({ file: path.join(APP_DIR, "data", "series.json") }).isBair();
-  const has = sceneNames.some((s) => s.startsWith("Bair"));
+  const has = sceneNames.some(isBairScene);
 
   const { inputs } = await obs.call("GetInputList");
   const { currentSceneCollectionName: collection } = await obs.call("GetSceneCollectionList");
@@ -810,7 +810,7 @@ async function probeBair(obs, sceneNames, onAir, ownPlayer = false) {
   }
 
   if (!bair) {
-    if (onAir?.startsWith("Bair")) warn("Series", `Hundred Acres, but "${onAir}" is on air`, "The dock's Series and theme → Bair Necessities");
+    if (isBairScene(onAir)) warn("Series", `Hundred Acres, but "${onAir}" is on air`, "The dock's Series and theme → Bair Necessities");
     else info("Series", `Hundred Acres${has ? " (this collection has Bair's scenes too: Series and theme for a Bair night)" : ""}`);
     return;
   }

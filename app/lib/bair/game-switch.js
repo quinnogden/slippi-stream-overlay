@@ -14,10 +14,10 @@
  * nowhere, and hooking it again takes seconds.
  *
  * The sound follows the picture. The mirror's comes with its capture, which
- * "Bair Audio" holds too, off the frame, so it's on every channel; the player's
+ * "Part · Sound" holds too, off the frame, so it's on every channel; the player's
  * is an input of its own there. Both are silent with no game on. The card's is
  * an input of its own (--card-audio: a capture card's sound is a separate
- * device in Windows), turned on and off in "Bair Audio". Items are switched,
+ * device in Windows), turned on and off in "Part · Sound". Items are switched,
  * never mutes: the mixer's are the operator's. The clip feed records the sound
  * of the one in use.
  *

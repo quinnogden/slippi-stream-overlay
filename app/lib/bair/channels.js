@@ -3,7 +3,7 @@
  * and pushes into the next set (docs/BAIR.md, phase 5).
  *
  * A channel rests on its real scene ("Bair Gameplay", "Bair Player TV",
- * "Bair Bracket", "Bair Commentary", "Bair Replay", or "Bair Den", the wall
+ * "Bair Bracket", "Bair Casters", "Bair Replay", or "Bair Den", the wall
  * itself). One change is up to four
  * program switches, each waited out before the next:
  *
@@ -55,7 +55,7 @@
  */
 "use strict";
 
-const { CHANNELS, MOVE, OFF } = require("./scenes");
+const { CHANNELS, MOVE, OFF, isBairScene } = require("./scenes");
 
 // Each hop's length and easing. config.BAIR_MOVE_MS overrides the lengths:
 // a number for the pull back and the push in, or { out, in, tilt }. Move's
@@ -136,7 +136,7 @@ function createChannels({ obs, io, config = {}, series = null, timers = { setTim
   let lastError = null;          // { text, to }: the last change that failed, until one works
   const waiters = new Set();     // ({ event, data }) => bool: true when it's what they waited for
 
-  const bairScenes = () => [...scenes].filter((s) => s.startsWith("Bair"));
+  const bairScenes = () => [...scenes].filter(isBairScene);
   const kindOf = (kind) => transitions.find((t) => t.kind === kind)?.name ?? null;
 
   const moves = () => transitions.some((t) => t.name === MOVE);

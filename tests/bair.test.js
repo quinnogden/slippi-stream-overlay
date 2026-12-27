@@ -366,7 +366,7 @@ const TEMPO = 0.15;
     roomMissing = true;
     cams.toggleRoom();
     await flush();
-    assert.match(sent.at(-1).error, /No "Bair Room camera" in OBS/);
+    assert.match(sent.at(-1).error, /No "Part · Room cam" in OBS/);
     assert.ok(on("both"), "the cameras untouched");
     roomMissing = false;
     cams.toggleRoom();
@@ -526,7 +526,7 @@ const TEMPO = 0.15;
     timers.splice(0).forEach((t) => t.fn());
     await sleep(1);
     assert.deepStrictEqual(calls.at(-1), [TOSHIBAIR, { [ROOM_CAM]: true }]);
-    assert.match(sent.at(-1)[1].error, /No "Bair Room camera" in OBS/, "no room camera in OBS: the dock is told");
+    assert.match(sent.at(-1)[1].error, /No "Part · Room cam" in OBS/, "no room camera in OBS: the dock is told");
     assert.ok(cam.setRoom(true).already);
     cam.toggleRoom();
     timers.splice(0).forEach((t) => t.fn());
@@ -1343,7 +1343,7 @@ const TEMPO = 0.15;
     assert.deepStrictEqual(plan("Hundred Acres", "gameplay").map((x) => x.how), ["cut"], "from a scene that isn't Bair's: one cut");
     assert.deepStrictEqual(plan("Bair Den", "den"), []);
     // Retargeted onto the set stacked on this one while pulling back: from its camera, the tilt.
-    assert.deepStrictEqual(plan("Bair Den · Player TV camera", "gameplay").map((x) => `${x.how} ${x.hop ?? ""}`.trim()), ["move tilt", "rest"]);
+    assert.deepStrictEqual(plan("Zoom · Player TV", "gameplay").map((x) => `${x.how} ${x.hop ?? ""}`.trim()), ["move tilt", "rest"]);
 
     const handlers = {};
     const switches = [], hops = [];
@@ -1389,8 +1389,8 @@ const TEMPO = 0.15;
     for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
     assert.deepStrictEqual([...new Set(sent.map((x) => x.selected))], ["gameplay", "den", "bracket"], "the labels go on in the set it went to, never on the one first pressed");
     const landed = sent.find((x) => x.selected === "bracket");
-    assert.ok(landed.at === "Bair Den · Bracket camera" && !landed.active, `the labels wait for the push in to land: ${landed.at}, ${landed.active}`);
-    assert.deepStrictEqual(switches, ["Cut→Bair Den · Gameplay camera", `${MOVE}→Bair Den`, `${MOVE}→Bair Den · Bracket camera`, "Cut→Bair Bracket"]);
+    assert.ok(landed.at === "Zoom · Bracket" && !landed.active, `the labels wait for the push in to land: ${landed.at}, ${landed.active}`);
+    assert.deepStrictEqual(switches, ["Cut→Zoom · Gameplay", `${MOVE}→Bair Den`, `${MOVE}→Zoom · Bracket`, "Cut→Bair Bracket"]);
     assert.deepStrictEqual(hops, [[900, 3, 3], [1150, 3, 4]], "a quick pull back (quartic in-out), a longer push in with a soft landing (quintic)");
     assert.deepStrictEqual(current, { name: "Fade", durationMs: 500 }, "the operator's transition put back");
     assert.strictEqual(sent.at(-1).onAir, "bracket");
@@ -1398,7 +1398,7 @@ const TEMPO = 0.15;
     switches.length = 0;
     assert.ok(ch.change("den").ok);
     for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
-    assert.deepStrictEqual(switches, ["Cut→Bair Den · Bracket camera", `${MOVE}→Bair Den`]);
+    assert.deepStrictEqual(switches, ["Cut→Zoom · Bracket", `${MOVE}→Bair Den`]);
 
     switches.length = 0;
     ch.change("gameplay");
@@ -1406,7 +1406,7 @@ const TEMPO = 0.15;
     assert.ok(ch.change("bracket").queued && ch.change("den").queued, "pushing in: too late to turn, so the last press waits");
     assert.strictEqual(ch.snapshot().next, "den");
     for (let i = 0; i < 400 && ch.snapshot().moving; i++) await sleep(1);
-    assert.deepStrictEqual(switches, [`${MOVE}→Bair Den · Gameplay camera`, "Cut→Bair Gameplay", "Cut→Bair Den · Gameplay camera", `${MOVE}→Bair Den`]);
+    assert.deepStrictEqual(switches, [`${MOVE}→Zoom · Gameplay`, "Cut→Bair Gameplay", "Cut→Zoom · Gameplay", `${MOVE}→Bair Den`]);
     ch.change("gameplay");
     for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
 
@@ -1415,13 +1415,13 @@ const TEMPO = 0.15;
     switches.length = 0; hops.length = 0; sent.length = 0;
     assert.ok(ch.change("playerTv").ok);
     for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
-    assert.deepStrictEqual(switches, ["Cut→Bair Den · Gameplay camera", `${MOVE}→Bair Den · Player TV camera`, "Cut→Bair Player TV"]);
+    assert.deepStrictEqual(switches, ["Cut→Zoom · Gameplay", `${MOVE}→Zoom · Player TV`, "Cut→Bair Player TV"]);
     assert.deepStrictEqual(hops, [[700, 3, 2]], "a 700ms tilt, cubic in-out");
     assert.deepStrictEqual([...new Set(sent.map((x) => x.selected))], ["playerTv"], "never the Den: nothing peels");
     switches.length = 0;
     ch.change("gameplay");
     for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
-    assert.deepStrictEqual(switches, ["Cut→Bair Den · Player TV camera", `${MOVE}→Bair Den · Gameplay camera`, "Cut→Bair Gameplay"], "and back down");
+    assert.deepStrictEqual(switches, ["Cut→Zoom · Player TV", `${MOVE}→Zoom · Gameplay`, "Cut→Bair Gameplay"], "and back down");
 
     // No Move transition (the plugin broken on a new OBS): a fade straight there, cameras not needed.
     const real = CHANNELS.map((c) => c.scene);
@@ -1442,8 +1442,8 @@ const TEMPO = 0.15;
     const { createChannels, plan } = require("../app/lib/bair/channels");
     const { CHANNELS, MOVE } = require("../app/lib/bair/scenes");
     const without = (...names) => (s) => !names.includes(s);
-    assert.deepStrictEqual(plan("Bair Gameplay", "bracket", true, without("Bair Den · Bracket camera")).map((x) => `${x.how} ${x.scene}`), ["fade Bair Bracket"], "a camera missing on the way");
-    assert.strictEqual(plan("Bair Gameplay", "playerTv", true, without("Bair Den · Bracket camera")).length, 3, "…and not on this way");
+    assert.deepStrictEqual(plan("Bair Gameplay", "bracket", true, without("Zoom · Bracket")).map((x) => `${x.how} ${x.scene}`), ["fade Bair Bracket"], "a camera missing on the way");
+    assert.strictEqual(plan("Bair Gameplay", "playerTv", true, without("Zoom · Bracket")).length, 3, "…and not on this way");
 
     let program = "Bair Gameplay", failMove = false, answering = false;
     const handlers = {}, switches = [], waits = [], putBack = [];
@@ -1451,7 +1451,7 @@ const TEMPO = 0.15;
     const obs = {
       onObsEvent: (ev, fn) => { (handlers[ev] ||= []).push(fn); },
       onConnected: () => {},
-      scenes: async () => (answering ? { ok: true, program, scenes: CHANNELS.flatMap((c) => [c.scene, c.camera]).filter((s) => s !== "Bair Commentary") } : { ok: false, error: "OBS request failed: OBS didn't answer GetSceneList in 8s" }),
+      scenes: async () => (answering ? { ok: true, program, scenes: CHANNELS.flatMap((c) => [c.scene, c.camera]).filter((s) => s !== "Bair Casters") } : { ok: false, error: "OBS request failed: OBS didn't answer GetSceneList in 8s" }),
       transitions: async () => (frozen ? { ok: false, error: "OBS request failed: no" } : { ok: true, current: { name: "Stinger", durationMs: 700 }, transitions: [{ name: "Cut", kind: "cut_transition" }, { name: "Fade", kind: "fade_transition" }, { name: MOVE, kind: "move_transition" }] }),
       setTransition: async (name, ms) => { putBack.push([name, ms]); return { ok: true }; },
       switchScene: async (scene, transition) => {
@@ -1472,14 +1472,14 @@ const TEMPO = 0.15;
     waits.shift()();
     await sleep(5);
     const s = ch.snapshot();
-    assert.ok(s.ready && /"Bair Commentary"/.test(s.problem));
+    assert.ok(s.ready && /"Bair Casters"/.test(s.problem));
     assert.deepStrictEqual(s.missing, ["casters"]);
-    assert.match(ch.change("casters").error, /no scene "Bair Commentary"/);
+    assert.match(ch.change("casters").error, /no scene "Bair Casters"/);
 
     failMove = frozen = true;
     assert.ok(ch.change("bracket").ok, "the others still go");
     for (let i = 0; i < 200 && ch.snapshot().moving; i++) await sleep(1);
-    assert.deepStrictEqual(switches, ["Cut→Bair Den · Gameplay camera", "Cut→Bair Bracket"]);
+    assert.deepStrictEqual(switches, ["Cut→Zoom · Gameplay", "Cut→Bair Bracket"]);
     assert.strictEqual(ch.snapshot().onAir, "bracket");
     assert.strictEqual(ch.facts().error, null, "it got there: nothing to try again");
     assert.deepStrictEqual(putBack, [["Stinger", 700]], "the operator's transition put back, though OBS didn't say it this time");
@@ -1531,7 +1531,7 @@ const TEMPO = 0.15;
     const operator = async (scene) => { program = scene; fire("CurrentProgramSceneChanged", { sceneName: scene }); await settle(); };
     // All three together: the card's picture in both scenes and its sound, or none of them.
     const card = () => {
-      const v = [item["Bair Gameplay/GameHDMI"], item["Clip Feed/GameHDMI"], item["Bair Audio/MeleeAudio"]];
+      const v = [item["Bair Gameplay/GameHDMI"], item["Clip Feed/GameHDMI"], item["Part · Sound/MeleeAudio"]];
       assert.ok(v.every((x) => x === v[0]), `the picture and the sound disagree: ${JSON.stringify(item)}`);
       return v[0];
     };
@@ -1577,7 +1577,7 @@ const TEMPO = 0.15;
     assert.deepStrictEqual([card(), program], [true, "Bair Player TV"]);
 
     // Any other channel is never left: not at the start, not at the end, and Gameplay afterwards stays.
-    for (const other of ["Bair Den", "Bair Commentary"]) {
+    for (const other of ["Bair Den", "Bair Casters"]) {
       await operator(other);
       await start(); await look();
       assert.deepStrictEqual([card(), program], [false, other], "the source still follows the game");
@@ -1630,12 +1630,44 @@ const TEMPO = 0.15;
     assert.deepStrictEqual([item, asked, game.audioInput()], [{}, [], null]);
     assert.match(auto.set(true).error, /Bair is off/);
 
-    // The script's side: the mirror in "Bair Audio" for its sound, wholly off the frame.
+    // The script's side: the mirror in "Part · Sound" for its sound, wholly off the frame.
     const { soundScene } = require("../app/scripts/bair-obs");
     const plan = soundScene({ audio: ["MeleeAudio", "Yeti"], mirror: "Slippi" }).plan;
     assert.deepStrictEqual(plan.map((p) => p.source), ["MeleeAudio", "Yeti", "Slippi"]);
     assert.ok(plan[2].transform.positionX >= 1920);
     assert.strictEqual(soundScene({ audio: ["MeleeAudio"] }).plan.length, 1, "no card, no mirror's sound");
+  });
+
+  await test("the scenes from before take their new names with everything in them, and every scene is told as Bair's and has its place in the list", async () => {
+    const { bairNecessities, connected } = require("./helpers/fake-obs");
+    const { renameOld, denScenes, replayScenes } = require("../app/scripts/bair-obs");
+    const { SCENE_ORDER, OLD_NAMES, isBairScene, CHANNELS } = require("../app/lib/bair/scenes");
+    const w = bairNecessities();
+    const now = structuredClone(w.scenes);
+    const old = Object.fromEntries(Object.entries(OLD_NAMES).map(([a, b]) => [b, a]));
+    w.scenes = Object.fromEntries(Object.entries(w.scenes).map(([n, items]) => [old[n] ?? n, items.map((i) => ({ ...i, source: old[i.source] ?? i.source }))]));
+    assert.ok(w.scenes["Bair Audio"] && !w.scenes["Part · Sound"], "a collection from before");
+    const obs = await connected(w);
+    const { log, warn } = console; console.log = console.warn = () => {};
+    try {
+      const names = Object.keys(w.scenes);
+      const after = await renameOld(obs, names, true);
+      assert.deepStrictEqual(Object.keys(w.scenes), names, "a dry run changes nothing");
+      assert.deepStrictEqual((await renameOld(obs, names)).sort(), after.sort());
+      assert.deepStrictEqual(w.scenes, now, "same items, same places, nested under the new names");
+      const did = w.did.length;
+      await renameOld(obs, Object.keys(w.scenes));
+      w.scenes["Bair Audio"] = [];
+      await renameOld(obs, Object.keys(w.scenes));
+      assert.strictEqual(w.did.length, did, "nothing to do the second time, and never one name onto another");
+    } finally { Object.assign(console, { log, warn }); obs.close(); }
+
+    assert.strictEqual(new Set(SCENE_ORDER).size, SCENE_ORDER.length);
+    assert.deepStrictEqual(SCENE_ORDER.slice(0, CHANNELS.length), CHANNELS.map((c) => c.scene), "what goes on air is at the top");
+    for (const s of [...SCENE_ORDER, ...denScenes({ port: 1 }).map((x) => x.name), ...replayScenes({ port: 1 }).map((x) => x.name), ...Object.values(OLD_NAMES)]) {
+      assert.ok(SCENE_ORDER.includes(s) && isBairScene(s), s);
+    }
+    for (const s of ["Game", "Player", "Clip Feed", "", null]) assert.ok(!isBairScene(s), String(s));
   });
 
   await test("our own player in the mirror's place: put in OBS by the script, one of the two on, the capture card between games, and Auto along with it", async () => {
@@ -1671,8 +1703,8 @@ const TEMPO = 0.15;
       const on = (scene, n) => Boolean(w.item(scene, n)?.enabled);
       const pics = (n) => { const v = [on("Bair Gameplay", n), on("Clip Feed", n)]; assert.strictEqual(v[0], v[1], `${n}: the two scenes disagree`); return v[0]; };
       const both = (what, a, b) => { assert.strictEqual(a, b, `${what}: the picture and the sound disagree`); return a; };
-      return [both("the mirror", pics("Slippi"), on("Bair Audio", "Slippi")) && "mirror", both("the player", pics(PIC), on("Bair Audio", SND)) && "player",
-        both("the card", pics("GameHDMI"), on("Bair Audio", "MeleeAudio")) && "card"].filter(Boolean).join();
+      return [both("the mirror", pics("Slippi"), on("Part · Sound", "Slippi")) && "mirror", both("the player", pics(PIC), on("Part · Sound", SND)) && "player",
+        both("the card", pics("GameHDMI"), on("Part · Sound", "MeleeAudio")) && "card"].filter(Boolean).join();
     };
     const clipSound = () => w.filters["Clip Feed"]["Clip Feed · Buffer"].settings.audio_source;
     assert.deepStrictEqual([state(), clipSound()], ["mirror,card", "Slippi"], "nothing of it on until the app says");
@@ -1741,7 +1773,7 @@ const TEMPO = 0.15;
     await script(null);
     await game.sync();
     assert.deepStrictEqual([game.ready(), told, game.ownPicture()], [false, 2, null]);
-    assert.ok(![...order("Clip Feed"), ...order("Bair Gameplay"), ...order("Bair Audio")].some((n) => /Wii player/.test(n)), "taken out, or its black would lie over the mirror");
+    assert.ok(![...order("Clip Feed"), ...order("Bair Gameplay"), ...order("Part · Sound")].some((n) => /Wii player/.test(n)), "taken out, or its black would lie over the mirror");
     w.dark.delete("Slippi"); await look();
     assert.strictEqual(state(), "mirror");
     obs.close();
