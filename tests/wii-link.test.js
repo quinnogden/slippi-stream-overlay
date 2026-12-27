@@ -111,6 +111,7 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
       for (const x of [b, c]) assert.ok(r.link.connect({ ip: "127.0.0.1", port: x.port }).ok);
       await until("both games to end", () => r.ends.main.length && r.ends.side.length);
       assert.deepStrictEqual([r.ends.main, r.ends.side].map((e) => [e.length, e[0].winnerPlayerIndex]), [[1, 2], [1, 2]], "Peach (port 3) won each");
+      assert.ok([a, b, c].every((x) => x.realtime()), "asked for real-time: without it a Wii sends its frames in clumps");
       // Known by its nickname from the handshake on, however it was added.
       assert.deepStrictEqual(r.view().wiis.map((w) => [w.nick, w.setup, w.folder]), [
         ["main", "main", r.folders.main], ["side", "side", r.folders.side], ["spare", null, path.join(r.dir, "Wii", "spare")]]);

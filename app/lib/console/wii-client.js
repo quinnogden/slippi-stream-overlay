@@ -145,7 +145,9 @@ class WiiClient extends EventEmitter {
     socket.on("connect", () => {
       tcpUp = true;
       arm(this.ms.greet, "busy");
-      socket.write(comms.genHandshakeOut(this.cursor, this.token, false));
+      // Real-time, as the Launcher asks: without it the Wii holds each frame until Windows has confirmed the last one,
+      // and they come two or three together, 42ms apart.
+      socket.write(comms.genHandshakeOut(this.cursor, this.token, true));
     });
     socket.on("data", (chunk) => {
       try {

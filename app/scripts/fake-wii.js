@@ -67,6 +67,7 @@ function createFakeWii({ file, port = 51441, nick = "Fake Wii", mac = "02:00:00:
   let clientAt = 0;           // the stream position the client has been sent up to
   let gameAt = 0;             // where the game being played began
   let inGame = false;
+  let realtime = false;       // the last client asked for real-time: a real Wii then sends each frame at once
   let token = 0;              // the last client's: one that comes back with it goes on from its cursor
   let quietSince = Date.now();
   let started = !waitForClient;
@@ -84,6 +85,7 @@ function createFakeWii({ file, port = 51441, nick = "Fake Wii", mac = "02:00:00:
       if (greeted || inbox.length < 4 || inbox.length < 4 + inbox.readUInt32BE(0)) return;
       const hello = ubjson.decode(inbox.buffer.slice(inbox.byteOffset + 4, inbox.byteOffset + 4 + inbox.readUInt32BE(0)));
       greeted = true;
+      realtime = hello.payload.isRealtime === true;
       if (!started) playFrom = Date.now();
       started = true;
       // Nintendont's determineReadCursor(): a client it doesn't know gets the game that's on from its start.
@@ -167,6 +169,7 @@ function createFakeWii({ file, port = 51441, nick = "Fake Wii", mac = "02:00:00:
     frames: frames.length,
     done: () => next >= frames.length,
     hasClient: () => !!client,
+    realtime: () => realtime,
     quietFor: () => (client ? 0 : Date.now() - quietSince),
     /** Cuts the client off, as a cable pulled would. */
     drop: () => client?.destroy(),
