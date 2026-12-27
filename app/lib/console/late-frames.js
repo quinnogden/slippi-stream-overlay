@@ -12,14 +12,18 @@
 const FRAME_MS = 1000 / 59.94;
 /** Later than this is noticed: what Main's picture has in hand (three frames). */
 const LATE_MS = 50;
+/** Later than this shows on any Wii's picture: what a side's has in hand (six frames, on-air.js). */
+const LONG_MS = 100;
+/** This many of a game's long ones are kept with their times. */
+const KEEP = 8;
 /** Still late this long after frames came again: the game was paused. */
 const SETTLE_MS = 1000;
 /** The Wii's clock against this PC's, at most, for each frame. */
 const DRIFT_MS = 0.02;
 
 function createLateFrames() {
-  let base, spell, count, worst, first, last;
-  const reset = () => { base = null; spell = null; count = 0; worst = 0; first = null; last = null; };
+  let base, spell, count, worst, first, last, seen, long;
+  const reset = () => { base = null; spell = null; count = 0; worst = 0; first = null; last = null; seen = 0; long = []; };
   reset();
   return {
     /** Frame number `frame` arrived at `t` (ms). */
@@ -38,14 +42,19 @@ function createLateFrames() {
         worst = Math.max(worst, spell.late);
         first ??= spell.at;
         last = spell.at;
+        if (spell.late > LONG_MS) {
+          seen++;
+          if (long.length < KEEP) long.push({ at: spell.at, late: Math.round(spell.late) });
+        }
         spell = null;
       } else if (t - spell.at > SETTLE_MS) {
         base = due;
         spell = null;
       }
     },
-    /** This game's so far: how many times, the worst (ms), and when the first and the last were. */
-    read: () => ({ count, worst: Math.round(worst), first, last }),
+    /** This game's so far: how many times, the worst (ms), when the first and the last were, how many were
+     *  long enough to show (`seen`), and the first few of those. */
+    read: () => ({ count, worst: Math.round(worst), first, last, seen, long: [...long] }),
     reset,
   };
 }

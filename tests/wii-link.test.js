@@ -151,6 +151,11 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
     assert.ok(Math.abs(late.read().worst - 185) < 15, String(late.read().worst));
     go(24, 24); go(20); go(24, 24); go(60 * 60 * 8);
     assert.deepStrictEqual([late.read().count, late.read().worst > 350], [3, true]);
+    // Only the ones too long for a side's picture to hide are the dock's, each with its time.
+    assert.deepStrictEqual([late.read().seen, late.read().long.length, late.read().long[0].at === late.read().first], [3, 3, true]);
+    late.reset();
+    go(600); for (let i = 0; i < 9; i++) { go(5, 5); go(60); }
+    assert.deepStrictEqual([late.read().count, late.read().seen, late.read().long], [9, 0, []], "short ones are counted, and nothing shows");
     late.reset();
     assert.strictEqual(late.read().count, 0);
 

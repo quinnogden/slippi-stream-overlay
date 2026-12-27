@@ -1173,8 +1173,8 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     w.windows.push(mirrorWindow("side3"));
     w.inputs["Slippi side3"].settings.window = "";
     await x.air.sync();
-    assert.deepStrictEqual(["main", "side", "side2"].map((id) => w.inputs[picture(id)].settings), [{ wii: "main" }, { wii: "side", cushion: 30 }, { wii: "side2", cushion: 30 }]);
-    assert.deepStrictEqual(w.inputs[`${picture("side2")} · Sound`].settings, { wii: "side2", cushion: 30 }, "the picture and the sound share it");
+    assert.deepStrictEqual(["main", "side", "side2"].map((id) => w.inputs[picture(id)].settings), [{ wii: "main" }, { wii: "side", cushion: 6 }, { wii: "side2", cushion: 6 }]);
+    assert.deepStrictEqual(w.inputs[`${picture("side2")} · Sound`].settings, { wii: "side2", cushion: 6 }, "the picture and the sound share it");
     assert.strictEqual(w.inputs["Slippi side3"].settings.window, mirrorWindow("side3"));
     const manage = createManage(x.shared, { log: () => {}, mirrors: { isOpen: () => false }, onAir: x.air });
     assert.deepStrictEqual(setups.all().map((s) => x.air.mirrorOpen(s)), [null, null, null, true]);

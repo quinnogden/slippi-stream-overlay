@@ -211,7 +211,7 @@ Built for every Wii at once, not Main first: a side needed nothing more. How it 
 
 The finished build also passed every fault test again, and 200 recorded games on it were all exact.
 
-**Since the first test with two real Wiis (2026-12-26):** the game fills columns 303 to 1620, all that any of the scenes shows (it stopped at 1614, which left a black line beside it in Multi); its last picture is held for 3 seconds, so nothing changes over black; and a side has 30 frames in hand. Fed the same late frames (eight, 0.15 to 0.46 seconds), 3 frames in hand gave 99 repeats and 95 skips, and 30 gave 3 and none.
+**Since the first test with two real Wiis (2026-12-26):** the game fills columns 303 to 1620, all that any of the scenes shows (it stopped at 1614, which left a black line beside it in Multi); its last picture is held for 3 seconds, so nothing changes over black; and a side has 30 frames in hand. Fed the same late frames (eight, 0.15 to 0.46 seconds), 3 frames in hand gave 99 repeats and 95 skips, and 30 gave 3 and none. The half second was more than the operator wanted, so a side now has 6 (a tenth of a second): it hides what a sound network does, not stalls like those.
 
 What differs from the plan above:
 

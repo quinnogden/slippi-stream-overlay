@@ -25,7 +25,7 @@
  *   - A Wii gone for DARK_MS mid-game has its file closed, as the Launcher does,
  *     so its picture doesn't stand still all night.
  *   - Frames that come late are counted (late-frames.js): a line in the log for each
- *     game that had some, and a note on the dock from LATE_NOTE of them.
+ *     game that had some, and a note on the dock from LATE_NOTE long enough to show.
  *   - With the relay on, each connected Wii is also served on 53741 + its
  *     place in the list (wii-relay.js), to this PC only unless LAN is on.
  *
@@ -48,8 +48,8 @@ const { writeFileAtomic } = require("../atomic-file");
 const RESUME_MS = 100_000;
 /** A Wii gone this long mid-game has its file closed. */
 const DARK_MS = 45_000;
-/** Late this often in one game, and the dock says so. */
-const LATE_NOTE = 5;
+/** Late enough to show this often in one game, and the dock says so. */
+const LATE_NOTE = 3;
 /** The command that ends each frame: its number is the first thing in it. */
 const FRAME_END = 0x3c;
 
@@ -176,7 +176,7 @@ function createWiiLink({ file, root, setupOf = () => null, mirrorOnly = () => fa
     const notes = [];
     if (saved.enabled) {
       for (const w of wiis) if (w.overflow) notes.push({ level: "warn", text: `${w.nick || w.ip} fell too far behind and skipped part of this game: its replay has a gap.` });
-      for (const w of wiis) if (w.inUse && w.late?.count >= LATE_NOTE) notes.push({ level: "warn", text: `${w.nick || w.ip}'s ${w.game ? "" : "last "}game reached this PC late ${w.late.count} times, ${seconds(w.late.worst)} at worst: check its network cable, adapter and switch.` });
+      for (const w of wiis) if (w.inUse && w.late?.seen >= LATE_NOTE) notes.push({ level: "warn", text: `${w.nick || w.ip}'s ${w.game ? "" : "last "}game reached this PC late ${w.late.seen} times, ${seconds(w.late.worst)} at worst: check its network cable, adapter and switch.` });
       if (wiis.length && !wiis.some((w) => w.inUse && w.setup === "main")) notes.push({ level: "warn", text: "No Wii is Main now: the next one you turn on is." });
       if (mirrorOnly()) notes.push({ level: "warn", text: "Bair Necessities shows the Slippi mirror, and that needs the Slippi Launcher: turn it on below." });
       if (/onedrive/i.test(folderRoot)) notes.push({ level: "warn", text: `${folderRoot} is under OneDrive: a live replay synced mid-game can stall the scoreboard. Set WII_FOLDER outside it.` });
@@ -221,7 +221,7 @@ function createWiiLink({ file, root, setupOf = () => null, mirrorOnly = () => fa
     });
     writer.on("file-complete", (f) => {
       const late = l.path === f ? l.late.read() : null;
-      if (late?.count) log.warn(`[wii-link] ${w.nick || w.ip}: frames came late ${late.count} time${late.count === 1 ? "" : "s"} in ${path.basename(f)}, ${seconds(late.worst)} at worst (${clock(late.first)}${late.count === 1 ? "" : ` to ${clock(late.last)}`})`);
+      if (late?.count) log.warn(`[wii-link] ${w.nick || w.ip}: frames came late ${late.count} time${late.count === 1 ? "" : "s"} in ${path.basename(f)}, ${seconds(late.worst)} at worst (${clock(late.first)}${late.count === 1 ? "" : ` to ${clock(late.last)}`})${late.seen ? `, ${late.seen} long enough to show: ${late.long.map((x) => `${clock(x.at)} ${seconds(x.late)}`).join(", ")}${late.seen > late.long.length ? ", …" : ""}` : ""}`);
       if (l.path !== f) return; // the next one has started
       Object.assign(l, { game: null, path: null, base: null });
       saveLive();

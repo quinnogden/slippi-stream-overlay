@@ -76,8 +76,9 @@ const TITLE_MUST_MATCH = 1;
 /** Our own player's sources (docs/superpowers/specs/2026-12-24-wii-player-design.md): a Wii by its nickname, and no window. */
 const PLAYER_KIND = /^wii_player/;
 /** The game frames its picture keeps in hand. Main's stays with the player camera (the plugin's own 3); a side's
- *  can wait half a second, which hides the late frames of a bad network. */
-const CUSHION = 3, SIDE_CUSHION = 30;
+ *  can wait a tenth of a second, which hides the usual late frames. Only 24 or more hid a bad network's
+ *  (0.2 to 0.4s), and that was too far behind the players. */
+const CUSHION = 3, SIDE_CUSHION = 6;
 /** A small picture goes this far under the page's edge round it, so nothing beside the game ever shows. */
 const UNDER = 3;
 const SCRIPT = "app/scripts/side-setup-obs.js";

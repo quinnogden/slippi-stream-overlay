@@ -147,7 +147,7 @@ Every Wii in use is drawn by our own player, whose picture doesn't judder, once 
 
 - There's no window, so there's no mirror to be closed. That Wii always counts as one that can be shown.
 - Each Wii has two more sources, made by `side-setup-obs.js`: "Wii player side", its picture, and "Wii player side · Sound", which only the big one has on. The app points both at the Wii's nickname, and the mirror's stay off.
-- A side is shown half a second behind its Wii, so late frames don't show ([why](WII.md#our-own-player-libconsoleplayersjs)). With the player camera on it, that's half a second behind the players too.
+- A side is shown a tenth of a second behind its Wii, so the usual late frames don't show ([why](WII.md#our-own-player-libconsoleplayersjs)).
 - A Wii that has just been turned over is black while its player catches up, up to 20 seconds late in a game, so the dock asks first when viewers would see that.
 
 **What OBS refuses is tried again:** a cut after 5s, a change after 15s, and a change left half done every 3s until it's right.
