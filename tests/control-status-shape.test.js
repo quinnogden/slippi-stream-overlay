@@ -314,6 +314,27 @@ function ctxFor() {
     assert.strictEqual(pressed.length, 4);
   });
 
+  await test("a refresh OBS wasn't ready for isn't one of the tries, and is asked again within seconds", async () => {
+    const { createOverlayRescue } = require("../app/lib/overlay-rescue");
+    let t = T0, ready = false, refused = 0;
+    const pressed = [];
+    const obs = { refreshBrowserSource: async () => {
+      if (!ready) { refused++; return { ok: false, notReady: true, error: "OBS is not ready" }; }
+      pressed.push(t);
+      return { ok: true };
+    } };
+    const rescue = createOverlayRescue({ obs, now: () => t, log: { log() {}, warn() {} } });
+    const broken = [{ id: "source:Page", fix: { action: "refresh-source", input: "Page" } }];
+    const run = async (ms) => { for (const end = t + ms; t < end; t += 2000) { rescue.look(broken); await null; await null; } };
+    await run(30000);
+    assert.ok(refused > 3 && refused <= 8, `asked ${refused} times in 30s`);
+    ready = true;
+    const from = t;
+    await run(400000);
+    assert.ok(pressed[0] - from <= 4000, `first refresh ${pressed[0] - from}ms after OBS was ready`);
+    assert.strictEqual(pressed.length, 3, "all three tries are still there");
+  });
+
   console.log(failed === 0 ? "control-status-shape: all passed" : `control-status-shape: ${failed} failed`);
   process.exit(failed === 0 ? 0 : 1);
 })();

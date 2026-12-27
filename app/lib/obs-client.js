@@ -474,7 +474,7 @@ class ObsClient {
       console.log(`[obs] Refreshed the browser source "${inputName}"`);
       return { ok: true };
     } catch (e) {
-      return { ok: false, error: `OBS request failed: ${e?.message ?? e}` };
+      return { ok: false, error: `OBS request failed: ${e?.message ?? e}`, notReady: e?.code === NOT_READY };
     }
   }
 
