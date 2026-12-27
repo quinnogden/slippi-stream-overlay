@@ -307,6 +307,45 @@ async function until(cond, what, ms = 1000) {
     assert.match((await svc.refresh()).error, /No event loaded/);
   });
 
+  await test("a load reads four groups side by side, a timed read one; a failure is the first group's by phase order; another event loaded meanwhile stops it", async () => {
+    const startgg = fakeStartgg("hundred-acres-49");
+    const real = { getEvent: startgg.getEvent, getPhaseGroupSets: startgg.getPhaseGroupSets };
+    let own = null, out = 0, most = 0, read = [], fail = [], during = null;
+    startgg.getEvent = async (slug) => {
+      const r = await real.getEvent(slug);
+      const groups = r.event.phases[0].phaseGroups;
+      own = groups.nodes[0].id;
+      groups.nodes = Array.from({ length: 10 }, (_, i) => ({ ...groups.nodes[0], id: `g${i}`, state: 2, displayIdentifier: String(i) }));
+      return r;
+    };
+    startgg.getPhaseGroupSets = async (id) => {
+      read.push(id);
+      most = Math.max(most, ++out);
+      await new Promise((r) => setTimeout(r, id === "g2" ? 30 : 5));
+      out--;
+      during?.();
+      return fail.includes(id) ? { ok: false, error: `no ${id}` } : real.getPhaseGroupSets(own);
+    };
+    const { svc } = setup(null, { startgg });
+    assert.ok((await svc.switchEvent("singles")).ok);
+    assert.strictEqual(most, 4);
+    assert.strictEqual(new Set(read).size, 10);
+    assert.ok(svc.groups().length === 10 && svc._groups.every((g) => g.graph), "every group is there");
+
+    most = 0;
+    await svc._readGroups(svc._gen, { background: true });
+    assert.strictEqual(most, 1, "a timed read stays one at a time");
+
+    fail = ["g5", "g2"];   // g5's answer lands first
+    assert.match((await svc.refresh()).error, /no g2/);
+
+    fail = [];
+    read = [];
+    during = () => { svc._gen++; during = null; };
+    assert.ok((await svc._readGroups(svc._gen, { background: false })).ok);
+    assert.ok(read.length <= 4, `${read.length} groups of the old event read`);
+  });
+
   await test("the refresh that sees the bracket finish still reads its last set", async () => {
     // hundred-acres-51 ended on a GF reset. Wound back to before its report: the
     // reset in progress, the group active. The next event read says completed —

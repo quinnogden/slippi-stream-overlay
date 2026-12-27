@@ -153,8 +153,11 @@ const eventData = { data: { data: { event: { id: 1, name: "Melee Singles", phase
       assert.ok(r.ok);
       assert.deepStrictEqual(r.sets.map((s) => s.id), ["1a", "1b", "2a", "2b", "3a", "3b"]);
       assert.ok(Date.now() - t0 < 2000, "no 30s cooldown wait between pages");
-      // Page 3 goes straight to the web: the cooldown is running.
-      assert.deepStrictEqual(calls.map((c) => c.url), [OFFICIAL, OFFICIAL, WEB, WEB]);
+      // Timed: page 3 goes straight to the web, the cooldown is running. An
+      // operator's pages 2 and 3 go out together, so both meet the 429.
+      assert.deepStrictEqual(calls.map((c) => c.url), background
+        ? [OFFICIAL, OFFICIAL, WEB, WEB]
+        : [OFFICIAL, OFFICIAL, OFFICIAL, WEB, WEB]);
     });
   }
 
@@ -178,6 +181,36 @@ const eventData = { data: { data: { event: { id: 1, name: "Melee Singles", phase
     assert.deepStrictEqual(sizes, [28, 20]);
     await gg.getPhaseGroupSets(42);
     assert.deepStrictEqual(sizes, [28, 20, 20]);
+  });
+
+  await test("an operator's load: pages side by side, four at most over every group, in order, and off the token's count when it's nearly spent", async () => {
+    let out = 0, most = 0;
+    const answer = async (body) => {
+      most = Math.max(most, ++out);
+      const { id, page } = body.variables;
+      await new Promise((r) => setTimeout(r, page === 2 ? 40 : 10));   // page 2 lands last
+      out--;
+      return { data: { data: { phaseGroup: { sets: { pageInfo: { totalPages: 5 }, nodes: [{ id: `${id}-${page}` }] } } } } };
+    };
+    let calls = stub({ [OFFICIAL]: answer, [WEB]: answer });
+    const gg = new StartggClient({ STARTGG_TOKEN: "tok" });
+    const load = () => Promise.all([1, 2, 3].map((id) => gg.getPhaseGroupSets(id)));
+    for (const [i, r] of (await load()).entries()) {
+      assert.deepStrictEqual(r.sets.map((s) => s.id), [1, 2, 3, 4, 5].map((p) => `${i + 1}-${p}`));
+      assert.strictEqual(r.requests, 5);
+    }
+    assert.strictEqual(most, 4);
+    assert.ok(calls.every((c) => c.url === OFFICIAL));
+
+    gg._sent = Array.from({ length: 63 }, () => Date.now());
+    calls = stub({ [OFFICIAL]: answer, [WEB]: answer });
+    assert.ok((await load()).every((r) => r.ok && r.sets.length === 5));
+    assert.strictEqual(calls.filter((c) => c.url === OFFICIAL).length, 2, "the token's minute keeps room for a report");
+    assert.strictEqual(gg._loading, 0);
+
+    // The web endpoint down as well: the token's is still asked.
+    stub({ [OFFICIAL]: answer, [WEB]: async () => { throw httpError(403); } });
+    assert.ok((await load()).every((r) => r.ok && r.sets.length === 5));
   });
 
   await test("background requests wait for rate budget", async () => {

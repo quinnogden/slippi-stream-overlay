@@ -34,7 +34,8 @@
  * have a lane of their own (BRACKET_BUDGET), so a stats crawl can't hold up Up
  * next either. Everything else — report, start, the bracket switch — is never
  * delayed. So a burst of set loads slows the side panel's stats down; it can
- * never make a report fail.
+ * never make a report fail. Loading a big event is itself a burst (a hundred
+ * reads): past BRACKET_BUDGET its pages go to the web endpoint instead.
  *
  * Auth is a start.gg "personal access token" (config.STARTGG_TOKEN, supplied
  * via the gitignored config.local.js). When no token is set, `enabled` is false
@@ -82,6 +83,9 @@ const BRACKET_BUDGET    = 65;
 // A 429 means the window is already spent — possibly by another tool on the same
 // token — so background work stands down for a while rather than retrying into it.
 const RATE_LIMIT_COOLDOWN_MS = 30000;
+
+// How many pages of sets an operator's load reads at once.
+const LOAD_AT_ONCE = 4;
 
 // isDQ: the loser was disqualified (no games; start.gg shows "DQ").
 // start.gg answers with a LIST of sets (its schema: `[Set]`): the reported one
@@ -190,6 +194,9 @@ class StartggClient {
     // Phase group id → the page size its last read fit in, so a group that
     // needed smaller pages isn't refused again on every refresh.
     this._pageSizes = new Map();
+    // An operator's page reads: how many are out, and the ones waiting their turn.
+    this._loading = 0;
+    this._loadQueue = [];
     this._relay = null;
   }
 
@@ -643,7 +650,8 @@ class StartggClient {
   /**
    * Every set in a phase group, paged under start.gg's 1000-object ceiling.
    * Falls back to the web endpoint. `background` as for getEvent(): the
-   * bracket's lane of the budget, so it can never crowd out a report.
+   * bracket's lane of the budget, so it can never crowd out a report. An
+   * operator's read asks for every page after the first at once (_loadQuery).
    *
    * A complexity refusal restarts the group at a smaller page size — offsets
    * change with the page size, so pages already read can't be kept.
@@ -657,32 +665,57 @@ class StartggClient {
     const key = String(phaseGroupId);
     let perPage = this._pageSizes.get(key) ?? PAGE_SIZES[0];
     let requests = 0;
+    const read = (page) => {
+      const vars = { id: key, page, perPage };
+      requests++;
+      return background
+        ? this.backgroundQuery(PHASE_GROUP_SETS_QUERY, vars, { fallback: true, lane: "bracket" })
+        : this._loadQuery(PHASE_GROUP_SETS_QUERY, vars);
+    };
     for (let attempt = 0; attempt < 4; attempt++) {
-      const sets = [];
-      let refused = null;
-      for (let page = 1; ; page++) {
-        const vars = { id: key, page, perPage };
-        requests++;
-        const res = background
-          ? await this.backgroundQuery(PHASE_GROUP_SETS_QUERY, vars, { fallback: true, lane: "bracket" })
-          : await this._gql(PHASE_GROUP_SETS_QUERY, vars, undefined, { fallback: true });
-        if (!res.ok) {
-          if (res.complexity) { refused = res; break; }
-          return res;
-        }
-        const conn = res.data?.phaseGroup?.sets;
-        sets.push(...(conn?.nodes ?? []));
-        if (page >= (conn?.pageInfo?.totalPages ?? 0)) break;
+      const pages = [await read(1)];
+      const total = pages[0].data?.phaseGroup?.sets?.pageInfo?.totalPages ?? 0;
+      if (background) {
+        while (pages.at(-1).ok && pages.length < total) pages.push(await read(pages.length + 1));
+      } else if (total > 1) {
+        pages.push(...await Promise.all(Array.from({ length: total - 1 }, (_, i) => read(i + 2))));
       }
+      const failed = pages.find((r) => !r.ok && !r.complexity);
+      if (failed) return failed;
+      const refused = pages.find((r) => !r.ok);
       if (!refused) {
         this._pageSizes.set(key, perPage);
-        return { ok: true, sets, requests };
+        return { ok: true, sets: pages.flatMap((r) => r.data?.phaseGroup?.sets?.nodes ?? []), requests };
       }
       const next = smallerPage(perPage, refused.error);
       if (next >= perPage) break;
       perPage = next;
     }
     return { ok: false, error: `start.gg refused phase group ${phaseGroupId} even at ${perPage} sets a page` };
+  }
+
+  /**
+   * One read of an operator's load: at once, LOAD_AT_ONCE of them side by side.
+   * Once the last minute holds BRACKET_BUDGET requests it goes to the web
+   * endpoint, which isn't on the token's count, so a big event's load leaves
+   * room for a report.
+   */
+  async _loadQuery(query, variables) {
+    if (this._loading >= LOAD_AT_ONCE) await new Promise((go) => this._loadQueue.push(go));
+    else this._loading++;
+    try {
+      const since = Date.now() - RATE_WINDOW_MS;
+      if (this.enabled && this._sent.filter((t) => t > since).length >= BRACKET_BUDGET) {
+        const web = await this._gqlWeb(query, variables);
+        if (web.ok || web.complexity) return web;
+      }
+      return await this._gql(query, variables, undefined, { fallback: true });
+    } finally {
+      // The place is handed on, so nobody else can take it in between.
+      const next = this._loadQueue.shift();
+      if (next) next();
+      else this._loading--;
+    }
   }
 
   /**

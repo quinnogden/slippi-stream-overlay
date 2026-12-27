@@ -80,6 +80,8 @@ const FAST_POLL_MS = 15000;
 // A group that read as empty after having sets keeps them this long — past
 // that, it really is empty.
 const HOLD_EMPTY_MS = 5 * 60000;
+// Phase groups an operator's load reads side by side (a timed read takes one at a time).
+const GROUPS_AT_ONCE = 4;
 // A press laid over start.gg's lists, until they agree or this passes.
 const PENDING_MS = 2 * 60000;
 // After a press, start.gg's lists catch up over several seconds.
@@ -698,21 +700,21 @@ class EventService extends EventEmitter {
    * doesn't make every listener rebuild the same bracket.
    */
   async _readGroups(gen, { background, only = null, cost = 1, changed = true }) {
-    let firstError = null;
-    for (const g of this._groups) {
-      if (only ? !only.has(g.id) : g.graph && Number(g.readState) === COMPLETED) continue;
+    const todo = this._groups.filter((g) => (only ? only.has(g.id) : !(g.graph && Number(g.readState) === COMPLETED)));
+    const errors = new Map();
+    const readOne = async (g) => {
       const state = g.state; // what the sets about to be read are final for
       const seq = ++this._readSeq;
       const res = await this._startgg.getPhaseGroupSets(g.id, { background });
-      if (gen !== this._gen) return { ok: true }; // another event loaded meanwhile
+      if (gen !== this._gen) return; // another event loaded meanwhile
       cost += res.requests ?? 1;
       if (!res.ok) {
         g.error = res.error;
-        firstError ??= `${g.label}: ${res.error}`;
-        continue;
+        errors.set(g, `${g.label}: ${res.error}`);
+        return;
       }
       // A read of this group started after this one has landed already: that's the newer list.
-      if (seq < (g.seq ?? 0)) continue;
+      if (seq < (g.seq ?? 0)) return;
       g.error = null;
       // start.gg is rebuilding the bracket (see the header): keep the last list.
       if (!res.sets.length && g.raw.length) {
@@ -721,7 +723,7 @@ class EventService extends EventEmitter {
           changed = true;
           this._log(`${g.label || "The bracket"} read as empty — start.gg is rebuilding it; showing the last list`);
         }
-        if (Date.now() - g.emptySince < HOLD_EMPTY_MS) continue;
+        if (Date.now() - g.emptySince < HOLD_EMPTY_MS) return;
       }
       if (g.emptySince != null) this._log(`${g.label || "The bracket"} is back from start.gg (${res.sets.length} sets)`);
       g.emptySince = null;
@@ -733,7 +735,17 @@ class EventService extends EventEmitter {
       changed = true;
       // A reset still there after this read waits for the next whole one (start.gg may be slow to drop it).
       g.wholeAfter = deadReset(g.graph);
-    }
+    };
+    const next = todo[Symbol.iterator]();
+    const worker = async () => {
+      for (const g of next) {
+        await readOne(g);
+        if (gen !== this._gen) return;
+      }
+    };
+    await Promise.all(Array.from({ length: background ? 1 : GROUPS_AT_ONCE }, worker));
+    if (gen !== this._gen) return { ok: true };
+    const firstError = errors.get(todo.find((g) => errors.has(g)));
     this._readCost = cost;
     if (firstError) return this._fail(firstError);
     const wasOk = this._status.state === "ok";
