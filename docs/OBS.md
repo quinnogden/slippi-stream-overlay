@@ -35,7 +35,7 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 
 **The clip feed is built once per collection.** OBS keeps a scene collection's scenes to itself, so run `clip-feed-obs.js` with that collection loaded, once in each. Both scripts remember the names they were given **per collection** (`app/data/clip-feed-obs.json` and `bair-obs.json`, keyed by the collection's name: `app/scripts/obs-saved.js`), so a re-run in either needs none.
 
-**Switching collections with the app running is fine.** OBS loading another collection is, to the app, a fresh connection (`obs-client.js` on `CurrentSceneCollectionChanged`): the Bair cameras and channels, the clip player and the health lights read the new collection at once. Then switch the dock's series to match (Series and theme).
+**Don't switch collections on stream: it can freeze OBS while the clip buffer runs**, as closing it can ([Source Record](#source-record-the-clip-feed)). Seen once in the test OBS on 2026-12-26, its log ending on the same `synchronous stop timed out`. If it freezes, end it in Task Manager and open it again. **The app itself is fine with a switch.** OBS loading another collection is, to the app, a fresh connection (`obs-client.js` on `CurrentSceneCollectionChanged`): the Bair cameras and channels, the clip player and the health lights read the new collection at once. Then switch the dock's series to match (Series and theme).
 
 ## The load, and streaming to two places
 
