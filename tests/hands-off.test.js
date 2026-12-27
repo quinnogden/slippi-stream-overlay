@@ -63,7 +63,7 @@ const raw = (port, display, skin = 0) => ({ playerIndex: port, characterId: idOf
  * The bracket at its middle, watched. `sets` are the open ones; `main(set, i, name)`
  * says what a set's player plays. Everybody starts on a character of their own.
  */
-async function rig({ kind = "singles", from = "hundred-acres-50", frac = 0.4, startgg: change = {}, on = false, saved = null, store: before = null, folder = null, begun = true } = {}) {
+async function rig({ kind = "singles", from = "hundred-acres-50", frac = 0.4, startgg: change = {}, on = false, saved = null, store: before = null, folder = null, begun = true, following = null, statsParts = null } = {}) {
   const capture = rewind(loadCapture(from), frac);
   for (const ev of capture.tournament.events) for (const ph of ev.phases) for (const pg of ph.phaseGroups.nodes) pg.state = 2;
   capture.tournament.streams = [{ id: 77, streamName: "rvamelee", streamSource: "TWITCH", enabled: true }];
@@ -74,7 +74,7 @@ async function rig({ kind = "singles", from = "hundred-acres-50", frac = 0.4, st
   const clock = { t: Date.now() }; // a real time: whose set before was over is told by start.gg's
   const file = path.join(dir, `players-${++n}.json`);
   fs.writeFileSync(file, serialize([], "\r\n"));
-  const ctx = { config: CONFIG, startgg, store, state: createState(), portMap: new PortMap(), io: { emit: (e, p) => { if (e === "hands_off") told.push(p); } },
+  const ctx = { config: CONFIG, startgg, store, statsParts, state: createState(), portMap: new PortMap(), io: { emit: (e, p) => { if (e === "hands_off") told.push(p); } },
     playerDb: new PlayerDb(file, { debounceMs: 60000 }) };
   if (!begun) {
     ctx.id = "main";
@@ -110,7 +110,7 @@ async function rig({ kind = "singles", from = "hundred-acres-50", frac = 0.4, st
   const replays = { keep: (sb) => keptSets.push(sb), uploads: { enabled: true, cancel: async (id) => { cancelled.push(id); return { ok: true }; } },
     sets: { get: (id) => (uploaded.some((s) => s.setId === id) ? { upload: { state: "staged" } } : null), remove() {},
       list: () => uploaded.toReversed().map((s) => ({ ...s, doubles: s.isDoubles })), on: (_, fn) => { kept = fn; } } };
-  const source = { folder: () => folder, file: () => null, quietMs: () => source.quiet, quiet: 0 };
+  const source = { folder: () => folder, file: () => null, quietMs: () => source.quiet, quiet: 0, ...following };
   ctx.handsOff.start({ marked: ops.markedByHand, autoReport: auto, replays, report, source, reset: (id) => ops.act({ action: "reset", setId: id }), calling: () => source.calling ?? null, flipPorts: modes.flipPorts });
   if (on) assert.deepStrictEqual(ctx.handsOff.setOn(true), { ok: true });
 
@@ -785,8 +785,8 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
   const SHORT = path.join(__dirname, "fixtures", "slp", "short-game.slp");
   const FOX = raw(0, "Fox", 3), PEACH = raw(2, "Peach", 4);
   const IN_FILE = { Fox: 3, Peach: 4, Marth: 0 }; // the costumes they're in there
-  /** Game 1 scored, then the app off for `games` more, the first of them `gapS` after game 1. */
-  async function offFor(games, { gapS = 30, winner = 2, ports = [FOX, PEACH], bo5 = false } = {}) {
+  /** Game 1 scored, then the app off for `games` more, the first of them `gapS` after game 1. `on2`: game 2 is still on, and the source follows it. */
+  async function offFor(games, { gapS = 30, winner = 2, ports = [FOX, PEACH], bo5 = false, on2 = false, ...more } = {}) {
     const own = fs.mkdtempSync(path.join(dir, "slp-"));
     const at = Date.now() / 1000;
     const file = (name, s, from = SHORT) => { const f = path.join(own, name); from ? fs.copyFileSync(from, f) : fs.writeFileSync(f, ""); fs.utimesSync(f, s, s); return f; };
@@ -798,7 +798,8 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     await s.start(...ports);
     await s.end(winner, { replay: { file: file("Game_1.slp", at - gapS), startMs: (at - gapS - 180) * 1000, lastFrame: 9000, stageId: 31 } });
     for (const [i, from] of games.entries()) file(`Game_${i + 2}.slp`, at + i, from);
-    const back = await rig({ on: false, saved: s.handsFile, store: s.store });
+    const back = await rig({ on: false, saved: s.handsFile, store: s.store, ...more,
+      following: on2 && { folder: () => own, file: () => path.join(own, "Game_2.slp") } });
     them.forEach((c, i) => back.main(x, i, c, IN_FILE[c]));
     return { back, set: x, own };
   }
@@ -823,6 +824,47 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     assert.deepStrictEqual([count(), long.back.ctxHolds()], [4, null]);
   });
 
+  await test("in the app, the replay worker reads the games it missed, and one that's needed sooner is read at once", async () => {
+    const { createStatsParts } = require("../app/lib/set-stats");
+    const asked = [];
+    /** The app's own worker; `slow`: it never answers in time. */
+    const parts = (slow = false) => {
+      const { readGame } = createStatsParts();
+      return { readGame: (file) => { asked.push(path.basename(file)); return slow ? new Promise(() => {}) : readGame(file); } };
+    };
+    const until = async (what, fn) => { for (let i = 0; i < 400; i++) { if (fn()) return; await new Promise((ok) => setTimeout(ok, 20)); } throw new Error(`timed out waiting for ${what}`); };
+    const count = (r) => r.store.scoreboard().games.length;
+
+    const { back, set } = await offFor([SHORT], { statsParts: parts() });
+    assert.deepStrictEqual([count(back), /still being read/.test(back.ctxHolds())], [1, true], "nothing waited for it, and no report goes meanwhile");
+    await until("the missed game", () => count(back) === 2);
+    assert.deepStrictEqual([back.store.scoreboard().sides.map((s) => s.score), back.ctxHolds(), asked], [[0, 2], null, ["Game_2.slp"]]);
+    await back.later(1000);
+    assert.deepStrictEqual(back.reports().map((r) => [r.id, r.winner]), [[set.setId, set.entrantIds[1]]]);
+
+    // The next game starts before the worker has answered: the score has to be right by then.
+    const { back: soon } = await offFor([SHORT], { bo5: true, statsParts: parts(true) });
+    assert.strictEqual(count(soon), 1);
+    await soon.start(FOX, PEACH);
+    assert.strictEqual(count(soon), 2);
+
+    // Before a set's first game, what's in the folder is read when the app starts, not as that game does.
+    asked.length = 0;
+    const folder = fs.mkdtempSync(path.join(dir, "slp-"));
+    const file = path.join(folder, "Game_1.slp"), at = Date.now() / 1000 - 30;
+    fs.copyFileSync(SHORT, file);
+    fs.utimesSync(file, at, at);
+    const r = await rig({ on: true, folder, statsParts: parts() });
+    assert.deepStrictEqual(asked, ["Game_1.slp"]);
+    const [x] = r.open();
+    r.main(x, 0, "Fox", 3); r.main(x, 1, "Peach", 4);
+    await new Promise((ok) => setTimeout(ok, 1500));
+    await r.game([FOX, PEACH], 0);
+    await r.settle();
+    assert.match(r.ctxHolds() ?? "", /wasn't counted/);
+    assert.strictEqual(asked.length, 1);
+  });
+
   await test("a missed game that may be somebody else's isn't put on, and holds the report", async () => {
     // Too long after the last one; and two others on the ports.
     for (const [o, why] of [[{ gapS: 300 }, "a long gap"], [{ ports: [FOX, MARTH2], winner: 1 }, "other characters"]]) {
@@ -843,6 +885,18 @@ const FOX1 = raw(0, "Fox"), MARTH2 = raw(1, "Marth"), MARTH1 = raw(0, "Marth"), 
     back.handsOff.tick();
     assert.deepStrictEqual(back.store.scoreboard().sides.map((s) => s.score), [0, 2]);
     assert.strictEqual(back.ctxHolds(), null);
+  });
+
+  await test("a game that's on when the app comes back is followed from its start, and no report is held for it", async () => {
+    // Game 2 began half a minute after game 1; the app came back four minutes into it.
+    const { back } = await offFor([null], { on2: true });
+    const began = back.clock.t + 30000;
+    back.source.startMs = () => began;
+    back.clock.t += 240000;
+    await back.start(FOX, PEACH);
+    assert.strictEqual(back.ctxHolds(), null, "no break, and no game missed");
+    await back.end(2);
+    assert.strictEqual(back.store.scoreboard().games.length, 2);
   });
 
   await test("a Wii at a start.gg station is named from the set there, and asks when the characters don't fit it", async () => {

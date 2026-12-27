@@ -193,7 +193,7 @@ function finishSetup(setup, shared) {
           io.emit("slippi_game_end", { winner: null });
         }
         handsOff.standAside();
-      }
+      } else handsOff.lookAhead();
       store.setFriendlies(!on);
       refresh();
     },

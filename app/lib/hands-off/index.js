@@ -76,7 +76,7 @@ const { writeFileAtomic } = require("../atomic-file");
 const { NAME, MAYBE, REPORT, crossedOver } = require("./evidence");
 const { openSets, nameSet, fit, lowerPortOf, sidesOf, portsOfGame, sameSeats, samePair, samePeople, stillThere, crossed } = require("./match");
 const { tagOf } = require("../replays/slp-file");
-const { GAP_MS, MISSED_MS, readGame, filesAfter, endOf, isFinished, recentFiles } = require("./files");
+const { GAP_MS, MISSED_MS, gameFacts, readGame, filesAfter, endOf, isFinished, recentFiles } = require("./files");
 const { createTrial, oldRule } = require("./trial");
 
 const DATA = path.join(__dirname, "..", "..", "data");
@@ -137,7 +137,9 @@ function createHandsOff(ctx, opts = {}) {
   let taking = null;     // where the live game goes when it isn't the scoreboard's: "before" (the tournament hasn't started) | "friendly" | "aside" | "other" (not one the event can have)
   let warm = false;      // the last game was a warmup, and the next is still to come: `live` is theirs
   let rested = false;    // the live game started more than GAP_MS after the one before it
-  let catching = null;   // a game's file still being written when the app came back: { file }
+  let catching = null;   // a game from while the app was off that's still to be counted: { file, reading? } — being written, or read
+  const facts = new Map(); // file → what the replay worker read of it (files.js gameFacts), or its promise
+  let unread = null;     // the game that was on when the app came back, to be read once it's over (readAhead)
   let started = false;   // tick() has had its first look since the app started
   let turn = 0;          // counts game starts and clears: a name found for an earlier one is dropped
   let naming = null;     // nameBoard() at work
@@ -604,7 +606,7 @@ function createHandsOff(ctx, opts = {}) {
     if (catching) catchUp(true);
     const unended = state.currentGameState && (!taking || taking === "aside") && liveAt != null && now() - liveAt >= REAL_GAME_MS ? live : null;
     live = portsOf(sorted);
-    liveAt = now();
+    liveAt = deps.source?.startMs?.() ?? now(); // the app may have been started in the middle of it
     makeWay();
     if (!live || (taking && taking !== "aside") || !engaged()) return;
     const sb = store.scoreboard();
@@ -614,7 +616,7 @@ function createHandsOff(ctx, opts = {}) {
       : cutOff() ? "Nothing was connected to this Wii for a while just before a game, so one may be missing"
       : !games.length && justBefore(aside ? {} : sb) ? BEFORE
         : (aside || !games.length) && missedBefore() ? "The game before these wasn't counted"
-          : games.length && saved.endedAt != null && now() - saved.endedAt > MISSED_MS && samePeople(lastPorts(games), live) ? "A long break between two games, so one may be missing" : null;
+          : games.length && saved.endedAt != null && liveAt - saved.endedAt > MISSED_MS && samePeople(lastPorts(games), live) ? "A long break between two games, so one may be missing" : null;
     if (why && aside) aside.doubt ??= why; // goes with those games, whoever's they turn out to be
     if (!why || aside || saved.doubt || finished(sb)) return void save();
     saved.doubt = why;
@@ -631,6 +633,45 @@ function createHandsOff(ctx, opts = {}) {
     return !!c && now() - c.seenAt <= GAP_MS && c.seenAt - Math.max(c.since, saved.endedAt ?? 0) >= REAL_GAME_MS;
   }
 
+  // Reading a replay takes up to half a second, which nothing else can wait for: the worker does it.
+  // Tests have none, and read as they go.
+  const reader = () => ctx.statsParts?.readGame ?? null;
+
+  /** What a finished file says, once the worker has read it. */
+  function factsOf(file) {
+    if (!facts.has(file)) {
+      facts.set(file, reader()(file).then((f) => {
+        const got = f.transient ? gameFacts(file) : f; // the worker died, or hung: it's read here after all
+        facts.set(file, got);
+        return got;
+      }));
+    }
+    return facts.get(file);
+  }
+  /** …as readGame() has it: at once, from the worker's answer if that's in. */
+  const gameOf = (file) => { const f = facts.get(file); return f?.ok !== undefined ? readGame(file, f) : readGame(file); };
+
+  /**
+   * This Wii's games are followed from now on (the app started, or it's a
+   * friendlies setup no more): what missedBefore() would ask of the ones just
+   * before is read now, not as the next game starts.
+   */
+  async function readAhead() {
+    const folder = deps.source?.folder();
+    if (!reader() || !folder) return;
+    unread = null;
+    let from = now();
+    for (const { file: f, mtimeMs } of recentFiles(folder)) {
+      if (f === deps.source.file?.()) continue;
+      if (heard.has(f) || from - mtimeMs > GAP_MS || inASet(f)) return;
+      if (!isFinished(f)) { unread = f; return; }
+      const g = await factsOf(f);
+      if (g.ok && !g.handwarmer) return;
+      if (g.ok) from = g.info.startMs;
+    }
+  }
+  const lookAhead = () => { readAhead().catch(oops("Reading the last games")); };
+
   /**
    * Whether the same people played a game just before the live one that nobody
    * here was told of: the app was off, or this Wii's games weren't being followed.
@@ -639,12 +680,12 @@ function createHandsOff(ctx, opts = {}) {
     const folder = deps.source?.folder();
     if (!folder) return false;
     const mine = deps.source.file?.();
-    let from = now();
+    let from = liveAt;
     for (const { file: f, mtimeMs } of recentFiles(folder)) {
       if (f === mine) continue;
       if (heard.has(f) || from - mtimeMs > GAP_MS || inASet(f)) return false;
       if (!isFinished(f)) return true; // stopped partway: whose it was can't be told
-      const g = readGame(f);
+      const g = gameOf(f);
       if (!g.ok) continue;
       if (!samePeople(g.ports, live) && !sameTwo(g.ports, live)) return false;
       if (!g.handwarmer) return true;
@@ -662,7 +703,7 @@ function createHandsOff(ctx, opts = {}) {
     leftAlone();
     taking = null;
     moved = null;
-    rested = saved.endedAt != null && now() - saved.endedAt > GAP_MS;
+    rested = saved.endedAt != null && liveAt - saved.endedAt > GAP_MS;
     if (!engaged()) return;
     if (!live) {
       const sb = store.scoreboard();
@@ -1062,10 +1103,11 @@ function createHandsOff(ctx, opts = {}) {
       warm = false; // nobody came back to play it
       publish();
     }
-    if (catching && isFinished(catching.file)) {
+    if (catching && !catching.reading && isFinished(catching.file)) {
       catchUp();
       publish();
     }
+    if (unread && isFinished(unread)) lookAhead();
     if (engaged() && !started && event.eventInfo()) {
       // Won, and the app went off before its report did.
       started = true;
@@ -1534,9 +1576,9 @@ function createHandsOff(ctx, opts = {}) {
    * Games played while the app was off go on the set they belong to: the same
    * two on the same ports, no long gap from one to the next, up to the one that
    * wins it. When that can't be told of one, it says so instead, and the set
-   * isn't reported by itself. One game a second: reading one takes up to half a
-   * second, and the Wii on stream is waiting meanwhile.
-   * @param {boolean} [last] — the next game is starting: what's still being written won't be waited for
+   * isn't reported by itself. The replay worker reads them, and this runs again
+   * as each is read.
+   * @param {boolean} [last] — the next game is starting: what's still being written, or read, won't be waited for
    */
   function catchUp(last = false) {
     catching = null;
@@ -1559,13 +1601,23 @@ function createHandsOff(ctx, opts = {}) {
     };
     for (const file of missed) {
       if (won()) break; // friendlies after it
+      if (file === deps.source?.file?.()) break; // it's being followed: counted when it ends, like any other
       if (!isFinished(file)) {
         if (last) lost(`${path.basename(file)} was never finished`);
         else catching = { file };
         break;
       }
       if (add.length && !last) { catching = { file }; break; }
-      const g = readGame(file);
+      if (!last && reader() && facts.get(file)?.ok === undefined) {
+        const mine = catching = { file, reading: true };
+        factsOf(file).then(() => {
+          if (catching !== mine) return; // cleared, or the next game started
+          catchUp();
+          publish();
+        }).catch(oops("Counting a missed game"));
+        break;
+      }
+      const g = gameOf(file);
       if (g.ok && g.handwarmer) { end = g.endMs; continue; }
       const why = !g.ok ? g.error : !samePeople(ports, g.ports) ? "two others were playing" : g.startMs - end > GAP_MS ? "it came too long after the last one" : g.winnerPort == null ? "it had no winner" : null;
       if (why) { lost(`${path.basename(file)}: ${why}`); break; }
@@ -1603,7 +1655,7 @@ function createHandsOff(ctx, opts = {}) {
     /**
      * @param {{ marked: (set: object) => boolean, autoReport: object, replays: object,
      *   report: (own: ScoreboardStore) => Promise<object>, reset: (setId: string) => Promise<object>,
-     *   source?: { folder: () => string, file: () => string|null, quietMs: () => number } }} d — source: game-source.js's
+     *   source?: { folder: () => string, file: () => string|null, startMs?: () => number|null, quietMs: () => number } }} d — source: game-source.js's
      */
     start(d) {
       deps = { ...deps, ...d };
@@ -1612,6 +1664,7 @@ function createHandsOff(ctx, opts = {}) {
       ctx.setups?.on("begun", hearBegun);
       deps.replays?.sets.on("change", () => { pairs = null; });
       guard("Looking for a missed game", catchUp)();
+      lookAhead();
       clock = setInterval(guard("Its clock", tick), 1000);
       clock.unref?.();
       publish();
@@ -1621,6 +1674,8 @@ function createHandsOff(ctx, opts = {}) {
       ctx.setups?.off("begun", hearBegun);
     },
     tick,
+    /** This Wii's games are followed again (create-setup.js setTracking). */
+    lookAhead,
     isOn: () => engaged(),
     /** The sets waiting here, for a report or for Report: their score on start.gg stands (server/live-score.js). */
     keeps: () => saved.waiting.filter((e) => e.setId).map((e) => String(e.setId)),

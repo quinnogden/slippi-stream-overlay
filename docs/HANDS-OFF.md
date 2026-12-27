@@ -81,7 +81,7 @@ It holds the report, says why, and waits for **Report** when:
 - it's a winners or losers final in doubles won as a Bo3, since about half of those are played as Bo5. Picking the best-of by hand settles it;
 - a question about the set is still open;
 - the same set came back after others had sat down, and its earlier games are waiting without a name;
-- a game was missed while the app was off or asking.
+- a game was missed while the app was off or asking (one that's still on when the app is back is counted like any other).
 
 **The next pair doesn't have to wait for you.** When they start, a set that was won and held moves to **Waiting for a name** with the reason. A tap on it there reports it. None of its games or theirs get mixed.
 

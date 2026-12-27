@@ -24,17 +24,14 @@ const GAP_MS = 3 * 60000;
 const MISSED_MS = 2.5 * 60000;
 
 /**
- * A finished replay, singles or doubles, as the store keeps a game once
- * `seatOf` says where each port sits.
- * @returns {{ ok: true, file, startMs, endMs, handwarmer: boolean, winnerPort: number|null,
- *             ports: Array (match.js), game: (seatOf: (port: number) => { side: 0|1, slot: number }) => object } | { ok: false, error: string }}
+ * What a finished replay says, as plain data: the half of readGame() that takes
+ * a quarter to half a second, for the replay worker (set-stats/worker.js).
+ * `said`: what it would have printed; a worker's own lines never reach the log file.
+ * @returns {{ ok: true, info: object, handwarmer: boolean, winnerPort: number|null, endMs: number, said: string[] } | { ok: false, error: string }}
  */
-function readGame(file) {
+function gameFacts(file) {
   const info = readReplay(file);
   if (!info.ok) return info;
-  const characterOf = (p) => resolveCharacter(p.characterId, p.costume);
-  const ports = sidesOf(info.players.map((p) => ({ port: p.port, name: characterOf(p)?.display ?? null, skin: p.costume, teamId: p.teamId, tag: p.tag })));
-  if (!ports) return { ok: false, error: "it isn't a singles or doubles game" };
   try {
     const { SlippiGame } = require("../slippi").slippi();
     const { pickWinner } = require("../game-source");
@@ -42,28 +39,47 @@ function readGame(file) {
     const slp = new SlippiGame(file);
     const end = slp.getGameEnd();
     if (!end) return { ok: false, error: "it has no end" };
-    const handwarmer = wasHandwarmer(slp);
+    const said = [];
+    const handwarmer = wasHandwarmer(slp, (line) => said.push(line));
     const winnerPort = pickWinner(end, slp.getSettings(), handwarmer, () => slp.getLatestFrame(), () => {});
-    return {
-      ok: true, file, startMs: info.startMs, endMs: fs.statSync(file).mtimeMs, handwarmer, winnerPort, ports,
-      game(seatOf) {
-        const characters = [[], []];
-        const players = [[], []];
-        const teamIds = [null, null];
-        for (const p of info.players) {
-          const c = characterOf(p);
-          const { side, slot } = seatOf(p.port);
-          characters[side][slot] = { codename: c.codename, name: c.display, skin: p.costume };
-          players[side][slot] = { port: p.port, characterId: p.characterId, costume: p.costume, ...(p.tag && { tag: p.tag }) };
-          teamIds[side] = p.teamId;
-        }
-        return { winnerSide: seatOf(winnerPort).side, characters,
-          replay: { file, startMs: info.startMs, lastFrame: info.lastFrame, stageId: info.stageId, players, teamIds } };
-      },
-    };
+    return { ok: true, info, handwarmer, winnerPort, endMs: fs.statSync(file).mtimeMs, said };
   } catch (err) {
     return { ok: false, error: `couldn't read ${path.basename(file)}: ${err.message}` };
   }
+}
+
+/**
+ * A finished replay, singles or doubles, as the store keeps a game once
+ * `seatOf` says where each port sits.
+ * @param {string} file
+ * @param {ReturnType<typeof gameFacts>} [facts] — read already, by the worker; else it's read here, and everything waits for it
+ * @returns {{ ok: true, file, startMs, endMs, handwarmer: boolean, winnerPort: number|null,
+ *             ports: Array (match.js), game: (seatOf: (port: number) => { side: 0|1, slot: number }) => object } | { ok: false, error: string }}
+ */
+function readGame(file, facts = gameFacts(file)) {
+  if (!facts.ok) return facts;
+  const { info, handwarmer, winnerPort, endMs } = facts;
+  const characterOf = (p) => resolveCharacter(p.characterId, p.costume);
+  const ports = sidesOf(info.players.map((p) => ({ port: p.port, name: characterOf(p)?.display ?? null, skin: p.costume, teamId: p.teamId, tag: p.tag })));
+  if (!ports) return { ok: false, error: "it isn't a singles or doubles game" };
+  for (const line of facts.said) console.log(line);
+  return {
+    ok: true, file, startMs: info.startMs, endMs, handwarmer, winnerPort, ports,
+    game(seatOf) {
+      const characters = [[], []];
+      const players = [[], []];
+      const teamIds = [null, null];
+      for (const p of info.players) {
+        const c = characterOf(p);
+        const { side, slot } = seatOf(p.port);
+        characters[side][slot] = { codename: c.codename, name: c.display, skin: p.costume };
+        players[side][slot] = { port: p.port, characterId: p.characterId, costume: p.costume, ...(p.tag && { tag: p.tag }) };
+        teamIds[side] = p.teamId;
+      }
+      return { winnerSide: seatOf(winnerPort).side, characters,
+        replay: { file, startMs: info.startMs, lastFrame: info.lastFrame, stageId: info.stageId, players, teamIds } };
+    },
+  };
 }
 
 /** The files written after `file` in its folder, oldest first, without the ones in `known`. */
@@ -80,4 +96,4 @@ function endOf(games) {
   return r?.startMs != null && r.lastFrame != null ? r.startMs + ((r.lastFrame + 123) / 60) * 1000 : null;
 }
 
-module.exports = { GAP_MS, MISSED_MS, readGame, filesAfter, endOf, isFinished, recentFiles };
+module.exports = { GAP_MS, MISSED_MS, gameFacts, readGame, filesAfter, endOf, isFinished, recentFiles };

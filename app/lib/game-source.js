@@ -28,6 +28,7 @@ const path         = require("path");
 const { SafeEmitter } = require("./safe-emitter");
 const { SlippiGame, GameEndMethod } = require("./slippi").slippi();
 const { wasHandwarmer } = require("./handwarmer");
+const { isFinished } = require("./replays/slp-file");
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -136,12 +137,28 @@ function listSlp(folder) {
 }
 
 const ABANDONED_MS = 5000;
+/** A file written to this lately, with no end yet, is a game that's still on. */
+const STILL_ON_MS = 30_000;
+
+/** Of a folder's files, the game that's being played as the app starts, or null. */
+function stillOn(files) {
+  let on = null;
+  for (const file of [...files].sort().slice(-5)) { // named by date
+    let at;
+    try { at = fs.statSync(file).mtimeMs; } catch { continue; }
+    if (Date.now() - at < STILL_ON_MS && at >= (on?.at ?? 0)) on = { file, at };
+  }
+  // Over, and only waiting to be closed: it was counted by the app before this one.
+  return on && !isFinished(on.file) && !new SlippiGame(on.file).getGameEnd() ? on.file : null;
+}
 
 // ── Folder watcher ────────────────────────────────────────────────────────────
 
 /**
  * Poll-based .slp file watcher. Does NOT use fs.watch (unreliable on Windows/OneDrive).
- * Scans the configured folder every 500ms for new .slp files.
+ * Scans the configured folder every 500ms for new .slp files. A game already
+ * being played when the app starts is followed too, from its start: its file has
+ * everything, so a restart in the middle of it costs nothing.
  *
  * @param {{ SLP_FOLDER: string }} config
  * @param {{ isEnabled: () => boolean, reset: () => void, scan: (game: object) => object[] }} [detector]
@@ -186,10 +203,26 @@ function createFolderSource(config, detector) {
   // When the game was first seen — the replay's start time. A live file has no
   // metadata yet (Slippi writes startAt when it closes the file).
   let startedAt   = 0;
+  // The game was on before the app was: its combos so far are over, and no longer in OBS's buffer.
+  let joined      = false;
   // When the file last grew. A file that stopped short of its game end while a
   // newer game has started beside it was abandoned (the Wii was reset or its
   // link dropped mid-game): waiting on it would leave every later game unread.
   let grewAt      = 0;
+
+  if (watching) {
+    let on = null;
+    try { on = stillOn(knownFiles); } catch (e) { console.warn(`[bridge] The newest replay can't be read: ${e.message}`); }
+    if (on) {
+      knownFiles.delete(on);
+      currentFile = on;
+      startedAt   = fs.statSync(on).birthtimeMs;
+      grewAt      = Date.now();
+      joined      = true;
+      detector?.reset();
+      console.log(`[bridge] Going on with ${path.basename(on)}, which was being played as the app started`);
+    }
+  }
 
   /** Let the game file go, unscored, when it has stopped short of its game end and a newer game has started beside it. */
   function abandonIfStale(why) {
@@ -221,6 +254,7 @@ function createFolderSource(config, detector) {
           game        = null;
           errorStreak = 0;
           grewAt      = Date.now();
+          joined      = false;
           detector?.reset();
           console.log(`[bridge] New game file: ${path.basename(newFile)}`);
         }
@@ -274,7 +308,9 @@ function createFolderSource(config, detector) {
       // point being awarded, so it can't reach the catch below.
       if (gameStarted && detector?.isEnabled()) {
         try {
-          for (const hit of detector.scan(game)) emitter.emit("highlight", hit);
+          const hits = detector.scan(game);
+          if (!joined) for (const hit of hits) emitter.emit("highlight", hit);
+          joined = false;
         } catch (e) {
           console.warn(`[clipper] Combo scan failed: ${e.message}`);
         }
@@ -342,6 +378,8 @@ function createFolderSource(config, detector) {
   emitter.folder = folder;
   /** The live game's file, or null. */
   emitter.file = () => currentFile;
+  /** …and when it began, or null. */
+  emitter.startMs = () => (currentFile ? startedAt : null);
 
   /**
    * Leave the folder alone for a while (a Wii that's a friendlies TV for now:

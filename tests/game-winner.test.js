@@ -202,7 +202,54 @@ async function cutFile() {
   }
 }
 
-watcher().then(cutFile).then(() => {
+// The app started again mid-game: that game was ignored, and its point lost. It's
+// followed now, but not one that was counted before the app went off, and the combos
+// it already had aren't clipped (OBS's buffer holds something else by then).
+async function startedMidGame() {
+  const fs = require("fs");
+  const os = require("os");
+  const { createFolderSource } = require("../app/lib/game-source");
+  const full = fs.readFileSync(path.join(__dirname, "fixtures", "slp", "short-game.slp"));
+  const open = Buffer.from(full);
+  open.writeUInt32BE(0, 11); // not closed yet
+  const name = "a game that's on when the app starts is scored, and one that's over isn't scored again";
+  const dirs = [0, 1, 2].map(() => fs.mkdtempSync(path.join(os.tmpdir(), "game-winner-")));
+  const sources = [];
+  try {
+    const [on, over, old] = dirs;
+    fs.writeFileSync(path.join(on, "a.slp"), full); // the game before
+    fs.writeFileSync(path.join(on, "b.slp"), open.subarray(0, open.length >> 1));
+    fs.writeFileSync(path.join(over, "a.slp"), open); // its end is in it: the last app scored it
+    fs.writeFileSync(path.join(old, "a.slp"), open.subarray(0, open.length >> 1));
+    const ago = Date.now() / 1000 - 120;
+    fs.utimesSync(path.join(old, "a.slp"), ago, ago); // a Wii reset earlier on
+    const seen = dirs.map((dir) => {
+      const got = { starts: 0, ends: [], clips: [] };
+      let scans = 0;
+      const source = createFolderSource({ SLP_FOLDER: dir }, { isEnabled: () => true, reset() {}, scan: () => [++scans] });
+      source.on("game-start", () => got.starts++);
+      source.on("game-end", (e) => got.ends.push(path.basename(e.replay.file)));
+      source.on("highlight", (n) => got.clips.push(n));
+      sources.push(source);
+      return got;
+    });
+    assert.deepStrictEqual(sources.map((s) => s.file() && path.basename(s.file())), ["b.slp", null, null]);
+    for (const end = Date.now() + 4000; !seen[0].starts && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+    fs.writeFileSync(path.join(on, "b.slp"), open);
+    for (const end = Date.now() + 4000; !seen[0].ends.length && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+    assert.deepStrictEqual(seen.map((s) => [s.starts, s.ends]), [[1, ["b.slp"]], [0, []], [0, []]]);
+    assert.ok(!seen[0].clips.includes(1) && seen[0].clips.includes(2), String(seen[0].clips));
+    say(`  ok   ${name}`);
+  } catch (err) {
+    failed++;
+    console.error(`  FAIL ${name}\n       ${err.message}`);
+  } finally {
+    for (const s of sources) s.stop();
+    for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+watcher().then(cutFile).then(startedMidGame).then(() => {
   say(failed === 0 ? "game-winner: all passed" : `game-winner: ${failed} failed`);
   process.exit(failed === 0 ? 0 : 1);
 });

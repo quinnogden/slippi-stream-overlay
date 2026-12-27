@@ -25,9 +25,10 @@ const LRAS_METHOD = GameEndMethod.NO_CONTEST;
 
 /**
  * @param {import("@slippi/slippi-js").SlippiGame} game
+ * @param {(line: string) => void} [log] — where the line with the verdict goes
  * @returns {boolean}
  */
-function wasHandwarmer(game) {
+function wasHandwarmer(game, log = console.log) {
   const gameEnd = game.getGameEnd();
   if (!gameEnd) return false;
 
@@ -50,7 +51,7 @@ function wasHandwarmer(game) {
 
   // ── Guard: can't score without damage stats ───────────────────────────────
   if (!stats?.overall?.length) {
-    console.log("[handwarmer] score=0 → NOT handwarmer | no damage stats available");
+    log("[handwarmer] score=0 → NOT handwarmer | no damage stats available");
     return false;
   }
 
@@ -109,7 +110,7 @@ function wasHandwarmer(game) {
   }
 
   const verdict = score >= 2 ? "HANDWARMER" : "NOT handwarmer";
-  console.log(`[handwarmer] score=${score} → ${verdict} | ${logLines.join(" | ")}`);
+  log(`[handwarmer] score=${score} → ${verdict} | ${logLines.join(" | ")}`);
 
   return score >= 2;
 }

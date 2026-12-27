@@ -85,7 +85,7 @@ function createWorkerReader() {
     return w;
   }
 
-  return function read(file) {
+  return function read(file, what = "stats") {
     return new Promise((resolve) => {
       const id = ++seq;
       const w = ensure();
@@ -98,21 +98,24 @@ function createWorkerReader() {
       }, READ_TIMEOUT_MS);
       timer.unref?.();
       w.waiting.set(id, { resolve, timer });
-      w.thread.postMessage({ id, file });
+      w.thread.postMessage({ id, file, what });
     });
   };
 }
 
 /**
- * What every setup's stats popup shares: one worker reading replays, the
+ * What every setup's stats popup shares: one worker reading replays (hands-off's too: readGame), the
  * downloaded art and its downloads. `redraw` holds each one's rebuild: a pack
  * that lands mid-set draws at once, on whichever scoreboards there are.
  */
 function createStatsParts(opts = {}) {
   const redraw = new Set();
   const portraits = opts.portraits ?? createPortraits({ dir: PACKS_DIR });
+  const read = opts.read ?? createWorkerReader();
   return {
-    read: opts.read ?? createWorkerReader(),
+    read,
+    /** Hands-off's gameFacts() of a finished replay, off the main thread. None when a test reads for itself. */
+    readGame: opts.read ? null : (file) => read(file, "game"),
     portraits,
     artPacks: opts.artPacks ?? createArtPacks({ dir: PACKS_DIR, onInstalled: () => { portraits.reload(); for (const fn of redraw) fn(); } }),
     redraw,
