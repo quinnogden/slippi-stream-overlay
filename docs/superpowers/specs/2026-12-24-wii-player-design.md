@@ -211,6 +211,8 @@ Built for every Wii at once, not Main first: a side needed nothing more. How it 
 
 The finished build also passed every fault test again, and 200 recorded games on it were all exact.
 
+**Since the first test with two real Wiis (2026-12-26):** the game fills its 1314 columns from 307 exactly (it was 4 to the left, which left a black line beside it); its last picture is held for 3 seconds, so nothing changes over black; and a side has 30 frames in hand. Fed the same late frames (eight, 0.15 to 0.46 seconds), 3 frames in hand gave 99 repeats and 95 skips, and 30 gave 3 and none.
+
 What differs from the plan above:
 
 - **A player ends with its game and the app starts the next**, rather than running all night. Nothing of one game can reach the next.

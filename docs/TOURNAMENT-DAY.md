@@ -93,6 +93,7 @@ What to check before doors, and what to press when something breaks. For either 
 |---|---|
 | **"… is on the network and nothing is connected to it"** | The app is connecting to it: give it a few seconds. With the Slippi Launcher, press **Connect** on it there. |
 | **"Another program has …'s Wii"** | Quit the Slippi Launcher: a Wii takes one connection. The app connects by itself a few seconds later. |
+| **A game freezes for a moment, then hurries**, or **"… reached this PC late"** under the Wiis | That Wii's network, not the PC: push its cable in at both ends, then change the cable, then its USB network adapter. Both Wiis at once: the switch they share. |
 | **A Wii isn't listed in Settings → Wii** | Look at **Wii network** under it: [A Wii that isn't found](WII.md#a-wii-that-isnt-found). |
 | **The Wii light is red or amber** | Its tooltip says which Wii and why. "Refused": start Melee again on it. "No answer": check it's on and its network cable. It connects by itself. |
 | **OFF AIR on the Scoreboard** | You're changing a Wii that isn't on stream. Tap the tab marked **On air** to change the one that is. |

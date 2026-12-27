@@ -62,7 +62,7 @@ const SIDES = [{ id: "side", nick: "side" }];
 const FOUR = ["side", "side2", "side3"].map((id) => ({ id, nick: id }));
 
 /** The app with Main and `sides`, and OBS as the script leaves it. */
-async function stage({ sides = SIDES, scripted = true, isOpen = () => true, look, w = hundredAcres(), now, idle, player = false } = {}) {
+async function stage({ sides = SIDES, scripted = true, isOpen = () => true, look, w = hundredAcres(), now, idle, player = false, over = {}, rest } = {}) {
   let names = {};
   if (scripted) {
     const s = await connected(w, { script: true });
@@ -76,13 +76,13 @@ async function stage({ sides = SIDES, scripted = true, isOpen = () => true, look
   for (const s of sides) r.side(s.id);
   const obs = await connected(w);
   const said = [];
-  const multi = createMulti({ setups: r.setups, shut: (s) => air.mirrorShut(s), prompt: (s) => air.ownPlayer(s), emit: r.channel.emit, ...(idle ? { idle, now } : {}) });
+  const multi = createMulti({ setups: r.setups, shut: (s) => air.mirrorShut(s), own: (s) => (air.ownPlayer(s) ? { over: over[s.id] ?? null, lit: () => air.lit(s) } : null), emit: r.channel.emit, ...(idle ? { idle, now } : {}) });
   const air = createOnAir({
     setups: r.setups, obs, multi, coverMs: 0, panelMs: 20, names: (c) => names[c] ?? {}, nickOf: (s) => s.id, mirrors: { isOpen, look }, darkMs: 5, feedMs: 5,
-    bracketOps: () => r.bracketOps, popupMs: 0, log: (m) => said.push(m), ...(now ? { now } : {}),
+    bracketOps: () => r.bracketOps, popupMs: 0, log: (m) => said.push(m), rest, ...(now ? { now } : {}),
   });
   air.start();
-  return { ...r, w, obs, air, multi, said, names, done() { obs.close(); r.done(); } };
+  return { ...r, w, obs, air, multi, said, names, over, done() { obs.close(); r.done(); } };
 }
 const GAME = ["Slippi", "MeleeAudio", "Slippi · Sound"];
 const SIDE = ["Slippi side", "Slippi side · Sound"];
@@ -105,13 +105,15 @@ function wholeSeveral(s, ids, page) {
   assert.deepStrictEqual(s.w.on("Multi").sort(), [...ids.map(picture), ...sounds, "CommentaryMic", "Multi · Page"].sort());
   ids.forEach((id, i) => {
     const t = s.w.item("Multi", picture(id)).at;
-    assert.deepStrictEqual([t.positionX, t.positionY, t.boundsWidth, t.boundsHeight], Object.values(cells[i].game), `${id} is in place ${i}`);
+    assert.deepStrictEqual([t.positionX, t.positionY, t.boundsWidth, t.boundsHeight], under(cells[i].game), `${id} is in place ${i}`);
   });
   if (!page) return;
   const m = page.events.filter(([e]) => e === "multi").at(-1)[1];
   assert.deepStrictEqual([m.covered, m.cells.map((c) => c.id)], [false, ids]);
   for (const c of m.cells) assert.deepStrictEqual(c.scoreboard.sides.map((x) => x.players[0].tag), s.setups.get(c.id).store.scoreboard().sides.map((x) => x.players[0].tag), c.id);
 }
+/** Where a game's picture is for its hole in the page: a little under the edge all round, so nothing beside it shows. */
+const under = ({ x, y, w, h }) => [x - 3, y - 3, w + 6, h + 6];
 const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m]) => m);
 
 (async () => {
@@ -554,13 +556,28 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     playing.delete("side");
     assert.deepStrictEqual(await after(1200), [false, true, false], "a game that never got going");
     assert.deepStrictEqual(await after(2000), [false, true, false]);
-    // Our own player's picture is black the moment its game ends, and up as the next one starts.
+    // Our own player's goes by its picture: a card over the game's last one as it ends, and off once there's one of the next.
     s.w.inputs[picture("side2")] = { kind: "wii_player", volume: 1, settings: { wii: "side2" } };
     await s.air.sync();
+    const settled = async (ms) => { await after(ms); await wait(30); return after(0); };
     playing.delete("side2"); playing.delete("main");
-    assert.deepStrictEqual(await after(100), [false, true, true], "side2's card at once, and Main's waits for its mirror");
+    await after(0);
+    assert.deepStrictEqual(await after(1900), [true, true, false], "the app has read side2's end; its picture hasn't got there");
+    s.over.side2 = t;
+    assert.deepStrictEqual(await after(100), [true, true, true], "now it has");
     playing.add("side2");
-    assert.deepStrictEqual(await after(100), [false, true, false], "and off at once");
+    assert.deepStrictEqual(await settled(1000), [true, true, true], "a picture this soon is still the last game's");
+    s.w.dark.add(picture("side2"));
+    assert.deepStrictEqual(await settled(3000), [true, true, true], "a game with no picture yet");
+    s.w.dark.delete(picture("side2"));
+    assert.deepStrictEqual(await settled(300), [true, true, false], "its first picture");
+    s.w.dark.add(picture("side2"));
+    assert.deepStrictEqual(await settled(3000), [true, true, false], "a black moment in a game is the game's");
+    // An end the app never heard of (the player was started again by hand): the card comes all the same.
+    playing.delete("side2");
+    await after(0);
+    assert.deepStrictEqual(await after(3000), [true, true, false]);
+    assert.deepStrictEqual(await after(3500), [true, true, true]);
     s.done();
   });
 
@@ -955,7 +972,7 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     assert.deepStrictEqual([inGame(w), feedNow(), clipSound(w)], [own("side"), ["Wii player side"], "Wii player side · Sound"]);
     assert.ok((await s.air.put({ id: "side", beside: ["side2", "main"] })).ok, "one of the three on its mirror");
     assert.deepStrictEqual(w.on("Multi").sort(), ["CommentaryMic", "Multi · Page", "Slippi side2", "Wii player main", "Wii player side", "Wii player side · Sound"].sort());
-    layout(3).cells.forEach((c, i) => assert.strictEqual(w.item("Multi", ["Wii player side", "Slippi side2", "Wii player main"][i]).at.positionX, c.game.x));
+    layout(3).cells.forEach((c, i) => assert.strictEqual(w.item("Multi", ["Wii player side", "Slippi side2", "Wii player main"][i]).at.positionX, under(c.game)[0]));
 
     // Back to the mirror while it's one of several.
     await set("main", false);
@@ -1060,6 +1077,38 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     x.done();
   });
 
+  await test("our own player's game ends straight to the camera, over its last picture, and a Wii with no game on isn't put on as a black one", async () => {
+    let over = null;
+    const x = await switching({ sides: SIDES, rest: (s) => x.scenes.rest(s), scenes: { overAt: () => over } });
+    const { w } = x;
+    x.start("main");
+    assert.deepStrictEqual(await x.later(500), ["Game", "main"]);
+    x.end("main");
+    assert.deepStrictEqual(await x.later(2000), ["Game", "main"], "GAME! is still playing out");
+    over = x.t;
+    assert.deepStrictEqual(await x.later(0), ["Player", "main"], "at once, with a picture still up");
+    assert.deepStrictEqual(await x.later(3000), ["Player", "main"], "and that picture isn't a new game's");
+    x.start("main");
+    w.dark.add("Slippi");
+    assert.deepStrictEqual(await x.later(2000), ["Player", "main"], "no picture of it yet");
+    w.dark.delete("Slippi");
+    assert.deepStrictEqual(await x.later(500), ["Game", "main"]);
+    // The next one is on before the last one's picture has gone: it's shown.
+    x.end("main"); over = x.t; x.start("main");
+    assert.deepStrictEqual(await x.later(1000), ["Game", "main"]);
+    over = null;
+
+    const n = cuts(w).length;
+    assert.ok((await x.air.put({ id: "side" })).ok);
+    assert.deepStrictEqual([w.program, cuts(w).slice(n)], ["Player", ["Player"]], "side has no game on");
+    assert.ok((await x.air.put({ id: "main" })).ok);
+    assert.strictEqual(w.program, "Game");
+    x.scenes.set({ playerCam: false });
+    assert.ok((await x.air.put({ id: "side" })).ok);
+    assert.strictEqual(w.program, "Game", "nothing would bring it back from the camera");
+    x.done();
+  });
+
   await test("auto overlay: the Wiis with a set being played are on stream, and nothing else is", async () => {
     const x = await switching();
     const { w, setups } = x, side = setups.get("side"), side3 = setups.get("side3");
@@ -1124,7 +1173,8 @@ const multiOf = (page) => page.events.filter(([e]) => e === "multi").map(([, m])
     w.windows.push(mirrorWindow("side3"));
     w.inputs["Slippi side3"].settings.window = "";
     await x.air.sync();
-    assert.deepStrictEqual(["main", "side", "side2"].map((id) => w.inputs[picture(id)].settings), [{ wii: "main" }, { wii: "side" }, { wii: "side2" }]);
+    assert.deepStrictEqual(["main", "side", "side2"].map((id) => w.inputs[picture(id)].settings), [{ wii: "main" }, { wii: "side", cushion: 30 }, { wii: "side2", cushion: 30 }]);
+    assert.deepStrictEqual(w.inputs[`${picture("side2")} · Sound`].settings, { wii: "side2", cushion: 30 }, "the picture and the sound share it");
     assert.strictEqual(w.inputs["Slippi side3"].settings.window, mirrorWindow("side3"));
     const manage = createManage(x.shared, { log: () => {}, mirrors: { isOpen: () => false }, onAir: x.air });
     assert.deepStrictEqual(setups.all().map((s) => x.air.mirrorOpen(s)), [null, null, null, true]);

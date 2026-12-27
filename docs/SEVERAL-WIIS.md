@@ -102,7 +102,7 @@ Press its **On stream** key. The stats popup comes down, OBS changes to that Wii
 While it's up, each press on that line changes the stream straight away. An **On stream** key goes back to one Wii.
 
 - **Only the big one is heard.**
-- **A Wii with its mirror closed has a score card** in place of its game, so four sets can be shown while the PC draws one. So does one between games, whose mirror is black. The card waits up to 2 seconds for the mirror to catch up. With our own player (below) it comes and goes with the picture.
+- **A Wii with its mirror closed has a score card** in place of its game, so four sets can be shown while the PC draws one. So does one between games, whose mirror is black. The card waits up to 2 seconds for the mirror to catch up. With our own player (below) it goes by the picture: the card fades in over the game's last one, and goes once the next game has one.
 - There's no player camera, stats popup, player stats or clips while several are on.
 - **"OBS has no scene for several yet"**: run the script again.
 
@@ -119,6 +119,7 @@ The app's own scene switcher, which replaced the Advanced Scene Switcher plugin 
 On to start with. OBS goes from `Game` to `Player` about a second after a game is over, and back about a second after the next one starts.
 
 - It goes by the picture, so it works for a friendlies setup too: black for 0.7s with no game on, or 2.5s during one.
+- **With our own player, black is never seen**: it goes to `Player` as the game's picture ends, over the last one, and a Wii put on with no game on goes straight there.
 - It needs one Wii on stream. One shown with **No cam** goes to `Player` too, still without the camera: that's where its stats popup is.
 - **The transition is OBS's own** for that change: the Move into `Game`, a fade back. While one is running, nothing else is asked for.
 - **While Advanced Scene Switcher is loaded in OBS, it does nothing.** Two switchers would race.
@@ -146,6 +147,7 @@ Every Wii in use is drawn by our own player, whose picture doesn't judder, once 
 
 - There's no window, so there's no mirror to be closed. That Wii always counts as one that can be shown.
 - Each Wii has two more sources, made by `side-setup-obs.js`: "Wii player side", its picture, and "Wii player side · Sound", which only the big one has on. The app points both at the Wii's nickname, and the mirror's stay off.
+- A side is shown half a second behind its Wii, so late frames don't show ([why](WII.md#our-own-player-libconsoleplayersjs)). With the player camera on it, that's half a second behind the players too.
 - A Wii that has just been turned over is black while its player catches up, up to 20 seconds late in a game, so the dock asks first when viewers would see that.
 
 **What OBS refuses is tried again:** a cut after 5s, a change after 15s, and a change left half done every 3s until it's right.

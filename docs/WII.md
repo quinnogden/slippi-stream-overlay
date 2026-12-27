@@ -81,10 +81,21 @@ A program that draws a Wii's games for OBS in place of the Launcher's mirror: no
 **Going back** to the mirror: [Using the Slippi Launcher instead](#using-the-slippi-launcher-instead). Everything of the mirror's stays in OBS, off.
 
 - **One runs per Wii that uses it**, waits for a game and ends with it, and the app starts the next. One that dies in the middle of a game is replaced by itself. The new one has to play up to where the game is: about 2 seconds early in a game, about 18 three and a half minutes in. It's black until then.
+- **A game's last picture stays up for 3 seconds after it** (the plugin's), so the scene or the score card changes over that and black is never seen. After it, black until the next game.
+- **Main's picture has 3 game frames in hand, a side's has 30**, half a second. Main has to stay with the player camera, so frames later than that show as a short freeze. A side can wait, and nothing under half a second late shows on it. `on-air.js` sets it (`cushion`, the same on a Wii's picture and its sound).
 - **An app restart doesn't touch the game that's on**: its player plays on, and the app finds it again (`data/wii-player/running.json`). With no game on, it ends when the app does.
 - **One that can't stay up** is said on the dock's top lines with why, and a **Try again** key. It's tried by itself too, every 30 seconds at the longest.
 - **Bair Necessities keeps the mirror**, so it needs the Slippi Launcher. No player runs with it on.
 - **Each Wii's log** is `app/data/wii-player/<id>/log.txt`.
+
+## Frames that come late
+
+A Wii sends each frame as it makes it. When the network holds some up, the picture stands still and then hurries to catch up. `late-frames.js` tells that from a pause, and counts it for each Wii and game:
+
+- **In the log**, one line for a game that had any: `[wii-link] side: frames came late 4 times in Game_….slp, 0.41s at worst (20:27:29 to 20:28:24)`. Late is over 50ms, what Main's picture has in hand.
+- **On the dock**, a note under the Wiis from 5 times in one game.
+
+One Wii late while the other isn't: its cable, its USB network adapter or its port on the switch. Change one at a time, or swap them with the other Wii's and see which Wii it follows. Both late at the same moment: the switch or router they share, or this PC.
 
 ## More than one Wii
 

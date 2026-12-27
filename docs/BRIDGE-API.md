@@ -532,6 +532,7 @@ Dock only (`wii-link`), sticky; sent on each change, and the same object is ever
     reason: null,                     // why it isn't: refused, unreachable, busy, quiet (words for the dock)
     version: "1.13.3", game: { file: "Game_….slp", since: 1765… } | null,
     overflow: 0,                      // times this game the Wii's buffer was outrun: the replay has a gap
+    late: { count: 0, worst: 0, first: null, last: null } | null, // this game's (or the last one's) late frames: times, ms at worst, when
     relay: { port: 53741, lan: false, clients: 0, error: null } | null,
   }],
   fresh: [{ mac, nick, ip }],         // heard, never used: offered

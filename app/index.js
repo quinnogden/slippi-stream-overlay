@@ -229,19 +229,19 @@ const players       = createPlayers({
 const multi         = createMulti({
   setups, emit: channel.emit, shut: (s) => onAir.mirrorShut(s),
   idle: (s) => s.tracking && !s.state.currentGameState, // a friendlies setup's games aren't read
-  prompt: (s) => onAir.ownPlayer(s),
+  own: (s) => (onAir.ownPlayer(s) ? { over: players.overAt(s), lit: () => onAir.lit(s) } : null),
 });
 const onAir         = createOnAir({
   setups, obs: ctx.obs, mirrors, multi, nickOf: (s) => manage.nickOf(s),
   names: (collection) => namesIn("side-setup-obs.json", collection),
-  bracketOps: () => shared.bracketOps, changed: () => manage.publish(),
+  bracketOps: () => shared.bracketOps, changed: () => manage.publish(), rest: (s) => scenes.rest(s),
 });
 // The OBS script has just run: what it made is used at once.
 fs.watchFile(path.join(dataDir, "side-setup-obs.json"), { interval: 2000 }, () => onAir.sync()).unref();
 // What the app changes on stream by itself: the player camera between games, and which Wiis are on.
 const scenes        = createSceneSwitcher({
   setups, onAir, obs: ctx.obs, program: () => obsScene.snapshot().program, changing: obsScene.changing, wanted: () => !series.isBair(),
-  mainPicture: (collection) => obsInputs(collection).game ?? null,
+  mainPicture: (collection) => obsInputs(collection).game ?? null, overAt: (s) => (onAir.ownPlayer(s) ? players.overAt(s) : null),
   file: path.join(dataDir, "scene-switcher.json"), changed: () => manage.publish(),
 });
 const controlStatus = createControlStatus(ctx, main.portInfo, { bairChannels, obsScene, pictures, gameSwitch, wiiOnAir: onAir });

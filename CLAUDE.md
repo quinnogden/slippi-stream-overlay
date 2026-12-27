@@ -109,7 +109,7 @@ lib/
   replays/                 index.js  stream-sets.js  context.js  bundle.js  archive.js  uploader.js  slp-file.js
   bair/                    scenes.js  gameplay-cams.js  player-tv-cams.js  casters-cam.js  channels.js  game-switch.js  auto-channel.js  soon.js  soon-rotation.js  obs-items.js
   clips/                   feed.js  library.js  clip-tv.js
-  console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-writer.js  wii-relay.js  mirrors.js  players.js
+  console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-writer.js  wii-relay.js  late-frames.js  mirrors.js  players.js
   game-source.js  combo-detector.js  combo-score.js  combo-finder.js  clip-recorder.js  obs-client.js  obs-health.js  obs-close.js  obs-scene.js  picture-watch.js  overlay-rescue.js  log-file.js  clipper-settings.js  dock-layout.js  safe-emitter.js  atomic-file.js  series.js  slippi.js
   startgg-client.js  luckystats-account.js  settings.js  hotkey.js  lan-urls.js  port-guard.js  handwarmer.js
   char_map.js  slippi-launcher.js
@@ -304,7 +304,7 @@ The dock's **OBS · Streaming · Rec · Audio** lights and the problems bar ([do
 
 - **The network card never connects to a Wii**: it only hears Nintendont's `SLIP_READY` broadcast (UDP 20582). **A Wii takes one client**: the link or the Launcher, never both.
 - **SLIP_READY carries the Wii's built-in Wi-Fi hardware address, even on a USB adapter**: on the wire the adapter's own address answers, so a router reservation needs the adapter's.
-- **`players.js` runs one player per Wii that uses it**: a program of its own, started again after every game. It outlives the app during a game (`running.json` finds it again) and ends with it between games, so nothing else may start or stop one. A Wii's mirror and player sources are both in OBS: `on-air.js` `inUseOf()` says which pair is in use, and the other stays off.
+- **`players.js` runs one player per Wii that uses it**: a program of its own, started again after every game. It outlives the app during a game (`running.json` finds it again) and ends with it between games, so nothing else may start or stop one. **A game's last picture is held 3s after it** (`HOLD_MS`, the plugin's own), and what changes at a game's end changes over that: never on the app's word that a game ended or began, which is seconds off the picture. A Wii's mirror and player sources are both in OBS: `on-air.js` `inUseOf()` says which pair is in use, and the other stays off.
 - **The link writes the files the Launcher would, where it would**: a Wii's games go to the folder of the setup with its nickname (`manage.setupOf()`), and nothing that reads them may care which wrote them. A game goes on in the same file across an app restart (`wii-writer.js` `resume`, `data/wii-link-live.json`): our player follows that file, so never start a second one for it. `app/scripts/fake-wii.js` stands in for a Wii (`tests/wii-link.test.js`).
 
 ### Port reclaim — `lib/port-guard.js`

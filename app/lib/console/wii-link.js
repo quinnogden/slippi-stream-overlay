@@ -24,6 +24,8 @@
  *     in the stream (saved in data/wii-link-live.json as each game starts).
  *   - A Wii gone for DARK_MS mid-game has its file closed, as the Launcher does,
  *     so its picture doesn't stand still all night.
+ *   - Frames that come late are counted (late-frames.js): a line in the log for each
+ *     game that had some, and a note on the dock from LATE_NOTE of them.
  *   - With the relay on, each connected Wii is also served on 53741 + its
  *     place in the list (wii-relay.js), to this PC only unless LAN is on.
  *
@@ -38,6 +40,7 @@ const path = require("path");
 const { WiiClient, DEFAULT_PORT } = require("./wii-client");
 const { createRelay, RELAY_START } = require("./wii-relay");
 const { createWriter } = require("./wii-writer");
+const { createLateFrames } = require("./late-frames");
 const { slippi } = require("../slippi");
 const { writeFileAtomic } = require("../atomic-file");
 
@@ -45,6 +48,10 @@ const { writeFileAtomic } = require("../atomic-file");
 const RESUME_MS = 100_000;
 /** A Wii gone this long mid-game has its file closed. */
 const DARK_MS = 45_000;
+/** Late this often in one game, and the dock says so. */
+const LATE_NOTE = 5;
+/** The command that ends each frame: its number is the first thing in it. */
+const FRAME_END = 0x3c;
 
 const REASONS = {
   refused: "Refused: Melee isn't running under Slippi Nintendont",
@@ -53,6 +60,9 @@ const REASONS = {
   quiet: "The link went quiet",
   garbled: "The Wii sent something unreadable",
 };
+
+const clock = (t) => new Date(t).toLocaleTimeString("en-GB");
+const seconds = (ms) => `${(ms / 1000).toFixed(ms < 1000 ? 2 : 1)}s`;
 
 /** A folder name from a Wii's name, safe on Windows. */
 function folderName(name) {
@@ -132,6 +142,7 @@ function createWiiLink({ file, root, setupOf = () => null, mirrorOnly = () => fa
     const got = l.writer.resume(was.file);
     if (!got) return;
     if (age > RESUME_MS || !Number.isInteger(was.base) || !Number.isInteger(was.token)) return l.writer.endCurrentFile();
+    l.late.reset(); // what was read again came all at once
     l.resuming = was.base + got.bytes;
     l.client.resumeAt(l.resuming, was.token);
     Object.assign(l, { path: was.file, base: was.base, game: { file: path.basename(was.file), since: got.since } });
@@ -154,6 +165,7 @@ function createWiiLink({ file, root, setupOf = () => null, mirrorOnly = () => fa
         version: c?.version ?? null,
         game: l?.game ?? null,
         overflow: l?.overflow ?? 0,
+        late: l?.late.read() ?? null,
         relay: l?.relay ? l.relay.info() : null,
       };
     });
@@ -164,6 +176,7 @@ function createWiiLink({ file, root, setupOf = () => null, mirrorOnly = () => fa
     const notes = [];
     if (saved.enabled) {
       for (const w of wiis) if (w.overflow) notes.push({ level: "warn", text: `${w.nick || w.ip} fell too far behind and skipped part of this game: its replay has a gap.` });
+      for (const w of wiis) if (w.inUse && w.late?.count >= LATE_NOTE) notes.push({ level: "warn", text: `${w.nick || w.ip}'s ${w.game ? "" : "last "}game reached this PC late ${w.late.count} times, ${seconds(w.late.worst)} at worst: check its network cable, adapter and switch.` });
       if (wiis.length && !wiis.some((w) => w.inUse && w.setup === "main")) notes.push({ level: "warn", text: "No Wii is Main now: the next one you turn on is." });
       if (mirrorOnly()) notes.push({ level: "warn", text: "Bair Necessities shows the Slippi mirror, and that needs the Slippi Launcher: turn it on below." });
       if (/onedrive/i.test(folderRoot)) notes.push({ level: "warn", text: `${folderRoot} is under OneDrive: a live replay synced mid-game can stall the scoreboard. Set WII_FOLDER outside it.` });
@@ -196,23 +209,29 @@ function createWiiLink({ file, root, setupOf = () => null, mirrorOnly = () => fa
     const client = new Client({ ip: w.ip, port: w.port ?? DEFAULT_PORT, log });
     const writer = createWriter({ folder: () => folderOf(key), nick: w.nick || "unknown" });
     // base: where the game being written began in the Wii's stream; null once some of it was skipped.
-    l = { client, writer, relay: null, game: null, overflow: 0, path: null, base: null, resuming: null, at: 0, dark: null };
+    l = { client, writer, relay: null, game: null, overflow: 0, path: null, base: null, resuming: null, at: 0, dark: null, late: createLateFrames() };
     live.set(key, l);
     writer.on("error", (err) => log.warn(`[wii-link] ${w.nick || w.ip}: writing the replay failed: ${err.message}`));
     writer.on("new-file", (f) => {
       Object.assign(l, { game: { file: path.basename(f), since: Date.now() }, overflow: 0, path: f, base: l.at });
+      l.late.reset();
       saveLive();
       log.log(`[wii-link] ${w.nick || w.ip}: game started → ${path.basename(f)}`);
       publish();
     });
     writer.on("file-complete", (f) => {
+      const late = l.path === f ? l.late.read() : null;
+      if (late?.count) log.warn(`[wii-link] ${w.nick || w.ip}: frames came late ${late.count} time${late.count === 1 ? "" : "s"} in ${path.basename(f)}, ${seconds(late.worst)} at worst (${clock(late.first)}${late.count === 1 ? "" : ` to ${clock(late.last)}`})`);
       if (l.path !== f) return; // the next one has started
       Object.assign(l, { game: null, path: null, base: null });
       saveLive();
       publish();
     });
     const { SlpStreamEvent } = slippi();
-    writer.getProcessor().on(SlpStreamEvent.RAW, ({ command, payload }) => l.relay?.command(command, payload));
+    writer.getProcessor().on(SlpStreamEvent.RAW, ({ command, payload }) => {
+      l.relay?.command(command, payload);
+      if (command === FRAME_END) l.late.frame(new DataView(payload.buffer, payload.byteOffset).getInt32(1), Date.now());
+    });
     client.on("data", (buf, at) => {
       l.at = at;
       writer.write(buf);

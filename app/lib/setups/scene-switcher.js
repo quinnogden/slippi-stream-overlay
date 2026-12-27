@@ -37,6 +37,7 @@ const path = require("path");
 const { MAIN } = require("./setups");
 const { writeFileAtomic } = require("../atomic-file");
 const { DARK_LEVEL } = require("../picture-watch");
+const { HOLD_MS } = require("../console/players");
 
 const GAME = "Game", PLAYER = "Player";
 /** A hotkey Advanced Scene Switcher registers in OBS: it's loaded. */
@@ -65,11 +66,12 @@ const RETRY_MS = 5000, REFUSED_MS = 15000;
  * @param {() => string|null} o.program — the scene on air, null while that isn't known
  * @param {() => boolean} [o.changing] — a transition is running: a cut now would start it over
  * @param {(collection: string|null) => string|null} o.mainPicture — Main's game capture there
+ * @param {(setup: object) => number|null} [o.overAt] — when our own player's last game of a Wii left the picture (players.js)
  * @param {() => boolean} [o.wanted] — Hundred Acres is on
  * @param {string|null} [o.file]
  * @param {() => void} [o.changed] — something the dock shows about this has
  */
-function createSceneSwitcher({ setups, onAir, obs, program, changing = () => false, mainPicture, wanted = () => true, file = null, changed = () => {}, now = Date.now, log = (m) => console.log(`[scenes] ${m}`) }) {
+function createSceneSwitcher({ setups, onAir, obs, program, changing = () => false, mainPicture, overAt = () => null, wanted = () => true, file = null, changed = () => {}, now = Date.now, log = (m) => console.log(`[scenes] ${m}`) }) {
   const saved = { playerCam: true, overlay: false, cams: {} };
   try {
     const v = file ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
@@ -116,21 +118,23 @@ function createSceneSwitcher({ setups, onAir, obs, program, changing = () => fal
   async function look() {
     const at = program();
     if (looking || !camOn() || (at !== GAME && at !== PLAYER) || setups.beside.length || busy()) { darkSince = null; return; }
-    const t = now(), live = playing(setups.onAir);
-    if (t < camWait || (live && at === GAME && darkSince === null && t - lookedAt < SETTLED_MS)) return;
+    const t = now(), live = playing(setups.onAir), ended = overAt(setups.onAir);
+    // Our own player's picture has just ended: OBS holds its last one, and the cut is made over that, never over black.
+    const held = ended !== null && t - ended < HOLD_MS && !(live && setups.onAir.tracking);
+    if (t < camWait || (!held && live && at === GAME && darkSince === null && t - lookedAt < SETTLED_MS)) return;
     looking = true;
     try {
       const name = picture();
       if (!name) return; // the clip feed's script never ran here: nothing says which capture is the game
       lookedAt = t;
       const wii = setups.onAir;
-      const r = await obs.sourcePicture(name);
+      const r = held ? { ok: true, level: 0 } : await obs.sourcePicture(name);
       // A capture with no picture at all has OBS refuse the screenshot: black
       // too. No answer, or no such source, says nothing about the game.
       if (!r.ok && r.code !== NO_PICTURE) { darkSince = null; return; }
       const has = r.ok && r.level >= DARK_LEVEL;
       darkSince = has ? null : darkSince ?? t;
-      const to = has ? GAME : t - darkSince >= (live ? GONE_MS : DARK_MS) ? PLAYER : null;
+      const to = has ? GAME : held || t - darkSince >= (live ? GONE_MS : DARK_MS) ? PLAYER : null;
       if (!to || to === at || program() !== at || setups.onAir !== wii || setups.beside.length || busy()) return;
       const cut = await obs.switchScene(to);
       if (cut.ok) log(to === GAME ? "A game is on: to it" : `No game on the picture: to "${PLAYER}"`);
@@ -251,6 +255,8 @@ function createSceneSwitcher({ setups, onAir, obs, program, changing = () => fal
       setInterval(tick, LOOK_MS).unref?.();
     },
     look, pick,
+    /** The scene for a Wii put on by itself with no game on, so that's never a black picture; null for the game's. */
+    rest: (s) => (camOn() && s.tracking && !s.state.currentGameState ? PLAYER : null),
     /** @param {{ playerCam?: boolean, overlay?: boolean }} o */
     set(o) {
       const keys = ["playerCam", "overlay"].filter((k) => o[k] !== undefined);

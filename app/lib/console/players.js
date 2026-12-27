@@ -29,6 +29,8 @@ const EXE = "melee_source.exe";
 /** The stream's mirror plays at this, so a swap doesn't change how loud the game is. */
 const VOLUME = 25;
 const LOOK_MS = 500;
+/** A game's last picture stays up in OBS after it (the plugin's kHoldMs, 3s), and a moment for it to be gone. */
+const HOLD_MS = 3300;
 /** From one game's player ending to the next one starting. */
 const AGAIN_MS = 100;
 /** One that ends sooner than this never got as far as waiting for a game. */
@@ -124,7 +126,7 @@ function createPlayers({
   /** Its player has gone: another, at once after a game, and later each time when it can't stay up. */
   function ended(id, r, code, error = null) {
     const lived = now() - r.since;
-    Object.assign(r, { child: null, pid: null });
+    Object.assign(r, { child: null, pid: null, over: now() });
     if (all.get(id) !== r || stopped) return;
     const s = setups.get(id);
     if (!s || !wanted(s)) { all.delete(id); save(); return changed(); }
@@ -197,6 +199,8 @@ function createPlayers({
       const r = all.get(s.id);
       return { on: s.player === true, up: !!r?.pid, why: s.player === true && !off() ? why() ?? r?.why ?? null : null };
     },
+    /** When its last player ended, and the picture of its game with it (a player ends with its game); null when none has. */
+    overAt: (s) => all.get(s.id)?.over ?? null,
     /** Another one in its place, now. */
     restart(id) {
       const s = setups.get(id);
@@ -219,4 +223,4 @@ function createPlayers({
   };
 }
 
-module.exports = { createPlayers, argsFor, missing, isPlayer, VOLUME, EXE };
+module.exports = { createPlayers, argsFor, missing, isPlayer, VOLUME, EXE, HOLD_MS };

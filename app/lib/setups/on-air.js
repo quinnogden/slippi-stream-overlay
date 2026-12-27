@@ -75,6 +75,11 @@ const FEED_TRIES = 20;
 const TITLE_MUST_MATCH = 1;
 /** Our own player's sources (docs/superpowers/specs/2026-12-24-wii-player-design.md): a Wii by its nickname, and no window. */
 const PLAYER_KIND = /^wii_player/;
+/** The game frames its picture keeps in hand. Main's stays with the player camera (the plugin's own 3); a side's
+ *  can wait half a second, which hides the late frames of a bad network. */
+const CUSHION = 3, SIDE_CUSHION = 30;
+/** A small picture goes this far under the page's edge round it, so nothing beside the game ever shows. */
+const UNDER = 3;
 const SCRIPT = "app/scripts/side-setup-obs.js";
 
 const offline = (error) => /not connected/i.test(error ?? "");
@@ -118,9 +123,10 @@ const itemsOf = (wii) => [wii.picture, ...soundsOf(wii)];
  * @param {{ isOpen: (nick: string) => boolean|null, look?: () => Promise<void> }} [o.mirrors]
  * @param {{ cover: (on: boolean) => void }} [o.multi] — multi.js
  * @param {() => object} [o.bracketOps]
+ * @param {(setup: object) => string|null} [o.rest] — the scene for a Wii put on by itself with no game on; null for the game's
  * @param {() => void} [o.changed] — something the dock shows about this has
  */
-function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null, bracketOps = () => null, changed = () => {}, now = Date.now, popupMs = POPUP_MS, coverMs = COVER_MS, panelMs = PANEL_MS, darkMs = DARK_MS, feedMs = FEED_MS, log = (m) => console.log(`[on-air] ${m}`) }) {
+function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null, bracketOps = () => null, rest = () => null, changed = () => {}, now = Date.now, popupMs = POPUP_MS, coverMs = COVER_MS, panelMs = PANEL_MS, darkMs = DARK_MS, feedMs = FEED_MS, log = (m) => console.log(`[on-air] ${m}`) }) {
   let changing = null;   // the Wii being put on
   let problem = null;    // OBS doesn't show what's on air
   let uncut = false;     // the last press never got its scene: OBS refused the cut, or wasn't there
@@ -172,10 +178,10 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
     return { collection: c.name, names: known };
   }
 
-  /** Where a picture goes to fill `rect`: the game alone, its sides cropped off. */
+  /** Where a picture goes to fill `rect`, and a little more: the game alone, its sides cropped off. */
   const placeIn = (rect, crop) => ({
-    positionX: rect.x, positionY: rect.y, alignment: 5, rotation: 0, ...crop,
-    boundsType: "OBS_BOUNDS_STRETCH", boundsAlignment: 0, boundsWidth: rect.w, boundsHeight: rect.h,
+    positionX: rect.x - UNDER, positionY: rect.y - UNDER, alignment: 5, rotation: 0, ...crop,
+    boundsType: "OBS_BOUNDS_STRETCH", boundsAlignment: 0, boundsWidth: rect.w + 2 * UNDER, boundsHeight: rect.h + 2 * UNDER,
   });
 
   /**
@@ -264,8 +270,11 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
       const nick = nickOf(s);
       for (const input of nick ? [picture, sound] : []) {
         const has = input && await obs.inputSettings(input);
-        if (!has?.ok || !PLAYER_KIND.test(has.kind) || has.settings.wii === nick) continue;
-        const r = await obs.setInputSettings(input, { wii: nick });
+        if (!has?.ok || !PLAYER_KIND.test(has.kind)) continue;
+        // The picture and the sound share one cushion: the same on both.
+        const cushion = s.id === MAIN ? CUSHION : SIDE_CUSHION;
+        if (has.settings.wii === nick && (has.settings.cushion ?? CUSHION) === cushion) continue;
+        const r = await obs.setInputSettings(input, { wii: nick, cushion });
         if (!r.ok) warn(`Couldn't point "${input}" at ${s.name}'s player: ${r.error}`);
         else log(`"${input}" takes ${s.name}'s player`);
       }
@@ -409,7 +418,7 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
       if (!o.offline && !o.names && (several || id !== MAIN)) return refuse(`the scene collection open in OBS isn't set up for it (run ${SCRIPT})`);
       if (several && o.names && !o.names.multi) return refuse(`OBS has no scene for several yet (run ${SCRIPT} again)`);
       if (!camera && !several && o.names && !o.names.noCam) return refuse(`OBS isn't set up to go without the camera yet (run ${SCRIPT} again)`);
-      const scene = several ? o.names?.multi.scene : to ?? o.names?.game;
+      const scene = several ? o.names?.multi.scene : to ?? (rest(s) || o.names?.game);
       const at = o.names ? await obs.scenes() : null;
 
       if (o.names) {
@@ -543,6 +552,12 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
     problem: () => problem,
     inUse,
     mirrorOpen, mirrorShut, ownPlayer: (s) => players.has(s.id),
+    /** Whether OBS has a picture of its game now; null when it doesn't say. */
+    async lit(s) {
+      const name = known?.wiis[s.id]?.picture;
+      const r = name ? await obs.sourcePicture(name) : { ok: false };
+      return r.ok ? r.level >= DARK_LEVEL : null;
+    },
     /** Whether the collection OBS has open has our own player's picture of it; null when none is known. Read now: the script may have run since. */
     ownReady: (s) => (open === null ? null : Boolean(namesOf(open).wiis?.[s.id]?.own)),
     /** `names`, with each Wii's picture the one it uses. */

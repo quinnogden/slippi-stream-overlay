@@ -17,6 +17,7 @@ const os = require("os");
 const path = require("path");
 
 const { createWiiLink } = require("../app/lib/console/wii-link");
+const { createLateFrames, FRAME_MS } = require("../app/lib/console/late-frames");
 const { WiiClient } = require("../app/lib/console/wii-client");
 const { createFolderSource } = require("../app/lib/game-source");
 const { createFakeWii } = require("../app/scripts/fake-wii");
@@ -65,7 +66,7 @@ const quiet = { log() {}, warn() {}, error() {} };
  * A link with everything it touches stubbed but the network and the files. Main's
  * folder is Spectate/main and Side's Spectate2/side, as the Launcher makes them.
  */
-function rig({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "wii-link-")), darkMs } = {}) {
+function rig({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "wii-link-")), darkMs, Client = FastClient } = {}) {
   const folders = { main: path.join(dir, "Spectate", "main"), side: path.join(dir, "Spectate2", "side") };
   const ends = { main: [], side: [] };
   for (const [id, folder] of Object.entries(folders)) {
@@ -79,7 +80,7 @@ function rig({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "wii-link-")), darkMs
   const link = createWiiLink({
     file: path.join(dir, "consoles.json"), root: path.join(dir, "Wii"), wiiNetwork, darkMs,
     setupOf: (nick) => (folders[nick] ? { id: nick, name: nick, folder: folders[nick] } : null), mirrorOnly: () => bair.on,
-    emit() {}, log: quiet, Client: FastClient,
+    emit() {}, log: quiet, Client,
   });
   link.start();
   const announce = (w) => {
@@ -126,6 +127,56 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
     } finally {
       r.link.stop();
       for (const x of [a, b, c]) x.close();
+    }
+  });
+
+  await test("frames that come late are told from a pause, and counted for each game", async () => {
+    const late = createLateFrames();
+    let frame = -123, t = 1e6;
+    /** `n` frames with the Wii's clock and a little jitter; the last `held` of them come together, at the end. */
+    const go = (n, held = 0) => {
+      const from = t;
+      for (let i = 1; i <= n; i++) late.frame(frame++, i > n - held ? from + n * FRAME_MS + 3 : from + i * FRAME_MS + (i % 5) * 2);
+      t = from + n * FRAME_MS;
+    };
+    go(600);
+    go(3, 2); go(60);
+    assert.strictEqual(late.read().count, 0, "two frames together is within what the picture has in hand");
+    t += 5000; go(600); // paused for five seconds
+    t += 200; go(600);  // and for a moment
+    assert.strictEqual(late.read().count, 0, "a pause isn't the network's");
+    const at = t;
+    go(12, 12); go(300);
+    assert.deepStrictEqual([late.read().count, late.read().first === late.read().last, Math.abs(late.read().first - at - 200) < 20], [1, true, true]);
+    assert.ok(Math.abs(late.read().worst - 185) < 15, String(late.read().worst));
+    go(24, 24); go(20); go(24, 24); go(60 * 60 * 8);
+    assert.deepStrictEqual([late.read().count, late.read().worst > 350], [3, true]);
+    late.reset();
+    assert.strictEqual(late.read().count, 0);
+
+    // A real game's frames through the link, held up once for 0.3s.
+    let held = null, seen = 0;
+    class Late extends FastClient {
+      emit(event, ...a) {
+        if (event !== "data" || held === false) return super.emit(event, ...a);
+        if (!held && ++seen < 90) return super.emit(event, ...a);
+        if (!held) {
+          held = [];
+          setTimeout(() => { const all = held; held = false; for (const x of all) super.emit("data", ...x); }, 300);
+        }
+        return held.push(a);
+      }
+    }
+    const wii = fake("main", { fps: 60 });
+    const r = rig({ Client: Late });
+    try {
+      r.link.setEnabled(true);
+      r.link.connect({ ip: "127.0.0.1", port: wii.port });
+      const w = await until("the late frames to be counted", () => r.view().wiis.find((x) => x.late?.count));
+      assert.ok(w.late.count === 1 && w.late.worst > 200 && w.late.worst < 450, JSON.stringify(w.late));
+    } finally {
+      r.link.stop();
+      wii.close();
     }
   });
 

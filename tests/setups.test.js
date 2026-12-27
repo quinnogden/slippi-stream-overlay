@@ -1067,7 +1067,9 @@ async function test(name, fn) {
     r.setups.emit("changed");
     r.setups.emit("changed");
     assert.deepStrictEqual(x.up(), ["main", "side"], "one each, however often it's looked at");
+    assert.strictEqual(x.p.overAt(side), null);
     x.ends("side", 0, 300_000);
+    assert.deepStrictEqual([x.p.overAt(side), x.p.overAt(r.setups.main)], [x.t.now, null], "its last picture is held from here");
     await until(() => x.up().length === 2, "the next game's");
     assert.deepStrictEqual(x.p.of(side), { on: true, up: true, why: null });
     // Its folder changes: the one following the old one is no use.
