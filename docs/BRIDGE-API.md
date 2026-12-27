@@ -516,14 +516,15 @@ Dock only (`wii-link`), sticky; sent on each change, and the same object is ever
 ```js
 // wii_link (lib/console/wii-link.js compose())
 {
-  enabled: true,                      // the link: off, the Launcher's mirror feeds the scoreboard
-  folder: "C:/Slippi Wii",            // WII_FOLDER
+  enabled: true,                      // the link: off, the Slippi Launcher connects to the Wiis
+  folder: "C:/Slippi Wii",            // WII_FOLDER: for the Wiis that are no setup's
   relay: { on: false, lan: false },
   wiis: [{
     key: "d8:6b:f7:…",                // the MAC it announced, else "ip:port": the id every route takes
     mac, nick: "quinn", ip: "192.168.137.50", port: 51441,
     autoConnect: true,                // false after Disconnect, until Connect
-    folder, onAir: true,
+    folder,                           // where its games go: its setup's folder, or its own under WII_FOLDER
+    setup: "main",                    // the setup with its nickname; null: only recorded
     heard: true,                      // announcing now (so free)
     state: "connected",               // off | connecting | waiting | connected
     reason: null,                     // why it isn't: refused, unreachable, busy, quiet (words for the dock)
@@ -842,10 +843,10 @@ All under `http://localhost:5001`. Responses are `{ ok, error?, … }` — the s
 | `POST` | `/api/wii-network/another` | Another address, when the one suggested won't do |
 | `POST` | `/api/wii-network/scan` | Sweep today's network again now |
 | `GET` | `/api/wii-link` | The `wii_link` object above |
-| `POST` | `/api/wii-link/enabled` | `{ on }` — the link on or off (off: every Wii let go, the game source back on `SLP_FOLDER`) |
+| `POST` | `/api/wii-link/enabled` | `{ on }` — the link on or off (off: every Wii let go, for the Launcher to have) |
 | `POST` | `/api/wii-link/connect` | `{ key }` a remembered Wii, `{ mac }` one heard, or `{ ip, port? }` one by address. Remembers it and connects; refused with the link off |
 | `POST` | `/api/wii-link/disconnect` | `{ key }` — let it go until Connect |
-| `POST` | `/api/wii-link/on-air` | `{ key }` — score its games, from its next one |
+| `POST` | `/api/wii-link/main` | `{ key }` — make it Main: its folder becomes `SLP_FOLDER`. Refused when it's another setup's |
 | `POST` | `/api/wii-link/forget` | `{ key }` — disconnect and forget it; its replays stay |
 | `POST` | `/api/wii-link/relay` | `{ on?, lan? }` — the relay (53741 + each Wii's place), and whether it answers other PCs |
 | `POST` | `/api/obs/refresh-source` | `{ inputName }` — press that browser source's "Refresh cache of current page" in OBS (an overlay that failed to load never retries) |

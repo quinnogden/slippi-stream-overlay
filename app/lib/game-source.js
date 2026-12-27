@@ -156,15 +156,9 @@ function createFolderSource(config, detector) {
   // is followed at once; a game still being played finishes from the folder it
   // started in. A missing folder is waited for (the dock flags it), not fatal:
   // the dock's Settings is where it gets fixed.
-  //
-  // The Wii link (lib/console/wii-link.js) points the source at the on-air
-  // Wii's own folder with setFolder(); null goes back to SLP_FOLDER. A game
-  // already under way on the Wii switched to is in a file that's already there,
-  // so it's ignored like any other: scoring starts with its next game.
   const knownFiles = new Set();
   let watching = null;
-  let override = null;
-  const folder = () => override ?? config.SLP_FOLDER;
+  const folder = () => config.SLP_FOLDER;
   function follow() {
     const dir = folder();
     if (watching === dir) return true;
@@ -345,16 +339,6 @@ function createFolderSource(config, detector) {
     detail: folder(),
   });
 
-  /**
-   * The folder to watch instead of SLP_FOLDER; null = SLP_FOLDER again. Taken
-   * at once, not on the next tick, so the files ignored are exactly those
-   * there at the switch.
-   * @param {string|null} dir
-   */
-  emitter.setFolder = (dir) => {
-    override = dir || null;
-    if (!currentFile) follow();
-  };
   emitter.folder = folder;
   /** The live game's file, or null. */
   emitter.file = () => currentFile;

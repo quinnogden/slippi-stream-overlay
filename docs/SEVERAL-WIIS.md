@@ -16,7 +16,7 @@ Main and up to three more Wiis can each run their own bracket sets: the app read
 
 ## How it fits together
 
-- **The Slippi Launcher connects to every Wii.** Connecting is enough for the app to score a Wii. **Mirror** opens its game in a window, which only a Wii you want to show needs.
+- **Something connects to every Wii: the app, or the Slippi Launcher** ([which, and how to change](WII.md)). Connected is enough for the app to score a Wii. Showing it takes a picture too: [our own player](#with-our-own-wii-player), or the Launcher's **Mirror**, which opens its game in a window.
 - **Each Wii has a tab in the dock.** The open tab is the one the dock, the hotkeys and the Stream Deck change. It has nothing to do with what viewers see: that's the **On stream** keys under the tabs.
 - **A Wii in the background costs little.** Its games and score are followed, and its set is reported and uploaded. Player stats, the stats popup and clips are only for a Wii that's on stream by itself.
 - **A nickname is how everything tells Wiis apart**: the folder of games, the mirror window's title and what the Wii says on the network. No two Wiis can share one, and the dock refuses it.
@@ -24,8 +24,8 @@ Main and up to three more Wiis can each run their own bracket sets: the app read
 ## Adding a Wii
 
 1. Give the Wii a nickname of its own (`side`, `side2`, `side3`) with slippi-wiiconf, and plug it into the switch.
-2. In the Slippi Launcher's Console Mirror, add it and press **Connect**. Its games now save to a folder named after the nickname.
-3. In the dock, open **Settings → Wii → Side setups**. Press **Find it**, then **Add this Wii**. It scores from its next game, with hands-off on if Main's is.
+2. Connect it. **With the app:** Settings → Wii → Wiis, with **Link** on: it shows there within 10 seconds of Melee starting. Press **Connect**, once: from then on it connects by itself. **With the Slippi Launcher:** in its Console Mirror, add it and press **Connect**.
+3. Give it a tab. **With the app:** press **Add as a side** on its row. **With the Launcher:** under Side setups press **Find it**, then **Add this Wii**. It scores from its next game, with hands-off on if Main's is.
 4. To show it on stream, [set OBS up](#setting-obs-up) once more.
 
 Each Wii's row there has:
@@ -39,7 +39,7 @@ Each Wii's row there has:
 | **Station** | Its start.gg station number, if the TOs use them. A set they put there is the first choice for this Wii. |
 | **Remove** | Takes it off the dock. Its game files stay, and its sets waiting for a name go to Main's list. Put another Wii on stream first if this one is on. |
 
-**"On the network and nothing is connected to it"** means the Wii is asking for a connection and its games aren't being saved. Press **Connect** in the Launcher.
+**"On the network and nothing is connected to it"** means the Wii is asking for a connection and its games aren't being saved. Press **Connect** on it, under Wiis with Link on, or in the Launcher.
 
 ## Friendlies
 
@@ -154,7 +154,7 @@ A Wii with **New player** on is drawn by our own player, whose picture doesn't j
 
 - **One start.gg event at a time, for every Wii.** Two Wiis can't run singles and doubles at once.
 - **No set, and no player, is on two Wiis.** The dock says which Wii has it.
-- **Four real Wiis at once hasn't been tried.** Two were, and four stand-ins with real mirrors (2026-12-24). The Launcher's source shows no limit.
+- **Four real Wiis at once hasn't been tried.** Two were, and four stand-ins with real mirrors (2026-12-24) and on the app's own link (2026-12-26). The Launcher's source shows no limit.
 - **The PC's load on a real stream hasn't been measured.** With four mirrors playing, the clip buffer on and OBS recording, it held 60 fps with no frame lost: GPU 46%, CPU 20%. Score cards are the way out if it struggles.
 
 ## Before an event

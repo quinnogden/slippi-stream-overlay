@@ -3,20 +3,20 @@
  * and taking off a Wii, which tab the dock has open, and the picture of them all
  * the dock and the Stream Deck draw (`setups`, on /dock).
  *
- * A Wii is known by its nickname: the Launcher names its folder and its mirror
- * window after it, so two setups never share one. The app only ever reads a
- * Wii's folder, and removing a Wii deletes nothing.
+ * A Wii is known by its nickname: its folder is named after it, by the Launcher
+ * and by the app's own link alike (console/wii-link.js, which writes each Wii's
+ * games to the folder of the setup with its nickname), and so is its mirror's
+ * window. So two setups never share one. Removing a Wii deletes nothing.
  *
- * Another Wii can't run beside:
- *   the app's own Wii link   it points Main at whichever Wii it has on air
- *   Bair Necessities         made for one: the others are set aside, and are back
- *                            with Hundred Acres
+ * Another Wii can't run beside Bair Necessities, which is made for one: the
+ * others are set aside, and are back with Hundred Acres.
  */
 
 const fs = require("fs");
 const path = require("path");
 const { MAIN, SIDES } = require("./setups");
 const { addSide, stopSide } = require("./create-setup");
+const { folderName } = require("../console/wii-link");
 
 const NAME_MAX = 20;
 const STATION_MAX = 999;
@@ -28,9 +28,9 @@ const nickOf = (folder) => path.basename(path.resolve(folder));
 
 /**
  * @param {object} shared — create-setup.js's, with `setups`, `config`, `channel`, `series` and `refresh`
- * @param {{ wiiLink?: object, wiiNetwork?: object, mirrors?: object, players?: object, onAir?: object, log?: Function }} [deps] — onAir: on-air.js; players: console/players.js
+ * @param {{ wiiNetwork?: object, mirrors?: object, players?: object, onAir?: object, log?: Function }} [deps] — onAir: on-air.js; players: console/players.js
  */
-function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = null, players = null, onAir = null, scenes = null, log = (m) => console.log(`[setups] ${m}`) } = {}) {
+function createManage(shared, { wiiNetwork = null, mirrors = null, players = null, onAir = null, scenes = null, log = (m) => console.log(`[setups] ${m}`) } = {}) {
   const { setups, config, series, channel } = shared;
   const folderOf = (s) => s.folder ?? config.SLP_FOLDER;
   /** Every Wii there is, running or set aside. */
@@ -39,7 +39,6 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
   /** Why no other Wii can run now, or null. */
   function blocked() {
     if (series?.isBair()) return "Bair Necessities runs one Wii: switch to Hundred Acres first";
-    if (wiiLink?.snapshot().enabled) return "The app's own Wii link is on (Settings, Wii): turn it off first";
     return null;
   }
 
@@ -49,10 +48,10 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
   const holding = (folder, but = null) => known().find((s) => s.id !== but && (same(folderOf(s), folder) || nickOf(folderOf(s)).toLowerCase() === nickOf(folder).toLowerCase()));
 
   function folderError(folder, but) {
-    if (typeof folder !== "string" || !path.isAbsolute(folder.trim())) return "Pick the folder the Launcher writes that Wii's games to";
+    if (typeof folder !== "string" || !path.isAbsolute(folder.trim())) return "Pick the folder that Wii's games go to";
     const has = holding(folder.trim(), but);
     if (has) return same(folderOf(has), folder.trim()) ? `${has.name} already reads that folder` : `${has.name} is called ${nickOf(folder)} too: give each Wii its own nickname`;
-    if (!fs.existsSync(folder.trim())) return "That folder isn't there yet: connect the Wii in the Slippi Launcher first, and it makes it";
+    if (!fs.existsSync(folder.trim())) return "That folder isn't there yet: connect the Wii first (Settings, Wii, Wiis, or the Slippi Launcher), and it's made";
     return null;
   }
 
@@ -267,10 +266,15 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
 
   return {
     view, add, update, remove, open, start, publish,
-    /** The nickname of a Wii: what the Launcher called its folder, and its mirror's window. */
+    /** The nickname of a Wii: what its folder is called, and its mirror's window. */
     nickOf: (s) => (folderOf(s) ? nickOf(folderOf(s)) : null),
-    /** Why the app's own Wii link can't be turned on, or null. */
-    linkBlocked: () => (known().length > 1 ? `${known().slice(1).map((s) => s.name).join(" and ")} ${known().length > 2 ? "are" : "is"} set up through the Slippi Launcher: remove ${known().length > 2 ? "them" : "it"} from Side setups first` : null),
+    /** The setup that's the Wii with this nickname, running or set aside, or null. */
+    setupOf(nick) {
+      const s = nick ? known().find((x) => folderOf(x) && [nick, folderName(nick)].some((n) => nickOf(folderOf(x)).toLowerCase() === n.toLowerCase())) : null;
+      return s ? { id: s.id, name: s.name, folder: folderOf(s) } : null;
+    },
+    /** The names of the setups whose picture is the Slippi mirror: Bair's, or any without our own player. A PC with no player set up says nothing. */
+    mirrored: () => (players?.configured() ? setups.all().filter((s) => series?.isBair() || !s.player).map((s) => s.name) : []),
     /** The other Wii that reads this folder, or is called the same: Main can't have it. */
     mainFolderError: (folder) => { const s = folder ? holding(String(folder), MAIN) : null; return s ? `${s.name} is that Wii: pick another folder for Main` : null; },
   };

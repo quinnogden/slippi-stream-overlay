@@ -65,6 +65,9 @@ function createFakeWii({ file, port = 51441, nick = "Fake Wii", mac = "02:00:00:
   let next = 0;               // the next frame to play
   let client = null;
   let clientAt = 0;           // the stream position the client has been sent up to
+  let gameAt = 0;             // where the game being played began
+  let inGame = false;
+  let token = 0;              // the last client's: one that comes back with it goes on from its cursor
   let quietSince = Date.now();
   let started = !waitForClient;
   let playFrom = Date.now();  // when frame 0 was due
@@ -83,9 +86,17 @@ function createFakeWii({ file, port = 51441, nick = "Fake Wii", mac = "02:00:00:
       greeted = true;
       if (!started) playFrom = Date.now();
       started = true;
+      // Nintendont's determineReadCursor(): a client it doesn't know gets the game that's on from its start.
       const cursor = Number(Buffer.from(hello.payload.cursor).readBigUInt64BE(0));
-      clientAt = cursor > 0 && cursor <= total ? cursor : total;
-      sock.write(message(1, { nick, nintendontVersion: "1.13.3", clientToken: Uint8Array.from([0, 0, 0, 7]), pos: pos8(clientAt) }));
+      const theirs = Buffer.from(hello.payload.clientToken).readUInt32BE(0);
+      const known = theirs !== 0 && theirs === token;
+      if (!known) token = 1 + Math.floor(Math.random() * 0xfffffffe);
+      if (!known) clientAt = inGame ? gameAt : total;
+      else if (inGame) clientAt = cursor >= gameAt && cursor <= total ? cursor : gameAt;
+      else clientAt = cursor >= gameAt ? Math.min(cursor, total) : total;
+      const t = Buffer.alloc(4);
+      t.writeUInt32BE(token);
+      sock.write(message(1, { nick, nintendontVersion: "1.13.3", clientToken: Uint8Array.from(t), pos: pos8(clientAt) }));
       log(`client in at ${clientAt}`);
       catchUp();
     });
@@ -124,6 +135,8 @@ function createFakeWii({ file, port = 51441, nick = "Fake Wii", mac = "02:00:00:
       }
       const data = frames[next++];
       played++;
+      if (data[0] === 0x35) { gameAt = total; inGame = true; }
+      if (next === frames.length) inGame = false;
       sent.push({ at: total, data });
       total += data.length;
       while (sent.length > 1 && total - sent[0].at > RING) sent.shift();

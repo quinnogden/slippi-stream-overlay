@@ -775,20 +775,44 @@ async function test(name, fn) {
     d.close(); r.done();
   });
 
+  await test("with the app's own link on, the dock says which Wii isn't connected, and gives a connected one a tab", async () => {
+    const r = await rig();
+    const d = await dock(r);
+    await until(() => d.D.wiis, "the Wiis");
+    const main = path.basename(r.config.SLP_FOLDER);
+    const folder = path.join(r.dataDir, "Slippi Wii", "side");
+    fs.mkdirSync(folder, { recursive: true });
+    const wii = (nick, more) => ({ key: nick, mac: null, nick, ip: "192.168.0.9", port: 51441, autoConnect: true, folder: "", setup: null, heard: false, state: "connected", reason: null, version: null, game: null, overflow: 0, relay: null, ...more });
+    const link = (...wiis) => r.shared.channel.emit("wii_link", { enabled: true, folder: "", relay: {}, wiis, fresh: [], notes: [] });
+    const rows = () => d.$("#wii-list").querySelectorAll(".wii-row");
+    const led = () => d.$("#led-wii");
+    const off = "No answer: the Wii is off, or on another network";
+    link(wii(main, { setup: "main", state: "waiting", reason: off }), wii("side", { folder }));
+    await until(() => led().classList.contains("down") && led().title.includes(off), "the light, red: Main is on stream");
+    assert.strictEqual(d.key(rows()[0], "Use for Main"), undefined, "it is");
+    d.click(rows()[1], "Add as a side");
+    await until(() => r.setups.get("side"), "a setup of its own");
+    assert.strictEqual(r.setups.get("side").folder, folder);
+    link(wii(main, { setup: "main" }), wii("side", { folder, setup: "side", state: "waiting", reason: "Another program has it (the Slippi Launcher's mirror?)" }));
+    d.manage.publish();
+    await until(() => /Another program has Side's Wii/.test(d.$("#alerts").textContent), "what to do about it");
+    await until(() => led().classList.contains("warn"), "amber: Side isn't on stream");
+    assert.match(d.$("#wii-tabs").textContent, /Not connected/);
+    link(wii(main, { setup: "main" }), wii("side", { folder, setup: "side" }));
+    await until(() => led().classList.contains("up") && !/Not connected/.test(d.$("#wii-tabs").textContent) && !d.$("#alerts").textContent, "all well");
+    d.close(); r.done();
+  });
+
   await test("a Wii is added, changed and taken off by its nickname, with the others left alone", async () => {
     const r = await rig();
     const folder = (name) => { const f = path.join(r.dataDir, "spectate", name); fs.mkdirSync(f, { recursive: true }); return f; };
-    let link = false;
     const series = createSeries({ file: path.join(r.dataDir, "series.json") });
     Object.assign(r.shared, { series });
     const heard = [{ nick: "Side2", heard: true }];
-    const manage = createManage(r.shared, { log: () => {}, wiiLink: { snapshot: () => ({ enabled: link }) }, wiiNetwork: { wiis: () => heard }, mirrors: { isOpen: (nick) => nick === "side" } });
+    const manage = createManage(r.shared, { log: () => {}, wiiNetwork: { wiis: () => heard }, mirrors: { isOpen: (nick) => nick === "side" } });
     manage.start(r.setups.read());
     const refused = (o, why) => { const x = manage.add(o); assert.strictEqual(x.ok, false, String(why)); assert.match(x.error, why); };
 
-    link = true;
-    refused({ folder: folder("side") }, /Wii link is on/);
-    link = false;
     refused({ folder: path.join(r.dataDir, "nowhere") }, /isn't there yet/);
     refused({ folder: r.config.SLP_FOLDER }, /Main already reads/);
     assert.strictEqual(manage.add({ folder: folder("side2"), station: 4 }).id, "side2", "the id is the nickname");
@@ -800,7 +824,9 @@ async function test(name, fn) {
     assert.strictEqual(manage.add({ folder: folder("side") }).id, "side");
     assert.strictEqual(manage.add({ folder: folder("quinn") }).id, "side3", "any other takes the next place");
     refused({ folder: folder("more") }, /all four/);
-    assert.match(manage.linkBlocked(), /remove them/);
+    // The app's own link writes a Wii's games to the setup with its nickname, in any case.
+    assert.deepStrictEqual(["MAIN", "Side2", "nobody", null].map((n) => manage.setupOf(n)?.id ?? null), [path.basename(r.config.SLP_FOLDER) === "main" ? "main" : null, "side2", null, null]);
+    assert.deepStrictEqual(manage.setupOf(path.basename(r.config.SLP_FOLDER)), { id: "main", name: "Main", folder: r.config.SLP_FOLDER });
     assert.match(manage.mainFolderError(folder("side")), /is that Wii/);
     assert.strictEqual(manage.mainFolderError(folder("old")), null);
 

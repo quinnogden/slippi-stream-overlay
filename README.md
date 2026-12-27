@@ -357,7 +357,7 @@ How it decides, how it did on past nights, and how to try it before trusting it:
 
 <img src="docs/images/several-wiis.png" alt="Three Wiis on stream: one big game with its names and score under it, and two smaller ones beside it, one of them a score card with no picture" width="100%">
 
-Up to four Wiis can each run their own sets. Connect each one in the Slippi Launcher, then add it in the dock under **Settings → Wii → Side setups**. Each gets a tab with its own scoreboard, and its sets are scored, reported and uploaded whether or not it's on stream.
+Up to four Wiis can each run their own sets. Connect each one from the dock (**Settings → Wii → Wiis**) or in the Slippi Launcher, and add it as a side setup. Each gets a tab with its own scoreboard, and its sets are scored, reported and uploaded whether or not it's on stream.
 
 <img src="docs/images/dock-wiis.png" alt="The dock with three Wiis: a tab for each with its set and score, and the On stream keys under them" width="300" align="right">
 

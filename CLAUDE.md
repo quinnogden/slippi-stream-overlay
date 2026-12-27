@@ -22,7 +22,7 @@ One Node app that runs a Melee tournament stream: it reads live Slippi games, ow
 - **[docs/TESTING.md](docs/TESTING.md)**: verifying a change with no bracket running: the checks, replaying `.slp` files *faithfully* (a finished replay does **not** reproduce live conditions: the `rawDataLength` note), booting against a past event, screenshots, the regression checklist.
 - **[docs/BRIDGE-API.md](docs/BRIDGE-API.md)**: the state sections, events and `/api/*` routes, with their traps. Read it before changing anything a browser consumes: nothing validates, so a shape change fails silently in a source.
 - **[docs/STATS-POPUP.md](docs/STATS-POPUP.md)**: the stats popup end to end. **[docs/OVERLAYS.md](docs/OVERLAYS.md)**: each overlay page, the motion helpers, the theme packs. **[docs/DOCK.md](docs/DOCK.md)**: the dock's pages and blocks, editing them, what each block does. **[docs/REPLAYS.md](docs/REPLAYS.md)**: stream-set replays and the LuckyStats upload.
-- **[docs/WII.md](docs/WII.md)**: the Wii network card and the app's own Wii link (off; the Launcher's mirror is the stream's). Read it before touching how the app gets live games from a Wii.
+- **[docs/WII.md](docs/WII.md)**: the Wii network card, the two ways the Wiis get connected (the app's own link, or the Slippi Launcher), and our own player. Read it before touching how the app gets live games from a Wii.
 - **[docs/BAIR.md](docs/BAIR.md)**: the Bair Necessities CRT set: decisions, how each TV works, the stream PC's OBS checklist. **[docs/OBS.md](docs/OBS.md)**: OBS on the stream PC, its plugins and load, faults seen before, the move before OBS 34. **[docs/CLIP-FEED.md](docs/CLIP-FEED.md)**: the clip feed, the clip library, the break scene's player.
 - **[docs/STREAM-DECK.md](docs/STREAM-DECK.md)**: the Stream Deck: the Slippi Dock plugin (`streamdeck/`), how the deck follows the scene (`obs-scene`, the Bair channel), the Dock key, the two profiles, building, linking and re-exporting them.
 - **[docs/README.md](docs/README.md)**: every guide, and the designs and research behind them. A design is kept for its reasons: where a guide differs, the guide is right. A new guide or design goes in that list.
@@ -43,7 +43,7 @@ Config is [app/config.js](app/config.js) (committed defaults), with the gitignor
 - `LUCKYSTATS_KEY` — **never in `config.js`**. A luckystats.gg API key (from a claimed account's settings). Missing key: no Lucky Rank, Elo or win projection on the side panel; nothing else changes.
 - `LUCKYSTATS_UPLOAD_KEY` — **never in `config.js`**. A luckystats.gg *upload* key (`l7u_…`, Account → API → App uploads; a player-data key can't upload). Missing key: stream sets are still kept (and archived), just not uploaded.
 - `REPLAY_ARCHIVE_FOLDER` — where each stream set's replays + context.json are copied, one folder per set. `null` = no copy.
-- `WII_FOLDER` — where the app's own Wii link writes each Wii's games, one folder per Wii. `null` = `~/Slippi Wii`. Not under OneDrive.
+- `WII_FOLDER` — where the app's own Wii link writes the games of a Wii that is no setup's, one folder per Wii (a setup's go to its own). `null` = `~/Slippi Wii`. Not under OneDrive.
 - `WII_PLAYER` — our own Wii player: `{ folder, iso, volume }`, only in `config.local.js`. `null` = there's none, and the dock says nothing of it.
 - `BAIR_VIDEO_FOLDER` — the folder the Soon page's break videos are picked from. `null` = the file set in OBS.
 - **`data/settings.json` wins over both** for `SLP_FOLDER`, `REPLAY_ARCHIVE_FOLDER`, `BAIR_VIDEO_FOLDER` and the three keys: Settings → Accounts writes it (`lib/settings.js applySaved`, from `config.js`), and the dock is only ever told a secret's last four.
@@ -55,7 +55,7 @@ Three keys have their defaults in their module, not `config.js`, and are only se
 ## Architecture
 
 ```
-Slippi Desktop App → live .slp in SLP_FOLDER    (or, link on: Wiis → wii-link.js → <WII_FOLDER>/<on-air Wii>/)
+The app's Wii link (or the Slippi Launcher) → live .slp in SLP_FOLDER, and in each side's folder
         ↓  (polled every 500ms — game-source.js)
 modes/ ─ port-map ─→ ScoreboardStore ←── dock commands (/api/*), hotkeys, event service (loadSet)
                           │  change
@@ -75,7 +75,7 @@ LuckyStats ← replays/uploader.js (each stream set's .slp + context.json, after
 index.js                   composition root
 config.js                  committed defaults     config.local.js  gitignored (token, per-machine paths)
 clipper-settings.json      gitignored, written by the dock — must stay at this path
-data/                      gitignored: live-state.json (a side Wii's: live-state-<id>.json), dock-layout.json, crews.json, stream-sets.json, hands-off.json, live-scores.json, setups.json, scene-switcher.json, and local_players.json by default
+data/                      gitignored: live-state.json (a side Wii's: live-state-<id>.json), dock-layout.json, crews.json, stream-sets.json, hands-off.json, live-scores.json, setups.json, scene-switcher.json, consoles.json, wii-link-live.json, and local_players.json by default
 *.example.*                tracked samples of the per-machine files (config.local, clipper-settings,
                            data/local_players) — docs/FRESH-INSTALL.md "Starting from scratch"
 stats-cache/               gitignored, one start.gg set history per player
@@ -109,7 +109,7 @@ lib/
   replays/                 index.js  stream-sets.js  context.js  bundle.js  archive.js  uploader.js  slp-file.js
   bair/                    scenes.js  gameplay-cams.js  player-tv-cams.js  casters-cam.js  channels.js  game-switch.js  auto-channel.js  soon.js  soon-rotation.js  obs-items.js
   clips/                   feed.js  library.js  clip-tv.js
-  console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-relay.js  mirrors.js  players.js
+  console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-writer.js  wii-relay.js  mirrors.js  players.js
   game-source.js  combo-detector.js  combo-score.js  combo-finder.js  clip-recorder.js  obs-client.js  obs-health.js  obs-close.js  obs-scene.js  picture-watch.js  overlay-rescue.js  log-file.js  clipper-settings.js  dock-layout.js  safe-emitter.js  atomic-file.js  series.js  slippi.js
   startgg-client.js  luckystats-account.js  settings.js  hotkey.js  lan-urls.js  port-guard.js  handwarmer.js
   char_map.js  slippi-launcher.js
@@ -299,12 +299,12 @@ The dock's **OBS · Streaming · Rec · Audio** lights and the problems bar ([do
 
 ### The Wiis — `lib/console/`
 
-**Settings → Wii → Wii network** says which setup the stream Wii is on today (direct cable over Windows ICS, or a switch) and the static address to type into Wii Network Tools; **Settings → Wii → Wiis** is the app's own Wii link, off until turned on. **The Slippi Launcher's console mirror is the stream's mirror** (through `SLP_FOLDER`), or **our own player** for each Wii it's turned on for (`setup.player`). Both in full, and why: [docs/WII.md](docs/WII.md).
+**Settings → Wii → Wii network** says which setup the stream Wii is on today (direct cable over Windows ICS, or a switch) and the static address to type into Wii Network Tools; **Settings → Wii → Wiis** is the app's own Wii link, off until turned on, in place of the Slippi Launcher. The picture is **our own player** for each Wii it's turned on for (`setup.player`), or the Launcher's console mirror, which needs the Launcher connected. Both in full, and why: [docs/WII.md](docs/WII.md).
 
-- **The network card never connects to a Wii**: it only hears Nintendont's `SLIP_READY` broadcast (UDP 20582). **A Wii takes one client**, and the Launcher is it: quit the Launcher's mirror before the link connects.
+- **The network card never connects to a Wii**: it only hears Nintendont's `SLIP_READY` broadcast (UDP 20582). **A Wii takes one client**: the link or the Launcher, never both.
 - **SLIP_READY carries the Wii's built-in Wi-Fi hardware address, even on a USB adapter**: on the wire the adapter's own address answers, so a router reservation needs the adapter's.
 - **`players.js` runs one player per Wii that uses it**: a program of its own, started again after every game. It outlives the app during a game (`running.json` finds it again) and ends with it between games, so nothing else may start or stop one. A Wii's mirror and player sources are both in OBS: `on-air.js` `inUseOf()` says which pair is in use, and the other stays off.
-- With the link on, `game-source.js` follows the on-air Wii's folder (`setFolder`; files already there are ignored, so scoring starts with its next game). `app/scripts/fake-wii.js` stands in for a Wii (`tests/wii-link.test.js`).
+- **The link writes the files the Launcher would, where it would**: a Wii's games go to the folder of the setup with its nickname (`manage.setupOf()`), and nothing that reads them may care which wrote them. A game goes on in the same file across an app restart (`wii-writer.js` `resume`, `data/wii-link-live.json`): our player follows that file, so never start a second one for it. `app/scripts/fake-wii.js` stands in for a Wii (`tests/wii-link.test.js`).
 
 ### Port reclaim — `lib/port-guard.js`
 
@@ -327,7 +327,7 @@ Gotchas (do not regress): use `totalDamage`, not `totalDamageDealt`; read stocks
 
 ### Reading the live game — `lib/game-source.js`
 
-`createFolderSource(config, detector?)` polls `SLP_FOLDER` (or the on-air Wii's folder, `setFolder()`) every 500ms (a `knownFiles` set ignores files present at startup — **`fs.watch` is not used**, it misses new files on Windows/OneDrive paths) and emits `game-start` (`rawPlayers, stageId`), `game-end` (`{ winnerPlayerIndex, isHandwarmer, stocks }` — `stocks` is each port's last-frame count, `stocksByPort()`, for crew battles) and `highlight`. Which port won is the pure `pickWinner()` (GAME!, RESOLVED — how most doubles games end — then a last-frame stock fallback), pinned by `tests/game-winner.test.js`.
+`createFolderSource(config, detector?)` polls its setup's folder (Main's is `SLP_FOLDER`) every 500ms (a `knownFiles` set ignores files present at startup — **`fs.watch` is not used**, it misses new files on Windows/OneDrive paths) and emits `game-start` (`rawPlayers, stageId`), `game-end` (`{ winnerPlayerIndex, isHandwarmer, stocks }` — `stocks` is each port's last-frame count, `stocksByPort()`, for crew battles) and `highlight`. Which port won is the pure `pickWinner()` (GAME!, RESOLVED — how most doubles games end — then a last-frame stock fallback), pinned by `tests/game-winner.test.js`.
 
 - **A finished file is let go before `game-end` is emitted**, and the emitter is a `SafeEmitter`: nothing a listener does can keep the watcher on that file.
 - **One `SlippiGame` per file, not per tick**, so `processOnTheFly` parses only appended bytes (~4× cheaper across a game) — what makes a 500ms conversion scan affordable.

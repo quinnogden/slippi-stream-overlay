@@ -136,7 +136,7 @@ Then replace the three sample players with your own. **Don't leave them in**: a 
 
 ## Phase 3 — Slippi **[you]**
 
-- [ ] Slippi Desktop App running, connected in **mirror/spectate** mode
+- [ ] The Wii connected, one way or the other ([WII.md](WII.md)): **Settings → Wii → Wiis → Link** on and the Slippi Launcher closed (the picture then needs our own player), or the Slippi Launcher running, connected in **mirror/spectate** mode
 - [ ] It is writing a live `.slp` into `SLP_FOLDER` (start a game and watch a file appear)
 - [ ] **[claude]** With the app running, the dock's **Slippi** light is green and a game start logs `[bridge] New game file: …`
 

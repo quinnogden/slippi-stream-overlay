@@ -475,7 +475,15 @@ function checkWiiLink(config) {
     return;
   }
   const folder = config.WII_FOLDER || path.join(require("os").homedir(), "Slippi Wii");
-  pass("Wiis", `on: ${wiis.length ? wiis.map((w) => w.nick || w.ip).join(", ") : "none added yet"}; games go to ${folder}`);
+  const nickOf = (dir) => path.basename(path.resolve(dir)).toLowerCase();
+  const nicks = wiis.map((w) => String(w.nick || w.folder || "").toLowerCase());
+  const setups = [["Main", config.SLP_FOLDER], ...sideSetups().was.sides.map((s) => [s.name, s.folder])].filter(([, dir]) => dir);
+  pass("Wiis", `on: ${wiis.length ? wiis.map((w) => w.nick || w.ip).join(", ") : "none added yet"}. The app connects to them, not the Slippi Launcher`);
+  for (const [name, dir] of setups) {
+    if (!nicks.includes(nickOf(dir))) {
+      warn(name, `none of these Wiis is called ${nickOf(dir)}, so nothing writes its games`, `Settings → Wii → Wiis: connect it${name === "Main" ? ", or press Use for Main on the one that is" : ""}`);
+    }
+  }
   if (/onedrive/i.test(folder)) {
     warn("Wii folder", `${folder} is under OneDrive: a live replay synced mid-game can stall the scoreboard`,
       "Set WII_FOLDER in app/config.local.js to a folder outside OneDrive");

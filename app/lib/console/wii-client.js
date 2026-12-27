@@ -35,6 +35,8 @@ const GREET_MS = 4000;        // the Wii's handshake after ours
 const QUIET_MS = 6000;        // twelve keep-alives missed
 const RETRY_MS = [2000, 3000, 5000, 8000, 10000];
 
+/** A cursor as a number: how far into the Wii's stream since it booted. */
+const placeOf = (cursor) => Number(Buffer.from(cursor).readBigUInt64BE(0));
 const sameBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 class WiiClient extends EventEmitter {
@@ -87,6 +89,13 @@ class WiiClient extends EventEmitter {
   forgetCursor() {
     this.cursor = new Uint8Array(8);
     this.token = 0;
+  }
+
+  /** Picks up another connection's session: its place in the Wii's stream, and the token the Wii gave it. */
+  resumeAt(at, token) {
+    this.cursor = new Uint8Array(8);
+    new DataView(this.cursor.buffer).setBigUint64(0, BigInt(at));
+    this.token = token;
   }
 
   _set(state, reason) {
@@ -174,7 +183,7 @@ class WiiClient extends EventEmitter {
         if (p.clientToken) this.token = Buffer.from(p.clientToken).readUInt32BE(0);
         if (p.pos) this.cursor = Uint8Array.from(p.pos);
         onGreet();
-        this.emit("handshake", { nick: this.nick, version: this.version });
+        this.emit("handshake", { nick: this.nick, version: this.version, at: placeOf(this.cursor) });
         break;
       }
       case 2: { // REPLAY
@@ -182,7 +191,7 @@ class WiiClient extends EventEmitter {
         if (p.forcePos) this.emit("overflow");
         else if (!sameBytes(pos, this.cursor)) throw new Error("data out of order");
         this.cursor = Uint8Array.from(p.nextPos);
-        this.emit("data", Buffer.from(p.data));
+        this.emit("data", Buffer.from(p.data), placeOf(pos));
         break;
       }
       default: // KEEP_ALIVE (3): being heard is all it's for

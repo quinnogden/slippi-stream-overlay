@@ -931,7 +931,7 @@
       <div class="side-add" id="side-add">
         <div class="url-load">
           <input class="u-url" type="text" id="side-folder" aria-label="The folder that Wii's games go to" autocomplete="off" spellcheck="false" placeholder="The folder that Wii's games go to" />
-          <button class="key" id="btn-side-find" type="button" title="The folders the Slippi Launcher writes each Wii's games to">Find it</button>
+          <button class="key" id="btn-side-find" type="button" title="The Wiis that are connected, and the folders the Slippi Launcher writes to">Find it</button>
         </div>
         <div class="chips" id="side-folders"></div>
         <div class="side-fields">
@@ -940,14 +940,14 @@
         </div>
         <button class="key" id="btn-side-add" type="button" title="Follow this Wii's games: it gets a tab, a scoreboard and hands-off of its own">Add this Wii</button>
       </div>
-      <div class="hint">Give each Wii its own nickname, and connect it in the Slippi Launcher first. Connect is enough to keep its score; Mirror is only for showing it on stream. <b>Friendlies</b> makes one a picture to show and nothing else.</div>
+      <div class="hint">Give each Wii its own nickname, and connect it first: under <b>Wiis</b> with Link on, or in the Slippi Launcher. <b>Friendlies</b> makes one a picture to show and nothing else.</div>
     </section>
 
     <section class="card" data-block="wiis">
       <div class="card-head">
         <span class="label">Wiis</span>
         <span class="fold-sum" id="sum-wiis"></span>
-        <label class="switch" title="The app connects to the Wiis itself, in place of the Slippi Launcher's console mirror">
+        <label class="switch" title="The app connects to the Wiis itself, in place of the Slippi Launcher">
           <input type="checkbox" id="wii-link-on" /> <span>Link</span>
         </label>
       </div>
@@ -960,7 +960,7 @@
       </div>
       <label class="field check" title="Pass each Wii's game on, at port 53741 and up, to programs that read a Slippi relay"><input type="checkbox" id="wii-relay" /><span>Relay each Wii's game to other programs</span></label>
       <label class="field check" title="The relay answers other PCs on the network, not only this one"><input type="checkbox" id="wii-relay-lan" /><span>…and to other PCs on the network</span></label>
-      <div class="hint">Off, the Slippi Launcher's console mirror works as it always has. On, the app is each Wii's one client: quit the Launcher's mirror first. A Wii is connected when it's heard; Disconnect lets it go until Connect. Scoring follows the Wii on air from its next game.</div>
+      <div class="hint">With <b>Link</b> on, every Wii here is connected as soon as it's heard, and its games go to the setup with its nickname. A Wii takes one connection, so quit the Slippi Launcher first. <b>Disconnect</b> lets a Wii go until you press Connect. The Slippi mirror needs the Launcher, so each Wii you show needs <b>New player</b>.</div>
     </section>
 
     <!-- Settings: This PC -->

@@ -289,14 +289,18 @@ const clipTv        = createClipTv({
 // The dock's Wii network: the Wii's address for today's setup, and the Wiis heard.
 const wiiNetwork    = shared.wiiNetwork = createWiiNetwork({
   file: path.join(__dirname, "data", "wii-network.json"),
-  emit: channel.emit, probe: netProbe, launcherConsoles,
+  emit: channel.emit, probe: netProbe,
+  // Where the Launcher points doesn't matter while the app has the Wiis.
+  launcherConsoles: () => (wiiLink.enabled() ? { ok: true, consoles: [] } : launcherConsoles()),
 });
+// The app's own link to the Wiis, in the Launcher's place: each one's games go to its setup's folder.
 const wiiLink       = createWiiLink({
   file: path.join(__dirname, "data", "consoles.json"),
-  root: config.WII_FOLDER, source: main.source, wiiNetwork, launcherConsoles, emit: channel.emit,
+  root: config.WII_FOLDER, setupOf: (nick) => manage.setupOf(nick), mirrored: () => manage.mirrored(),
+  wiiNetwork, launcherConsoles, emit: channel.emit,
 });
 // Adding, changing and taking off the Wiis beside Main, and the dock's tabs.
-const manage        = createManage(shared, { wiiLink, wiiNetwork, mirrors, players, onAir, scenes });
+const manage        = createManage(shared, { wiiNetwork, mirrors, players, onAir, scenes });
 // Run the bracket's presses (call, start, stream, report, reset) on any set,
 // and the stream mark on each set loaded.
 const bracketOps    = shared.bracketOps = createBracketOps(ctx, {
@@ -484,6 +488,7 @@ ctx.settings.onChange((changed) => {
   if (has("uploadsPaused")) replays.uploads.pausedChanged();
   if (has("SLP_FOLDER")) console.log(`[bridge] SLP_FOLDER is now ${config.SLP_FOLDER}`);
   if (has("SLP_FOLDER")) players.sync();
+  if (has("SLP_FOLDER")) wiiLink.publish();
   if (has("REPLAY_ARCHIVE_FOLDER")) replays.archiveChanged();
   controlStatus.refresh();
   channel.emit("settings_state", settingsView());
@@ -565,6 +570,7 @@ replays.start();
 main.start();
 wiiNetwork.start();
 wiiLink.start();
+setups.on("changed", wiiLink.publish);
 
 // The other Wiis, as they were left.
 manage.start(saved);
