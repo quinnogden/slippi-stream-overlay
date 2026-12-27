@@ -72,9 +72,10 @@ const BAIR_SAVED = path.join(APP, "data", "bair-obs.json");
  * the place). A break hole wider than a half (the highlights frame's 466×504
  * against a 1920×1080 camera's 960×1080) widens each half into the middle
  * until the half fills the break's crop, with two feed pixels to spare each side
- * so no edge of black shows in the hole.
+ * so no edge of black shows in the hole. `gamePlayer`: our own player's picture,
+ * which bair-obs.js made, kept between the mirror and the card.
  */
-function feedScenes({ game, gameCard = null, camLeft, camRight, camSplit = null, cropFrom = null, holes = highlightsHoles() }) {
+function feedScenes({ game, gameCard = null, gamePlayer = null, camLeft, camRight, camSplit = null, cropFrom = null, holes = highlightsHoles() }) {
   const whole = { x: 0, y: 0, w: FEED.w, h: FEED.h };
   const crops = cropsInto(holes);
   const minAspect = (i) => (crops.cams[i].from.w + 4) / FEED.cams[i].h;
@@ -87,7 +88,7 @@ function feedScenes({ game, gameCard = null, camLeft, camRight, camSplit = null,
     : [{ source: camLeft, hole: FEED.cams[0] }, { source: camRight, hole: FEED.cams[1] }];
   return [
     ...halves,
-    { name: NAMES.feed, plan: [{ source: game, hole: FEED.game, borrow: cropFrom }, ...(gameCard ? [{ source: gameCard, hole: FEED.game }] : []), ...cams] },
+    { name: NAMES.feed, plan: [{ source: game, hole: FEED.game, borrow: cropFrom }, ...(gamePlayer ? [{ source: gamePlayer, like: game, note: `our own player's picture, placed as "${game}" is, off (the app turns it on)` }] : []), ...(gameCard ? [{ source: gameCard, hole: FEED.game }] : []), ...cams], ...(gamePlayer ? { enabled: { [gamePlayer]: false } } : {}) },
     { name: NAMES.playback, plan: [NAMES.clip, NAMES.clipB].map((source) => ({
       source, muted: true,
       make: { kind: "ffmpeg_source", settings: PLAYER, initial: { local_file: "" } },
@@ -179,6 +180,7 @@ async function main() {
     }
     if (pick.gameCard && !names.has(pick.gameCard)) throw new Error(`OBS has no input "${pick.gameCard}" (--list shows them)`);
     if (pick.cropFrom && !layout.scenes.includes(pick.cropFrom)) throw new Error(`OBS has no scene "${pick.cropFrom}"`);
+    const gamePlayer = names.has(bair.gamePlayer) ? bair.gamePlayer : null;
     const audio = opts.audio ?? saved.audio ?? (settings.get().obsGameAudio || pick.game);
     if (!names.has(audio)) throw new Error(`OBS has no input "${audio}" for the game's sound (--audio; --list shows them)`);
     const folder = opts.folder ?? saved.folder ?? path.join(os.homedir(), "Videos", "Clip Feed");
@@ -189,7 +191,7 @@ async function main() {
     };
     const noBreak = opts.noBreak ?? saved.noBreak ?? false;
     const isBreak = (name) => name === NAMES.break || Object.values(NAMES.breakCrops).includes(name);
-    const scenes = feedScenes({ ...pick, holes: highlightsHoles(Object.fromEntries(Object.entries(hl).filter(([, v]) => v))) })
+    const scenes = feedScenes({ ...pick, gamePlayer, holes: highlightsHoles(Object.fromEntries(Object.entries(hl).filter(([, v]) => v))) })
       .filter((sc) => !(noBreak && isBreak(sc.name)));
     const filter = filterSettings({ folder, audio });
 

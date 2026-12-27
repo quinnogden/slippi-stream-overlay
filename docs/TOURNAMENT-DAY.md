@@ -8,7 +8,7 @@ What to check before doors, and what to press when something breaks. For either 
 
 1. **Start the app, then OBS.** `start.bat`, wait for the dock's address, then open OBS. Leave the app's window open all night.
 2. **Match OBS to the series.** In OBS, Scene Collection → **MeleeTournament(HundredAcres)** or **BairSceneCollection**. In the dock, press the series' name at the top left → On stream → the same one.
-3. **Plug in every camera, start Melee on the Wii and check it's connected.** The app does that by itself: the dock's **Wii** light is green. Keep the Slippi Launcher closed, except for Bair, which shows its mirror: tick **Use the Slippi Launcher instead** (Settings → Wii), then press **Connect** and **Mirror** in it. Then run the check. It names anything missing:
+3. **Plug in every camera, start Melee on the Wii and check it's connected.** The app does that by itself: the dock's **Wii** light is green. Keep the Slippi Launcher closed. Then run the check. It names anything missing:
 
    ```powershell
    node app/scripts/preflight.js
@@ -37,10 +37,10 @@ What to check before doors, and what to press when something breaks. For either 
 | What you see | Do this |
 |---|---|
 | **A camera is black, frozen or shows "No Video"** | Press **Restart** on its line. Still bad: check the camera is on and its HDMI and USB cables are in, then Restart again. |
-| **The game is black or stuck** | Press **Restart** on its line. Still bad: check the Slippi Launcher's mirror window is open and connected to the Wii. |
+| **The game is black or stuck** | Press **Restart** on its line. **Restart its player** is our own player's. Still bad with the Slippi Launcher in use: check its mirror window is open and connected to the Wii. |
 | **"…'s player can't run"** | The line says why. Press **Try again**. Still bad: Settings → Wii, tick **Use the Slippi Launcher instead**, then press **Connect** and **Mirror** on every Wii in the Launcher. |
 | **The game is black or stuck, with no mirror window** | Press **Restart its player** on its line: the game is back in up to 20 seconds. No line: check the Wii is connected (the **Wii** light). |
-| **"No Video" bars where the game goes, between games** (Bair) | The capture card (`GameHDMI`) has no signal: check the console's HDMI cable into it. Games still show, off the mirror. |
+| **"No Video" bars where the game goes, between games** (Bair) | The capture card (`GameHDMI`) has no signal: check the console's HDMI cable into it. Games still show, off our own player or the mirror. |
 | **The game or cameras show with no TV around them** | Press **Show it**: the overlay was switched off in OBS. |
 | **An overlay is blank** | Wait a minute: the app refreshes it by itself, up to three times. Or press **Refresh** on its line. |
 | **An overlay looks wrong or stuck** | OBS health → **Reload every overlay**. The one on air blinks off for a moment. |

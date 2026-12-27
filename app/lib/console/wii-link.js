@@ -57,7 +57,7 @@ function folderName(name) {
  *           emit: (event: string, payload: any) => void, log?: Console, makeEngine?: (o: { liveFile: string, say: Function }) => object,
  *           Client?: Function, darkMs?: number }} deps
  *        makeEngine: wii-keeper-client.js's in the app; without it the engine runs in here. Client, darkMs: the engine's (tests)
- *        setupOf: the setup a Wii with that nickname is; mirrorOnly: only the Launcher's mirror can be shown (Bair)
+ *        setupOf: the setup a Wii with that nickname is; mirrorOnly: Bair is on, and has only the Launcher's mirror to show
  */
 function createWiiLink({ file, root, setupOf = () => null, mirrorOnly = () => false, wiiNetwork, emit, log = console, Client, darkMs, makeEngine = (o) => createEngine({ ...o, Client, darkMs }) }) {
   const folderRoot = root || path.join(os.homedir(), "Slippi Wii");
@@ -129,7 +129,7 @@ function createWiiLink({ file, root, setupOf = () => null, mirrorOnly = () => fa
       for (const w of wiis) if (w.overflow) notes.push({ level: "warn", text: `${w.nick || w.ip} fell too far behind and skipped part of this game: its replay has a gap.` });
       for (const w of wiis) if (w.inUse && w.late?.seen >= LATE_NOTE) notes.push({ level: "warn", text: `${w.nick || w.ip}'s ${w.game ? "" : "last "}game reached this PC late ${w.late.seen} times, ${seconds(w.late.worst)} at worst: check its network cable, adapter and switch.` });
       if (wiis.length && !wiis.some((w) => w.inUse && w.setup === "main")) notes.push({ level: "warn", text: "No Wii is Main now: the next one you turn on is." });
-      if (mirrorOnly()) notes.push({ level: "warn", text: "Bair Necessities shows the Slippi mirror, and that needs the Slippi Launcher: turn it on below." });
+      if (mirrorOnly()) notes.push({ level: "warn", text: "Bair Necessities shows the Slippi mirror here, and that needs the Slippi Launcher: turn it on below. For our own player instead, run app/scripts/bair-obs.js with Bair's scenes open in OBS." });
       if (/onedrive/i.test(folderRoot)) notes.push({ level: "warn", text: `${folderRoot} is under OneDrive: a live replay synced mid-game can stall the scoreboard. Set WII_FOLDER outside it.` });
     }
     return { enabled: saved.enabled, folder: folderRoot, relay: saved.relay, wiis, fresh, notes };

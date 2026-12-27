@@ -55,6 +55,7 @@
 const { MAIN } = require("./setups");
 const { NAMES: FEED_NAMES, FEED, SECONDS } = require("../clips/feed");
 const { DARK_LEVEL } = require("../picture-watch");
+const { aimSource, PLAYER_KIND, CUSHION } = require("../console/players");
 const { layout } = require("../../../overlays/multi/geometry");
 
 /** The buffer's length: until then a clip would hold some of the game before. */
@@ -73,12 +74,10 @@ const FEED_MS = 3000;
 const FEED_TRIES = 20;
 /** "Window title must match" (libobs' WINDOW_PRIORITY_TITLE): no window, rather than another Wii's. */
 const TITLE_MUST_MATCH = 1;
-/** Our own player's sources (docs/superpowers/specs/2026-12-24-wii-player-design.md): a Wii by its nickname, and no window. */
-const PLAYER_KIND = /^wii_player/;
-/** The game frames its picture keeps in hand. Main's stays with the player camera (the plugin's own 3); a side's
+/** The game frames our own player's picture of a side keeps in hand (Main's: players.js CUSHION). It
  *  can wait a tenth of a second, which hides the usual late frames. Only 24 or more hid a bad network's
  *  (0.2 to 0.4s), and that was too far behind the players. */
-const CUSHION = 3, SIDE_CUSHION = 6;
+const SIDE_CUSHION = 6;
 /** A small picture goes this far under the page's edge round it, so nothing beside the game ever shows. */
 const UNDER = 3;
 const SCRIPT = "app/scripts/side-setup-obs.js";
@@ -270,14 +269,11 @@ function createOnAir({ setups, obs, names, nickOf, mirrors = null, multi = null,
       own.add(s.id);
       const nick = nickOf(s);
       for (const input of nick ? [picture, sound] : []) {
-        const has = input && await obs.inputSettings(input);
-        if (!has?.ok || !PLAYER_KIND.test(has.kind)) continue;
+        if (!input) continue;
         // The picture and the sound share one cushion: the same on both.
-        const cushion = s.id === MAIN ? CUSHION : SIDE_CUSHION;
-        if (has.settings.wii === nick && (has.settings.cushion ?? CUSHION) === cushion) continue;
-        const r = await obs.setInputSettings(input, { wii: nick, cushion });
+        const r = await aimSource(obs, input, nick, s.id === MAIN ? CUSHION : SIDE_CUSHION);
         if (!r.ok) warn(`Couldn't point "${input}" at ${s.name}'s player: ${r.error}`);
-        else log(`"${input}" takes ${s.name}'s player`);
+        else if (r.changed) log(`"${input}" takes ${s.name}'s player`);
       }
     }
     if ([...own].sort().join() !== [...players].sort().join()) {

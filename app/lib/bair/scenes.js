@@ -57,10 +57,12 @@ const REPLAY_CROPS = { game: "Bair Replay · Game", left: "Bair Replay · Left c
  * mixes a source once however many scenes on air hold it.
  */
 const AUDIO = "Bair Audio";
+/** Our own player's picture and sound of Main (docs/WII.md), used in the mirror's place when it draws Main (lib/bair/game-switch.js). */
+const OWN_PLAYER = { picture: "Bair · Wii player", sound: "Bair · Wii player sound" };
 /** The transition the operator adds in OBS (obs-websocket can't make one): Exeldro's Move. */
 const MOVE = "Bair Move";
 
 /** Why a Bair key does nothing while Hundred Acres is on (lib/series.js). */
 const OFF = "Bair is off: pick Bair Necessities in the dock's Series and theme";
 
-module.exports = { OFF, AUDIO, CHANNELS, GAMEPLAY_CAMS, PLAYER_TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, SOON_VIDEO, ROOM_CAM, MOVE };
+module.exports = { OFF, AUDIO, OWN_PLAYER, CHANNELS, GAMEPLAY_CAMS, PLAYER_TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, SOON_VIDEO, ROOM_CAM, MOVE };

@@ -13,8 +13,7 @@
  * game on it ends when the app does (`--owner`), so none is ever left behind.
  *
  * One that keeps ending at once is tried less and less often, and the dock says
- * why. Which Wiis use one is setups.js's (`player`). With Bair on, none run: its
- * scenes have the mirror's picture.
+ * why. Which Wiis use one is setups.js's (`player`).
  *
  * Where the program is comes from config.local.js:
  *   WII_PLAYER: { folder: "C:/…/player", iso: "C:/…/Melee.iso", volume: 25 }
@@ -33,6 +32,10 @@ const LOOK_MS = 500;
 const HOLD_MS = 3300;
 /** From one game's player ending to the next one starting. */
 const AGAIN_MS = 100;
+/** The plugin's sources in OBS. */
+const PLAYER_KIND = /^wii_player/;
+/** The game frames Main's picture keeps in hand: it stays with the player camera (the plugin's own default). */
+const CUSHION = 3;
 /** One that ends sooner than this never got as far as waiting for a game. */
 const QUICK_MS = 5000;
 /** One that ends with an error sooner than this isn't a one-off. */
@@ -56,6 +59,19 @@ function isPlayer(pid) {
   });
 }
 const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+/**
+ * Point one of the plugin's sources in OBS at a Wii, by its nickname. One that's right already, or
+ * isn't the plugin's, is left alone.
+ * @returns {Promise<{ ok: boolean, changed?: boolean, error?: string }>}
+ */
+async function aimSource(obs, input, nick, cushion = CUSHION) {
+  const has = await obs.inputSettings(input);
+  if (!has.ok) return { ok: false, error: has.error };
+  if (!PLAYER_KIND.test(has.kind) || (has.settings.wii === nick && (has.settings.cushion ?? CUSHION) === cushion)) return { ok: true, changed: false };
+  const r = await obs.setInputSettings(input, { wii: nick, cushion });
+  return r.ok ? { ok: true, changed: true } : { ok: false, error: r.error };
+}
 
 /** The command line for one Wii's player. `own`: a folder for what it keeps. */
 function argsFor({ nick, folder, own, player }) {
@@ -81,11 +97,10 @@ function missing(player) {
  * @param {(setup: object) => string|null} o.nickOf
  * @param {(setup: object) => string|null} o.folderOf
  * @param {string} o.dir — data/wii-player
- * @param {() => boolean} [o.off] — none may run now (Bair)
  * @param {() => void} [o.changed] — something the dock shows about one has
  */
 function createPlayers({
-  setups, player, nickOf, folderOf, dir, off = () => false, changed = () => {}, log = (m) => console.log(`[wii-player] ${m}`),
+  setups, player, nickOf, folderOf, dir, changed = () => {}, log = (m) => console.log(`[wii-player] ${m}`),
   run = spawn, alive = isAlive, check = isPlayer, end = (pid) => process.kill(pid), now = Date.now, lookMs = LOOK_MS, waits = WAITS_MS, againMs = AGAIN_MS,
 }) {
   const file = path.join(dir, "running.json");
@@ -95,7 +110,7 @@ function createPlayers({
 
   const why = () => missing(player);
   const keyOf = (s) => JSON.stringify([nickOf(s), folderOf(s)]);
-  const wanted = (s) => s.player === true && !off() && !why() && !!nickOf(s) && !!folderOf(s);
+  const wanted = (s) => s.player === true && !why() && !!nickOf(s) && !!folderOf(s);
 
   function save() {
     const running = Object.fromEntries([...all].filter(([, r]) => r.pid).map(([id, r]) => [id, { pid: r.pid, key: r.key }]));
@@ -197,7 +212,7 @@ function createPlayers({
     /** What the dock shows of a Wii's: { on, up, why } — chosen; running now; why it can't stay up, or null. */
     of(s) {
       const r = all.get(s.id);
-      return { on: s.player === true, up: !!r?.pid, why: s.player === true && !off() ? why() ?? r?.why ?? null : null };
+      return { on: s.player === true, up: !!r?.pid, why: s.player === true ? why() ?? r?.why ?? null : null };
     },
     /** When its last player ended, and the picture of its game with it (a player ends with its game); null when none has. */
     overAt: (s) => all.get(s.id)?.over ?? null,
@@ -223,4 +238,4 @@ function createPlayers({
   };
 }
 
-module.exports = { createPlayers, argsFor, missing, isPlayer, VOLUME, EXE, HOLD_MS };
+module.exports = { createPlayers, argsFor, missing, isPlayer, aimSource, PLAYER_KIND, CUSHION, VOLUME, EXE, HOLD_MS };

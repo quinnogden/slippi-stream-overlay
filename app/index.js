@@ -197,6 +197,13 @@ const pictures      = createPictureWatch({
       .filter(([k, v]) => k.startsWith("cam") && typeof v === "string" && v)
       .map(([, name]) => [name, { name, role: "camera" }]));
     if (typeof names.game === "string" && names.game) out.set(names.game, { name: names.game, role: "game" });
+    // Bair with our own player: its picture is the game's.
+    const own = gameSwitch.ownPicture();
+    if (own) {
+      out.delete(names.game);
+      out.set(own, { name: own, role: "game" });
+      return [...out.values()];
+    }
     // Every Wii's, each judged by its own game; now and then for one that isn't on stream.
     let wiis = {};
     try { wiis = onAir.inUseOf(namesIn("side-setup-obs.json", collection)).wiis ?? {}; } catch { /* on-air.js says so */ }
@@ -210,11 +217,21 @@ const pictures      = createPictureWatch({
     return [...out.values()];
   },
 });
-// Bair's game: the Slippi mirror during a game, the capture card between games, picture and sound.
+// Bair's game: our own player or the Slippi mirror during a game, the capture card between games, picture and sound.
 const gameSwitch    = createGameSwitch({
   obs: ctx.obs, source: main.source, series,
-  inputs: (collection) => { const n = obsInputs(collection); return { mirror: n.game, card: n.gameCard, cardAudio: n.cardAudio }; },
+  inputs: (collection) => {
+    const n = obsInputs(collection);
+    let clipAudio = null;
+    try { clipAudio = namesIn("clip-feed-obs.json", collection).audio ?? null; } catch { /* unreadable: the script says so */ }
+    return { mirror: n.game, card: n.gameCard, cardAudio: n.cardAudio, player: n.gamePlayer, playerSound: n.gamePlayerSound, clipAudio };
+  },
+  uses: () => main.player === true, nick: () => manage.nickOf(main), overAt: () => players.overAt(main), changed: () => wiiLink.publish(),
 });
+const syncGame = () => { gameSwitch.sync().catch((err) => console.warn(`[bair] ${err.message}`)); };
+setups.on("changed", syncGame);
+// The OBS scripts have just run: what they made is used at once.
+for (const f of ["bair-obs.json", "clip-feed-obs.json"]) fs.watchFile(path.join(dataDir, f), { interval: 2000 }, syncGame).unref();
 // …and the Channel's Auto switch: Player TV to Gameplay when a game starts, and back when it's over.
 const autoChannel   = createAutoChannel({
   channels: bairChannels, gameSwitch, io: ctx.io, series, file: path.join(__dirname, "data", "bair-auto.json"),
@@ -224,7 +241,7 @@ const autoChannel   = createAutoChannel({
 const mirrors       = createMirrors({ wanted: () => onAir.inUse(), onChange: () => { manage.publish(); onAir.mirrorsChanged(); multi.soon(); } });
 // Our own player for each Wii that uses one, in place of its mirror.
 const players       = createPlayers({
-  setups, player: config.WII_PLAYER, dir: path.join(dataDir, "wii-player"), off: () => series.isBair(),
+  setups, player: config.WII_PLAYER, dir: path.join(dataDir, "wii-player"),
   nickOf: (s) => manage.nickOf(s), folderOf: (s) => s.folder ?? config.SLP_FOLDER, changed: () => manage.publish(),
 });
 const multi         = createMulti({
@@ -267,7 +284,7 @@ const bairSoon      = createSoon({
 // A series switch: the dock shows or hides Bair's rows, and switching to Bair
 // tells OBS the cameras the set needs at once.
 const syncBair = () => {
-  if (series.isBair()) { gameplayCams.sync(); playerTvCams.sync(); castersCam.sync(); bairSoon.sync(); gameSwitch.sync().catch(() => {}); bairChannels.refresh().catch(() => {}); }
+  if (series.isBair()) { gameplayCams.sync(); playerTvCams.sync(); castersCam.sync(); bairSoon.sync(); syncGame(); bairChannels.refresh().catch(() => {}); }
 };
 const sayBairState = () => {
   ctx.io.emit("series_changed", { series: series.get() });
@@ -299,11 +316,11 @@ const wiiNetwork    = shared.wiiNetwork = createWiiNetwork({
 // The app's own link to the Wiis, in the Launcher's place: each one's games go to its setup's folder.
 const wiiLink       = createWiiLink({
   file: path.join(__dirname, "data", "consoles.json"),
-  root: config.WII_FOLDER, setupOf: (nick) => manage.setupOf(nick), mirrorOnly: () => series.isBair(),
+  root: config.WII_FOLDER, setupOf: (nick) => manage.setupOf(nick), mirrorOnly: () => series.isBair() && !(main.player && gameSwitch.ready() !== false),
   wiiNetwork, emit: channel.emit, makeEngine: createKeeperClient,
 });
 // Adding, changing and taking off the Wiis beside Main, and the dock's tabs.
-const manage        = createManage(shared, { wiiLink, wiiNetwork, mirrors, players, onAir, scenes });
+const manage        = createManage(shared, { wiiLink, wiiNetwork, mirrors, players, onAir, scenes, bairGame: gameSwitch });
 // Run the bracket's presses (call, start, stream, report, reset) on any set,
 // and the stream mark on each set loaded.
 const bracketOps    = shared.bracketOps = createBracketOps(ctx, {
@@ -491,6 +508,7 @@ ctx.settings.onChange((changed) => {
   if (has("uploadsPaused")) replays.uploads.pausedChanged();
   if (has("SLP_FOLDER")) console.log(`[bridge] SLP_FOLDER is now ${config.SLP_FOLDER}`);
   if (has("SLP_FOLDER")) players.sync();
+  if (has("SLP_FOLDER")) syncGame();
   if (has("SLP_FOLDER")) wiiLink.publish();
   if (has("REPLAY_ARCHIVE_FOLDER")) replays.archiveChanged();
   controlStatus.refresh();

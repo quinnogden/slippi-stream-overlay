@@ -23,9 +23,16 @@
  * input its sound comes in on: the app shows the mirror during a game by
  * turning both off, and turns them on between games (lib/bair/game-switch.js).
  *
+ * **Our own player** (config.local.js WII_PLAYER, and its plugin in OBS;
+ * docs/WII.md): with --game-card, Main's picture and sound from it too, "Bair ·
+ * Wii player" between the mirror and the card, placed as the mirror is there,
+ * and "Bair · Wii player sound", as loud as the mirror. Both off: the app turns
+ * them on, and the mirror off, while our player draws Main.
+ *
  * It touches only scenes and inputs whose names start with "Bair", and adds
  * the existing game and camera inputs to them by reference: nothing of the
- * Hundred Acres scenes changes. The names given are kept in
+ * Hundred Acres scenes changes. The one thing it puts elsewhere is the player's
+ * picture, in "Clip Feed". The names given are kept in
  * app/data/bair-obs.json, per scene collection (scripts/obs-saved.js), so a
  * re-run needs none; a first run takes the game and cameras the clip feed's
  * script was given.
@@ -94,9 +101,10 @@ const path = require("path");
 
 const APP = path.resolve(__dirname, "..");
 const { FRAME, gameplay, gameplayDoubles, casters, replay, soon, den, splitCams, tvViews } = require(path.join(APP, "..", "overlays", "bair", "geometry.js"));
-const { AUDIO, CHANNELS, GAMEPLAY_CAMS: CAMS, PLAYER_TV_CAMS: TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, SOON_VIDEO, ROOM_CAM, MOVE } = require(path.join(APP, "lib", "bair", "scenes.js"));
-const { NAMES: FEED_NAMES, cropsInto } = require(path.join(APP, "lib", "clips", "feed.js"));
+const { AUDIO, CHANNELS, GAMEPLAY_CAMS: CAMS, PLAYER_TV_CAMS: TV_CAMS, WALL, DEN_PAGE, DEN_BLACK, REPLAY_CROPS, SOON_VIDEO, ROOM_CAM, MOVE, OWN_PLAYER } = require(path.join(APP, "lib", "bair", "scenes.js"));
+const { FEED, NAMES: FEED_NAMES, cropsInto } = require(path.join(APP, "lib", "clips", "feed.js"));
 
+const { placing } = require(path.join(APP, "lib", "setups", "on-air.js"));
 const { readSaved, writeSaved } = require(path.join(APP, "scripts", "obs-saved.js"));
 
 const SAVED = path.join(APP, "data", "bair-obs.json");
@@ -235,12 +243,41 @@ function roomIn(glass, what) {
  * "Bair Audio": the stream's sound, nested in every channel's scene. The
  * mirror is in it for the sound its capture brings, off the frame's right edge
  * (it has to be shown to be heard; a nested scene draws nothing past the frame).
+ * `wii`: our own player's sound of that Wii too, as loud as the mirror, off.
  */
-function soundScene({ audio, mirror = null }) {
+function soundScene({ audio, mirror = null, wii = null }) {
   return { name: AUDIO, plan: [
     ...audio.map((source) => ({ source, transform: exactTransform({ x: 0, y: 0 }), note: "on air on every channel" })),
     ...(mirror ? [{ source: mirror, transform: exactTransform({ x: FRAME.w, y: 0 }), note: "off the frame, for its sound on every channel" }] : []),
-  ] };
+    ...(wii ? [{ source: OWN_PLAYER.sound, make: { kind: "wii_player_sound", settings: { wii } }, loudAs: mirror, transform: exactTransform({ x: 0, y: 0 }), note: "our own player's sound, off (the app turns it on)" }] : []),
+  ], ...(wii ? { enabled: { [OWN_PLAYER.sound]: false } } : { drop: [OWN_PLAYER.sound] }) };
+}
+
+/** Our own player's picture, over the mirror and placed as it is in that scene: both draw the same 1920×1080. */
+function ownPicture(mirror, wii) {
+  return { source: OWN_PLAYER.picture, make: { kind: "wii_player", settings: { wii, sound: false } }, like: mirror, note: `our own player's picture, placed as "${mirror}" is, off (the app turns it on)` };
+}
+
+/** "Bair Gameplay": the game (mirror, our own player, card), the cameras' scenes, then the page. */
+function gameplayScene({ game, gameCard = null, cropFrom = null, wii = null, port }) {
+  const whole = { x: 0, y: 0 };
+  return { name: CHANNELS.find((c) => c.id === "gameplay").scene, plan: [
+    { source: game, hole: gameplay.game, borrow: cropFrom },
+    ...(wii ? [ownPicture(game, wii)] : []),
+    ...(gameCard ? [{ source: gameCard, hole: gameplay.game }] : []),
+    { source: CAMS.singles, transform: exactTransform(whole), note: "the singles cameras, whole" },
+    { source: CAMS.doubles, transform: exactTransform(whole), note: "the doubles cameras, whole" },
+    page("Bair · Gameplay page", "/o/bair/gameplay", port),
+  ], enabled: { [CAMS.singles]: true, [CAMS.doubles]: false, ...(wii ? { [OWN_PLAYER.picture]: false } : {}) }, ...(wii ? {} : { drop: [OWN_PLAYER.picture] }) };
+}
+
+/**
+ * Our own player's picture in the clip feed (clip-feed-obs.js makes the rest of it), under the card.
+ * Taken out when there's no player any more, and the mirror, which the app had turned off for it, is on again.
+ */
+function feedPicture({ game, wii = null }) {
+  return { name: FEED_NAMES.feed, plan: [{ source: game, hole: FEED.game }, ...(wii ? [ownPicture(game, wii)] : [])],
+    ...(wii ? { enabled: { [OWN_PLAYER.picture]: false } } : { drop: [OWN_PLAYER.picture] }) };
 }
 
 const BLACK = { source: DEN_BLACK, make: { kind: "color_source_v3", settings: { color: 0xFF000000, width: FRAME.w, height: FRAME.h } },
@@ -304,7 +341,8 @@ const must = (r, what) => { if (!r.ok) throw new Error(`${what}: ${r.error}`); r
 /**
  * Make or update one scene, its plan bottom to top. An entry is a source put
  * in a hole at the hole's shape (`hole`, cropped from its own picture size),
- * or at a fixed `transform`; `make` makes the input if OBS hasn't got it.
+ * at a fixed `transform`, or placed as another source is in that scene (`like`);
+ * `make` makes the input if OBS hasn't got it, at `loudAs`'s volume.
  */
 async function buildScene(obs, { name, plan, enabled, drop = [] }) {
   const scene = must(await obs.ensureScene(name), `making "${name}"`);
@@ -318,8 +356,16 @@ async function buildScene(obs, { name, plan, enabled, drop = [] }) {
     const item = p.make
       ? must(await obs.ensureInput(name, p.source, p.make.kind, p.make.settings, p.make.initial), `making "${p.source}"`)
       : must(await obs.ensureSceneItem(name, p.source), `adding "${p.source}"`);
+    if (p.loudAs && item.created) {
+      const { volume } = must(await obs.inputVolume(p.loudAs), `reading "${p.loudAs}"'s volume`);
+      must(await obs.inputVolume(p.source, volume), `setting "${p.source}"'s volume`);
+    }
     let transform = p.transform;
-    if (!transform) {
+    if (p.like) {
+      const ref = must(await obs.findSceneItem(name, p.like), `finding "${p.like}"`);
+      transform = placing(must(await obs.sceneItemTransform(name, ref.sceneItemId), `reading "${p.like}"`).transform);
+      console.log(`  ${p.source} → ${p.note}`);
+    } else if (!transform) {
       const { transform: t } = must(await obs.sceneItemTransform(name, item.sceneItemId), `reading "${p.source}"`);
       if (!(t.sourceWidth > 0 && t.sourceHeight > 0)) {
         console.warn(`  ${p.source}: OBS reports no picture size (is it active?) — left where it is; run again once it shows`);
@@ -425,6 +471,11 @@ async function main() {
     }
     if (!audio.length) console.warn("No sound (--audio): no Bair scene carries the game's sound or the mics");
     const room = !!pick.camRoom;
+    // Our own player draws Main when the dock says so: its sources, beside the mirror's.
+    const canOwn = ["wii_player", "wii_player_sound"].every((k) => layout.kinds.includes(k));
+    const wii = config.WII_PLAYER && canOwn && pick.gameCard ? path.basename(path.resolve(config.SLP_FOLDER)) : null;
+    if (config.WII_PLAYER && !canOwn) console.warn("This OBS doesn't have our own player's plugin, so games are the Slippi mirror's (docs/WII.md: put the plugin in, start OBS again, then run this again)");
+    else if (config.WII_PLAYER && !wii) console.warn("Our own player needs the capture card between games (--game-card), so games are the Slippi mirror's");
     // The sound at the bottom of each channel's scene (none without --audio).
     const sound = audio.length ? [{ source: AUDIO, transform: exactTransform({ x: 0, y: 0 }), note: "the stream's sound" }] : [];
     const withSound = (sc) => ({ ...sc, plan: [...sound, ...sc.plan] });
@@ -438,7 +489,7 @@ async function main() {
     const channelScenes = new Set(CHANNELS.map((c) => c.scene));
     const scenes = [
       // The stream's sound: every channel's scene nests it.
-      ...(audio.length ? [soundScene({ audio, mirror: pick.gameCard ? pick.game : null })] : []),
+      ...(audio.length ? [soundScene({ audio, mirror: pick.gameCard ? pick.game : null, wii })] : []),
       // The room camera, filling the frame: SHINEY, TOSHIBAIR and the player TV nest it in their glass.
       ...(room ? [{ name: ROOM_CAM, plan: [{ source: pick.camRoom, hole: whole }] }] : []),
       { name: CAMS.singles, plan: [
@@ -449,13 +500,8 @@ async function main() {
         { source: pick.camTop, hole: gameplayDoubles.cams[0].glass },
         { source: pick.camBottom, hole: gameplayDoubles.cams[1].glass },
       ] },
-      { name: "Bair Gameplay", plan: [
-        { source: pick.game, hole: gameplay.game, borrow: pick.cropFrom },
-        ...(pick.gameCard ? [{ source: pick.gameCard, hole: gameplay.game }] : []),
-        { source: CAMS.singles, transform: exactTransform(whole), note: "the singles cameras, whole" },
-        { source: CAMS.doubles, transform: exactTransform(whole), note: "the doubles cameras, whole" },
-        page("Bair · Gameplay page", "/o/bair/gameplay", port),
-      ], enabled: { [CAMS.singles]: true, [CAMS.doubles]: false } },
+      gameplayScene({ ...pick, wii, port }),
+      ...(wii || saved.gamePlayer ? [feedPicture({ game: pick.game, wii })] : []),
       // The player TV's three camera views, then the scene holding them.
       { name: TV_CAMS.both, plan: [
         { source: pick.camLeft, hole: tv.both[0] },
@@ -504,7 +550,7 @@ async function main() {
       console.log(`\n${MOVE}: there; its paths set straight and its matching to whole names.`);
     }
 
-    writeSaved(SAVED, layout.collection, { game: pick.game, gameCard: pick.gameCard ?? null, cardAudio: pick.cardAudio ?? null, camLeft: pick.camLeft, camRight: pick.camRight, camTop: opts.camTop ?? saved.camTop ?? null, camBottom: opts.camBottom ?? saved.camBottom ?? null, camCasters: pick.camCasters ?? null, camRoom: pick.camRoom ?? null, cropFrom: pick.cropFrom ?? null, audio });
+    writeSaved(SAVED, layout.collection, { game: pick.game, gameCard: pick.gameCard ?? null, cardAudio: pick.cardAudio ?? null, gamePlayer: wii && OWN_PLAYER.picture, gamePlayerSound: wii && OWN_PLAYER.sound, camLeft: pick.camLeft, camRight: pick.camRight, camTop: opts.camTop ?? saved.camTop ?? null, camBottom: opts.camBottom ?? saved.camBottom ?? null, camCasters: pick.camCasters ?? null, camRoom: pick.camRoom ?? null, cropFrom: pick.cropFrom ?? null, audio });
   } finally {
     obs.close();
   }
@@ -514,4 +560,4 @@ if (require.main === module) {
   main().then(() => process.exit(0), (err) => { console.error(`[bair-obs] ${err.message}`); process.exit(1); });
 }
 
-module.exports = { coverCrop, halfCrop, fitTransform, describe, holeTransform, exactTransform, cropScene, buildScene, denScenes, replayScenes, replayHoles, soonScene, soundScene, roomIn };
+module.exports = { coverCrop, halfCrop, fitTransform, describe, holeTransform, exactTransform, cropScene, buildScene, denScenes, replayScenes, replayHoles, soonScene, soundScene, gameplayScene, feedPicture, roomIn };

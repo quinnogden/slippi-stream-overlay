@@ -16,7 +16,7 @@ Something has to connect to each Wii and save its games as live `.slp` files, wh
 
 ## Using the Slippi Launcher instead
 
-The way back when our own player or the app's link can't be used, and what Bair Necessities needs:
+The way back when our own player or the app's link can't be used, with either series:
 
 1. Tick **Use the Slippi Launcher instead**, under Wiis. The app lets every Wii go, and each one's picture is the Launcher's mirror.
 2. In the Launcher's Console Mirror, press **Connect**, then **Mirror**, on each Wii.
@@ -83,7 +83,7 @@ A program that draws a Wii's games for OBS in place of the Launcher's mirror: no
 
 1. Close OBS from the dock, and copy the plugin's folder to `C:\ProgramData\obs-studio\plugins\wii-player`. Start OBS.
 2. In `app/config.local.js`: `WII_PLAYER: { folder, iso, volume }`, the folder `melee_source.exe` is in and a Melee 1.02 disc image. `volume` is what the stream's mirror plays at (25). Start the app again.
-3. Export the scene collection, then run `node app/scripts/side-setup-obs.js --dry-run`, and without it. It works with Main alone, and is run once per collection.
+3. Export the scene collection, then run `node app/scripts/side-setup-obs.js --dry-run`, and without it. It works with Main alone, and is run once per collection. **For Bair's collection** run `node app/scripts/bair-obs.js` instead: it remembers its inputs, and adds the player's.
 4. Turn each Wii's **Use** off and on again. Play a game and listen to it.
 
 **Going back** to the mirror: [Using the Slippi Launcher instead](#using-the-slippi-launcher-instead). Everything of the mirror's stays in OBS, off.
@@ -94,7 +94,7 @@ A program that draws a Wii's games for OBS in place of the Launcher's mirror: no
 - **The sound runs 25ms behind its picture** (`kSpare`, in the plugin), too little to notice, so it has some in hand when frames come in clumps.
 - **An app restart doesn't touch the game that's on**: its player plays on, and the app finds it again (`data/wii-player/running.json`). With no game on, it ends when the app does.
 - **One that can't stay up** is said on the dock's top lines with why, and a **Try again** key. It's tried by itself too, every 30 seconds at the longest.
-- **Bair Necessities keeps the mirror**, so it needs the Slippi Launcher. No player runs with it on.
+- **With Bair Necessities on**, Main's player draws the game there too, and the capture card is over it between games ([BAIR.md](BAIR.md#the-games-source-and-the-auto-channel)).
 - **Each Wii's log** is `app/data/wii-player/<id>/log.txt`.
 
 ## Frames that come late

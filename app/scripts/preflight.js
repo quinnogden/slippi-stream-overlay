@@ -779,7 +779,7 @@ async function probeObs(settings, config) {
         was, collection, feed: NAMES.feed, names: readSaved(path.join(APP_DIR, "data", "side-setup-obs.json"), collection), call: (request, data) => obs.call(request, data), player: Boolean(config.WII_PLAYER),
       }));
     }
-    await probeBair(obs, sceneNames, currentProgramSceneName);
+    await probeBair(obs, sceneNames, currentProgramSceneName, Boolean(config.WII_PLAYER) && was.main?.player === true);
   } finally {
     await obs.disconnect().catch(() => {});
   }
@@ -788,9 +788,10 @@ async function probeObs(settings, config) {
 /**
  * The series against what's in OBS: with Bair on, every channel's scene and
  * camera, the Move transition, each scene's overlay page switched on, and the
- * inputs the OBS scripts were given still there under those names.
+ * inputs the OBS scripts were given still there under those names. `ownPlayer`:
+ * our own player draws Main, so Bair needs its sources too.
  */
-async function probeBair(obs, sceneNames, onAir) {
+async function probeBair(obs, sceneNames, onAir, ownPlayer = false) {
   const { createSeries } = require(path.join(APP_DIR, "lib", "series.js"));
   const { CHANNELS, MOVE } = require(path.join(APP_DIR, "lib", "bair", "scenes.js"));
   const { readSaved } = require(path.join(__dirname, "obs-saved.js"));
@@ -802,7 +803,7 @@ async function probeBair(obs, sceneNames, onAir) {
   const known = new Set(inputs.map((i) => i.inputName));
   for (const [file, script] of [["clip-feed-obs.json", "clip-feed-obs.js"], ...(bair ? [["bair-obs.json", "bair-obs.js"]] : [])]) {
     const saved = readSaved(path.join(APP_DIR, "data", file), collection);
-    const names = Object.entries(saved).filter(([k, v]) => (k === "game" || k.startsWith("cam")) && typeof v === "string" && v).map(([, v]) => v);
+    const names = Object.entries(saved).filter(([k, v]) => (k.startsWith("game") || k.startsWith("cam")) && typeof v === "string" && v).map(([, v]) => v);
     const gone = [...new Set(names)].filter((n) => !known.has(n));
     if (gone.length) warn("OBS inputs", `${script} was given ${gone.map((n) => `"${n}"`).join(", ")}, not in this scene collection`, `Rename it back in OBS, or run app/scripts/${script} again`);
     else if (names.length) pass("OBS inputs", `${script}'s game and cameras are all there`);
@@ -829,6 +830,9 @@ async function probeBair(obs, sceneNames, onAir) {
     if (!sceneNames.includes(scene)) continue;
     const { sceneItems } = await obs.call("GetSceneItemList", { sceneName: scene });
     off.push(...sceneItems.filter((i) => /^Bair · .+ page$/.test(i.sourceName) && !i.sceneItemEnabled).map((i) => i.sourceName));
+  }
+  if (ownPlayer && !readSaved(path.join(APP_DIR, "data", "bair-obs.json"), collection).gamePlayer) {
+    warn("Bair's game", "our own player draws Main, but Bair's scenes have no source for it: they'd show the Slippi mirror, which needs the Slippi Launcher", "node app/scripts/bair-obs.js");
   }
   if (off.length) warn("Bair pages", `switched off in their scene: ${off.join(", ")}`, "Click the eye beside it in OBS's source list");
 }

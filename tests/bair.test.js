@@ -50,7 +50,7 @@
  * OBS on the page's clock, under its black, and a new set goes back to both.
  *
  * **The wrong game picture, or a channel changed under the operator.** The
- * mirror is black between games and the capture card stands in for it, picture
+ * mirror and our own player are black between games and the capture card stands in, picture
  * and sound together; the Auto switch goes from the player TV to the gameplay
  * and back with the game, and never leaves another channel.
  *
@@ -1636,6 +1636,115 @@ const TEMPO = 0.15;
     assert.deepStrictEqual(plan.map((p) => p.source), ["MeleeAudio", "Yeti", "Slippi"]);
     assert.ok(plan[2].transform.positionX >= 1920);
     assert.strictEqual(soundScene({ audio: ["MeleeAudio"] }).plan.length, 1, "no card, no mirror's sound");
+  });
+
+  await test("our own player in the mirror's place: put in OBS by the script, one of the two on, the capture card between games, and Auto along with it", async () => {
+    const { bairNecessities, connected, OWN } = require("./helpers/fake-obs");
+    const { buildScene, soundScene, gameplayScene, feedPicture } = require("../app/scripts/bair-obs");
+    const { feedScenes } = require("../app/scripts/clip-feed-obs");
+    const { createGameSwitch } = require("../app/lib/bair/game-switch");
+    const { createAutoChannel } = require("../app/lib/bair/auto-channel");
+    const { OWN_PLAYER: { picture: PIC, sound: SND } } = require("../app/lib/bair/scenes");
+    const { HOLD_MS } = require("../app/lib/console/players");
+    const quiet = { log() {}, warn() {}, error() {} };
+    const w = bairNecessities();
+    w.plugins = OWN;
+    const obs = await connected(w);
+    const build = async (...scenes) => {
+      const { log } = console; console.log = () => {};
+      try { for (const s of scenes) await buildScene(obs, s); } finally { console.log = log; }
+    };
+    const script = (wii) => build(soundScene({ audio: ["MeleeAudio", "CommentaryMic"], mirror: "Slippi", wii }),
+      gameplayScene({ game: "Slippi", gameCard: "GameHDMI", wii, port: 5001 }), feedPicture({ game: "Slippi", wii }));
+    const order = (scene) => w.scenes[scene].map((i) => i.source);
+    const place = (scene, n) => { const { sourceWidth, sourceHeight, width, height, ...at } = w.item(scene, n).at; return at; };
+
+    // ── The script ──
+    await script("main");
+    assert.deepStrictEqual(order("Clip Feed"), ["Slippi", PIC, "GameHDMI", "Player1Cam", "Player2Cam"], "under the card");
+    const inGameplay = order("Bair Gameplay").filter((n) => ["Slippi", PIC, "GameHDMI"].includes(n));
+    assert.deepStrictEqual(inGameplay, ["Slippi", PIC, "GameHDMI"]);
+    for (const scene of ["Bair Gameplay", "Clip Feed"]) assert.deepStrictEqual(place(scene, PIC), place(scene, "Slippi"), `placed as the mirror in ${scene}`);
+    assert.deepStrictEqual([w.inputs[PIC].kind, w.inputs[PIC].settings, w.inputs[SND].kind, w.inputs[SND].settings, w.inputs[SND].volume],
+      ["wii_player", { wii: "main", sound: false }, "wii_player_sound", { wii: "main" }, 0.444], "the picture brings no sound of its own; the sound is as loud as the mirror's");
+    const state = () => {
+      const on = (scene, n) => Boolean(w.item(scene, n)?.enabled);
+      const pics = (n) => { const v = [on("Bair Gameplay", n), on("Clip Feed", n)]; assert.strictEqual(v[0], v[1], `${n}: the two scenes disagree`); return v[0]; };
+      const both = (what, a, b) => { assert.strictEqual(a, b, `${what}: the picture and the sound disagree`); return a; };
+      return [both("the mirror", pics("Slippi"), on("Bair Audio", "Slippi")) && "mirror", both("the player", pics(PIC), on("Bair Audio", SND)) && "player",
+        both("the card", pics("GameHDMI"), on("Bair Audio", "MeleeAudio")) && "card"].filter(Boolean).join();
+    };
+    const clipSound = () => w.filters["Clip Feed"]["Clip Feed · Buffer"].settings.audio_source;
+    assert.deepStrictEqual([state(), clipSound()], ["mirror,card", "Slippi"], "nothing of it on until the app says");
+    w.inputs[SND].volume = 0.3; // the operator's
+    await script("main");
+    assert.deepStrictEqual([order("Clip Feed").length, w.inputs[SND].volume], [5, 0.3], "a second run makes nothing twice, and leaves the volume");
+    // The clip feed's own script keeps it where it is.
+    const feedPlan = feedScenes({ game: "Slippi", gameCard: "GameHDMI", gamePlayer: PIC, camLeft: "Player1Cam", camRight: "Player2Cam" }).find((s) => s.name === "Clip Feed");
+    await build(feedPlan);
+    assert.deepStrictEqual([order("Clip Feed"), state()], [["Slippi", PIC, "GameHDMI", "Player1Cam", "Player2Cam"], "mirror,card"]);
+
+    // ── The app ──
+    let t = 1e6, grewAt = t, ours = true, over = null, nick = "main", made = true, told = 0;
+    const source = Object.assign(new (require("events"))(), { quietMs: () => t - grewAt });
+    const game = createGameSwitch({ obs, source, now: () => t, log: quiet, series: { isBair: () => true },
+      inputs: () => ({ mirror: "Slippi", card: "GameHDMI", cardAudio: "MeleeAudio", clipAudio: "Slippi", ...(made ? { player: PIC, playerSound: SND } : {}) }),
+      uses: () => ours, nick: () => nick, overAt: () => over, changed: () => { told++; } });
+    // Auto on channels of its own: what it asks for is all that matters here.
+    let onAir = "playerTv";
+    const went = [], hears = [];
+    const channels = { snapshot: () => ({ ready: true, moving: false, onAir }), change: (id) => { onAir = id; went.push(id); return { ok: true }; }, onChange: (fn) => hears.push(fn) };
+    const auto = createAutoChannel({ channels, gameSwitch: game, io: { emit() {} }, file: path.join(os.tmpdir(), "no-such-bair-auto.json"), log: quiet });
+    game.start(); auto.start();
+    w.dark.add(PIC).add("Slippi");
+    assert.strictEqual(game.ready(), null, "not known before OBS has said");
+    const look = async () => { await game.look(); await sleep(15); };
+    const start = async () => { grewAt = t; source.emit("game-start", [], 1); await look(); };
+    await game.sync();
+    assert.deepStrictEqual([state(), clipSound(), game.ready(), told, game.ownPicture()], ["player,card", SND, true, 1, PIC], "the mirror off everywhere: both would be heard");
+    assert.strictEqual(game.audioInput(), "MeleeAudio");
+
+    // A game: Gameplay at once, the player's picture once there is one.
+    await start();
+    assert.deepStrictEqual([state(), went], ["player,card", ["gameplay"]], "still black: the card stays");
+    w.dark.delete(PIC); await look();
+    assert.deepStrictEqual([state(), game.audioInput()], ["player", SND]);
+    // The file ends first: the player still has GAME! to show. Then it ends, and OBS holds its last picture: the card goes over that.
+    t += 60_000; source.emit("game-end", {});
+    t += 1000; await look();
+    assert.deepStrictEqual([state(), went], ["player", ["gameplay"]], "its end is still to be seen");
+    t += 500; over = t; await look();
+    assert.deepStrictEqual([state(), went], ["player,card", ["gameplay", "playerTv"]], "over the held picture, not after it's black");
+
+    // The next game: the held picture of the last one is not a picture of this one.
+    t += 1000; await start();
+    assert.strictEqual(state(), "player,card");
+    t += HOLD_MS; grewAt = t; await look();
+    assert.strictEqual(state(), "player");
+    // The player dies mid-game: the card, until the next one has caught up.
+    over = t; await look();
+    t += 2000; grewAt = t; await look();
+    assert.strictEqual(state(), "player,card");
+    w.dark.add(PIC); t += HOLD_MS; grewAt = t; await look();
+    assert.strictEqual(state(), "player,card");
+    w.dark.delete(PIC); await look();
+    assert.deepStrictEqual([state(), onAir], ["player", "gameplay"], "back, and the channel never moved");
+
+    // Turned over to the mirror in the dock, and back; its nickname changed.
+    ours = false; await game.sync();
+    assert.deepStrictEqual([state(), clipSound(), game.ownPicture()], ["mirror", "Slippi", null]);
+    ours = true; nick = "stream"; await game.sync();
+    assert.deepStrictEqual([state(), clipSound(), w.inputs[PIC].settings.wii, w.inputs[SND].settings.wii], ["player", SND, "stream", "stream"]);
+
+    // A collection with none of it is the mirror's, whatever the dock says, and the app is told.
+    made = false; ours = true;
+    await script(null);
+    await game.sync();
+    assert.deepStrictEqual([game.ready(), told, game.ownPicture()], [false, 2, null]);
+    assert.ok(![...order("Clip Feed"), ...order("Bair Gameplay"), ...order("Bair Audio")].some((n) => /Wii player/.test(n)), "taken out, or its black would lie over the mirror");
+    w.dark.delete("Slippi"); await look();
+    assert.strictEqual(state(), "mirror");
+    obs.close();
   });
 
   console.log(failed === 0 ? "bair: all passed" : `bair: ${failed} failed`);

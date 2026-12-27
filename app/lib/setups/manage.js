@@ -28,9 +28,9 @@ const nickOf = (folder) => path.basename(path.resolve(folder));
 
 /**
  * @param {object} shared — create-setup.js's, with `setups`, `config`, `channel`, `series` and `refresh`
- * @param {{ wiiLink?: object, wiiNetwork?: object, mirrors?: object, players?: object, onAir?: object, log?: Function }} [deps] — onAir: on-air.js; players: console/players.js
+ * @param {{ wiiLink?: object, wiiNetwork?: object, mirrors?: object, players?: object, onAir?: object, bairGame?: { ready: () => boolean|null }, log?: Function }} [deps] — onAir: on-air.js; players: console/players.js; bairGame: bair/game-switch.js
  */
-function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = null, players = null, onAir = null, scenes = null, log = (m) => console.log(`[setups] ${m}`) } = {}) {
+function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = null, players = null, onAir = null, scenes = null, bairGame = null, log = (m) => console.log(`[setups] ${m}`) } = {}) {
   const { setups, config, series, channel } = shared;
   const folderOf = (s) => s.folder ?? config.SLP_FOLDER;
   /** Every Wii there is, running or set aside. */
@@ -104,15 +104,21 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
     return { ...saved(), id };
   }
 
+  /** Why OBS can't show our own player's picture of it yet, or null. Bair's scenes have sources of their own. */
+  function noSource(s) {
+    if (series?.isBair()) return bairGame?.ready() === false ? "Bair's scenes in OBS have no source for it yet (run app/scripts/bair-obs.js again)" : null;
+    return onAir?.ownReady(s) === false ? "OBS has no source for it yet (run app/scripts/side-setup-obs.js again)" : null;
+  }
+
   /** Why this Wii can't have our own player (`on`), or the mirror, now: { error, confirm? }, or null. */
   function playerError(s, on, sure) {
     const live = setups.onStream.includes(s) && s.state.currentGameState;
     if (on) {
       const why = !players?.configured() ? "Our own player isn't set up on this PC (WII_PLAYER in app/config.local.js)"
-        : series?.isBair() ? "Bair Necessities shows the mirror: switch to Hundred Acres first"
-        : players.why() ?? (onAir?.ownReady(s) === false ? "OBS has no source for it yet (run app/scripts/side-setup-obs.js again)" : null);
+        : players.why() ?? noSource(s);
       if (why) return { error: why };
-      return live && !sure ? { error: `${s.name} is on stream with a game on, and its picture goes black while the player catches up: up to 20 seconds, late in a game`, confirm: true } : null;
+      // Bair has the capture card over it until there's a picture.
+      return live && !sure && !series?.isBair() ? { error: `${s.name} is on stream with a game on, and its picture goes black while the player catches up: up to 20 seconds, late in a game`, confirm: true } : null;
     }
     const shut = mirrors?.isOpen(nickOf(folderOf(s) ?? "")) === false;
     return setups.onStream.includes(s) && shut && !sure ? { error: `${s.name} is on stream and its mirror isn't open, so its picture would be black: press Mirror in the Slippi Launcher first`, confirm: true } : null;
@@ -181,7 +187,7 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
   /** Our own player on for a Wii in use: null, or { error, confirm? } when it can't be. A PC with no player has nothing to turn on. */
   function drawnByUs(id, sure) {
     const s = setups.get(id);
-    if (!s || s.player || !players?.configured() || series?.isBair()) return null;
+    if (!s || s.player || !players?.configured()) return null;
     const r = update({ id, player: true, sure });
     return r.ok ? null : r;
   }
@@ -238,11 +244,11 @@ function createManage(shared, { wiiLink = null, wiiNetwork = null, mirrors = nul
 
   /**
    * Who connects to the Wiis: this app, with our own player drawing them, or the
-   * Slippi Launcher, with its mirror (a way back on the night, and Bair's picture).
+   * Slippi Launcher, with its mirror (a way back on the night).
    */
   function setLink(on, sure = false) {
     if (!wiiLink) return no("The Wii link isn't running");
-    const turn = players?.configured() && !series?.isBair() ? setups.all().filter((s) => s.player !== on) : [];
+    const turn = players?.configured() ? setups.all().filter((s) => s.player !== on) : [];
     if (!sure) {
       const ask = turn.map((s) => playerError(s, on, false)).find((r) => r?.confirm);
       if (ask) return no(ask.error, { confirm: true });

@@ -1134,16 +1134,30 @@ async function test(name, fn) {
     r.done();
   });
 
-  await test("with Bair on no player runs", async () => {
+  await test("with Bair on our own player draws Main alone, once Bair's scenes in OBS have a source for it", async () => {
     const r = await rig();
-    r.setups.main.player = true;
-    let bair = true;
-    const x = withPlayers(r, { off: () => bair });
+    const side = r.side("side");
+    r.setups.main.player = side.player = true;
+    const series = createSeries({ file: path.join(r.dataDir, "series.json") });
+    Object.assign(r.shared, { series });
+    const x = withPlayers(r);
     await x.p.start();
-    assert.deepStrictEqual([x.spawned, x.p.of(r.setups.main).why], [[], null]);
-    bair = false;
-    r.setups.emit("changed");
-    assert.deepStrictEqual(x.up(), ["main"]);
+    let ready = null;
+    // on-air.js knows nothing of Bair's scenes: its "no source" mustn't be asked.
+    const manage = createManage(r.shared, { log: () => {}, players: x.p, onAir: { ownReady: () => false, snapshot: () => ({}) }, bairGame: { ready: () => ready } });
+    manage.start({ sides: [] });
+    assert.deepStrictEqual(x.up(), ["main", "side"]);
+    series.set("bair");
+    await until(() => x.up().join() === "main", "Main's goes on, the side's ends");
+    // In a game: nothing to ask, the capture card is over it until there's a picture.
+    r.setups.main.state.currentGameState = {};
+    assert.deepStrictEqual(manage.update({ id: "main", player: false }).ok, true);
+    await until(() => !x.up().length, "back to the mirror");
+    ready = false;
+    assert.match(manage.update({ id: "main", player: true }).error, /bair-obs\.js/);
+    ready = true;
+    assert.deepStrictEqual(manage.update({ id: "main", player: true }), { ok: true });
+    await until(() => x.up().join() === "main", "drawn again");
     x.p.stop();
     r.done();
   });

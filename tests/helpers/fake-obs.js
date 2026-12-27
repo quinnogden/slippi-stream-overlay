@@ -95,6 +95,7 @@ function world({ collection, program, scenes, inputs, filters = {}, windows = []
       return { sceneItemId: i.id };
     },
     CreateSceneItem: (d) => { const i = make(d.sourceName, { enabled: d.sceneItemEnabled }); scene(d.sceneName).push(i); return { sceneItemId: i.id }; },
+    RemoveSceneItem: (d) => { const s = scene(d.sceneName); s.splice(s.indexOf(byId(d)), 1); },
     SetCurrentProgramScene: (d) => {
       scene(d.sceneName);
       if (!w.moves) { w.program = d.sceneName; return; }
@@ -146,6 +147,29 @@ const hundredAcres = (o = {}) => world({
   ...o,
 });
 
+/** The Bair collection's game: the scenes lib/bair/game-switch.js switches, as bair-obs.js and clip-feed-obs.js leave them with the Slippi mirror. */
+const bairNecessities = (o = {}) => {
+  const hole = (w, h, cropLeft, cropRight) => ({ boundsType: "OBS_BOUNDS_STRETCH", boundsWidth: w, boundsHeight: h, cropLeft, cropRight });
+  return world({
+    collection: "BairSceneCollection", program: "Bair Gameplay", windows: [],
+    scenes: {
+      "Bair Gameplay · Singles cams": [], "Bair Gameplay · Doubles cams": [],
+      "Bair Audio": ["MeleeAudio", "CommentaryMic", { source: "Slippi", at: { positionX: 1920 } }],
+      "Bair Gameplay": ["Bair Audio", { source: "Slippi", at: { positionX: 8, positionY: 12, ...hole(1285, 1056, 306, 299) } }, { source: "GameHDMI", at: { positionX: 8, positionY: 12, ...hole(1285, 1056, 302, 303) } },
+        "Bair Gameplay · Singles cams", { source: "Bair Gameplay · Doubles cams", enabled: false }, "Bair · Gameplay page"],
+      "Clip Feed": [{ source: "Slippi", at: hole(1314, 1080, 306, 299) }, { source: "GameHDMI", at: hole(1314, 1080, 303, 303) }, "Player1Cam", "Player2Cam"],
+    },
+    inputs: {
+      Slippi: { kind: "game_capture", volume: 0.444, settings: { capture_audio: true } }, GameHDMI: { kind: "dshow_input", settings: {} },
+      MeleeAudio: { kind: "wasapi_input_capture", volume: 0.086, settings: {} }, CommentaryMic: { kind: "wasapi_input_capture", settings: {} },
+      Player1Cam: { kind: "dshow_input", settings: {} }, Player2Cam: { kind: "dshow_input", settings: {} },
+      "Bair · Gameplay page": { kind: "browser_source", settings: { url: "http://localhost:5001/o/bair/gameplay" } },
+    },
+    filters: { "Clip Feed": { "Clip Feed · Buffer": { kind: "source_record_filter", settings: { replay_buffer: true, replay_duration: 15, audio_source: "Slippi" } } } },
+    ...o,
+  });
+};
+
 /** A real ObsClient on that OBS. `script`: connected as the setup scripts do. */
 async function connected(w, { timeoutMs = 60, script = false } = {}) {
   const obs = new ObsClient(() => ({ enabled: false, obsMonitor: true, obsUrl: "ws://fake" }), { requestTimeoutMs: timeoutMs });
@@ -165,4 +189,4 @@ function attach(obs, w) {
 /** The input kinds our own player's plugin brings. */
 const OWN = ["wii_player", "wii_player_sound"];
 
-module.exports = { OWN, world, hundredAcres, connected, mirrorWindow };
+module.exports = { OWN, world, hundredAcres, bairNecessities, connected, mirrorWindow };
