@@ -100,7 +100,7 @@ lib/
                            bracket-director.js  bracket-ops.js  set-model.js  queries.js
   overlay/                 channel.js
   modes/                   index.js  singles.js  doubles.js  game-end.js
-  server/                  app.js  routes.js  overlays.js  control-status.js  report-set.js
+  server/                  app.js  squeeze.js  routes.js  overlays.js  control-status.js  report-set.js
                            start-set.js  live-score.js  auto-report.js  set-gate.js  which-setup.js  dock-build.js
     api/                   status  hands-off  scoreboard  crew  event  players  casters  clipper  replays  set-stats  setup  bair-soon  settings  setups  dock-layout  wii-network  wii-link
   stats/                   index.js  set-history.js  normalize.js  queries.js  luckystats.js
@@ -109,7 +109,7 @@ lib/
   replays/                 index.js  stream-sets.js  context.js  bundle.js  archive.js  uploader.js  slp-file.js
   bair/                    scenes.js  gameplay-cams.js  player-tv-cams.js  casters-cam.js  channels.js  game-switch.js  auto-channel.js  soon.js  soon-rotation.js  obs-items.js
   clips/                   feed.js  library.js  clip-tv.js
-  console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-writer.js  wii-relay.js  late-frames.js  mirrors.js  players.js
+  console/                 net-plan.js  net-probe.js  wii-network.js  wii-client.js  wii-link.js  wii-keeper-client.js  wii-keeper.js  wii-keeper-build.js  wii-engine.js  wii-writer.js  wii-relay.js  late-frames.js  mirrors.js  players.js
   game-source.js  combo-detector.js  combo-score.js  combo-finder.js  clip-recorder.js  obs-client.js  obs-health.js  obs-close.js  obs-scene.js  picture-watch.js  overlay-rescue.js  log-file.js  clipper-settings.js  dock-layout.js  safe-emitter.js  atomic-file.js  series.js  slippi.js
   startgg-client.js  luckystats-account.js  settings.js  hotkey.js  lan-urls.js  port-guard.js  handwarmer.js
   char_map.js  slippi-launcher.js
@@ -305,7 +305,8 @@ The dock's **OBS · Streaming · Rec · Audio** lights and the problems bar ([do
 - **The network card never connects to a Wii**: it only hears Nintendont's `SLIP_READY` broadcast (UDP 20582). **A Wii takes one client**: the link or the Launcher, never both.
 - **SLIP_READY carries the Wii's built-in Wi-Fi hardware address, even on a USB adapter**: on the wire the adapter's own address answers, so a router reservation needs the adapter's.
 - **`players.js` runs one player per Wii that uses it**: a program of its own, started again after every game. It outlives the app during a game (`running.json` finds it again) and ends with it between games, so nothing else may start or stop one. **A game's last picture is held 3s after it** (`HOLD_MS`, the plugin's own), and what changes at a game's end changes over that: never on the app's word that a game ended or began, which is seconds off the picture. A Wii's mirror and player sources are both in OBS: `on-air.js` `inUseOf()` says which pair is in use, and the other stays off.
-- **The link writes the files the Launcher would, where it would**: a Wii's games go to the folder of the setup with its nickname (`manage.setupOf()`), and nothing that reads them may care which wrote them. A game goes on in the same file across an app restart (`wii-writer.js` `resume`, `data/wii-link-live.json`): our player follows that file, so never start a second one for it. `app/scripts/fake-wii.js` stands in for a Wii (`tests/wii-link.test.js`).
+- **The connections and the files are a program of their own** (`wii-keeper.js` running `wii-engine.js`, through `wii-keeper-client.js`), so a game goes on over an app restart. `wii-link.js` only decides. A file the program loads goes in `wii-keeper-build.js` `FILES`, or an updated app goes on with the old code.
+- **The link writes the files the Launcher would, where it would**: a Wii's games go to the folder of the setup with its nickname (`manage.setupOf()`), and nothing that reads them may care which wrote them. A game goes on in the same file when the program is started again (`wii-writer.js` `resume`, `data/wii-link-live.json`): our player follows that file, so never start a second one for it. `app/scripts/fake-wii.js` stands in for a Wii (`tests/wii-link.test.js`).
 
 ### Port reclaim — `lib/port-guard.js`
 
@@ -328,7 +329,7 @@ Gotchas (do not regress): use `totalDamage`, not `totalDamageDealt`; read stocks
 
 ### Reading the live game — `lib/game-source.js`
 
-`createFolderSource(config, detector?)` polls its setup's folder (Main's is `SLP_FOLDER`) every 500ms (a `knownFiles` set ignores files present at startup — **`fs.watch` is not used**, it misses new files on Windows/OneDrive paths) and emits `game-start` (`rawPlayers, stageId`), `game-end` (`{ winnerPlayerIndex, isHandwarmer, stocks }` — `stocks` is each port's last-frame count, `stocksByPort()`, for crew battles) and `highlight`. Which port won is the pure `pickWinner()` (GAME!, RESOLVED — how most doubles games end — then a last-frame stock fallback), pinned by `tests/game-winner.test.js`.
+`createFolderSource(config, detector?)` polls its setup's folder (Main's is `SLP_FOLDER`) every 500ms (a `knownFiles` set ignores files present at startup, but for a game that's still on: a restart mid-game still scores it — **`fs.watch` is not used**, it misses new files on Windows/OneDrive paths) and emits `game-start` (`rawPlayers, stageId`), `game-end` (`{ winnerPlayerIndex, isHandwarmer, stocks }` — `stocks` is each port's last-frame count, `stocksByPort()`, for crew battles) and `highlight`. Which port won is the pure `pickWinner()` (GAME!, RESOLVED — how most doubles games end — then a last-frame stock fallback), pinned by `tests/game-winner.test.js`.
 
 - **A finished file is let go before `game-end` is emitted**, and the emitter is a `SafeEmitter`: nothing a listener does can keep the watcher on that file.
 - **One `SlippiGame` per file, not per tick**, so `processOnTheFly` parses only appended bytes (~4× cheaper across a game) — what makes a 500ms conversion scan affordable.
@@ -368,7 +369,7 @@ The side panel's player cards, head-to-head and Just Finished. A head-to-head go
 
 ### The stats popup — `lib/set-stats/` + `/o/set-stats`
 
-After a game, the game just played against the set so far; once the set is won, the wrap-up. Each counted game's `.slp` is read off the main thread (`worker.js`), `set-view.js` (pure) builds `setStats`, `director.js` puts it up and down (`statsShot`), the dock's Stats blocks set `statsConfig`, and `/o/set-stats` draws it. **The pipeline, the art packs and portraits, the layouts and their motion, and the rigs are in [docs/STATS-POPUP.md](docs/STATS-POPUP.md): read it before touching `lib/set-stats/` or `overlays/set-stats/`**, and [docs/research/melee-stat-accolades.md](docs/research/melee-stat-accolades.md) before adding an accolade or a story. What bites from anywhere:
+After a game, the game just played against the set so far; once the set is won, the wrap-up. Each counted game's `.slp` is read off the main thread (`worker.js`, which reads hands-off's missed games too), `set-view.js` (pure) builds `setStats`, `director.js` puts it up and down (`statsShot`), the dock's Stats blocks set `statsConfig`, and `/o/set-stats` draws it. **The pipeline, the art packs and portraits, the layouts and their motion, and the rigs are in [docs/STATS-POPUP.md](docs/STATS-POPUP.md): read it before touching `lib/set-stats/` or `overlays/set-stats/`**, and [docs/research/melee-stat-accolades.md](docs/research/melee-stat-accolades.md) before adding an accolade or a story. What bites from anywhere:
 
 - **Singles sets loaded from start.gg only** (`index.js hasStats()`): doubles, crew battles and a set with no `setId` have no stats, their replays are never read and their games start no automatic show.
 - **A view that can't be built publishes none** (`set-view.js unavailable()`, never the last one, which may be the previous set's), and a popup that's up comes down (`dropIfEmpty`).

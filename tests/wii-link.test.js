@@ -19,6 +19,8 @@ const path = require("path");
 const { createWiiLink } = require("../app/lib/console/wii-link");
 const { createLateFrames, FRAME_MS } = require("../app/lib/console/late-frames");
 const { WiiClient } = require("../app/lib/console/wii-client");
+const { createKeeperClient } = require("../app/lib/console/wii-keeper-client");
+const { FILES, pipeOf, onLines, sendLine } = require("../app/lib/console/wii-keeper-build");
 const { createFolderSource } = require("../app/lib/game-source");
 const { createFakeWii } = require("../app/scripts/fake-wii");
 
@@ -66,7 +68,7 @@ const quiet = { log() {}, warn() {}, error() {} };
  * A link with everything it touches stubbed but the network and the files. Main's
  * folder is Spectate/main and Side's Spectate2/side, as the Launcher makes them.
  */
-function rig({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "wii-link-")), darkMs, Client = FastClient } = {}) {
+function rig({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "wii-link-")), darkMs, Client = FastClient, makeEngine } = {}) {
   const folders = { main: path.join(dir, "Spectate", "main"), side: path.join(dir, "Spectate2", "side") };
   const ends = { main: [], side: [] };
   for (const [id, folder] of Object.entries(folders)) {
@@ -80,7 +82,7 @@ function rig({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "wii-link-")), darkMs
   const link = createWiiLink({
     file: path.join(dir, "consoles.json"), root: path.join(dir, "Wii"), wiiNetwork, darkMs,
     setupOf: (nick) => (folders[nick] ? { id: nick, name: nick, folder: folders[nick] } : null), mirrorOnly: () => bair.on,
-    emit() {}, log: quiet, Client,
+    emit() {}, log: quiet, Client, makeEngine,
   });
   link.start();
   const announce = (w) => {
@@ -95,42 +97,6 @@ let ports = PORT;
 const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, nick, beacon: false, host: "127.0.0.1", fps: 600, waitForClient: true, ...more });
 
 (async () => {
-  await test("every Wii at once: each one's game goes to its own setup's folder, whole, and is scored there", async () => {
-    const [a, b, c] = [fake("main"), fake("side"), fake("spare")];
-    const r = rig();
-    try {
-      r.link.setEnabled(true);
-      r.announce({ mac: "02:00:00:00:00:01", nick: "main", ip: "127.0.0.1" });
-      // Unknown until it's turned on: offered, not taken.
-      assert.strictEqual(r.view().wiis.length, 0);
-      assert.deepStrictEqual(r.view().fresh.map((w) => w.nick), ["main"]);
-      assert.deepStrictEqual(r.link.find({ mac: "02:00:00:00:00:01" }), { mac: "02:00:00:00:00:01", nick: "main" });
-      assert.strictEqual(r.link.hasMain(), false);
-      assert.strictEqual(r.link.connect({ mac: "02:00:00:00:00:01", port: a.port }).key, "02:00:00:00:00:01");
-      r.link.connect({ key: "02:00:00:00:00:01" }); // a second press is harmless
-      for (const x of [b, c]) assert.ok(r.link.connect({ ip: "127.0.0.1", port: x.port }).ok);
-      await until("both games to end", () => r.ends.main.length && r.ends.side.length);
-      assert.deepStrictEqual([r.ends.main, r.ends.side].map((e) => [e.length, e[0].winnerPlayerIndex]), [[1, 2], [1, 2]], "Peach (port 3) won each");
-      assert.ok([a, b, c].every((x) => x.realtime()), "asked for real-time: without it a Wii sends its frames in clumps");
-      // Known by its nickname from the handshake on, however it was added.
-      assert.deepStrictEqual(r.view().wiis.map((w) => [w.nick, w.setup, w.folder]), [
-        ["main", "main", r.folders.main], ["side", "side", r.folders.side], ["spare", null, path.join(r.dir, "Wii", "spare")]]);
-      await until("the files to be closed", () => r.view().wiis.every((w) => !w.game));
-      for (const w of r.view().wiis) {
-        assert.strictEqual(slps(w.folder).length, 1, w.nick);
-        assert.ok(isWhole(slps(w.folder)[0]), `${w.nick}'s replay is the Wii's game byte for byte`);
-      }
-      assert.deepStrictEqual([r.link.hasMain(), r.link.connected().map((w) => w.nick), r.view().notes], [true, ["main", "side", "spare"], []]);
-      r.bair.on = true;
-      assert.match(r.view().notes.map((n) => n.text).join(), /Bair Necessities shows the Slippi mirror/, "nothing could draw it");
-      // Remembered with the address it was heard at.
-      assert.strictEqual(JSON.parse(fs.readFileSync(path.join(r.dir, "consoles.json"), "utf8")).wiis["02:00:00:00:00:01"].ip, "127.0.0.1");
-    } finally {
-      r.link.stop();
-      for (const x of [a, b, c]) x.close();
-    }
-  });
-
   await test("frames that come late are told from a pause, and counted for each game", async () => {
     const late = createLateFrames();
     let frame = -123, t = 1e6;
@@ -186,7 +152,48 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
     }
   });
 
-  await test("the app restarted mid-game goes on with the same file, and it ends up whole", async () => {
+
+  // Each has its own folders, ports and Wiis, and is mostly waiting: they run side by side.
+  const running = [];
+  const side = (name, fn) => running.push(test(name, fn));
+
+  side("every Wii at once: each one's game goes to its own setup's folder, whole, and is scored there", async () => {
+    const [a, b, c] = [fake("main"), fake("side"), fake("spare")];
+    const r = rig();
+    try {
+      r.link.setEnabled(true);
+      r.announce({ mac: "02:00:00:00:00:01", nick: "main", ip: "127.0.0.1" });
+      // Unknown until it's turned on: offered, not taken.
+      assert.strictEqual(r.view().wiis.length, 0);
+      assert.deepStrictEqual(r.view().fresh.map((w) => w.nick), ["main"]);
+      assert.deepStrictEqual(r.link.find({ mac: "02:00:00:00:00:01" }), { mac: "02:00:00:00:00:01", nick: "main" });
+      assert.strictEqual(r.link.hasMain(), false);
+      assert.strictEqual(r.link.connect({ mac: "02:00:00:00:00:01", port: a.port }).key, "02:00:00:00:00:01");
+      r.link.connect({ key: "02:00:00:00:00:01" }); // a second press is harmless
+      for (const x of [b, c]) assert.ok(r.link.connect({ ip: "127.0.0.1", port: x.port }).ok);
+      await until("both games to end", () => r.ends.main.length && r.ends.side.length);
+      assert.deepStrictEqual([r.ends.main, r.ends.side].map((e) => [e.length, e[0].winnerPlayerIndex]), [[1, 2], [1, 2]], "Peach (port 3) won each");
+      assert.ok([a, b, c].every((x) => x.realtime()), "asked for real-time: without it a Wii sends its frames in clumps");
+      // Known by its nickname from the handshake on, however it was added.
+      assert.deepStrictEqual(r.view().wiis.map((w) => [w.nick, w.setup, w.folder]), [
+        ["main", "main", r.folders.main], ["side", "side", r.folders.side], ["spare", null, path.join(r.dir, "Wii", "spare")]]);
+      await until("the files to be closed", () => r.view().wiis.every((w) => !w.game));
+      for (const w of r.view().wiis) {
+        assert.strictEqual(slps(w.folder).length, 1, w.nick);
+        assert.ok(isWhole(slps(w.folder)[0]), `${w.nick}'s replay is the Wii's game byte for byte`);
+      }
+      assert.deepStrictEqual([r.link.hasMain(), r.link.connected().map((w) => w.nick), r.view().notes], [true, ["main", "side", "spare"], []]);
+      r.bair.on = true;
+      assert.match(r.view().notes.map((n) => n.text).join(), /Bair Necessities shows the Slippi mirror/, "nothing could draw it");
+      // Remembered with the address it was heard at.
+      assert.strictEqual(JSON.parse(fs.readFileSync(path.join(r.dir, "consoles.json"), "utf8")).wiis["02:00:00:00:00:01"].ip, "127.0.0.1");
+    } finally {
+      r.link.stop();
+      for (const x of [a, b, c]) x.close();
+    }
+  });
+
+  side("the app restarted mid-game goes on with the same file, and it ends up whole", async () => {
     const wii = fake("main", { fps: 240 });
     const r = rig();
     let again = null;
@@ -215,7 +222,7 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
     }
   });
 
-  await test("a Wii started again while the app was off: the old game's file is closed, the new game has its own", async () => {
+  side("a Wii started again while the app was off: the old game's file is closed, the new game has its own", async () => {
     const old = fake("main", { fps: 240 });
     const r = rig();
     let wii = null;
@@ -243,7 +250,7 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
     }
   });
 
-  await test("a Wii that goes and stays away mid-game has its file closed, and its next game is scored", async () => {
+  side("a Wii that goes and stays away mid-game has its file closed, and its next game is scored", async () => {
     const wii = fake("main", { fps: 240 });
     const r = rig({ darkMs: 300 });
     let back = null;
@@ -264,7 +271,7 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
     }
   });
 
-  await test("a cable knocked mid-game picks up where it left off: the replay is whole", async () => {
+  side("a cable knocked mid-game picks up where it left off: the replay is whole", async () => {
     const wii = fake("side", { fps: 240 });
     const r = rig();
     try {
@@ -286,7 +293,7 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
     }
   });
 
-  await test("a Wii another program holds is reported busy, not off; nothing listening is refused", async () => {
+  side("a Wii another program holds is reported busy, not off; nothing listening is refused", async () => {
     const wii = fake("main", { fps: 60 });
     const other = new FastClient({ ip: "127.0.0.1", port: wii.port, log: quiet });
     const r = rig();
@@ -305,7 +312,7 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
     }
   });
 
-  await test("a Wii turned off stays off through a restart, and the link off lets every Wii go", async () => {
+  side("a Wii turned off stays off through a restart, and the link off lets every Wii go", async () => {
     const [a, b] = [fake("main", { fps: 60 }), fake("side", { fps: 60 })];
     const r = rig();
     let again = null;
@@ -332,6 +339,105 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
     }
   });
 
+  // From here on as the app has it: the engine in a program of its own (wii-keeper.js).
+  const keeper = (more = {}) => {
+    const k = {};
+    k.makeEngine = (o) => (k.engine = createKeeperClient({ ...o, log: quiet, env: { WII_KEEPER_ALONE_MS: "300" }, ...more }));
+    return k;
+  };
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const begun = (r) => until("some of the game", () => slps(r.folders.main).length && fs.statSync(slps(r.folders.main)[0]).size > 30_000);
+
+  side("the app killed mid-game: the game goes on being written, and the next app scores it from the same program", async () => {
+    const wii = fake("main", { fps: 100 });
+    const [k, k2] = [keeper(), keeper()];
+    const r = rig(k);
+    let again = null;
+    try {
+      r.link.setEnabled(true);
+      r.link.connect({ ip: "127.0.0.1", port: wii.port });
+      await begun(r);
+      const pid = k.engine.pid();
+      assert.ok(pid && pid !== process.pid);
+      k.engine.drop();
+      const [file] = slps(r.folders.main);
+      const was = fs.statSync(file).size;
+      await sleep(250);
+      assert.ok(fs.statSync(file).size > was && !wii.done(), "with no app, still written");
+      again = rig({ dir: r.dir, makeEngine: k2.makeEngine });
+      await until("the next app to have it", () => again.wii("main")?.state === "connected");
+      assert.strictEqual(k2.engine.pid(), pid);
+      await until("the game to be scored", () => again.ends.main.length);
+      await until("the file to be closed", () => !again.wii("main").game);
+      assert.ok(isWhole(file) && slps(r.folders.main).length === 1);
+      assert.strictEqual(again.ends.main[0].winnerPlayerIndex, 2);
+      again.link.setEnabled(false);
+      assert.strictEqual(again.wii("main").state, "off");
+      await until("the program to end with the link", () => !alive(pid) && !wii.hasClient(), 3000);
+    } finally {
+      r.link.stop();
+      again?.link.stop();
+      wii.close();
+    }
+  });
+
+  side("the link's program killed mid-game, or an older app's found: a new one goes on with the same file", async () => {
+    const wii = fake("main", { fps: 60 });
+    const k = keeper();
+    const r = rig(k);
+    // The older app's: it says another build, and goes when it's told to.
+    let told = null;
+    const old = require("net").createServer((s) => {
+      s.on("error", () => {});
+      sendLine(s, { type: "hello", build: "old", pid: 1 });
+      onLines(s, (m) => { told = m.do; old.close(); s.end(); });
+    }).listen(pipeOf(path.join(r.dir, "wii-link-live.json")));
+    try {
+      r.link.setEnabled(true);
+      r.link.connect({ ip: "127.0.0.1", port: wii.port });
+      await begun(r);
+      assert.strictEqual(told, "leave");
+      const pid = k.engine.pid();
+      process.kill(pid);
+      await until("another", () => k.engine.pid() && k.engine.pid() !== pid);
+      await until("the game to be over", () => wii.done() && r.ends.main.length && !r.wii("main").game);
+      assert.ok(isWhole(slps(r.folders.main)[0]) && slps(r.folders.main).length === 1, "nothing lost or doubled");
+      const last = k.engine.pid();
+      k.engine.drop();
+      await until("the program to end by itself, with no app and no game", () => !alive(last), 4000);
+    } finally {
+      r.link.stop();
+      wii.close();
+    }
+  });
+
+  side("a program that can't run leaves the link to the app itself", async () => {
+    const wii = fake("main");
+    const k = keeper({ script: path.join(__dirname, "no-such-keeper.js") });
+    const r = rig(k);
+    try {
+      r.link.setEnabled(true);
+      r.link.connect({ ip: "127.0.0.1", port: wii.port });
+      await until("the game", () => r.ends.main.length);
+      assert.ok(k.engine.inside());
+    } finally {
+      r.link.stop();
+      wii.close();
+    }
+  });
+
+  side("the build the app and the link's program compare covers every file the program loads", async () => {
+    const dir = path.join(__dirname, "..", "app", "lib", "console");
+    const seen = new Set();
+    (function load(file) {
+      if (seen.has(file)) return;
+      seen.add(file);
+      for (const [, to] of fs.readFileSync(file, "utf8").matchAll(/require\("(\.[^"]+)"\)/g)) load(path.join(path.dirname(file), `${to}.js`));
+    })(path.join(dir, "wii-keeper.js"));
+    assert.deepStrictEqual([...seen].sort(), FILES.map((f) => path.join(dir, f)).sort(), "one left out, and an updated app goes on with its old code");
+  });
+
+  await Promise.all(running);
   say(failed ? `\n${failed} failed` : "\nall passed");
   process.exit(failed ? 1 : 0);
 })();

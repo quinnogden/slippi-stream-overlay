@@ -69,6 +69,7 @@ const { CHANNELS }           = require("./lib/bair/scenes");
 const { lanDockUrls }        = require("./lib/lan-urls");
 const { createWiiNetwork }   = require("./lib/console/wii-network");
 const { createWiiLink }      = require("./lib/console/wii-link");
+const { createKeeperClient } = require("./lib/console/wii-keeper-client");
 const { createMirrors }      = require("./lib/console/mirrors");
 const { createPlayers }      = require("./lib/console/players");
 const { createOnAir }        = require("./lib/setups/on-air");
@@ -299,7 +300,7 @@ const wiiNetwork    = shared.wiiNetwork = createWiiNetwork({
 const wiiLink       = createWiiLink({
   file: path.join(__dirname, "data", "consoles.json"),
   root: config.WII_FOLDER, setupOf: (nick) => manage.setupOf(nick), mirrorOnly: () => series.isBair(),
-  wiiNetwork, emit: channel.emit,
+  wiiNetwork, emit: channel.emit, makeEngine: createKeeperClient,
 });
 // Adding, changing and taking off the Wiis beside Main, and the dock's tabs.
 const manage        = createManage(shared, { wiiLink, wiiNetwork, mirrors, players, onAir, scenes });

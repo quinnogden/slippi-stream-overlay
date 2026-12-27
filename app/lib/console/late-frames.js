@@ -26,7 +26,7 @@ function createLateFrames() {
   const reset = () => { base = null; spell = null; count = 0; worst = 0; first = null; last = null; seen = 0; long = []; };
   reset();
   return {
-    /** Frame number `frame` arrived at `t` (ms). */
+    /** Frame number `frame` arrived at `t` (ms). True when a late spell has just been counted. */
     frame(frame, t) {
       const due = t - frame * FRAME_MS;
       if (base === null || due < base) base = due;
@@ -34,7 +34,7 @@ function createLateFrames() {
       const late = due - base;
       if (!spell) {
         if (late > LATE_MS) spell = { at: t, late };
-        return;
+        return false;
       }
       spell.late = Math.max(spell.late, late);
       if (late < LATE_MS / 2) {
@@ -47,10 +47,13 @@ function createLateFrames() {
           if (long.length < KEEP) long.push({ at: spell.at, late: Math.round(spell.late) });
         }
         spell = null;
-      } else if (t - spell.at > SETTLE_MS) {
+        return true;
+      }
+      if (t - spell.at > SETTLE_MS) {
         base = due;
         spell = null;
       }
+      return false;
     },
     /** This game's so far: how many times, the worst (ms), when the first and the last were, how many were
      *  long enough to show (`seen`), and the first few of those. */
