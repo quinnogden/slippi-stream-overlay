@@ -191,6 +191,8 @@ const fake = (nick, more = {}) => createFakeWii({ file: FIXTURE, port: ports++, 
       r.link.leave();
       const [file] = slps(r.folders.main);
       assert.ok(!wii.done(), "left mid-game");
+      // Both apps are one process here: a write the first still had on its way would land in the second one's file.
+      for (let was = -1, size; (size = fs.statSync(file).size) !== was; was = size) await sleep(150);
       fs.appendFileSync(file, Buffer.from([0x38, 1, 2, 3])); // killed halfway through a write
       again = rig({ dir: r.dir }); // connects by itself
       await until("the game's end", () => again.wii("main")?.state === "connected" && wii.done() && !again.wii("main").game);
