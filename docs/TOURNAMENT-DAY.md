@@ -118,7 +118,7 @@ What to check before doors, and what to press when something breaks. For either 
 | What you see | Do this |
 |---|---|
 | **"OBS isn't answering"** | Look at OBS. If it's stuck, end it in Task Manager and open it again, then **start the stream again**. The app reconnects by itself. |
-| **OBS freezes as you close it** | Close it from the dock instead: **Close OBS** (its own block, on Wrap up). If it's frozen already, end it in Task Manager (its scenes are saved) and pick **Normal Mode** next time. |
+| **OBS freezes as you close it** | Is [Close guard](OBS.md#close-guard) installed? Without it, close OBS from the dock: **Close OBS** (its own block, on Wrap up). If it's frozen already, end it in Task Manager (its scenes are saved) and pick **Normal Mode** next time. |
 | **OBS crashed** | Open it again and start the stream. |
 | **OBS gets slower through the night, its memory climbing** | An Audio Monitor filter is set to a device that isn't plugged in. Turn that filter off, and restart OBS between sets ([why](OBS.md#what-has-gone-wrong)). |
 | **The app crashed** | Nothing: it starts again by itself in a few seconds, with the score kept. |
@@ -163,6 +163,6 @@ Go back to the Hundred Acres scenes. It takes the stream off Bair for the night,
 
 ## Afterwards
 
-Close OBS with **Close OBS** (on Wrap up), before the app's window: OBS's own X can freeze it.
+Close OBS with **Close OBS** (on Wrap up), before the app's window. OBS's own X can freeze it where [Close guard](OBS.md#close-guard) isn't installed.
 
 Everything the app printed is in `app/data/logs/`, one file a day, the last 14 days. A line marked `!!` is an error. That's the first place to look for why a game wasn't counted or the app went down.

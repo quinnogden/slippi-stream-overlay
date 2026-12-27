@@ -295,7 +295,7 @@ The dock's **OBS · Streaming · Rec · Audio** lights and the problems bar ([do
 - **Every timed rule waits out a grace** (`GRACE`): each condition is normal for a moment. **Meters are levels before the mute**, so mute and volume are checked on their own.
 - **An overlay that didn't load:** each page sends `auth.page` (`channel.pages()`), and an OBS browser source of this app with no page after 15s is flagged with **Refresh** (OBS's own refresh of the page). A source set to shut down while hidden counts only while it shows. `overlay-rescue.js` presses that Refresh itself, up to three times.
 - **Every request to OBS goes through `obs-client.js` `_call()`**, which gives up after 8s (30s for the scripts) and when the socket closes: obs-websocket-js never settles a request a frozen OBS doesn't answer, and one left waiting held up the channel change until a restart.
-- **Close OBS from the dock** (`obs-close.js`), not with its X: Source Record can freeze an OBS that closes with the clip buffer running ([docs/OBS.md](docs/OBS.md)). The buffer comes back on at the next connect, by a mark in the filter's settings.
+- **Close OBS from the dock** (`obs-close.js`), not with its X: Source Record can freeze an OBS that closes, or changes scene collection, with the clip buffer running. Our Close guard plugin prevents both, however it's closed ([docs/OBS.md](docs/OBS.md#close-guard)). The buffer comes back on at the next connect, by a mark in the filter's settings.
 - **`picture-watch.js`** screenshots the game and camera inputs the OBS scripts were given (160×90, every 5s, one at a time) for black and frozen pictures. A fix is an `issue.fix` action, handled in the dock's `OBS_FIXES`.
 
 ### The Wiis — `lib/console/`

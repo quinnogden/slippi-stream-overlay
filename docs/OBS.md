@@ -35,7 +35,7 @@ Each event has a **scene collection of its own** on the stream PC (Scene Collect
 
 **The clip feed is built once per collection.** OBS keeps a scene collection's scenes to itself, so run `clip-feed-obs.js` with that collection loaded, once in each. Both scripts remember the names they were given **per collection** (`app/data/clip-feed-obs.json` and `bair-obs.json`, keyed by the collection's name: `app/scripts/obs-saved.js`), so a re-run in either needs none.
 
-**Don't switch collections on stream: it can freeze OBS while the clip buffer runs**, as closing it can ([Source Record](#source-record-the-clip-feed)). Seen once in the test OBS on 2026-12-26, its log ending on the same `synchronous stop timed out`. If it freezes, end it in Task Manager and open it again. **The app itself is fine with a switch.** OBS loading another collection is, to the app, a fresh connection (`obs-client.js` on `CurrentSceneCollectionChanged`): the Bair cameras and channels, the clip player and the health lights read the new collection at once. Then switch the dock's series to match (Series and theme).
+**Don't switch collections on stream.** While the clip buffer runs it can also freeze OBS, as closing it can, unless [Close guard](#close-guard) is installed. If it freezes, end it in Task Manager and open it again. **The app itself is fine with a switch.** OBS loading another collection is, to the app, a fresh connection (`obs-client.js` on `CurrentSceneCollectionChanged`): the Bair cameras and channels, the clip player and the health lights read the new collection at once. Then switch the dock's series to match (Series and theme).
 
 ## The load, and streaming to two places
 
@@ -61,6 +61,7 @@ Measured on 2026-12-25 (Ryzen 5 7600X, 32 GB, RTX 2070 Super, which has one enco
 | Plugin | Installed | Where | Latest (Nov 20) | The app uses it? | What to do |
 |---|---|---|---|---|---|
 | **Source Record** | 0.5.0 | PD | 0.5.0 | **yes: the clip feed** | Keep |
+| **Close guard** (ours) | — | PD | — | no | [Keep](#close-guard): OBS can freeze as it closes without it |
 | **Move** | 3.2.2 | PD | 3.2.2 | **yes: `Bair Move`** | Keep |
 | Advanced Scene Switcher | 1.37.2, **removed 2026-12-24** | — | 1.37.2 | no: the app does its job | Moved to `C:\Stream Stuff\obs-backup-2026-12-24` ([below](#advanced-scene-switcher-replaced)). Delete the stale `obs-plugins\64bit\adv-ss-plugins` folder (needs an administrator); OBS doesn't load it |
 | DistroAV (NDI) | 6.2.2 | PD | 6.2.2 | no | Keep |
@@ -95,7 +96,7 @@ Measured on 2026-12-25 (Ryzen 5 7600X, 32 GB, RTX 2070 Super, which has one enco
 
 - **OBS slowly eats memory and handles, until it dies after about two days: Audio Monitor set to a device that isn't plugged in.** The plugin (0.10.1) loses a handle for every packet of sound, 100 a second for a captured one: about 11 GB after 23 hours. Muting the source doesn't help. Turn the filter off, or plug the device in, then restart OBS with the dock's **Close OBS**: only that gives the memory back. It's off on "Slippi · Sound" since 2026-12-25, because its device is the TV. "Slippi" has the same filter, but makes no sound of its own, so it doesn't leak.
 - **A reopened mirror stays black in its capture.** A game capture with *Use anti-cheat compatibility hook* on (OBS's default) can go round in "attempting to hook" for minutes on a mirror whose game is paused. It's off on the captures the scripts make; leave it off. Unpausing the game brings the picture back.
-- **OBS freezes when it's closed with its X** while the clip buffer runs: [below](#source-record-the-clip-feed).
+- **OBS freezes when it's closed with its X** while the clip buffer runs: Source Record's fault ([below](#source-record-the-clip-feed)), and [Close guard](#close-guard) is the fix.
 
 ## Updating OBS, in order
 
@@ -129,8 +130,18 @@ How the app uses it is [CLIP-FEED.md](CLIP-FEED.md); the scene and filter are bu
 - **Odd output resolutions error out.** Keep the size even in both directions.
 - **Enabling the filter starts its outputs; disabling it stops them.** The app turns it on at connect when **Start the feed's buffer** is on.
 - **Source Record's own save hotkey bypasses the app**: a clip saved that way isn't in the library. Save with Ctrl+Shift+C or the dock's Save clip.
-- **Closing OBS with the buffer running can freeze it** (Source Record 0.5.0, and its master on 2026-12-22): 3 of 9 closes in the stream PC's logs, each ending on `Source Record: synchronous stop timed out`. **Close it with the dock's Close OBS instead** (`lib/obs-close.js`), which stops the buffer first. The cause, from the frozen process's stacks: at exit the plugin stops the buffer inside its update, on OBS's graphics thread, and then `obs_output_destroy` waits there with no limit; a replay buffer only stops on its next encoded packet (`obs-ffmpeg-mux.c replay_buffer_data`), which needs that thread to draw a frame. Stopped while OBS runs normally, the plugin does the waiting on a thread of its own. **Changing scene collection takes the same path** (one freeze in the logs looks like it) and has no such button. A frozen OBS has already saved its scenes: end it in Task Manager, then pick Normal Mode.
+- **Closing OBS with the buffer running can freeze it** (Source Record 0.5.0, and its master on 2026-12-22): 3 of 9 closes in the stream PC's logs, each ending on `Source Record: synchronous stop timed out`. **[Close guard](#close-guard) stops the buffer first, however OBS is closed**; without it, close OBS with the dock's Close OBS (`lib/obs-close.js`), which does the same. The cause, from the frozen process's stacks: at exit the plugin stops the buffer inside its update, on OBS's graphics thread, and then `obs_output_destroy` waits there with no limit; a replay buffer only stops on its next encoded packet (`obs-ffmpeg-mux.c replay_buffer_data`), which needs that thread to draw a frame. Stopped while OBS runs normally, the plugin does the waiting on a thread of its own. **Changing scene collection takes the same path** (it froze the test OBS too), and only Close guard covers it. A frozen OBS has already saved its scenes: end it in Task Manager, then pick Normal Mode.
 - Forum reports: crackling audio in some setups, and about +7ms of render time just from installing it. Measure on this PC.
+
+### Close guard
+
+A small OBS plugin of our own (`closeguard/` in the Wii player's folder, `C:\Stream Stuff\wii-player`) with no settings and nothing to see. When OBS says it's closing or changing scene collection, it turns off every Source Record buffer and waits until they've stopped, about half a second, while OBS is still drawing. Only then does OBS take the scenes apart. It works with OBS's X, the dock's Close OBS and the app closed.
+
+- **Install:** close OBS from the dock, copy the plugin's folder to `C:\ProgramData\obs-studio\plugins\close-guard`, start OBS. To take it out, delete that folder.
+- **The buffer comes back on by itself**: the filter is saved with it on.
+- **It has to be told before Source Record is**, whose filters stop the wrong way once they know OBS is closing. OBS tells the last to ask first, so it asks again after every Source Record filter that's made.
+- **Its line in OBS's log** says how it went: `[close-guard] closing: 1 clip buffer(s) stopped after 380 ms`. "Still running" means OBS may freeze as before.
+- **When Source Record is updated**, check that line at the next close, and run `node measure/closing.js 10` in the Wii player's folder: it closes the separate test OBS ten times and counts the freezes (`GUARD=off` for without). If a new version never freezes without it, take it out.
 
 ### Move: `Bair Move`
 
