@@ -76,8 +76,11 @@
   // like real embosser tape. Width ≈ 2 × px + letters × 0.6 × fs.
 
   const TAPE_SIZES = {
+    xxl:   { fs: 54,   h: 56, px: 20 },   // a tag alone in its place
     xl:    { fs: 42,   h: 44, px: 16 },   // the player TV's tags
+    lg:    { fs: 36,   h: 38, px: 14 },
     tag:   { fs: 31,   h: 33, px: 12 },
+    md:    { fs: 24,   h: 26, px: 10 },
     small: { fs: 18,   h: 20, px: 8 },
   };
   const TAPE_TONES = {
@@ -123,6 +126,17 @@
       return px + (tapeWidth(text, s) - px) * squeeze <= maxW;
     };
     return steps.find(fits) || steps[steps.length - 1];
+  }
+
+  /** A small strip's height and the most it's set off from the tag: what one takes from the tag's room. */
+  const STRIP_ROOM = TAPE_SIZES.small.h + 8;
+
+  /**
+   * A tag printed bigger, in the height the strips leave it: the biggest size
+   * that fits `maxH` and, uncondensed, `maxW`. `size` (tagSize's) if none does.
+   */
+  function grownTag(text, size, maxW, maxH) {
+    return ["xxl", "xl", "lg", "md"].find((s) => TAPE_SIZES[s].h > TAPE_SIZES[size].h && TAPE_SIZES[s].h <= maxH && tapeWidth(text, s) <= maxW) || size;
   }
 
   /**
@@ -320,7 +334,7 @@
 
   return {
     INK, tube, hashSeed, rnd, seedFor,
-    TAPE_SIZES, TAPE_TONES, glyphs, tapeWidth, tagSize, tapeLook, printable,
+    TAPE_SIZES, TAPE_TONES, STRIP_ROOM, glyphs, tapeWidth, tagSize, grownTag, tapeLook, printable,
     stickerStack, playedBy, stickerUrl,
     KNOB_MAX, knobValue, knobAngle, knobGeom,
     READOUT_MAX, readoutValue, SEGMENTS, readoutGeom, segmentPoints,

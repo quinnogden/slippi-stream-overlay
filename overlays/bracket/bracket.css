@@ -287,6 +287,7 @@ body.no-animate .page-dots b.fill { animation: none; }
 .name {
   flex: 1;
   min-width: 0;
+  --grow-to: calc(var(--row-h) * 0.75);   /* the board's names grow together (fitGroup) */
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -360,6 +361,7 @@ body.no-animate .page-dots b.fill { animation: none; }
 }
 .row.empty .name {
   font-size: 0.62em;
+  --grow-to: 0px;
   letter-spacing: 0.08em;
   /* Dimmer than a name, still readable: 0.62 is about 4.5:1 on both packs'
      cards (Hundred Acres 5.6:1, Salty Suite 4.5:1). */

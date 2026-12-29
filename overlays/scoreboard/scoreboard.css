@@ -133,9 +133,12 @@ body.meleePlayer { filter: none; }
 
 /* ── Player name ─────────────────────────────────────────────
    Layered dark drop shadows for lift (.text, overlay.css), wider
-   letter-spacing. No uppercase — names stay as typed. A name too
-   long for its card gets smaller, then is squeezed horizontally
-   (Overlay.squeeze) — never cut.
+   letter-spacing. No uppercase — names stay as typed. The font-size
+   is the name's in a full card: with no sponsor, [L] or icon beside it
+   the name grows into their room, to --grow-to (three quarters of the
+   card's height). One too long for its card gets smaller, then is
+   squeezed horizontally (Overlay.squeeze) — never cut. Everything in it
+   is in em, so the pieces keep their proportions at any size.
    ─────────────────────────────────────────────────────────── */
 .name {
   display: flex;
@@ -143,7 +146,9 @@ body.meleePlayer { filter: none; }
   flex-direction: column;
   overflow: hidden;
   justify-content: center;
-  padding: 5px 8px 5px 8px;
+  align-items: center;
+  padding: 0 12px;
+  height: 100%;
   box-sizing: border-box;
   max-width: 100%;
   font-size: 35px;
@@ -154,18 +159,13 @@ body.meleePlayer { filter: none; }
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 100%;
   width: fit-content;
-  transform-origin: left;
+  --grow-to: 48px;
 }
-
-.name > .text:not(.empty) {
-  margin-left: 4px;
-  margin-right: 4px;
-}
+.fgc.thin .name > .text { --grow-to: 36px; }
 
 .sponsor {
-  margin-right: 6px;
+  margin-right: 0.17em;
   color: var(--sponsor-color);
 }
 
@@ -231,15 +231,16 @@ body.meleePlayer { filter: none; }
 }
 
 /* A crew battle's crew: the pronoun's chip, pushed to the inner end of the
-   row (under the score). A long name ends in an ellipsis rather than reach
-   the pronoun. */
+   row (under the score). It has all the row the pronoun leaves; a longer
+   name shrinks to fit (Overlay.fitText), then ends in an ellipsis. */
+.chip.pronoun       { flex: none; }
+.chip.pronoun.empty { display: none; }
 .chip.crew       { min-width: 0; }
 .p1 .chip.crew   { margin-left: auto; }
 .p2 .chip.crew   { margin-right: auto; }   /* the row runs right to left */
 
 .chip.crew .text {
   display:       block;
-  max-width:     320px;
   line-height:   24px;
   white-space:   nowrap;
   overflow:      hidden;
@@ -625,13 +626,14 @@ body.meleePlayer { filter: none; }
 /* ── Losers badge ─────────────────────────────────────────── */
 .losers {
   display: inline-flex;
-  width: 22px;
-  height: 22px;
-  font-size: 18px;
+  flex: none;
+  font-size: max(0.515em, 14px);
+  width: 1.22em;
+  height: 1.22em;
   border-radius: 100%;
   text-align: center;
   align-items: center;
   justify-content: center;
-  margin: 0 6px;
+  margin-left: 0.4em;
   background: rgba(0, 0, 0, 0.75);
 }

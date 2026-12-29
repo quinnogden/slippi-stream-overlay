@@ -423,7 +423,7 @@
       if (r.place) line.appendChild(h("span", "lucky-place", "#" + r.place));
     }
     for (const v of values) fitText(v, 11);
-    fitText(tagEl, 20);
+    fitText(tagEl, 14); // a sponsor and a long tag: small, but whole
     fitText(charEl, 12);
 
     // Their standout rating, in words: the number in the trim, the rest plain.

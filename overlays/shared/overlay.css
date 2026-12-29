@@ -9,6 +9,16 @@
 
 @import url("/o/theme.css");
 
+/* How big a label may be drawn when its box has room (overlay-client.js,
+   Fitting text): about three quarters of the box's height. The label's own
+   font-size is its size in a full box. Registered, so a script reads cqh and
+   calc() as px; never inherited, so it's set on the fitted element itself. */
+@property --grow-to {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 :root {
   /* Raised-card depth: an outer drop shadow plus inner edge lighting.
      The scoreboard boxes, the side panel's cards, the bracket cards and

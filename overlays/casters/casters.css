@@ -23,6 +23,9 @@ body {
   display: flex;
   align-items: center;
   gap: 14px;
+  /* The room every card has: a lone name grows into it (--grow-to), and only
+     a line too long for it makes the card wider. */
+  min-width: 340px;
   height: 56px;
   padding-right: 22px;
   box-sizing: border-box;
@@ -78,6 +81,9 @@ body {
 /* ── Name ─────────────────────────────────────────────────── */
 .name {
   display: flex;
+  flex: 1 1 auto;
+  justify-content: center;
+  min-width: 0;
   max-width: 560px;
   overflow: hidden;
   font-size: 30px;
@@ -87,15 +93,16 @@ body {
 .name .text {
   display: inline-flex;
   align-items: baseline;
-  transform-origin: left;
+  --grow-to: 42px;
 }
 
 .sponsor {
-  margin-right: 8px;
+  margin-right: 0.27em;
   color: var(--sponsor-color);
 }
 
 /* ── Pronoun chip ─────────────────────────────────────────── */
+.pronoun { flex: none; }
 .pronoun.empty {
   display: none;
 }

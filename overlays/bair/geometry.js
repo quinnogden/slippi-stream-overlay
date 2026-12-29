@@ -48,11 +48,13 @@
      * The name tapes: each tag's anchor (its outer edge, so the two mirror
      * about the panel's centre), the widest it may print before it steps
      * down a size, the x no strip crosses towards the other side (limit)
-     * and the span every strip stays in (bounds: the panel).
+     * and the span every strip stays in (bounds: the panel). `room` is the
+     * height the labels share, between the screens: with no strip above or
+     * under it the tag prints bigger, into theirs.
      */
     tapes: [
-      { side: 0, edge: "left",  x: PANEL_X + 70,  y: 468, maxW: 226, limit: PANEL_X + 301, bounds: [PANEL_X + 6, FRAME.w - 6] },
-      { side: 1, edge: "right", x: PANEL_X + 541, y: 472, maxW: 226, limit: PANEL_X + 310, bounds: [PANEL_X + 6, FRAME.w - 6] },
+      { side: 0, edge: "left",  x: PANEL_X + 70,  y: 468, maxW: 226, room: { top: 444, bottom: 526 }, limit: PANEL_X + 301, bounds: [PANEL_X + 6, FRAME.w - 6] },
+      { side: 1, edge: "right", x: PANEL_X + 541, y: 472, maxW: 226, room: { top: 444, bottom: 526 }, limit: PANEL_X + 310, bounds: [PANEL_X + 6, FRAME.w - 6] },
     ],
 
     /** Each side's sticker stack, in the camera screen's top corners: where the top sticker lands. */
@@ -98,8 +100,8 @@
      * widest, clear of the knob. The (L) goes above the first tag's outer end.
      */
     tapes: [
-      { side: 0, team: true, edge: "left", x: PANEL_X + 32, y: 352, dy2: 8,  overlap: 10, maxW: 392, bounds: [PANEL_X + 6, FRAME.w - 6] },
-      { side: 1, team: true, edge: "left", x: PANEL_X + 32, y: 678, dy2: -6, overlap: 10, maxW: 392, bounds: [PANEL_X + 6, FRAME.w - 6] },
+      { side: 0, team: true, edge: "left", x: PANEL_X + 32, y: 352, dy2: 8,  overlap: 10, maxW: 392, room: { top: 342, bottom: 420 }, bounds: [PANEL_X + 6, FRAME.w - 6] },
+      { side: 1, team: true, edge: "left", x: PANEL_X + 32, y: 678, dy2: -6, overlap: 10, maxW: 392, room: { top: 678, bottom: 744 }, bounds: [PANEL_X + 6, FRAME.w - 6] },
     ],
     knobs: [
       { side: 0, ...P(435, 340), size: 92 },
@@ -140,6 +142,8 @@
   const TV_TAPES = { tag: ["xl", "tag", "small"], squeeze: 0.88, strip: "small", pronoun: "small" };
   /** TOSHIBAIR's band with three or four casters: two names a side, so the tag a size down (the strips stay at 18px: smaller is lost at 720p). */
   const CASTER_TAPES4 = { tag: ["tag", "small"], squeeze: 0.88, strip: "small", pronoun: "small" };
+  /** The height TOSHIBAIR's names share, on its band. */
+  const BAND_ROOM = { top: 974, bottom: 1076 };
   const playerTv = {
     frame: FRAME,
     /** The bevel's outer box and its width; the glass sits inside it, edge to edge. */
@@ -163,8 +167,8 @@
      * readout, and limit is the x no strip crosses towards it.
      */
     tapes: [
-      { side: 0, edge: "left",  x: 477,  y: 996,  maxW: 194, limit: 684,  sizes: TV_TAPES },
-      { side: 1, edge: "right", x: 1443, y: 1000, maxW: 194, limit: 1236, sizes: TV_TAPES },
+      { side: 0, edge: "left",  x: 477,  y: 996,  maxW: 194, room: { top: 966, bottom: 1070 }, limit: 684,  sizes: TV_TAPES },
+      { side: 1, edge: "right", x: 1443, y: 1000, maxW: 194, room: { top: 966, bottom: 1070 }, limit: 1236, sizes: TV_TAPES },
     ],
     stickers: [
       { side: 0, x: 382,  y: 996, size: 70 },
@@ -243,14 +247,14 @@
      */
     tapes: {
       two: [
-        { edge: "left",  x: 340,  y: 1004, maxW: 260, limit: 752,  bounds: [304, 756],   sizes: TV_TAPES },
-        { edge: "right", x: 1600, y: 1006, maxW: 260, limit: 1168, bounds: [1164, 1636], sizes: TV_TAPES },
+        { edge: "left",  x: 340,  y: 1004, maxW: 260, room: BAND_ROOM, limit: 752,  bounds: [304, 756],   sizes: TV_TAPES },
+        { edge: "right", x: 1600, y: 1006, maxW: 260, room: BAND_ROOM, limit: 1168, bounds: [1164, 1636], sizes: TV_TAPES },
       ],
       four: [
-        { edge: "left",  x: 314,  y: 1004, maxW: 200, limit: 528,  bounds: [304, 530],   sizes: CASTER_TAPES4 },
-        { edge: "right", x: 746,  y: 1014, maxW: 200, limit: 532,  bounds: [530, 756],   sizes: CASTER_TAPES4 },
-        { edge: "left",  x: 1174, y: 1006, maxW: 200, limit: 1398, bounds: [1164, 1400], sizes: CASTER_TAPES4 },
-        { edge: "right", x: 1626, y: 1012, maxW: 200, limit: 1402, bounds: [1400, 1636], sizes: CASTER_TAPES4 },
+        { edge: "left",  x: 314,  y: 1004, maxW: 200, room: BAND_ROOM, limit: 528,  bounds: [304, 530],   sizes: CASTER_TAPES4 },
+        { edge: "right", x: 746,  y: 1014, maxW: 200, room: BAND_ROOM, limit: 532,  bounds: [530, 756],   sizes: CASTER_TAPES4 },
+        { edge: "left",  x: 1174, y: 1006, maxW: 200, room: BAND_ROOM, limit: 1398, bounds: [1164, 1400], sizes: CASTER_TAPES4 },
+        { edge: "right", x: 1626, y: 1012, maxW: 200, room: BAND_ROOM, limit: 1402, bounds: [1400, 1636], sizes: CASTER_TAPES4 },
       ],
     },
   };
@@ -328,8 +332,8 @@
      * player gets a gold COMBO strip above the tag's inner end.
      */
     tapes: [
-      { side: 0, edge: "left",  x: 248,  y: 968, maxW: 380, limit: 830,  bounds: [172, 840],  sizes: TV_TAPES },
-      { side: 1, edge: "right", x: 1672, y: 972, maxW: 380, limit: 1090, bounds: [1080, 1750], sizes: TV_TAPES },
+      { side: 0, edge: "left",  x: 248,  y: 968, maxW: 380, room: { top: 938, bottom: 1046 }, limit: 830,  bounds: [172, 840],  sizes: TV_TAPES },
+      { side: 1, edge: "right", x: 1672, y: 972, maxW: 380, room: { top: 938, bottom: 1046 }, limit: 1090, bounds: [1080, 1750], sizes: TV_TAPES },
     ],
   };
 

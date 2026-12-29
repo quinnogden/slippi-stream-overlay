@@ -237,7 +237,7 @@ const TEMPO = 0.15;
     await sleep(15);
 
     const bair = page.window.BairGameplay;
-    const tags = page.$$(".bair-tape.size-tag, .bair-tape.size-small").map((t) => ink(t).join("").replace(/ /g, " "));
+    const tags = page.$$(".bair-tape").map((t) => ink(t).join("").replace(/ /g, " "));
     const p = gf.sides.map((s) => s.players[0].tag.toUpperCase());
     assert.ok(tags.includes(p[0]) && tags.includes(p[1]), `the tags printed: ${tags.join(", ")}`);
     assert.deepStrictEqual(plain(bair.knobs.map((k) => k.value)), [2, 0]);
@@ -246,7 +246,7 @@ const TEMPO = 0.15;
     assert.strictEqual(texts(page.$(".badge-edition")).join(""), "Nº 2", "the badge's number is fixed, whatever the tournament");
 
     // The player TV: the same set at its own sizes, each score lit on its readout.
-    const tvTags = tv.$$(".bair-tape.size-xl, .bair-tape.size-tag").map((t) => ink(t).join("").replace(/ /g, " "));
+    const tvTags = tv.$$(".bair-tape").map((t) => ink(t).join("").replace(/ /g, " "));
     assert.ok(tvTags.includes(p[0]) && tvTags.includes(p[1]), `the TV's tags printed: ${tvTags.join(", ")}`);
     const lit = (r) => "abcdefg".split("").filter((k) => r.segs[k].getAttribute("fill") === "#66DACB").join("");
     // A 20-character tag (start.gg's limit) on both sides: every tape fits its letters,
@@ -264,6 +264,28 @@ const TEMPO = 0.15;
           assert.ok(t.x >= lo && t.x + t.w <= hi, `${what} off its bounds: ${t.x}–${t.x + t.w}`);
           if (what !== "tag") assert.ok(a.edge === "left" ? t.x + t.w <= a.limit : t.x >= a.limit, `${what} past the limit`);
         }
+      }
+    }
+    // A label that isn't there gives its room to the tag, which prints bigger and stays in its place.
+    for (const [win, G] of [[page.window, require("../overlays/bair/geometry").gameplay], [tv.window, require("../overlays/bair/geometry").playerTv]]) {
+      for (const a of G.tapes) {
+        const height = (tag, bits) => {
+          const one = { ...sb, sides: sb.sides.map((sd) => ({ ...sd, losers: !!(bits & 1),
+            players: [{ ...sd.players[0], tag, prefix: bits & 2 ? "TEAM" : "", pronoun: bits & 4 ? "they/them" : "" }] })) };
+          const plan = win.BairLive.tapePlan(one, a), h = (t) => P.TAPE_SIZES[t.size].h;
+          const own = P.tagSize(tag, a.maxW, a.sizes?.tag, a.sizes?.squeeze); // at the page's own size it keeps its line
+          if (plan.tag.size !== own) assert.strictEqual(plan.tag.k, 1, `${tag} is condensed for size`);
+          if (plan.tag.size !== own) for (const [what, t] of Object.entries(plan)) {
+            assert.ok(t.y >= a.room.top && t.y + h(t) <= a.room.bottom, `${what} of ${tag} (${bits}) out of its room: ${t.y}–${t.y + h(t)}`);
+          }
+          if (plan.pronoun) assert.ok(a.edge === "left" ? plan.pronoun.x >= a.x : plan.pronoun.x + plan.pronoun.w <= a.x, "a pronoun longer than the tag runs onto the sticker");
+          return h(plan.tag);
+        };
+        for (const tag of ["AL", "THISTLE", "COBBLESTONE"]) {
+          const hs = [0, 1, 2, 3, 4, 5, 6, 7].map((bits) => height(tag, bits));
+          assert.ok(hs.every((x) => x <= hs[0] && x >= hs[7]), `${tag}: ${hs.join(" ")}`);
+        }
+        assert.ok(height("AL", 0) > height("AL", 7), "a tag alone prints no bigger");
       }
     }
     assert.deepStrictEqual(plain(tv.window.BairPlayerTv.readouts.map(lit)), [2, 0].map((n) => [...P.SEGMENTS[n]].sort().join("")));

@@ -729,8 +729,26 @@
     return swap(el, s, draw, opts);
   }
 
+  // ── Fitting text ────────────────────────────────────────────────────────────
+  //
+  // A label's stylesheet size is what it's drawn at in a full box. `--grow-to`
+  // (a length, registered in overlay.css) is how big it may get in an emptier
+  // one: a name with no sponsor, [L] or icon beside it takes the room they'd
+  // have had. It grows to GROW_FILL of the width at most, so there's always air
+  // at its ends. No token: it's never drawn over its stylesheet size.
+
+  const GROW_FILL = 0.94;
+
+  /** The size `node` grows to: `need` px wide at `base`, with `room` px to fill. `base` if it can't grow. */
+  function grownSize(node, base, need, room) {
+    const cap = parseFloat(getComputedStyle(node).getPropertyValue("--grow-to"));
+    if (!(cap > base && need > 0 && room > 0)) return base;
+    return Math.max(base, Math.min(cap, Math.floor(base * room * GROW_FILL / need * 2) / 2));
+  }
+
   /**
-   * Fit `el` into its parent: first narrower letters on the pack font's width
+   * Fit `el` into its parent. With room to spare it grows (grownSize, above).
+   * Too long, it gets narrower letters on the pack font's width
    * axis, if it has one (narrowWdth below), then a little smaller (down to
    * SQUEEZE_SHRINK of its size), then squeezed horizontally for the rest —
    * how every scoreboard and caster name is drawn, so a long one never ends
@@ -761,6 +779,19 @@
   const SQUEEZE_MIN    = 0.75;
   const SQUEEZE_FLOOR  = 0.6;
 
+  /**
+   * How wide `el` lays out with all the room it wants. Not scrollWidth: that
+   * counts a piece still sliding over (glide) where it's drawn, and nothing
+   * would fit the name again once the slide is over.
+   */
+  function naturalWidth(el) {
+    const s = el.style, was = [s.width, s.maxWidth, s.flex];
+    s.width = "max-content"; s.maxWidth = "none"; s.flex = "none";
+    const w = el.offsetWidth;
+    [s.width, s.maxWidth, s.flex] = was;
+    return w;
+  }
+
   function fitSqueeze(el) {
     if (!el.parentElement) return;
     el.style.scale = "";
@@ -768,11 +799,16 @@
     el.style.fontVariationSettings = "";
     const ps = getComputedStyle(el.parentElement);
     const avail = el.parentElement.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight);
-    let need = el.scrollWidth;
-    if (!(avail > 0 && need > avail)) return;
-    if (narrowWdth(el, () => el.scrollWidth <= avail)) return;
-    need = el.scrollWidth;
+    if (!(avail > 0)) return;
+    let need = naturalWidth(el);
     const base = parseFloat(getComputedStyle(el).fontSize);
+    if (need <= avail) {
+      const size = grownSize(el, base, need, avail);
+      if (size > base) el.style.fontSize = size + "px";
+      return;
+    }
+    if (narrowWdth(el, () => naturalWidth(el) <= avail)) return;
+    need = naturalWidth(el);
     if (base > 0) {
       // Width scales ~linearly with size: the size at which it would just fit.
       const fits = base * avail / need;
@@ -781,7 +817,7 @@
       size = Math.floor(size * 2) / 2;
       if (size < base) {
         el.style.fontSize = size + "px";
-        need = el.scrollWidth;
+        need = naturalWidth(el);
       }
     }
     if (need > avail) el.style.scale = `${avail / need} 1`;
@@ -821,6 +857,19 @@
     return true;
   }
 
+  /**
+   * Refit after something beside it came or went: the name eases to its new
+   * size instead of jumping, in the time what's round it slides (glide).
+   */
+  function resqueeze(el) {
+    const was = parseFloat(getComputedStyle(el).fontSize);
+    fitSqueeze(el);
+    const now = parseFloat(getComputedStyle(el).fontSize);
+    if (!(was > 0 && now > 0) || was === now || el.style.scale || !canAnimate(el) || !el.offsetWidth) return;
+    if (el.__ovSizeAnim) el.__ovSizeAnim.cancel();
+    el.__ovSizeAnim = el.animate([{ scale: String(was / now) }, { scale: "1" }], { duration: ms(TEXT.inMs), easing: ease("out") });
+  }
+
   // parent (and the element itself) → the element squeezed into it. A refit
   // can change the element's font size, and so its box, which reports it once
   // more — but the fit is a function of the parent's width alone, so the
@@ -830,14 +879,15 @@
     ? new root.ResizeObserver((entries) => {
         for (const e of entries) {
           const el = squeezedIn.get(e.target);
-          if (el && (el.parentElement === e.target || el === e.target)) fitSqueeze(el);
+          if (el && (el.parentElement === e.target || el === e.target)) resqueeze(el);
         }
       })
     : null;
 
   /**
    * Fit single-line text into its box — the side panel's and the bracket's
-   * way (squeeze() is the scoreboard's). It tries, in order, until the text
+   * way (squeeze() is the scoreboard's). Text with room to spare grows
+   * (`--grow-to`, above). For text too long, it tries, in order, until it
    * fits:
    *   0. widely tracked type gives back up to half its letter-spacing, and
    *      a pack face with a width axis narrows on it (narrowWdth);
@@ -865,7 +915,8 @@
    * sizes, so one long name doesn't leave its row a different size from the
    * rest. Only down to `floorRatio` of the stylesheet size, though: a node
    * that needs less than that is an outlier and shrinks alone, as fitText
-   * would, rather than taking the whole list down with it.
+   * would, rather than taking the whole list down with it. A list with room to
+   * spare grows together the same way, as far as its longest name allows.
    *
    * Call it once every node is in the document AND the layout is final. A
    * list built row by row lays its first rows out taller (flex: 1 pills,
@@ -933,12 +984,28 @@
     return range.getBoundingClientRect().width <= box - edges * scale + 0.02;
   }
 
+  /** Text with room to spare, grown into it. Measured on the text itself: a box wider than its text reports its own width. */
+  function growText(node, width) {
+    const cs = getComputedStyle(node);
+    const base = parseFloat(cs.fontSize);
+    if (!(parseFloat(cs.getPropertyValue("--grow-to")) > base) || typeof document.createRange !== "function") return;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const box = node.getBoundingClientRect().width;
+    const scale = box && node.offsetWidth ? box / node.offsetWidth : 1;
+    const room = width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    const size = grownSize(node, base, range.getBoundingClientRect().width / scale, room);
+    if (size > base) node.style.fontSize = size + "px";
+    if (size > base && !textFits(node, width)) node.style.fontSize = "";
+  }
+
   function fitTextNow(node) {
     const minPx = parseFloat(node.dataset.fitMin) || 13;
     // From the stylesheet's look, so a re-fit can grow back as well as shrink.
     unfit(node);
     const width = node.clientWidth;
-    if (!width || textFits(node, width)) return;
+    if (!width) return;
+    if (textFits(node, width)) return growText(node, width);
 
     // Widely tracked type (a header in caps) gives back up to half its spacing
     // first: it reads better a little tighter than a lot smaller.

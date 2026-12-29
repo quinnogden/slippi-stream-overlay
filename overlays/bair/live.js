@@ -296,13 +296,23 @@
     const tag = String(name ?? "").trim().toUpperCase();
     if (!tag) return {};
     const out = {};
-    const tagSize = P.tagSize(tag, a.maxW, sizes.tag, sizes.squeeze);
+    const prefix = sb?.isDoubles ? "" : String(p?.prefix ?? "").trim().toUpperCase();
+    const pronoun = sb?.isDoubles ? "" : String(p?.pronoun ?? "").trim().toUpperCase();
+    // The gold strip: the [L], or a page's own mark in its place (ZAINITH's COMBO).
+    const mark = side?.mark || (side?.losers ? "[L]" : "");
+    // The height left for the tag in the labels' place (geometry.js `room`): a strip that isn't
+    // there gives its share to the tag, which prints bigger.
+    const lo = a.room.top + (prefix || mark ? P.STRIP_ROOM : 0);
+    const hi = a.room.bottom - (pronoun ? P.STRIP_ROOM : 0);
+    const own = P.tagSize(tag, a.maxW, sizes.tag, sizes.squeeze);
+    const tagSize = P.grownTag(tag, own, a.maxW, hi - lo);
     const tw = fitWidth(tag, tagSize, a.maxW);
     const left = a.edge === "left" ? a.x : a.x - tw.w;
     // A tag a size down sits on the same line, centred on the big size's height,
     // so the strips (placed from the tag's own edges) stay on its border.
     const H = P.TAPE_SIZES[tagSize].h;
-    const top = a.y + Math.round((P.TAPE_SIZES[sizes.tag[0]].h - H) / 2);
+    const line = a.y + Math.round((P.TAPE_SIZES[sizes.tag[0]].h - H) / 2);
+    const top = tagSize === own ? line : Math.max(lo, Math.min(line, hi - H));
     const right = left + tw.w;
     out.tag = { text: tag, tone: "black", size: tagSize, seed: P.seedFor(sb, a.side, "tag"), maxTilt: TAG_TILT, x: left, y: top, ...tw };
 
@@ -316,9 +326,11 @@
       const kept = a.limit == null ? x : a.edge === "left" ? Math.min(x, a.limit - w) : Math.max(x, a.limit);
       return Math.max(minX, Math.min(kept, maxX - w));
     };
-    // Lined up on one end of the tag, set in from it by a seeded few px, at y.
-    const strip = (what, text, tone, size, end, y) => {
+    // Lined up on one end of the tag, set in from it by a seeded few px, at y. One longer than the
+    // tag goes on its outer end, so what's over runs inwards and not onto the stickers.
+    const strip = (what, text, tone, size, at, y) => {
       const f = fitWidth(text, size, 150);
+      const end = f.w > tw.w ? a.edge : at;
       const seed = P.seedFor(sb, a.side, what);
       const inset = Math.round(P.rnd(seed, 6, 1) * 10);
       const atEnd = end === "left" ? left + inset : right - inset - f.w;
@@ -326,11 +338,8 @@
     };
     const gap = (what, k) => 3 + Math.round(P.rnd(P.seedFor(sb, a.side, what), 6, k) * 4);
     const outerEnd = a.edge, innerEnd = a.edge === "left" ? "right" : "left";
-    const prefix = sb?.isDoubles ? "" : String(p?.prefix ?? "").trim().toUpperCase();
     const above = (what) => top - P.TAPE_SIZES[sizes.strip].h - gap(what, 2);
     if (prefix) out.prefix = strip("prefix", prefix, "teal", sizes.strip, outerEnd, above("prefix"));
-    // The gold strip: the [L], or a page's own mark in its place (ZAINITH's COMBO).
-    const mark = side?.mark || (side?.losers ? "[L]" : "");
     if (mark) {
       const L = strip("losers", mark, "gold", sizes.strip, prefix ? innerEnd : outerEnd, above("losers"));
       // A short tag puts both ends close: the [L] goes on after the prefix instead, clear of it.
@@ -340,7 +349,6 @@
       }
       out.losers = L;
     }
-    const pronoun = sb?.isDoubles ? "" : String(p?.pronoun ?? "").trim().toUpperCase();
     if (pronoun) out.pronoun = strip("pronoun", pronoun, "green", sizes.pronoun, innerEnd, top + H + gap("pronoun", 2));
     return out;
   }
@@ -350,7 +358,7 @@
    * from the anchor, the second slapped over the end of the first; the team's
    * (L) above the first tag's outer end. No prefixes or pronouns: four
    * players' worth would bury the panel. A team with no tags prints its name.
-   * Both tags step down a size together, then condense together.
+   * Both tags are one size, the biggest the row has room for, then condense together.
    */
   function teamTapePlan(sb, a) {
     const side = sb?.sides?.[a.side];
@@ -362,11 +370,12 @@
     const laps = a.overlap * (tags.length - 1);
     const natural = (size) => tags.map((t) => P.tapeWidth(t, size));
     const sum = (ws) => ws.reduce((n, w) => n + w, 0);
-    const size = ["tag", "small"].find((s) => sum(natural(s)) - laps <= a.maxW) || "small";
+    const size = ["xl", "lg", "tag", "md", "small"].find((s) => sum(natural(s)) - laps <= a.maxW) || "small";
     const ws = natural(size);
     const f = sum(ws) - laps > a.maxW ? (a.maxW + laps) / sum(ws) : 1;
     const H = P.TAPE_SIZES[size].h;
-    const top = a.y + Math.round((P.TAPE_SIZES.tag.h - H) / 2);
+    // Bigger than usual, the row stays in its place; under an (L), no higher than it was.
+    const top = Math.max(side?.losers ? a.y : a.room.top, a.y + Math.round((P.TAPE_SIZES.tag.h - H) / 2));
     const out = {};
     let x = a.x;
     tags.forEach((text, i) => {
